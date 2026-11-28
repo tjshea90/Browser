@@ -183,6 +183,34 @@ object KeepSites {
     fun encode(sites: Collection<String>): String = sites.joinToString(",")
     fun decode(text: String?): Set<String> = if (text.isNullOrBlank()) emptySet() else text.split(',').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() && it.length < 120 }.toCollection(LinkedHashSet())
 
+    /** One cookie of the engine's cookie store, as far as the planner needs it: who set it, its name, whether it lasts (survives the session) and whether it is a third-party cookie kept inside a page's partition. Never its value. */
+    class CookieRow(val host: String, val name: String, val persistent: Boolean, val partitioned: Boolean)
+
+    /** Every site the engine, the history, the bookmarks or the open tabs know, with what the planner needs to rank it ([suggest]). */
+    fun evidence(psl: Psl, visitsByHost: Map<String, Int>, bookmarkedHosts: Collection<String>, cookies: Collection<CookieRow>, storageHosts: Collection<String>): List<Evidence> {
+        class Acc { var visits = 0; var bookmarked = false; var login = false; var data = false }
+        val by = HashMap<String, Acc>()
+        fun acc(host: String): Acc? { val s = siteOf(psl, host) ?: return null; return by.getOrPut(s) { Acc() } }
+        for ((h, n) in visitsByHost) acc(h)?.let { it.visits += n.coerceAtLeast(0) }
+        for (h in bookmarkedHosts) acc(h)?.bookmarked = true
+        for (c in cookies) {
+            val h = hostOfCookie(c.host) ?: continue
+            val a = acc(h) ?: continue
+            a.data = true
+            if (!c.partitioned && c.persistent && looksLikeLogin(c.name)) a.login = true
+        }
+        for (h in storageHosts) acc(h)?.data = true
+        return by.map { (site, a) -> Evidence(site, visits = a.visits, bookmarked = a.bookmarked, loginCookie = a.login, hasData = a.data) }
+    }
+
+    /** The hosts the engine's own files name: storage folders and cookie rows (plus whatever the caller adds: history, tabs, permissions). */
+    fun hostsOf(storageFolders: Collection<String>, cookies: Collection<CookieRow>): List<String> {
+        val out = LinkedHashSet<String>()
+        for (f in storageFolders) out.addAll(hostsOfStorageFolder(f))
+        for (c in cookies) hostOfCookie(c.host)?.let { out.add(it) }
+        return ArrayList(out)
+    }
+
     // ---------------------------------------------------------------- reading what the engine keeps on disk
 
     /**

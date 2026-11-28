@@ -113,4 +113,46 @@ class KeepSitesTest {
     @Test fun aSiteWithNoDataAndNoVisitsIsNotOffered() {
         assertTrue(KeepSites.suggest(listOf(Evidence("empty.example")), emptySet(), emptySet()).isEmpty())
     }
+
+    @Test fun evidenceJoinsHistoryBookmarksCookiesAndStorageBySite() {
+        val cookies = listOf(
+            KeepSites.CookieRow(".claude.ai", "sessionKey", persistent = true, partitioned = false),
+            KeepSites.CookieRow("claude.ai", "theme", persistent = true, partitioned = false),
+            KeepSites.CookieRow(".hcaptcha.com", "hmt_id", persistent = true, partitioned = true),
+            KeepSites.CookieRow(".doubleclick.net", "auth_token", persistent = true, partitioned = false),
+            KeepSites.CookieRow(".example.com", "sessionid", persistent = false, partitioned = false), // lasts only for the session: not proof of a sign-in the person would keep
+        )
+        val ev = KeepSites.evidence(psl, mapOf("claude.ai" to 60, "www.claude.ai" to 11, "example.com" to 2), listOf("proton.me"), cookies, listOf("claude.ai", "mail.proton.me"))
+            .associateBy { it.site }
+        assertEquals(71, ev.getValue("claude.ai").visits)
+        assertTrue(ev.getValue("claude.ai").loginCookie)
+        assertTrue(ev.getValue("proton.me").bookmarked)
+        assertTrue(ev.getValue("proton.me").hasData)
+        assertFalse("a partitioned third-party cookie is no sign-in", ev.getValue("hcaptcha.com").loginCookie)
+        assertTrue("a tracker's cookie is evidence only; suggest() never ticks it because the person never opened it", ev.getValue("doubleclick.net").loginCookie)
+        assertFalse(ev.getValue("example.com").loginCookie)
+        val shown = KeepSites.suggest(ev.values, emptySet(), emptySet())
+        assertFalse(shown.first { it.site == "doubleclick.net" }.ticked)
+        assertTrue(shown.first { it.site == "claude.ai" }.ticked)
+    }
+
+    @Test fun theHostsTheEngineHoldsDataForComeFromItsFolders() {
+        val hosts = KeepSites.hostsOf(listOf("https+++claude.ai", "https+++js.hcaptcha.com^partitionKey=%28https%2Cclaude.ai%29", "moz-extension+++x"), listOf(KeepSites.CookieRow(".tracker.example.net", "id", true, false)))
+        assertEquals(listOf("claude.ai", "js.hcaptcha.com", "tracker.example.net"), hosts)
+    }
+
+    @Test fun afterAClearTheKeptAndUntickedSitesAreRemembered() {
+        val (kept, off) = KeepSites.remember(oldKept = setOf("a.com", "z.com"), oldOff = setOf("n.com"), offered = setOf("a.com", "b.com", "n.com"), ticked = setOf("b.com", "typed.com"))
+        assertEquals("z.com was not on the list shown, so it stays kept; a.com was un-ticked", setOf("z.com", "b.com", "typed.com"), kept)
+        assertEquals(setOf("a.com", "n.com"), off)
+        assertEquals(setOf("a.com", "b.com"), KeepSites.decode(KeepSites.encode(listOf("a.com", "b.com"))))
+        assertTrue(KeepSites.decode(null).isEmpty()); assertTrue(KeepSites.decode("  ").isEmpty())
+    }
+
+    @Test fun aRequestThatTicksNothingIsNothingAndKeepingNeedsSiteData() {
+        assertTrue(KeepSites.Request(false, false, false, false, emptySet(), emptySet()).nothing)
+        assertFalse(KeepSites.Request(true, false, false, false, setOf("a.com"), emptySet()).keepsSites)
+        assertTrue(KeepSites.Request(false, true, false, false, setOf("a.com"), emptySet()).keepsSites)
+        assertFalse(KeepSites.Request(false, true, false, false, emptySet(), emptySet()).keepsSites)
+    }
 }
