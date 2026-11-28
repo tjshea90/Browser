@@ -50,6 +50,7 @@ import app.kestrel.browser.shield.UpdateJob
 import app.kestrel.browser.shield.Shields
 import app.kestrel.browser.ui.ErrorView
 import app.kestrel.browser.ui.FindBar
+import app.kestrel.browser.ui.ClearDataPanel
 import app.kestrel.browser.ui.ListPanel
 import app.kestrel.browser.ui.MenuItemSpec
 import app.kestrel.browser.ui.NewTabPage
@@ -229,7 +230,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
     /** AU1: the browser itself is in front (no screen, sheet, tab grid or full-screen video over the page): the only time the invisible corner acts. */
     private fun browserInFront(): Boolean =
-        !fullscreenOn && tabGrid.visibility != View.VISIBLE && !sheet.isShowing && listOf<View?>(downloadsView, diagView, settingsView, listPanel).none { it != null && it.parent === root }
+        !fullscreenOn && tabGrid.visibility != View.VISIBLE && !sheet.isShowing && listOf<View?>(downloadsView, diagView, settingsView, listPanel, clearPanel).none { it != null && it.parent === root }
 
     /**
      * A web page whose scripts can answer: its own long press tells open space from a link, a picture or text (AY2, content.js), so the touch detector below stays out of the way. Home, an error screen, a
@@ -356,6 +357,9 @@ open class BrowserActivity : Activity(), DockListener {
     private lateinit var fullscreen: FrameLayout
     private var settingsView: SettingsView? = null
     private var listPanel: ListPanel? = null
+    /** CLR1 + CLR2: the one Clear browsing data screen (opened from History and from Settings). */
+    private var clearPanel: ClearDataPanel? = null
+    private val clearFlow: ClearDataFlow by lazy { buildClearFlow() }
 
     private val tabs = ArrayList<Tab>()
     internal var current: Tab? = null
@@ -365,7 +369,7 @@ open class BrowserActivity : Activity(), DockListener {
     internal lateinit var inline: app.kestrel.browser.web.InlineHost
     internal fun nativeFilmFailed() = video.nativeFailed()
     /** Review of the inline player (2026-11-16): a film may only start while the app is in front and nothing lies over the page (a late answer after Home or the power button, or a page script's own question, must start nothing). */
-    internal fun pageInFront(): Boolean = onScreenNow && tabGrid.visibility != View.VISIBLE && settingsView?.parent == null && downloadsView?.parent == null && diagView?.parent == null && listPanel?.parent == null && !sheet.isShowing
+    internal fun pageInFront(): Boolean = onScreenNow && tabGrid.visibility != View.VISIBLE && settingsView?.parent == null && downloadsView?.parent == null && diagView?.parent == null && listPanel?.parent == null && clearPanel?.parent == null && !sheet.isShowing
     /** The film inside the page began or ended: the neon glow holds still while it plays (the page's own element is paused, so the engine's media session says nothing). */
     internal fun inlineChanged() { updateNeonBusy() }
     /** The tab's address changed WITHOUT a page load (a single-page site's pushState, a #link): a film that lies over the old content ends. */
@@ -929,7 +933,7 @@ open class BrowserActivity : Activity(), DockListener {
         File(filesDir, "session.txt").delete()
         TabStateStore.wipe(this)
         Io.exec { try { BrowserDb(appCtx).clearHistory() } catch (e: Exception) { /* ignore */ }; ThumbStore.clearAll(appCtx); LastLook.clearAll(appCtx) }
-        Io.main.post { try { GeckoEngine.runtime(this).storageController.clearData(StorageController.ClearFlags.ALL) } catch (e: Exception) { /* engine not ready: next time */ } }
+        Io.main.post { try { clearFlow.clearSiteDataKeepingSaved { } } catch (e: Exception) { /* engine not ready: next time */ } } // CLR1: the sites chosen in Clear browsing data stay signed in
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1066,6 +1070,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (downloadsView?.parent != null) closeDownloads()
         if (diagView?.parent != null) closeDiagnostics()
         if (settingsView?.parent != null) closeSettings()
+        if (clearPanel?.parent != null) closeClearData()
         if (listPanel?.parent != null) closeList()
         if (tabGrid.visibility == View.VISIBLE) hideTabGrid()
     }
@@ -1882,7 +1887,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun detach(v: View) { (v.parent as? ViewGroup)?.removeView(v) }
 
     private fun updateNeonCover() {
-        Neon.covered(listOf<View?>(downloadsView, diagView, settingsView, listPanel).any { it != null && it.parent === root })
+        Neon.covered(listOf<View?>(downloadsView, diagView, settingsView, listPanel, clearPanel).any { it != null && it.parent === root })
     }
 
     /**
@@ -2633,7 +2638,7 @@ open class BrowserActivity : Activity(), DockListener {
         val panel = listPanel ?: ListPanel(this, pal, object : ListPanel.Listener {
             override fun open(url: String) { closeList(); current?.let { navigateTo(it, url) } }
             override fun delete(url: String) { Io.exec { if (listIsBookmarks) db?.removeBookmark(url) else db?.deleteHistory(url); reloadList() } }
-            override fun clearAll() { Io.exec { db?.clearHistory(); reloadList() } }
+            override fun clearData() { showClearData() }
             override fun close() { closeList() }
         }).also { listPanel = it }
         listIsBookmarks = bookmarks
@@ -2937,7 +2942,7 @@ open class BrowserActivity : Activity(), DockListener {
             app.kestrel.browser.download.PageProxy.refresh()                                // "Keep the phone helper under Fast Wi-Fi" may have changed what applies
             Io.exec { UpdateJob.schedule(applicationContext) } // the update schedule may have changed
         }
-        override fun clearBrowsingData() { this@BrowserActivity.clearBrowsingData() }
+        override fun clearBrowsingData() { this@BrowserActivity.showClearData() }
         override fun liveDiagSnapshot(): String = this@BrowserActivity.liveDiagSnapshot()
         override fun lastLookOff() { val c = applicationContext; if (lookTab != null) hideRestoring("look-off"); Io.exec { LastLook.clearAll(c) } }
         override fun tidyStorage() { runStorageTidy(true) }
@@ -2993,15 +2998,50 @@ open class BrowserActivity : Activity(), DockListener {
 
     // ================================================================== data / state
 
-    private fun clearBrowsingData() {
-        GeckoEngine.runtime(this).storageController.clearData(StorageController.ClearFlags.ALL)
+    /** The part of "clear browsing data" that belongs to the app, not the engine: the history, the saved Back lists, the previews. (Moved out of the old clearBrowsingData: CLR1.) */
+    private fun wipeHistoryLocal() {
         val appCtx = applicationContext
         BackPictures.clear()
         for (t in tabs) { t.gecko.stateJson = null; t.gecko.stateWritten = null; t.gecko.stateWrittenUrl = null } // the saved Back stacks are browsing data too
-        Io.exec { db?.clearHistory(); ThumbStore.clearAll(appCtx); TabStateStore.wipe(appCtx); LastLook.clearAll(appCtx) }
+        Io.exec { db?.clearHistory(); ThumbStore.clearAll(appCtx); TabStateStore.wipe(appCtx); LastLook.clearAll(appCtx); Io.main.post { if (listPanel?.parent != null) reloadList() } }
         for (t in tabs) t.thumb = null // the previews are page contents too
-        toast("Browsing data cleared")
     }
+
+    private fun buildClearFlow(): ClearDataFlow {
+        val appCtx = applicationContext
+        val store = object : KeepStore {
+            override var kept: Set<String> get() = app.kestrel.core.clear.KeepSites.decode(prefs.keepSites); set(v) { prefs.keepSites = app.kestrel.core.clear.KeepSites.encode(v) }
+            override var off: Set<String> get() = app.kestrel.core.clear.KeepSites.decode(prefs.keepSitesOff); set(v) { prefs.keepSitesOff = app.kestrel.core.clear.KeepSites.encode(v) }
+        }
+        return ClearDataFlow(
+            store = store,
+            clearer = GeckoSiteClearer { GeckoEngine.runtime(this).storageController },
+            profile = { ProfileSites.read(appCtx.filesDir, appCtx.cacheDir) },
+            historyVisits = { try { (db ?: BrowserDb(appCtx)).visitsByHost() } catch (e: Exception) { emptyMap() } },
+            bookmarkHosts = { try { (db ?: BrowserDb(appCtx)).bookmarkHosts() } catch (e: Exception) { emptyList() } },
+            openHosts = { tabs.filter { !it.isPrivateTab }.mapNotNull { app.kestrel.core.url.UrlParts.hostOf(it.url) } },
+            wipeHistory = { wipeHistoryLocal() },
+            io = { Io.exec(it) },
+            main = { Io.main.post(it) },
+            later = { ms, fn -> Io.main.postDelayed(fn, ms) },
+            log = { Health.log("clear", "flow", it) },
+        )
+    }
+
+    /** CLR1 + CLR2: opens the Clear browsing data screen over whatever is open (History or Settings). */
+    private fun showClearData() {
+        val panel = clearPanel ?: ClearDataPanel(this, pal, object : ClearDataPanel.Listener {
+            override val canKeep: Boolean get() = true
+            override fun loadSites(done: (List<app.kestrel.core.clear.KeepSites.Choice>) -> Unit) { clearFlow.loadSites(done) }
+            override fun clear(request: app.kestrel.core.clear.KeepSites.Request, done: (String) -> Unit) { clearFlow.perform(request) { msg -> toast(msg); done(msg) } }
+            override fun close() { closeClearData() }
+        }).also { clearPanel = it }
+        if (panel.parent == null) root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        panel.open()
+        updateNeonCover()
+    }
+
+    private fun closeClearData() { clearPanel?.let { detach(it) }; updateNeonCover() }
 
     private fun sessionFile() = File(filesDir, "session.txt")
 
@@ -3592,6 +3632,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (downloadsView?.parent != null) { closeDownloads(); return true }
         if (diagView?.parent != null) { closeDiagnostics(); return true }
         if (settingsView?.parent != null) { closeSettings(); return true }
+        if (clearPanel?.parent != null) { clearPanel?.onBack(); return true }
         if (listPanel?.parent != null) { closeList(); return true }
         if (tabGrid.visibility == View.VISIBLE) { hideTabGrid(); return true }
         if (findBar.visibility == View.VISIBLE) { closeFind(); return true }
