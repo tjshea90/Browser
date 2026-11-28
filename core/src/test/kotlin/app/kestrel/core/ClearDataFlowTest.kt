@@ -96,10 +96,14 @@ class ClearDataFlowTest {
         val r = Rig(engine = Engine().also { it.answer = false })
         r.run(req(keep = setOf("claude.ai")))
         assertEquals("the engine has not answered yet", 0, r.saidCount)
-        val calls = r.engine.waiting.size
-        assertTrue(calls > 2)
-        r.engine.waiting.toList().also { r.engine.waiting.clear() }.dropLast(1).forEach { it() }
-        assertEquals(0, r.saidCount)
+        val calls = r.engine.waiting.toList(); r.engine.waiting.clear()
+        assertTrue(calls.size > 2)
+        calls.dropLast(1).forEach { it() }
+        assertEquals("one call is still out", 0, r.saidCount)
+        calls.last()()
+        assertEquals(1, r.saidCount)
+        calls.first()() // a repeated answer changes nothing
+        assertEquals(1, r.saidCount)
     }
 
     @Test fun anEngineCallThatNeverAnswersDoesNotKeepTheScreenWaiting() {
