@@ -1,0 +1,124 @@
+package app.kestrel.browser
+
+import app.kestrel.core.clear.KeepSites
+import app.kestrel.core.filter.Psl
+
+/** What the engine is asked to clear: bits, so the flow does not depend on GeckoView's constants (the adapter maps them). */
+object ClearKinds {
+    const val SITE_DATA = 1      // cookies, local storage, IndexedDB, service workers, http logins
+    const val PERMISSIONS = 2    // what sites were allowed / blocked
+    const val CACHE = 4          // network cache + image cache
+    const val EVERYTHING = 8     // the engine's own "clear all"
+}
+
+/** The engine side of clearing, one call per thing; [done] is called once, on any thread. */
+interface SiteClearer {
+    fun all(kinds: Int, done: () -> Unit)
+    fun baseDomain(site: String, kinds: Int, done: () -> Unit)
+}
+
+/** What was kept last time and which suggested sites the person un-ticked (the Prefs of the app, or a fake). */
+interface KeepStore { var kept: Set<String>; var off: Set<String> }
+
+/**
+ * CLR1 + CLR2: "Clear browsing data" with the sites to keep. The engine (GeckoView 160) can clear everything or the data of one registrable domain, not "everything except": so the sites that hold data
+ * are listed (the engine's profile folder, the history, the bookmarks, the open tabs), the kept ones (with the sites that belong with them, [KeepSites.related]) are dropped from the list, and the rest are
+ * cleared one by one. No site name is ever written to a log or a diagnostics line (only counts): the keep list says which sites the person is signed in to.
+ * Private tabs are not part of this: their data lives only while they are open.
+ */
+class ClearDataFlow(
+    private val store: KeepStore,
+    private val clearer: SiteClearer,
+    private val profile: () -> ProfileSites.Found,
+    private val historyVisits: () -> Map<String, Int>,
+    private val bookmarkHosts: () -> List<String>,
+    private val openHosts: () -> List<String>,
+    private val wipeHistory: () -> Unit,
+    private val io: (() -> Unit) -> Unit,
+    private val main: (() -> Unit) -> Unit,
+    private val later: (Long, () -> Unit) -> Unit,
+    private val psl: () -> Psl = { Psl.default },
+    private val log: (String) -> Unit = {},
+) {
+    /** The list the panel shows (called on any thread; reads files, so [io] runs it). [done] gets the planner's choices. */
+    fun loadSites(done: (List<KeepSites.Choice>) -> Unit) {
+        val open = openHosts()
+        io {
+            val found = try { profile() } catch (e: Exception) { ProfileSites.Found(emptyList(), emptyList(), 0, false) }
+            val visits = HashMap<String, Int>(historyVisits())
+            for (h in open) visits[h] = (visits[h] ?: 0) + 1
+            val ev = KeepSites.evidence(psl(), visits, bookmarkHosts(), found.cookies, found.storageFolders.flatMap { KeepSites.hostsOfStorageFolder(it) })
+            val list = KeepSites.suggest(ev, store.kept, store.off)
+            log("clear.list ${found.line()} shown=${list.size} ticked=${list.count { it.ticked }}")
+            done(list)
+        }
+    }
+
+    /** Runs the request; [done] gets the sentence to show. Call on the main thread. */
+    fun perform(req: KeepSites.Request, done: (String) -> Unit) {
+        if (req.nothing) { done("Nothing was ticked."); return }
+        val (kept, off) = KeepSites.remember(store.kept, store.off, req.offered, req.keep)
+        store.kept = kept; store.off = off
+        val open = openHosts()
+        var steps = 0
+        val finished = BooleanArray(1)
+        val said = ArrayList<String>()
+        var keptCount = 0
+        fun finish() {
+            if (finished[0]) return
+            finished[0] = true
+            val what = said.joinToString(", ")
+            done("Cleared: $what" + if (keptCount > 0) " (kept $keptCount ${if (keptCount == 1) "site" else "sites"})" else "")
+        }
+        val pending = java.util.concurrent.atomic.AtomicInteger(0)
+        fun step() { if (pending.decrementAndGet() <= 0) main { finish() } }
+        fun begin(n: Int) { pending.addAndGet(n); steps += n }
+        later(20_000) { main { finish() } } // an engine call that never answers must not keep the screen waiting
+
+        val siteKinds = (if (req.siteData) ClearKinds.SITE_DATA else 0) or (if (req.permissions) ClearKinds.PERMISSIONS else 0)
+        val everything = req.history && req.siteData && req.cache && req.permissions && !req.keepsSites
+        begin(1) // the planning below holds the barrier open until every engine call has been counted
+        if (everything) {
+            begin(1); clearer.all(ClearKinds.EVERYTHING) { step() }
+            said.add("everything")
+        } else {
+            if (req.cache) { begin(1); clearer.all(ClearKinds.CACHE) { step() }; said.add("cached files") }
+            if (siteKinds != 0 && !req.keepsSites) {
+                begin(1); clearer.all(siteKinds) { step() }
+                said.add(if (req.siteData) "cookies and site data" else "site permissions")
+            }
+        }
+        if (req.history) { wipeHistory(); if (!everything) said.add("history") else said.add("history") }
+        if (siteKinds != 0 && req.keepsSites) {
+            said.add(if (req.siteData) "cookies and site data" else "site permissions")
+            io {
+                val found = try { profile() } catch (e: Exception) { ProfileSites.Found(emptyList(), emptyList(), 0, false) }
+                val hosts = LinkedHashSet<String>()
+                hosts.addAll(KeepSites.hostsOf(found.storageFolders, found.cookies))
+                hosts.addAll(historyVisits().keys)
+                hosts.addAll(open)
+                val protectedSites = KeepSites.protect(psl(), req.keep)
+                val sites = KeepSites.sitesToClear(psl(), hosts, protectedSites)
+                keptCount = req.keep.size
+                log("clear.sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
+                main {
+                    if (sites.isEmpty()) { step() } else {
+                        begin(sites.size)
+                        for (s in sites) clearer.baseDomain(s, siteKinds) { step() }
+                        step()
+                    }
+                }
+            }
+        } else {
+            step()
+        }
+    }
+
+    /** CLR1: "Clear browsing data when the app is closed" keeps the sites chosen last time (called on the main thread). */
+    fun clearSiteDataKeepingSaved(done: () -> Unit) {
+        val keep = store.kept
+        if (keep.isEmpty()) { clearer.all(ClearKinds.EVERYTHING) { main { done() } }; return }
+        val req = KeepSites.Request(history = false, siteData = true, cache = true, permissions = true, keep = keep, offered = emptySet())
+        perform(req) { done() }
+    }
+}
