@@ -67,6 +67,20 @@ class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browse
         return out
     }
 
+    /** CLR1: how many times each host was opened (every host in the history, not only the top ones): the planner of "keep these sites when clearing" ranks sites with it. */
+    fun visitsByHost(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        readableDatabase.rawQuery("SELECT host, SUM(visits) FROM history WHERE host != '' GROUP BY host", null).use { c -> while (c.moveToNext()) out[c.getString(0)] = c.getInt(1) }
+        return out
+    }
+
+    /** CLR1: the hosts of the bookmarked pages. */
+    fun bookmarkHosts(): List<String> {
+        val out = ArrayList<String>()
+        readableDatabase.rawQuery("SELECT url FROM bookmarks", null).use { c -> while (c.moveToNext()) UrlParts.hostOf(c.getString(0))?.let { out.add(it) } }
+        return out
+    }
+
     /** Omnibox suggestions from bookmarks first, then history. */
     fun suggest(q: String, limit: Int): List<Entry> {
         val like = "%" + q.replace("%", "").replace("_", "") + "%"
