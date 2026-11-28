@@ -2,7 +2,6 @@ package app.kestrel.browser.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.drawable.ColorDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -146,7 +145,7 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
     private fun refreshKeepBlock() {
         val on = siteData.check.isChecked || permissions.check.isChecked
         keepHelp.text = if (on) "Ticked sites keep their cookies and site data, so you stay signed in. Every other site is cleared."
-        else "Tick \\"Cookies and other site data\\" above to choose sites to keep."
+        else "Tick the box \"Cookies and other site data\" above to choose sites to keep."
         keepHelp.alpha = 1f
         sites.alpha = if (on) 1f else 0.4f
         val n = rows.count { it.box.isChecked }
@@ -185,5 +184,4 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
     /** Back pressed while the panel is up: closes it, unless a clear is running. */
     fun onBack(): Boolean { if (busy) return true; l.close(); return true }
 
-    @Suppress("unused") private val unusedDivider = ColorDrawable(pal.divider)
 }
