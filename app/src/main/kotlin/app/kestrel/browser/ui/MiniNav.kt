@@ -803,7 +803,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     }
 
     /** True while the keyboard learns nothing because a private tab is in use (the strip says so, like Gboard's incognito mark). */
-    internal fun privateNow(): Boolean { latchPrivate(); return typedPrivate }
+    internal fun privateNow(): Boolean = typedPrivate || l.navPrivateTab() || pageField?.privateTab == true
 
     private fun latchPrivate() { if (!typedPrivate && (l.navPrivateTab() || pageField?.privateTab == true)) typedPrivate = true }
 
