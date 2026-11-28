@@ -43,11 +43,16 @@ class GlideSession(
 
     /** R26a: the glided word before may be fixed when the next glide shows it was a look-alike (Settings: "Fix the word before"). */
     var reviseBefore = true
+    /** R40: the weight rule ([CorrectionGuard]) applies to that fix. Always on in the keyboard; the labs switch it off to measure what it prevents. */
+    var guardRevisions = true
     private var prevAll: List<GlideCandidate> = emptyList()      // the 3 + 2 candidates of the glide that is on screen, best first
     private var prevLm = 0f
     private var prevCtx: String? = null                          // the word before that glided word
     private var pendingSerial = 0                                // which decode gave the pending word (R27a shadow comparison)
     private var pendingRevised = false
+    /** R32d: the word the last glide left in the text (changed by a pick or a revision) and when the glide ended: what a strip tap may still replace after the bookkeeping was lost. */
+    private var glidedNow: String? = null
+    private var glidedAt = 0L
 
     private var shown: List<String> = emptyList()
     private fun show(words: List<String>) { shown = words; ui?.showCandidates(words) }
@@ -97,6 +102,7 @@ class GlideSession(
         topGuess = best.text
         pendingPrev = prev; pendingPrev2 = prev2
         prevAll = cands + res.more; prevLm = res.lm; prevCtx = prev; pendingSerial = res.serial; pendingRevised = false
+        glidedNow = best.text; glidedAt = now()
         show(cands.map { it.text })
     }
 
@@ -114,12 +120,21 @@ class GlideSession(
         val all = prevAll
         if (all.size < 2 || all[0].text != old) return
         val lnP = g.nextWordLnProbs(all.map { it.text }, nextWord, prevCtx) ?: return
+        val oldLn = g.contextLn(old, null, null) ?: return                                  // R40: the weight of the word on screen (unknown: nothing is changed)
         var best = 0; var bestTotal = all[0].score + prevLm * lnP[0]; val first = bestTotal
-        for (i in 1 until all.size) { val t = all[i].score + prevLm * lnP[i]; if (t > bestTotal) { bestTotal = t; best = i } }
-        if (best == 0 || bestTotal - first <= REVISE_MARGIN) return
+        var refused = false
+        for (i in 1 until all.size) {
+            val t = all[i].score + prevLm * lnP[i]
+            if (t <= bestTotal) continue
+            // R40 (owner: "weights so that words like and make the are not replaced with words like ave age access Maggie"): a reading far rarer than the word on screen never replaces it, whatever the next word says
+            val newLn = g.contextLn(all[i].text, null, null)
+            if (newLn == null || (guardRevisions && !CorrectionGuard.allows(oldLn, newLn, g.pairLn(old, nextWord), g.pairLn(all[i].text, nextWord)))) { if (t - first > REVISE_MARGIN) refused = true; continue }
+            bestTotal = t; best = i
+        }
+        if (best == 0 || bestTotal - first <= REVISE_MARGIN) { if (refused) g.stats.onReviseRefused(); return }
         val w = all[best].text
         if (!controller.swapGlide(w)) return
-        pendingWord = w; pendingGuessed = null; topGuess = w; pendingRevised = true
+        pendingWord = w; pendingGuessed = null; topGuess = w; pendingRevised = true; glidedNow = w
         pendingShown = if (pendingShown != null) controller.lastGlide?.word else null
         g.stats.onRevised()
     }
@@ -127,19 +142,64 @@ class GlideSession(
     /** True while the strip shows the guesses of a glide (a tap on one replaces the glided word). */
     fun hasCandidates(): Boolean = shown.isNotEmpty()
 
+    /** R32d: the decoder's 4th and 5th guesses of the glide that is on screen (the strip has room for three; a word the language also expects next is shown among the replacements, never as "the next word"). */
+    fun moreGuesses(): List<String> = prevAll.drop(3).map { it.text }
+
+    /** R32d: [word] is one of the five guesses the decoder gave for the glide on screen (so a tap on it means "this is what I meant", whichever box it stands in). */
+    fun isGlideGuess(word: String): Boolean = prevAll.any { it.text.equals(word, ignoreCase = true) }
+
+    /**
+     * R33 (owner 2026-11-24, still after alpha11: "when i press the word and in the suggestions to fix it, it just adds the word and after the word ave"): a word tapped on the strip is meant as a CORRECTION of the word the
+     * last glide put in when (1) the decoder itself offered it as a reading of that glide, or (2) it is spelled like the glided word ([SpellingNear]: ave / and, fur / for) and the glided word is far less likely in this context
+     * ([FIX_GAP] nats, about 55 times). Then a tap replaces, in whatever box it stands, even when the decoder did not list it (the sloppy glide that gives "ave" may not list "and" at all, and "and" is the commonest next
+     * word, so it stands in the next-word box). Only within [RESCUE_MS] of the glide and while the glided word is still the last thing in the text (the callers verify that against the editor).
+     */
+    fun looksLikeFix(word: String): Boolean {
+        val old = glidedNow ?: return false
+        if (now() - glidedAt > RESCUE_MS || word.equals(old, ignoreCase = true)) return false
+        if (isGlideGuess(word)) return true
+        if (!SpellingNear.near(old, word)) return false
+        val g = engine() ?: return false
+        val a = g.contextLn(old, pendingPrev, pendingPrev2) ?: return false
+        val b = g.contextLn(word, pendingPrev, pendingPrev2) ?: return false
+        return b - a >= FIX_GAP
+    }
+
+    /**
+     * R32d: the safety net for when the keyboard lost track of its own glide (an app or a late selection report made it forget) but the text still ends with the glided word, the glide was a moment ago and the person
+     * taps one of that glide's own guesses: the word is replaced, never added behind ("ave" stays no more when "and" is tapped). Verified against the editor like every replacement. False (nothing changed) otherwise.
+     */
+    fun replaceLookalike(word: String): Boolean {
+        val old = glidedNow ?: return false
+        if (!looksLikeFix(word)) return false
+        val viaGuess = isGlideGuess(word)
+        if (!controller.replaceRecent(old, word)) return false
+        val g = engine()
+        if (g != null && learnAllowed()) {
+            g.unlearnWord(pendingPrev, old, UNLEARN_WRONG, pendingPrev2)
+            g.learn(pendingPrev, word, 3f, pendingPrev2, old, 1f)
+        }
+        g?.stats?.onPicked(); g?.stats?.onStripReplaced(fix = !viaGuess, rescued = true)
+        if (learnAllowed()) g?.accepted(word) { h -> habitChanged(h) }
+        glidedNow = word; glidedAt = now()
+        return true
+    }
+
     /** A candidate in the strip was tapped: it replaces the word the glide put in. */
     fun pick(word: String): Boolean {
         val was = pendingWord ?: topGuess
+        val isGuess = isGlideGuess(word)
         // the glide's own bookkeeping first; when the app rewrote the field and it was lost, the word that was put in is replaced by what the text before the cursor still shows (verified)
         if (!controller.swapGlide(word) && !(was != null && controller.replaceRecent(was, word))) return false
+        glidedNow = word
         pendingWord = word; pendingWeight = 3f                           // the person CHOSE this word over the first guess: it counts three times, once it is kept
         pendingShown = if (pendingShown != null) controller.lastGlide?.word else null
         pendingGuessed = topGuess?.takeIf { it != word }                 // ... and the keyboard remembers it guessed the other one
         afterUndo = false
         val g = engine()
-        g?.stats?.onPicked()
+        g?.stats?.onPicked(); g?.stats?.onStripReplaced(fix = !isGuess, rescued = false)
         g?.shadowFor(pendingSerial)?.let { if (!pendingRevised && it.plain == word && it.learned != word) g.stats.onShadowPlainPicked() }
-        g?.accepted(word) { h -> habitChanged(h) }
+        if (learnAllowed()) g?.accepted(word) { h -> habitChanged(h) }          // (R36: a box that learns nothing, a password or a practice box, does not move the thumb habit either)
         show(listOf(word) + shown.filter { it != word }.take(2))
         return true
     }
@@ -172,16 +232,8 @@ class GlideSession(
         val w = pendingWord ?: return
         pendingWord = null
         val g = engine() ?: return
-        g.stats.onKept()
-        if (!pendingRevised && pendingWeight == 1f && !afterUndo) g.shadowFor(pendingSerial)?.let { if (it.plain != it.learned && it.learned == w) g.stats.onShadowLearnedKept() }
-        g.accepted(w) { h -> habitChanged(h) }
-        if (learnAllowed()) {
-            pendingShown?.let { g.learnCase(it) }
-            if (pendingStart) g.learnStart(w)
-            // kept: the keyboard hears it (a word the person chose, or one that replaced a deleted one, counts more); a correction remembers what it was picked over (a pick) or put in the place of (a deletion)
-            val guessed = pendingGuessed ?: if (afterUndo) lastDeleted else null
-            g.learn(pendingPrev, w, maxOf(pendingWeight, if (afterUndo) 3f else 1f), pendingPrev2, guessed?.takeIf { it != w }, if (pendingGuessed != null) 1f else 0.5f, fromGlide = true, afterUndo = afterUndo)
-        }
+        // R40-6: the rule lives in GlideLearning, shared with the Kestrel browser's keyboard (R29 LearnGuard, R33 keepTrust and the unlearning of a wrong first guess are in there)
+        GlideLearning.confirm(g, KeptGlide(w, pendingPrev, pendingPrev2, pendingWeight, pendingGuessed, afterUndo, lastDeleted, pendingRevised, pendingSerial, pendingShown, pendingStart), learnAllowed()) { h -> habitChanged(h) }
         pendingWeight = 1f; pendingGuessed = null; pendingShown = null; pendingStart = false
         afterUndo = false
     }
@@ -203,6 +255,12 @@ class GlideSession(
         /** A word typed letter by letter this soon after a glided word was deleted is taken as what the deleted glide meant. */
         const val RETYPE_MS = 30_000L
         const val RETRY_GAP = 1.5f
+        /** R32d: a tap on one of a glide's own guesses still replaces the glided word this long after the glide, even when the keyboard lost track of it. */
+        const val RESCUE_MS = 20_000L
+        /** R33: the tapped word must be at least this many nats (ln, about 55 times) more likely than the glided word, in this context, to be taken as its correction when the decoder did not list it. */
+        const val FIX_GAP = 4f
+        /** R33: what a wrong first guess had earned is taken back, this many uses, when the person picks another word over it. */
+        const val UNLEARN_WRONG = GlideLearning.UNLEARN_WRONG
         /** A candidate must beat the first choice by this many cost units (nats of the language score) with the next word counted. Measured: 1.0 = +0.8 points first choice, 8 words fixed for each one spoiled. */
         const val REVISE_MARGIN = 1.0f
     }
