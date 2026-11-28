@@ -684,6 +684,24 @@ class MiniNavTest {
         assertTrue(nav.glideLine(), nav.glideLine().contains("1 glide shapes of 1 words remembered"))
     }
 
+    // ------------------------------------------------------------------ R40-6: ONE learning rule with Swoop (core GlideLearning)
+
+    // counts in the proportions and at the scale of the real list (about 3e11): "ave" is about 20 000 times rarer than "and", the rarity at which a kept glide teaches almost nothing
+    private val rareBytes = LexiconFile.build(
+        listOf("the" to 120_000_000_000L, "and" to 60_000_000_000L, "ave" to 3_000_000L, "ace" to 2_000_000L).map { LexiconFile.Entry(it.first, it.second) },
+        emptyList(),
+    )
+
+    @Test fun aKeptGlideOfARareLookAlikeIsLearnedOnlyLightlyLikeInSwoop() {
+        nav.glideFactory = { GlideTyping({ rareBytes }, Executor { it.run() }) }
+        nav.setGlideEnabled(true); nav.setOpen(true, animate = false); relayout(); nav.pressBarForTest(); relayout(); idle(50)
+        glideWord("ave")
+        assertEquals("precondition: the glide gives ave", "ave", nav.candidatesForTest.first())
+        nav.closeKeyboard(); idle(20)                                    // the word stays
+        val w = app.kestrel.core.input.glide.LearnedExport.read(exportText())!!.model.weightOf("ave")
+        assertTrue("a kept rare look-alike teaches a light lesson, never a full use (the loop that made ave, access and yo grow): $w", w < 0.5f)
+    }
+
     @Test fun aGuessPickedFromTheStripKeepsTheShapeUnderThePickedWord() {
         openGlideKeyboard()
         glideWord("hello")

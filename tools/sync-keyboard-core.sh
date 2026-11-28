@@ -15,5 +15,12 @@ rm -rf "$here/core/src/main/kotlin/app/kestrel/core/input" "$here/core/src/test/
 cp -r "$k/core/src/main/kotlin/app/kestrel/core/input" "$here/core/src/main/kotlin/app/kestrel/core/"
 cp -r "$k/core/src/test/kotlin/app/kestrel/core/input" "$here/core/src/test/kotlin/app/kestrel/core/"
 cp "$k/ime/src/main/assets/glide/en.klx" "$k/ime/src/main/assets/glide/LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
+# the reference numbers of the shape network's parity test (a test resource, so the vendored ShapeNetParityTest runs here as in Swoop)
+if [ -f "$k/core/src/test/resources/swipe_reference.bin" ]; then mkdir -p "$here/core/src/test/resources"; cp "$k/core/src/test/resources/swipe_reference.bin" "$here/core/src/test/resources/"; fi
+# R40-6 (owner, 2026-11-28: "make the browser app always use the latest version of swoop ... identical at all times"): ONE engine means ONE trained shape network too. Swoop reads glides with it (R30); the mini keyboard must read them the same way.
+if [ -f "$k/ime/src/main/assets/glide/swipe_encoder.bin" ]; then
+  cp "$k/ime/src/main/assets/glide/swipe_encoder.bin" "$k/ime/src/main/assets/glide/swipe_encoder-LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
+fi
 printf 'keyboard_repo=tjshea90/Keyboard\nkeyboard_commit=%s\nengine_sha256=%s\nword_list_sha256=%s\n' "$sha" "$(bash "$k/tools/core-input-hash.sh" "$k")" "$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klx" | cut -d' ' -f1)" > "$here/KEYBOARD_PIN"
+if [ -f "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" ]; then printf 'shape_sha256=%s\n' "$(sha256sum "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" | cut -d' ' -f1)" >> "$here/KEYBOARD_PIN"; fi
 echo "synced from $sha"; cat "$here/KEYBOARD_PIN"
