@@ -68,7 +68,7 @@ class KeepSitesTest {
     }
 
     @Test fun signInCookieNamesAreRecognisedAndPlainOnesAreNot() {
-        for (n in listOf("sessionKey", "sessionid", "SID", "__Secure-1PSID".lowercase().replace("psid", "_sid"), "auth_token", "access_token", "JWT", "remember_me", "connect.sid", "PHPSESSID", "__Host-session", "logged_in", "sso")) assertTrue(n, KeepSites.looksLikeLogin(n))
+        for (n in listOf("sessionKey", "sessionid", "SID", "__Secure-ssid", "auth_token", "access_token", "JWT", "remember_me", "connect.sid", "PHPSESSID", "__Host-session", "logged_in", "sso")) assertTrue(n, KeepSites.looksLikeLogin(n))
         for (n in listOf("_ga", "NID", "IDE", "theme", "lang", "cf_clearance", "consent", "insid3", "")) assertFalse(n, KeepSites.looksLikeLogin(n))
     }
 

@@ -30,7 +30,7 @@ object KeepSites {
     class Choice(val site: String, val note: String, val ticked: Boolean, val score: Int)
 
     /** Cookie names that mean "this is the sign-in" for a site the person opened (a tracker's cookie never counts: see [suggest]). */
-    private val LOGIN_NAME = Regex("""(^|[_.\-])(sess|session|sessionid|sessionkey|sid|ssid|auth|authtoken|token|jwt|login|logged|sso|remember|rememberme|access|refresh|identity|account)([_.\-]|$)|session|auth""")
+    private val LOGIN_NAME = Regex("""sess|auth|(^|[_.\-])(sid|ssid|token|jwt|login|logged|sso|remember|rememberme|access|refresh|identity|account)([_.\-]|$)""")
 
     /** True for the name of a cookie that carries a sign-in. */
     fun looksLikeLogin(cookieName: String): Boolean {
