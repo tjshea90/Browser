@@ -24,7 +24,7 @@ The baseline moved between the runs: `fps_css` 58.9 -> 31.7, `late_pct` 0.6 % ->
 - Not answerable yet: ND4a (does the first start after an install still end by itself 14-35 s later, now on alpha115/116/117): the newest regular upload is from alpha114, 07:56Z. Possible reasons for no upload since: the owner was away; a private tab was open (the automatic send is held while one exists and for 2 minutes after: `LiveDiag`); or the Auto-tune's restarts of the process (the 2-minute send timer dies with each restart). The fix on the owner's side costs one tap: after a normal browsing session, Settings > Live diagnostics > Send now, with no private tab open.
 
 ## 3. What was changed (ND7b)
-- `Catalog.RETIRED` gets `fps30` and `fontations` (core `Catalog.kt`, test `OptimizerPartsTest` retired list still valid): the next Auto-tune run plans 17 experiments instead of 19 and does not spend 6 minutes on a setting that was rejected twice. Catalog VERSION stays 2: the verdicts of the other experiments are unchanged.
+- `Catalog.RETIRED` gets `fps30` and `fontations` (core `Catalog.kt`, test `OptimizerPartsTest` retired list still valid): the next Auto-tune run plans 17 experiments instead of 19 and does not spend its time on a setting that was rejected twice or can never run. Catalog VERSION stays 2: the verdicts of the other experiments are unchanged.
 - No default was changed: no number in either data set supports a different default. Said plainly: a change "because it feels like it" would be a guess on a tablet that has twice shown the defaults are the optimum for what the suite can measure.
 
 ## 4. What only the owner or the tablet can answer (re-listed)
