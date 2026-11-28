@@ -521,6 +521,51 @@ class MiniNavTest {
         assertTrue("address: ${rec.savedWords}", rec.savedWords.isEmpty())
     }
 
+    // KPV1 (owner 2026-11-28: "never learn anything for the keyboard when i am actively using a private tab ... like gboard incognito"): the moment the words are handed to the memory must not decide it
+
+    @Test fun aTextTypedInAPrivateTabIsNotLearnedEvenWhenARegularTabIsInFrontWhenItIsHandedOver() {
+        rec.privateTab = true
+        rec.field = null; nav.pressBarForTest(); idle(20)
+        for (ch in "kestrel") nav.pressKeyForTest(ch.toString())
+        rec.privateTab = false            // the person moved to a regular tab before pressing Go (the tab tray, the corner panel)
+        nav.pressKeyForTest("Go"); idle(50)
+        assertTrue("learned from a private tab: ${rec.savedWords}", rec.savedWords.isEmpty())
+        assertNull("nothing about the thumb or the shape either", rec.habit)
+    }
+
+    @Test fun aTextTypedInAPrivateFieldIsNotLearnedWhenTheKeyboardClosesInARegularTab() {
+        rec.privateTab = true
+        val f = FakeField(); openKeyboardWith(f, glide = true)
+        for (ch in "kestrel") nav.pressKeyForTest(ch.toString())
+        rec.privateTab = false
+        nav.closeKeyboard(); idle(50)
+        assertTrue("learned from a private tab: ${rec.savedWords}", rec.savedWords.isEmpty())
+    }
+
+    @Test fun theNextTextInARegularTabIsLearnedAgainSoPrivateUseIsNotSticky() {
+        rec.privateTab = true
+        rec.field = null; nav.pressBarForTest(); idle(20)
+        for (ch in "kestrel") nav.pressKeyForTest(ch.toString())
+        nav.pressKeyForTest("Go"); idle(50)
+        assertTrue(rec.savedWords.isEmpty())
+        rec.privateTab = false
+        val f = FakeField(); openKeyboardWith(f, glide = true)
+        for (ch in "kestrel") nav.pressKeyForTest(ch.toString())
+        nav.closeKeyboard(); idle(50)
+        assertTrue("a regular tab learns as before: ${rec.savedWords}", rec.savedWords.isNotEmpty() && rec.savedWords.last().contains("kestrel"))
+    }
+
+    @Test fun theStripSaysNothingIsLearnedOnlyWhileAPrivateTabIsInUse() {
+        rec.privateTab = false
+        val f = FakeField(); openKeyboardWith(f)
+        assertFalse(nav.privateNow())
+        rec.privateTab = true
+        assertTrue(nav.privateNow())
+        rec.privateTab = false
+        nav.closeKeyboard(); idle(20)
+        assertFalse(nav.privateNow())
+    }
+
     @Test fun wordsTypedIntoAFieldAreRememberedWhenTheKeyboardClosesAndNotCountedTwiceAfterGo() {
         val f = FakeField(); openKeyboardWith(f, glide = true)
         for (ch in "kestrel") nav.pressKeyForTest(ch.toString())
