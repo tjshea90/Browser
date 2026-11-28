@@ -53,7 +53,7 @@ class ClearDataFlow(
             for (h in open) visits[h] = (visits[h] ?: 0) + 1
             val ev = KeepSites.evidence(psl(), visits, bookmarkHosts(), found.cookies, found.storageFolders.flatMap { KeepSites.hostsOfStorageFolder(it) })
             val list = KeepSites.suggest(ev, store.kept, store.off)
-            log("clear.list ${found.line()} shown=${list.size} ticked=${list.count { it.ticked }}")
+            log("clear-list ${found.line()} shown=${list.size} ticked=${list.count { it.ticked }}")
             done(list)
         }
     }
@@ -105,7 +105,7 @@ class ClearDataFlow(
                 val sites = KeepSites.sitesToClear(psl(), hosts, protectedSites)
                 keptCount.set(req.keep.size)
                 partial.set(found.profiles == 0 || (!found.cookiesRead && found.storageFolders.isEmpty())) // the profile folder was not found or gave nothing: only the history and the open tabs were known
-                log("clear.sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
+                log("clear-sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
                 main {
                     begin(sites.size)
                     for (s in sites) clearer.baseDomain(s, siteKinds) { step() }

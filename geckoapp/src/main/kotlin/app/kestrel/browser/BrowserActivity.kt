@@ -3026,7 +3026,7 @@ open class BrowserActivity : Activity(), DockListener {
             io = { Io.exec(it) },
             main = { Io.main.post(it) },
             later = { ms, fn -> Io.main.postDelayed(fn, ms) },
-            log = { Health.log("clear", "flow", it) },
+            log = { Health.log("storage", "clear-flow", it) }, // layer "storage" is on the live-diagnostics whitelist: counts only, never a site name
         )
     }
 
