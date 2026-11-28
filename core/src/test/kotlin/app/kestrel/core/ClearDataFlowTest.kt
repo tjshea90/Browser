@@ -163,4 +163,15 @@ class ClearDataFlowTest {
         assertEquals(2, done)
         assertEquals("the saved list is not rewritten by an exit clear", setOf("claude.ai"), some.store.kept)
     }
+
+    @Test fun whenTheEnginesFolderCannotBeReadTheAnswerSaysSoAndKeptSitesAreStillNeverCleared() {
+        val r = Rig(scan = ProfileScan(emptyList(), emptyList(), 0, false))
+        r.run(req(keep = setOf("claude.ai")))
+        assertTrue(r.said!!, r.said!!.contains("could not be read"))
+        assertTrue(r.engine.sites.none { it.first == "claude.ai" })
+        assertTrue("the history and the open tabs are still cleared", r.engine.sites.any { it.first == "proton.me" })
+        val ok = Rig()
+        ok.run(req(keep = setOf("claude.ai")))
+        assertFalse(ok.said!!.contains("could not be read"))
+    }
 }

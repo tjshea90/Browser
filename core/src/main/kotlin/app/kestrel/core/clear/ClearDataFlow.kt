@@ -67,9 +67,11 @@ class ClearDataFlow(
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val said = ArrayList<String>()
         val keptCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val partial = java.util.concurrent.atomic.AtomicBoolean(false)
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
-            done("Cleared: " + said.joinToString(", ") + if (keptCount.get() > 0) " (kept ${keptCount.get()} ${if (keptCount.get() == 1) "site" else "sites"})" else "")
+            done("Cleared: " + said.joinToString(", ") + (if (keptCount.get() > 0) " (kept ${keptCount.get()} ${if (keptCount.get() == 1) "site" else "sites"})" else "") +
+                (if (partial.get()) ". The engine's own list of sites could not be read, so a site that is not in your history may keep a little data." else ""))
         }
         // every engine call is counted before it starts; the planning itself holds one count until the last call has been counted, so the answer comes once, after the last engine call
         val pending = java.util.concurrent.atomic.AtomicInteger(1)
@@ -102,6 +104,7 @@ class ClearDataFlow(
                 val protectedSites = KeepSites.protect(psl(), req.keep)
                 val sites = KeepSites.sitesToClear(psl(), hosts, protectedSites)
                 keptCount.set(req.keep.size)
+                partial.set(found.profiles == 0 || (!found.cookiesRead && found.storageFolders.isEmpty())) // the profile folder was not found or gave nothing: only the history and the open tabs were known
                 log("clear.sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
                 main {
                     begin(sites.size)
