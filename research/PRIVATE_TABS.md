@@ -44,3 +44,18 @@ Diagnostics now has a line "Private tabs: ..." (safety net ON / idle, how many l
 
 ## D. The standing rule for new code
 Anything that writes a file, a preference or a log line, or sends a request, from a place a page can reach, asks whether the tab is private first; a log line that names a site goes through `Health.log` (the safety net masks it), never to a file of its own. New persisted per-site data must be skipped or session-only for a private tab and have a test in the style of PrivateTabsTest (a canary site name that must not be found).
+
+## KPV1 (owner 2026-11-28): the keyboard learns NOTHING while a private tab is in use - audit and fix
+Owner, verbatim: "never learn anything for the keyboard when i am actively using a private tab. Only allow keyboard learning in regular tabs. Similar to gboard incognito mode".
+
+Gboard's incognito mode: the app sets `IME_FLAG_NO_PERSONALIZED_LEARNING` on a private field and the keyboard learns nothing from THAT field. Every path in Kestrel, audited 2026-11-28:
+| Path | How it is private | Proof |
+| :- | :- | :- |
+| a page's text field in a private tab (Kestrel G) | `KestrelGeckoView.onCreateInputConnection` sets the flag when `privateTab()` | `PrivateTabsTest` (source reading) |
+| address bar, Home search box, tab search, find in page, video rename | `pal.isPrivate` / always-on flag in `Toolbar`, `BottomDock`, `HomeView`, `Panels`, `VideoPanel` | `PrivateTabsTest` line 164 |
+| WebView build's page fields | `WebViewFactory` sets the flag | source |
+| Swoop (the owner's system keyboard) | honours the flag per field (`FieldInfo.learningAllowed`); nothing to do here | Keyboard repo |
+| the panel's own keyboard (MiniNav, both builds) | `learnAllowed()` before every learning call: typed words, kept glides, strip picks, undone words, the retyped shape, the thumb habit | `MiniNavTest.nothingIsLearnedInAPrivateTab...` (existing) |
+THE GAP found (panel keyboard only): `learnAllowed()` looked at the tab in front AT THE MOMENT the words were handed over (when the field changes, Go is pressed or the keyboard closes), not at the time of typing. Type in a private tab, move to a regular tab with the keyboard still open (tab tray, corner panel), press Go or close: the private words were learned. A page field was safe (its own flag is read at creation); the address bar was not.
+FIX (`MiniNav.typedPrivate`): the first key press (every key calls `syncField()` first) or learning call made while a private tab is in use LATCHES the typing session as private; nothing of it is learned later, whatever tab is in front by then. A new field or a reopened keyboard starts clean, so a regular tab learns again at once (not sticky). The strip of the panel keyboard says "Private tab: nothing is learned" while it holds (Gboard shows an incognito mark). Tests: `MiniNavTest.aTextTypedInAPrivateTabIsNotLearnedEvenWhenARegularTabIsInFrontWhenItIsHandedOver`, `...InAPrivateFieldIsNotLearnedWhenTheKeyboardClosesInARegularTab`, `theNextTextInARegularTabIsLearnedAgainSoPrivateUseIsNotSticky`, `theStripSaysNothingIsLearnedOnlyWhileAPrivateTabIsInUse`.
+Not provable from here: a third-party keyboard that ignores the flag (Gboard honours it; some keyboards do not); the owner's Swoop honours it.
