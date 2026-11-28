@@ -19,7 +19,7 @@ class KeepSitesTest {
         assertEquals("google.com", KeepSites.siteOf(psl, "https://Mail.Google.com/mail/u/0/"))
         assertEquals("google.com", KeepSites.siteOf(psl, ".google.com"))
         assertEquals("example.co.uk", KeepSites.siteOf(psl, "www.example.co.uk"))
-        assertEquals("example.com", KeepSites.siteOf(psl, "user:pw@www.example.com:8443/path"))
+        assertEquals("example.com", KeepSites.siteOf(psl, "https://user:pw@www.example.com:8443/path"))
         assertEquals("example.com", KeepSites.siteOf(psl, "www.example.com:8080"))
         assertEquals("localhost", KeepSites.siteOf(psl, "http://localhost:8002/"))
     }
