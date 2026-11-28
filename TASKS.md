@@ -1357,6 +1357,6 @@ Owner, verbatim: "1) review the diagnostics and auto tune diagnostics i sent and
   - [ ] CLR1a research how Brave / Chrome do it (research/CLEAR_DATA_KEEP_SITES.md): the important-sites list, what is kept (cookies, local storage, IndexedDB), what the engine API can do (GeckoView StorageController, WebExtension browsingData / cookies)
   - [ ] CLR1b engine part: "clear everything except these sites" for Kestrel G (and the WebView build where the engine allows it), tested
   - [ ] CLR1c the list of important sites: the sites the owner uses most + sites that look logged in (a session cookie), pre-ticked; the owner can untick / add
-- [ ] CLR2 (owner request 4) ONE "Clear browsing data" button inside History (like Brave): history, cookies and site data, cache in one dialog with a time range, and the keep-important-sites step from CLR1 always offered; Settings keeps its row and opens the same dialog
+- [~] CLR2 (owner request 4) ONE "Clear browsing data" button inside History (like Brave): history, cookies and site data, cache in one dialog with a time range, and the keep-important-sites step from CLR1 always offered; Settings keeps its row and opens the same dialog {claude/compassionate-lamport-ey0kf2 2026-11-28T21:25Z}
   - [ ] CLR2a History screen button + dialog (checkboxes: history, cookies and other site data, cached images and files, [downloads list]) with the keep-sites step
   - [ ] CLR2b ship (alpha118) per REL-STANDING, answer in plain words, say what was NOT run on the tablet
