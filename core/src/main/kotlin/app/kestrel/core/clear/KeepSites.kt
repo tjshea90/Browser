@@ -155,6 +155,34 @@ object KeepSites {
         return out
     }
 
+    /** What the person asked to clear (the panel's four boxes) and which sites to keep (registrable domains, already normalised; [offered] = every site the list showed). */
+    class Request(val history: Boolean, val siteData: Boolean, val cache: Boolean, val permissions: Boolean, val keep: Set<String>, val offered: Set<String>) {
+        /** Nothing was ticked: there is nothing to do. */
+        val nothing: Boolean get() = !history && !siteData && !cache && !permissions
+        /** The sites are cleared one by one (the kept ones skipped) only when there is something to keep. */
+        val keepsSites: Boolean get() = (siteData || permissions) && keep.isNotEmpty()
+    }
+
+    /**
+     * What to remember after a clear: the sites kept now ([kept] = the ticked ones) and the sites the planner offered ticked that the person UN-ticked ([off]: never auto-ticked again).
+     * [oldKept] / [oldOff] are what was stored before; [offered] is every site the list showed (a site the list did not show keeps its old state).
+     */
+    fun remember(oldKept: Set<String>, oldOff: Set<String>, offered: Set<String>, ticked: Set<String>): Pair<Set<String>, Set<String>> {
+        val kept = LinkedHashSet<String>()
+        for (k in oldKept) if (k !in offered) kept.add(k)
+        kept.addAll(ticked)
+        val off = LinkedHashSet<String>()
+        for (o in oldOff) if (o !in ticked) off.add(o)
+        for (o in offered) if (o !in ticked) off.add(o)
+        // a site that was never ticked and never kept does not need to be remembered as "off": only the ones that were suggested ticked matter, and those are in [offered]; cap the memory
+        val offCapped = off.toList().takeLast(300).toSet()
+        return kept.toList().takeLast(200).toSet() to offCapped
+    }
+
+    /** The stored form of a set of sites (a comma list; sites are plain domain names so no escaping is needed). */
+    fun encode(sites: Collection<String>): String = sites.joinToString(",")
+    fun decode(text: String?): Set<String> = if (text.isNullOrBlank()) emptySet() else text.split(',').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() && it.length < 120 }.toCollection(LinkedHashSet())
+
     // ---------------------------------------------------------------- reading what the engine keeps on disk
 
     /**
