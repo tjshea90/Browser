@@ -1,6 +1,5 @@
-package app.kestrel.browser
+package app.kestrel.core.clear
 
-import app.kestrel.core.clear.KeepSites
 import app.kestrel.core.filter.Psl
 
 /** What the engine is asked to clear: bits, so the flow does not depend on GeckoView's constants (the adapter maps them). */
@@ -20,6 +19,11 @@ interface SiteClearer {
 /** What was kept last time and which suggested sites the person un-ticked (the Prefs of the app, or a fake). */
 interface KeepStore { var kept: Set<String>; var off: Set<String> }
 
+/** What was found in the engine's profile folder (see the Gecko app's ProfileSites): the storage folder names and the cookie rows (never a cookie value). */
+class ProfileScan(val storageFolders: List<String>, val cookies: List<KeepSites.CookieRow>, val profiles: Int, val cookiesRead: Boolean) {
+    fun line(): String = "profiles=$profiles storage=${storageFolders.size} cookies=${cookies.size} cookiesRead=$cookiesRead"
+}
+
 /**
  * CLR1 + CLR2: "Clear browsing data" with the sites to keep. The engine (GeckoView 160) can clear everything or the data of one registrable domain, not "everything except": so the sites that hold data
  * are listed (the engine's profile folder, the history, the bookmarks, the open tabs), the kept ones (with the sites that belong with them, [KeepSites.related]) are dropped from the list, and the rest are
@@ -29,7 +33,7 @@ interface KeepStore { var kept: Set<String>; var off: Set<String> }
 class ClearDataFlow(
     private val store: KeepStore,
     private val clearer: SiteClearer,
-    private val profile: () -> ProfileSites.Found,
+    private val profile: () -> ProfileScan,
     private val historyVisits: () -> Map<String, Int>,
     private val bookmarkHosts: () -> List<String>,
     private val openHosts: () -> List<String>,
@@ -44,7 +48,7 @@ class ClearDataFlow(
     fun loadSites(done: (List<KeepSites.Choice>) -> Unit) {
         val open = openHosts()
         io {
-            val found = try { profile() } catch (e: Exception) { ProfileSites.Found(emptyList(), emptyList(), 0, false) }
+            val found = try { profile() } catch (e: Exception) { ProfileScan(emptyList(), emptyList(), 0, false) }
             val visits = HashMap<String, Int>(historyVisits())
             for (h in open) visits[h] = (visits[h] ?: 0) + 1
             val ev = KeepSites.evidence(psl(), visits, bookmarkHosts(), found.cookies, found.storageFolders.flatMap { KeepSites.hostsOfStorageFolder(it) })
@@ -90,7 +94,7 @@ class ClearDataFlow(
             step()
         } else if (siteKinds != 0) {
             io {
-                val found = try { profile() } catch (e: Exception) { ProfileSites.Found(emptyList(), emptyList(), 0, false) }
+                val found = try { profile() } catch (e: Exception) { ProfileScan(emptyList(), emptyList(), 0, false) }
                 val hosts = LinkedHashSet<String>()
                 hosts.addAll(KeepSites.hostsOf(found.storageFolders, found.cookies))
                 hosts.addAll(historyVisits().keys)
@@ -119,21 +123,3 @@ class ClearDataFlow(
     }
 }
 
-/** The GeckoView side of [SiteClearer]: the flags of the engine's StorageController. A call that throws or fails still answers, so a screen never waits for it. */
-class GeckoSiteClearer(private val storage: () -> org.mozilla.geckoview.StorageController) : SiteClearer {
-    private fun flags(kinds: Int): Long {
-        if (kinds and ClearKinds.EVERYTHING != 0) return org.mozilla.geckoview.StorageController.ClearFlags.ALL
-        var out = 0L
-        if (kinds and ClearKinds.SITE_DATA != 0) out = out or org.mozilla.geckoview.StorageController.ClearFlags.COOKIES or org.mozilla.geckoview.StorageController.ClearFlags.DOM_STORAGES or org.mozilla.geckoview.StorageController.ClearFlags.AUTH_SESSIONS
-        if (kinds and ClearKinds.PERMISSIONS != 0) out = out or org.mozilla.geckoview.StorageController.ClearFlags.SITE_SETTINGS
-        if (kinds and ClearKinds.CACHE != 0) out = out or org.mozilla.geckoview.StorageController.ClearFlags.ALL_CACHES
-        return out
-    }
-
-    private fun run(done: () -> Unit, call: () -> org.mozilla.geckoview.GeckoResult<Void>) {
-        try { call().accept({ done() }, { done() }) } catch (e: Throwable) { done() }
-    }
-
-    override fun all(kinds: Int, done: () -> Unit) = run(done) { storage().clearData(flags(kinds)) }
-    override fun baseDomain(site: String, kinds: Int, done: () -> Unit) = run(done) { storage().clearDataFromBaseDomain(site, flags(kinds)) }
-}

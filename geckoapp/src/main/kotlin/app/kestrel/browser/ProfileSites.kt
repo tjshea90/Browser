@@ -2,6 +2,7 @@ package app.kestrel.browser
 
 import android.database.sqlite.SQLiteDatabase
 import app.kestrel.core.clear.KeepSites
+import app.kestrel.core.clear.ProfileScan
 import java.io.File
 
 /**
@@ -11,10 +12,6 @@ import java.io.File
  * research/CLEAR_DATA_KEEP_SITES.md
  */
 object ProfileSites {
-    class Found(val storageFolders: List<String>, val cookies: List<KeepSites.CookieRow>, val profiles: Int, val cookiesRead: Boolean) {
-        fun line(): String = "profiles=$profiles storage=${storageFolders.size} cookies=${cookies.size} cookiesRead=$cookiesRead"
-    }
-
     /** The folders under [filesDir] that look like an engine profile (they hold `cookies.sqlite` or `storage/default`), at most 3 levels down. */
     fun profileDirs(filesDir: File): List<File> {
         val out = ArrayList<File>()
@@ -28,7 +25,7 @@ object ProfileSites {
         return out
     }
 
-    fun read(filesDir: File, scratch: File, nowSec: Long = System.currentTimeMillis() / 1000): Found {
+    fun read(filesDir: File, scratch: File, nowSec: Long = System.currentTimeMillis() / 1000): ProfileScan {
         val profiles = profileDirs(filesDir)
         val folders = ArrayList<String>()
         val cookies = ArrayList<KeepSites.CookieRow>()
@@ -38,7 +35,7 @@ object ProfileSites {
             val c = readCookies(File(p, "cookies.sqlite"), scratch, nowSec)
             if (c != null) { cookies.addAll(c); read = true }
         }
-        return Found(folders, cookies, profiles.size, read)
+        return ProfileScan(folders, cookies, profiles.size, read)
     }
 
     /**

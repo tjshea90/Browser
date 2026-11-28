@@ -51,6 +51,8 @@ import app.kestrel.browser.shield.Shields
 import app.kestrel.browser.ui.ErrorView
 import app.kestrel.browser.ui.FindBar
 import app.kestrel.browser.ui.ClearDataPanel
+import app.kestrel.core.clear.ClearDataFlow
+import app.kestrel.core.clear.KeepStore
 import app.kestrel.browser.ui.ListPanel
 import app.kestrel.browser.ui.MenuItemSpec
 import app.kestrel.browser.ui.NewTabPage
