@@ -54,43 +54,41 @@ class ClearDataFlow(
         }
     }
 
-    /** Runs the request; [done] gets the sentence to show. Call on the main thread. */
+    /** Runs the request; [done] gets the sentence to show (on the main thread). Call on the main thread. */
     fun perform(req: KeepSites.Request, done: (String) -> Unit) {
         if (req.nothing) { done("Nothing was ticked."); return }
         val (kept, off) = KeepSites.remember(store.kept, store.off, req.offered, req.keep)
         store.kept = kept; store.off = off
         val open = openHosts()
-        var steps = 0
-        val finished = BooleanArray(1)
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val said = ArrayList<String>()
-        var keptCount = 0
+        @Volatile var keptCount = 0
         fun finish() {
-            if (finished[0]) return
-            finished[0] = true
-            val what = said.joinToString(", ")
-            done("Cleared: $what" + if (keptCount > 0) " (kept $keptCount ${if (keptCount == 1) "site" else "sites"})" else "")
+            if (!finished.compareAndSet(false, true)) return
+            done("Cleared: " + said.joinToString(", ") + if (keptCount > 0) " (kept $keptCount ${if (keptCount == 1) "site" else "sites"})" else "")
         }
-        val pending = java.util.concurrent.atomic.AtomicInteger(0)
+        // every engine call is counted before it starts; the planning itself holds one count until the last call has been counted, so the answer comes once, after the last engine call
+        val pending = java.util.concurrent.atomic.AtomicInteger(1)
         fun step() { if (pending.decrementAndGet() <= 0) main { finish() } }
-        fun begin(n: Int) { pending.addAndGet(n); steps += n }
+        fun begin(n: Int) { pending.addAndGet(n) }
         later(20_000) { main { finish() } } // an engine call that never answers must not keep the screen waiting
 
         val siteKinds = (if (req.siteData) ClearKinds.SITE_DATA else 0) or (if (req.permissions) ClearKinds.PERMISSIONS else 0)
-        val everything = req.history && req.siteData && req.cache && req.permissions && !req.keepsSites
-        begin(1) // the planning below holds the barrier open until every engine call has been counted
-        if (everything) {
+        val siteWords = if (req.siteData && req.permissions) "cookies, site data and permissions" else if (req.siteData) "cookies and site data" else "site permissions"
+        if (req.history && req.siteData && req.cache && req.permissions && !req.keepsSites) {
             begin(1); clearer.all(ClearKinds.EVERYTHING) { step() }
-            said.add("everything")
-        } else {
-            if (req.cache) { begin(1); clearer.all(ClearKinds.CACHE) { step() }; said.add("cached files") }
-            if (siteKinds != 0 && !req.keepsSites) {
-                begin(1); clearer.all(siteKinds) { step() }
-                said.add(if (req.siteData) "cookies and site data" else "site permissions")
-            }
+            said.add("history, cookies, site data, permissions and cached files")
+            wipeHistory()
+            step()
+            return
         }
-        if (req.history) { wipeHistory(); if (!everything) said.add("history") else said.add("history") }
-        if (siteKinds != 0 && req.keepsSites) {
-            said.add(if (req.siteData) "cookies and site data" else "site permissions")
+        if (req.history) { wipeHistory(); said.add("history") }
+        if (siteKinds != 0) said.add(siteWords)
+        if (req.cache) { begin(1); clearer.all(ClearKinds.CACHE) { step() }; said.add("cached files") }
+        if (siteKinds != 0 && !req.keepsSites) {
+            begin(1); clearer.all(siteKinds) { step() }
+            step()
+        } else if (siteKinds != 0) {
             io {
                 val found = try { profile() } catch (e: Exception) { ProfileSites.Found(emptyList(), emptyList(), 0, false) }
                 val hosts = LinkedHashSet<String>()
@@ -102,11 +100,9 @@ class ClearDataFlow(
                 keptCount = req.keep.size
                 log("clear.sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
                 main {
-                    if (sites.isEmpty()) { step() } else {
-                        begin(sites.size)
-                        for (s in sites) clearer.baseDomain(s, siteKinds) { step() }
-                        step()
-                    }
+                    begin(sites.size)
+                    for (s in sites) clearer.baseDomain(s, siteKinds) { step() }
+                    step()
                 }
             }
         } else {
