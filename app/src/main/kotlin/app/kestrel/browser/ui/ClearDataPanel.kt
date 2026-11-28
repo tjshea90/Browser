@@ -99,6 +99,7 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
         sites.removeAllViews(); rows.clear(); offered = LinkedHashSet()
         if (list.isEmpty()) sites.addView(label(context, "No sites with saved data yet. Add one below to keep it next time.", 14f, pal.muted).apply { includeFontPadding = true; setPadding(context.dp(8), context.dp(8), 0, context.dp(8)) })
         for (c in list) { addSite(c.site, c.note, c.ticked); offered.add(c.site) }
+        refreshKeepBlock()
     }
 
     private fun addSite(site: String, note: String, ticked: Boolean) {
@@ -115,6 +116,7 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
         row.setOnClickListener { cb.toggle(); refreshKeepBlock() }
         sites.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         rows.add(SiteRow(site, cb))
+        refreshKeepBlock()
     }
 
     private fun addRow(): View {

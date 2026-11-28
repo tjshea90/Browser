@@ -44,7 +44,7 @@ class ClearDataPanelTest {
 
     private fun all(v: View, out: ArrayList<View> = ArrayList()): ArrayList<View> { out.add(v); if (v is ViewGroup) for (i in 0 until v.childCount) all(v.getChildAt(i), out); return out }
     private fun texts(p: View) = all(p).filterIsInstance<TextView>().filter { it !is EditText }.map { it.text.toString() }
-    private fun button(p: View, startsWith: String) = all(p).filterIsInstance<TextView>().first { it.text.toString().startsWith(startsWith) }
+    private fun button(p: View, startsWith: String) = all(p).filterIsInstance<TextView>().first { it.isClickable && it.text.toString().startsWith(startsWith) }
     private fun siteRow(p: View, site: String): View = all(p).filterIsInstance<TextView>().first { it.text.toString() == site }.parent.parent as View
     private fun checkOf(row: View) = all(row).filterIsInstance<CheckBox>().first()
 
