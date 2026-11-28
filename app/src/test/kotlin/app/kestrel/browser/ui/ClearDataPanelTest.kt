@@ -96,7 +96,7 @@ class ClearDataPanelTest {
         button(p, "Clear data").performClick()
         val r = h.cleared!!
         assertEquals(setOf("claude.ai"), r.keep)
-        assertTrue(r.siteData && r.cache)
+        assertTrue(r.siteData && r.cache); assertFalse("the history box was un-ticked", r.history)
         assertEquals("a second press while it works does nothing", 0, h.closed)
         h.answer!!("Cleared: cookies")
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -120,7 +120,8 @@ class ClearDataPanelTest {
         val h = Host(canKeep = false, list = listOf(KeepSites.Choice("claude.ai", "x", true, 60)))
         val p = panel(h)
         assertEquals(0, h.loads)
-        assertFalse("Stay signed in to these sites" in texts(p).filter { all(p).filterIsInstance<TextView>().first { v -> v.text.toString() == it }.isShown })
+        val head = all(p).filterIsInstance<TextView>().first { it.text.toString() == "Stay signed in to these sites" }
+        assertFalse("no keep list in a build whose engine cannot keep sites", head.isShown)
         assertTrue(p.request().keep.isEmpty())
     }
 
