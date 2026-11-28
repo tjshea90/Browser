@@ -1,13 +1,13 @@
-# CHECKPOINT 3677 — read me first, then TASKS.md
+# CHECKPOINT 3688 — read me first, then TASKS.md
 
-**Written:** 2026-11-28T21:37:59Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/compassionate-lamport-ey0kf2` · **builds on:** `d5e06934` (this checkpoint is the commit after it)
+**Written:** 2026-11-28T21:51:07Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/compassionate-lamport-ey0kf2` · **builds on:** `9f4d4165` (this checkpoint is the commit after it)
 
 ## Just done
-CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites + ClearDataFlow with fakes, ClearDataPanel, History 'Clear data' button, Settings row opens it, Gecko per-site clear via GeckoSiteClearer + ProfileSites reading the profile folder, clear-on-exit keeps saved sites; WebView build gets the panel without the keep list); KPV1 MiniNav typedPrivate latch + strip hint added (not yet tested)
+KPV1: MiniNav typedPrivate latch + strip hint + 4 tests (green); CLR1/CLR2: core KeepSites + ClearDataFlow + tests, ClearDataPanel + ListPanel Clear data button + tests, Gecko ProfileSites/GeckoSiteClearer/BrowserActivity wiring, WebView build panel without keep list; ND7: fps30+fontations retired from Auto-tune catalog; research/CLEAR_DATA_KEEP_SITES.md + research/ND7_DIAG_AUTOTUNE_2026-11-28.md + PRIVATE_TABS addendum written; full :core:test :app:testDebugUnitTest + :geckoapp compile green before the last small edits (partial-list note, log layer storage)
 
 ## Do this next
-1) write app tests: MiniNavTest private latch (word typed in private tab then tab switched to regular is not learned; same in regular is learned) + ClearDataPanel Robolectric test + ListPanel Clear data button; 2) run :app:testDebugUnitTest, :geckoapp compile, lint; 3) verify Gecko profile layout (files/mozilla/*.default/storage/default + cookies.sqlite) on the emulator or document as unproven; 4) research/CLEAR_DATA_KEEP_SITES.md + ND7 doc + fps30/fontations catalog fixes; 5) ship alpha118
+wait for full2.log EXIT (core tests + ClearDataPanelTest + lintDebug + gecko compile) then: tick ND7/KPV1/CLR1/CLR2 boxes in TASKS.md with evidence, bump geckoapp/build.gradle.kts to code 219 alpha118, bash tools/sync-ext-version.sh, write docs/handoff/ALPHA118_RELEASE_NOTE.txt, bash ship.sh gecko with the note, dispatch android.yml app=gecko full_build=true, wait, record-release
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites + Cle
 
 ## Last ten checkpoints
 ```
+  4b53309a ckpt 3677: CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites +
   c8129331 ckpt 3653: wrote the owner's four 2026-11-28 requests into TASKS.md (ND7 diag+autotune 
   6d686bca ckpt 3620: KBR40d DONE: Kestrel G alpha117 released and recorded (https://github.com/tj
   30c7bb83 ckpt 3616: keyboard link: the Kestrel keyboard engine is Swoop 0.7.0-alpha18 now (pin 0
@@ -25,8 +26,7 @@ CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites + Cle
   b2dc6b3f ckpt 3609: alpha116 (gecko code 217) gated green by ship.sh and DISPATCHED: android.yml
   7de7dd59 ckpt 3608: gated kestrel-g-v0.3.0-alpha116 (gecko code 217) and pushed it: handoff self
   72c084f5 ckpt 3606: pre-ship: alpha116: a small follow-up to alpha115 (alpha115, with the Proton
-  6a134cd1 ckpt 3604: ND6a-B/C in the tree (not released): Downloads screen 'Stopped' heading for 
 ```
 
-(23 automatic checkpoint(s) since the last deliberate one — the
+(10 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
