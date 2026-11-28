@@ -66,10 +66,10 @@ class ClearDataFlow(
         val open = openHosts()
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val said = ArrayList<String>()
-        @Volatile var keptCount = 0
+        val keptCount = java.util.concurrent.atomic.AtomicInteger(0)
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
-            done("Cleared: " + said.joinToString(", ") + if (keptCount > 0) " (kept $keptCount ${if (keptCount == 1) "site" else "sites"})" else "")
+            done("Cleared: " + said.joinToString(", ") + if (keptCount.get() > 0) " (kept ${keptCount.get()} ${if (keptCount.get() == 1) "site" else "sites"})" else "")
         }
         // every engine call is counted before it starts; the planning itself holds one count until the last call has been counted, so the answer comes once, after the last engine call
         val pending = java.util.concurrent.atomic.AtomicInteger(1)
@@ -101,7 +101,7 @@ class ClearDataFlow(
                 hosts.addAll(open)
                 val protectedSites = KeepSites.protect(psl(), req.keep)
                 val sites = KeepSites.sitesToClear(psl(), hosts, protectedSites)
-                keptCount = req.keep.size
+                keptCount.set(req.keep.size)
                 log("clear.sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
                 main {
                     begin(sites.size)
