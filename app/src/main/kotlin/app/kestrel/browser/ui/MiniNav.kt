@@ -169,6 +169,12 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     private var pageField: PageField? = null         // the page field the keys go into (null: the bar is the address / search bar)
     private var fieldIdentity = 0                // which field it is: another number means the text typed so far belongs to a field that is gone
     private var learnedText: String? = null      // the text whose words were already handed to the keyboard's memory (closing after Enter must not count them twice)
+    /**
+     * KPV1 (owner 2026-11-28, "never learn anything for the keyboard when i am actively using a private tab ... similar to gboard incognito mode"): set the moment anything is typed while a private tab is the one in use,
+     * and kept until the field or the keyboard session ends. Without it a word typed in a private tab could still be learned AFTER the person moved to a regular tab (the words of a typed text are handed to the memory
+     * when the field changes or the keyboard closes, and that moment looks at the tab in front THEN). Swoop (the system keyboard) decides per text field from the field's own flag, so it has no such window.
+     */
+    private var typedPrivate = false
     /** The keyboard is open and its keys go into a text field of the page. */
     val typesIntoPage: Boolean get() = keyboardShowing && pageField != null
     private var swoopOpenings = 0
@@ -299,6 +305,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         if (l.navSwoop(true)) { swoopUp = true; swoopOpenings++; barMode(); return }       // Swoop is the chosen keyboard: it floats over the page, the typing goes through Android's own path (and into Swoop's one memory)
         val f = l.navPageField()              // a text field of the page has focus: the keys go there, from an empty text (the address is not selected)
         pageField = f; fieldIdentity = f?.identity ?: 0; learnedText = null
+        typedPrivate = false; latchPrivate()
         if (f != null) { fieldOpenings++; lastFieldLabel = f.label } else addressOpenings++
         model.open(if (f != null) "" else address)
         model.smartText = f != null && !f.password            // R22: sentence capitals, a lone I, no spaces inside quotes and the automatic space after punctuation are for text fields of pages, never the address bar
@@ -321,6 +328,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         keys.reset()
         keyboardShowing = false
         pageField = null
+        typedPrivate = false
         keys.visibility = GONE
         applyGeometry()
         barMode()
@@ -741,12 +749,14 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
      */
     private fun syncField() {
         if (!keyboardShowing) return
+        latchPrivate() // before every key: a private tab in use now makes everything typed so far unlearnable, even if the tab changes before the words are handed over
         val f = l.navPageField()
         val was = pageField
         if (f == null && was == null) return
         if (f != null && was != null && f.identity == fieldIdentity) { pageField = f; return } // the same field (a fresh object: its type may have changed)
         if (was != null) { confirmGlide(); learnFromText() }
         pageField = f; fieldIdentity = f?.identity ?: 0
+        typedPrivate = false; latchPrivate() // a new field starts clean: what it is decides
         if (f != null) { fieldOpenings++; lastFieldLabel = f.label }
         learnedText = null
         model.open(if (f != null) "" else address)
@@ -784,12 +794,18 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         model.previousWord()?.let { glide?.retyped(it) }
     }
 
-    /** Nothing is learned from a private tab or a password field. */
+    /** Nothing is learned from a private tab or a password field (KPV1: not even later, once a private tab was in use for this text). */
     private fun learnAllowed(): Boolean {
-        if (l.navPrivateTab()) return false
+        latchPrivate()
+        if (typedPrivate) return false
         val f = pageField ?: return true
-        return !f.password && !f.privateTab
+        return !f.password
     }
+
+    /** True while the keyboard learns nothing because a private tab is in use (the strip says so, like Gboard's incognito mark). */
+    internal fun privateNow(): Boolean = typedPrivate || l.navPrivateTab() || pageField?.privateTab == true
+
+    private fun latchPrivate() { if (!typedPrivate && (l.navPrivateTab() || pageField?.privateTab == true)) typedPrivate = true }
 
     /** The words of the text (typed letter by letter or glided) go to the keyboard's memory, once per text. */
     private fun learnFromText() {
@@ -1625,7 +1641,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             val list = cands
             if (list.isEmpty()) {
                 val miss = now < noWordUntil
-                val msg = if (miss) "no word fits - try again" else if (model.symbols) "" else "slide over the letters to type a word"
+                val msg = if (miss) "no word fits - try again" else if (model.symbols) "" else if (privateNow()) "Private tab: nothing is learned" else "slide over the letters to type a word"
                 if (msg.isEmpty()) return
                 text.color = if (miss) pal.accent else pal.muted
                 text.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
