@@ -131,6 +131,13 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
 
     private fun say(event: String, text: String) { if (!priv) Health.log("inline", event, text) }
 
+    /** FL1b (owner 2026-11-30: "a flash of the last video which was playing when I load a new video"): the one surface is re-used for every film and keeps the size of the last picture; back to a point until the next film's shape is known. */
+    private fun shrinkSurface() {
+        val lp = surface.layoutParams as? LayoutParams ?: return
+        if (lp.width != 1 || lp.height != 1) { lp.width = 1; lp.height = 1; lp.gravity = Gravity.CENTER; surface.layoutParams = lp }
+        picW = 0; picH = 0
+    }
+
     // ---------------------------------------------------------------------------------------- start / stop
 
     /** Starts [url] over [box] (view pixels), [startMs] in. false = could not start (the caller uses the full-screen screen). [capH]: the tallest picture to choose (the box is small: 480 is plenty). */
@@ -141,6 +148,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
         gestures = null                                                            // (the rules are read from Settings again for every film)
         startedAt = SystemClock.uptimeMillis()
         place(box)
+        shrinkSurface()                                                            // FL1b: the last film's picture size must not be what the next film's first frame is drawn into
         var p: ExoPlayer? = null
         try {
             val built = PlayerFactory.create(context, url, headerLines)
@@ -230,7 +238,9 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
             if (priv) { NativePlayerActivity.lastUrl = ""; NativePlayerActivity.lastAlts = emptyList() } else { NativePlayerActivity.lastUrl = url; NativePlayerActivity.lastAlts = altsPlaying.map { it.url }; NativePlayerActivity.lastDurationMs = p.duration.let { d -> if (d == C.TIME_UNSET || d < 0L) 0L else d }; NativePlayerActivity.lastStoppedAt = SystemClock.uptimeMillis() }
             if (!priv) NativePlayerStats.last = "ended inside the page after ${(SystemClock.uptimeMillis() - startedAt) / 1000} s"
         } catch (e: Throwable) { /* gone */ }
+        try { p.clearVideoSurface() } catch (e: Throwable) { /* gone */ }          // FL1b: nothing of this film stays on the surface for the next one
         try { p.release() } catch (e: Throwable) { /* gone */ }
+        shrinkSurface()
         model.stop()
         keepScreenOn = false
         visibility = View.GONE
