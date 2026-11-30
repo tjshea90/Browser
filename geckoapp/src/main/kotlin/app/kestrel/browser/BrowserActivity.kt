@@ -1471,7 +1471,7 @@ open class BrowserActivity : Activity(), DockListener {
             if (geckoView.session !== s) {
                 val prevPrivate = geckoView.session?.let { ps -> tabs.firstOrNull { it.session === ps }?.isPrivateTab }   // PV1: whose last frame is still on the page view
                 geckoView.releaseSession(); geckoView.setSession(s)
-                CurtainRule.needed(tab.gecko.painted, prevPrivate, tab.isPrivateTab)?.let { curtainUp(tab, it) }
+                curtainUp(tab, CurtainRule.needed(tab.gecko.painted, prevPrivate, tab.isPrivateTab))   // FL1a: every swap of the page view hides the old tab's last frame
             }
         }
         val homeNow = homeShown(tab)
@@ -3338,8 +3338,8 @@ open class BrowserActivity : Activity(), DockListener {
         if (real && tab === restoringTab) {
             // the load ended (a page that never reported its first paint must not keep the preview up). The back cover (RX3-BK2) counts the end of the load as the paint and then still waits for the place: it never goes at the end of the load alone
             if (tab === backCover?.tab) backPainted("stop") else hideRestoring("page-stop")
-            if (tab === curtainTab) curtainDown("page-stop")
         }
+        if (real && tab === curtainTab) curtainDown("page-stop")   // FL1a: the curtain now outlasts 3 s (a slow link), so the end of the load must end it too (the old line sat inside the restore-overlay block)
         // A failed or blocked load is not a visit (typos and malware URLs would otherwise fill history and the top sites).
         if (!tab.isPrivateTab && tab.error == null && tab.url.startsWith("http")) { val u = withoutUserinfo(tab.url); val ti = tab.title; Io.exec { db?.recordVisit(u, ti) } }
         scheduleSave()
