@@ -51,7 +51,7 @@ class PersonalModel(private val capWords: Int = 6000, private val capPairs: Int 
         if (recency) { // the short memory: everything fades, this word was just used
             val it = recent.entries.iterator()
             while (it.hasNext()) { val e = it.next(); e.setValue(e.value * RECENT_FADE); if (e.value < 0.02f) it.remove() }
-            recent[w] = (recent[w] ?: 0f) + 1f
+            recent[w] = (recent[w] ?: 0f) + Math.min(1f, weight)          // (R33: a light lesson is a light recent use too)
         }
         if (words.size > capWords || pairs.size > capPairs || triples.size > capTriples) trim()
         if (total > DECAY_AT) decay()
@@ -63,6 +63,7 @@ class PersonalModel(private val capWords: Int = 6000, private val capPairs: Int 
     @Synchronized fun unlearn(prev: String?, word: String, weight: Float = 1f, prev2: String? = null) {
         val w = norm(word) ?: return
         if (weight <= 0f) return
+        recent.remove(w)                                                  // (R33: taken back: its short-term boost goes with it)
         val have = words[w] ?: return
         val take = Math.min(weight, have)
         if (have - take < 0.05f) words.remove(w) else words[w] = have - take

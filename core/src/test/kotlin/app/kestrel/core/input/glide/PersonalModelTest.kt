@@ -243,4 +243,17 @@ class PersonalModelTest {
         g.learn("big", "wield", 3f, "a", "world")
         assertTrue(g.stats.line(), g.stats.line().contains("1 corrections and 1 three-word phrases remembered"))
     }
+
+    // ------------------------------------------------------------------ R33: a kept look-alike must not feed itself
+
+    @Test fun aLightLessonIsALightRecentUseToo() {
+        val m = PersonalModel(); m.add(null, "ave", 0.1f)
+        val light = m.recentMass("ave", 1e9); val full = PersonalModel().also { it.add(null, "ave", 1f) }.recentMass("ave", 1e9)
+        assertTrue("0.1 of a use gives 0.1 of the recent boost: $light vs $full", Math.abs(light - full * 0.1) < full * 0.01)
+    }
+
+    @Test fun takingAWordBackRemovesItsShortTermBoostToo() {
+        val m = PersonalModel(); m.add(null, "ave", 1f); m.add(null, "ave", 1f)
+        assertTrue(m.recentMass("ave", 1e9) > 0.0); m.unlearn(null, "ave", 5f); assertEquals(0.0, m.recentMass("ave", 1e9), 0.0); assertEquals(0.0, m.unigramMass("ave", 1e9), 0.0)
+    }
 }

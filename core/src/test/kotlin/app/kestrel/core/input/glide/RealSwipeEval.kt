@@ -107,6 +107,7 @@ class RealSwipeEval {
         if (System.getenv("REAL_POST") == "1") postCorrection(sw, fit)
         if (System.getenv("REAL_DWELL") == "1") dwellStudy(its)
         if (System.getenv("REAL_CLASS") == "1") classStudy(its)
+        if (System.getenv("REAL_RARE") == "1") rareStudy(its)
         // the same swipes, only the words people use every day (the 5000 commonest of the list): what texting looks like (the corpus itself is encyclopaedia text full of names)
         val ranked = (0 until lex.size).sortedByDescending { lex.logProb(it) }.take(5000).toHashSet()
         val common = its.filter { it.lexId in ranked }
@@ -175,8 +176,17 @@ class RealSwipeEval {
             cur.add(s0)
         }
         if (cur.isNotEmpty()) chains.add(cur)
-        val tot = IntArray(margins.size * weights.size); val before = IntArray(margins.size * weights.size); val after = IntArray(margins.size * weights.size)
-        val mended = IntArray(margins.size * weights.size); val spoiled = IntArray(margins.size * weights.size); val changed = IntArray(margins.size * weights.size)
+        // R40: the weight rule ([CorrectionGuard]) swept on the same replay: "off" is the shipped R26a behaviour, the others refuse a reading that is more than the allowance rarer than the word on screen
+        // (name, minDrop of rule A, pair gain of rule B (0 = rule B off); a negative minDrop = no guard at all)
+        val guards = listOf(Triple("off", -1f, 0f), Triple("A1.5", 1.5f, 0f), Triple("A1.5+B5", 1.5f, 5f), Triple("A1.5+B3", 1.5f, 3f), Triple("A1.5+B7", 1.5f, 7f), Triple("A1.0+B5", 1.0f, 5f), Triple("A2.5+B5", 2.5f, 5f))
+        val n = margins.size * weights.size * guards.size
+        val tot = IntArray(n); val before = IntArray(n); val after = IntArray(n)
+        val mended = IntArray(n); val spoiled = IntArray(n); val changed = IntArray(n)
+        val detail = ArrayList<String>()
+        fun ln(text: String): Float { val id = lex.idOf(text); return if (id < 0) -20f else lex.logProb(id) }
+        fun pair(a: String, nid: Int): Float { val id = lex.idOf(a); return if (id < 0) Float.NaN else lex.bigramLogProb(id, nid) }
+        fun allowed(g: Triple<String, Float, Float>, oldText: String, newText: String, nid: Int): Boolean =
+            g.second < 0f || CorrectionGuard.allows(ln(oldText), ln(newText), pair(oldText, nid), pair(newText, nid), minDrop = g.second, pairGain = if (g.third > 0f) g.third else 1000f)
         var words = 0; var glided = 0
         for ((ci, chain) in chains.withIndex()) {
             if (ci >= maxChains) break
@@ -200,26 +210,31 @@ class RealSwipeEval {
                 if (nid < 0) continue
                 val ok0 = String(GlideLetters.keyOf(cands[0].text)) == a.truthKey
                 val pnext = Math.exp(lex.logProb(nid).toDouble())
+                val oldLn = ln(cands[0].text)
                 for ((wi, wt) in weights.withIndex()) {
                     val lnP = DoubleArray(cands.size) { i -> val cid = lex.idOf(cands[i].text); var pb = 0.0; if (cid >= 0) { val b = lex.bigramLogProb(cid, nid); if (!b.isNaN()) pb = Math.exp(b.toDouble()) }; Math.log(0.6 * pnext + 0.4 * pb) }
                     val tot2 = DoubleArray(cands.size) { i -> cands[i].score + wt * a.lm * lnP[i] }
-                    var best = 0; for (i in 1 until cands.size) if (tot2[i] > tot2[best]) best = i
-                    for ((mi, m) in margins.withIndex()) {
-                        val ix = wi * margins.size + mi
+                    for ((mi, m) in margins.withIndex()) for ((gi, g) in guards.withIndex()) {
+                        val ix = (wi * margins.size + mi) * guards.size + gi
+                        var best = 0; for (i in 1 until cands.size) if (allowed(g, cands[0].text, cands[i].text, nid) && tot2[i] > tot2[best]) best = i
                         tot[ix]++; if (ok0) before[ix]++
                         val pick = if (best != 0 && tot2[best] - tot2[0] > m) best else 0
                         val ok1 = String(GlideLetters.keyOf(cands[pick].text)) == a.truthKey
                         if (ok1) after[ix]++
-                        if (pick != 0) { changed[ix]++; if (!ok0 && ok1) mended[ix]++ else if (ok0 && !ok1) spoiled[ix]++ }
+                        if (pick != 0) {
+                            changed[ix]++; if (!ok0 && ok1) mended[ix]++ else if (ok0 && !ok1) spoiled[ix]++
+                            if (gi == 0 && mi == margins.indexOf(1f).coerceAtLeast(0) && wi == 0) detail.add("%s -> %s  (next %s)  drop %.1f  ln old %.1f new %.1f  pair old %.1f new %.1f  %s".format(cands[0].text, cands[pick].text, nx.onScreen, oldLn - ln(cands[pick].text), oldLn, ln(cands[pick].text), pair(cands[0].text, nid), pair(cands[pick].text, nid), if (!ok0 && ok1) "MENDED" else if (ok0 && !ok1) "SPOILED" else "neutral"))
+                        }
                     }
                 }
             }
         }
         println("POST words $words, glided $glided, chains ${chains.size}; judged words (a glided word with a next word on screen): ${tot[0]}")
-        for ((wi, wt) in weights.withIndex()) for ((mi, m) in margins.withIndex()) {
-            val ix = wi * margins.size + mi
-            println("POST weight %.1f margin %.1f: first-choice before %.2f%% after %.2f%% (%+.2f points); changed %d, mended %d, spoiled %d".format(wt, m, 100.0 * before[ix] / tot[ix], 100.0 * after[ix] / tot[ix], 100.0 * (after[ix] - before[ix]) / tot[ix], changed[ix], mended[ix], spoiled[ix]))
+        for ((wi, wt) in weights.withIndex()) for ((mi, m) in margins.withIndex()) for ((gi, g) in guards.withIndex()) {
+            val ix = (wi * margins.size + mi) * guards.size + gi
+            println("POST weight %.1f margin %.1f guard %-6s: first-choice before %.2f%% after %.2f%% (%+.2f points); changed %d, mended %d, spoiled %d".format(wt, m, g.first, 100.0 * before[ix] / tot[ix], 100.0 * after[ix] / tot[ix], 100.0 * (after[ix] - before[ix]) / tot[ix], changed[ix], mended[ix], spoiled[ix]))
         }
+        for (d in detail) println("POSTCHANGE $d")
     }
 
     /**
@@ -282,6 +297,8 @@ class RealSwipeEval {
     }
 
     private fun variants(): List<Pair<String, GlideParams>> = listOf(
+        "R29 phone (shipped)" to GlideParams.forPitchDp(keys.pitch, letterW = 0f), "R29 phone letterW .25" to GlideParams.forPitchDp(keys.pitch, letterW = 0.25f),
+        "R29 phone letterW .5" to GlideParams.forPitchDp(keys.pitch, letterW = 0.5f), "R29 phone letterW 1" to GlideParams.forPitchDp(keys.pitch, letterW = 1f),
         "lmW .25" to GlideParams(lmW = 0.25f), "lmW 1.0" to GlideParams(lmW = 1.0f),
         "lmA 0.75" to GlideParams(lmA = 0.75f), "lmA 3.0" to GlideParams(lmA = 3.0f),
         "shapeW 1.0" to GlideParams(shapeW = 1.0f), "shapeW 4.0" to GlideParams(shapeW = 4.0f),
@@ -314,6 +331,44 @@ class RealSwipeEval {
         "shape.75 visit5 len1.09" to GlideParams(shapeW = 0.75f, visitCap = 5f, lengthExpect = 1.09f, lengthSigmaLow = 0.13f, lengthSigmaHigh = 0.20f),
         "shape1 visit5 len1.09 end2" to GlideParams(shapeW = 1f, visitCap = 5f, endW = 2f, lengthExpect = 1.09f, lengthSigmaLow = 0.13f, lengthSigmaHigh = 0.20f)
     )
+
+    /**
+     * R32e (owner 2026-11-24: "make it better at not predicting rare words such as fur or ave when I'm typing common words like for and and"). What the shipped decoder does with real swipes when its first choice is much RARER (in the
+     * contextual prior the decoder itself uses) than another of its three guesses, and what "prefer the common word when the scores are close" would do: for each rule (the first choice is at least G nats less probable than a
+     * guess whose score is within M cost units) how many glides flip, how many of them were mended (the common guess is what was meant) and how many spoiled (the rare first choice was right). Also the confusions of the owner's words.
+     */
+    private fun rareStudy(its: List<Item>) {
+        val dec = GlideDecoder(keys, GlideParams.forPitchDp(keys.pitchDp))
+        class Row(val word: String, val key: String, val c: List<GlideCandidate>, val everyday: Boolean)
+        val top = (0 until lex.size).sortedByDescending { lex.logProb(it) }.take(5000).toHashSet()
+        val rows = ArrayList<Row>()
+        for (it in its) { val c = dec.decode(it.xs, it.ys, it.xs.size, listOf(lex), it.prev, 3); if (c.isNotEmpty()) rows.add(Row(it.word, it.key, c, it.lexId in top)) }
+        fun ok(c: GlideCandidate, r: Row) = String(GlideLetters.keyOf(c.text)) == r.key
+        println("RARE rows=${rows.size} everyday=${rows.count { it.everyday }} top1=%.1f%% top3=%.1f%%".format(100.0 * rows.count { ok(it.c[0], it) } / rows.size, 100.0 * rows.count { r -> r.c.any { ok(it, r) } } / rows.size))
+        for (scope in listOf("all", "everyday")) {
+            val rs = if (scope == "all") rows else rows.filter { it.everyday }
+            for (g in listOf(2f, 3f, 4f, 6f)) {
+                val line = StringBuilder("RARE $scope G=$g n=${rs.size}:")
+                for (m in listOf(0.5f, 1f, 2f, 3f, 5f, 8f)) {
+                    var mended = 0; var spoiled = 0; var flips = 0
+                    for (r in rs) {
+                        val c0 = r.c[0]; var pick = 0
+                        for (j in 1 until r.c.size) { val cj = r.c[j]; if (cj.prior - r.c[pick].prior >= g && c0.score - cj.score <= m) pick = j }
+                        if (pick != 0) { flips++; val cp = r.c[pick]; if (ok(cp, r)) { if (!ok(c0, r)) mended++ } else if (ok(c0, r)) spoiled++ }
+                    }
+                    line.append("  M=$m flips=$flips +$mended -$spoiled (net ${mended - spoiled})")
+                }
+                println(line)
+            }
+        }
+        val mine = listOf("and", "for", "the", "or", "to", "of", "in", "it", "is", "that", "you", "was")
+        for (w in mine) {
+            val rs = rows.filter { it.word == w }; if (rs.isEmpty()) continue
+            val wrong = rs.filter { !ok(it.c[0], it) }.groupingBy { it.c[0].text }.eachCount().entries.sortedByDescending { it.value }.take(6)
+            println("RARE word '$w': n=${rs.size} first=%.1f%% top3=%.1f%%; first choice wrong -> ".format(100.0 * rs.count { ok(it.c[0], it) } / rs.size, 100.0 * rs.count { r -> r.c.any { ok(it, r) } } / rs.size) + wrong.joinToString(" ") { it.key + ":" + it.value })
+        }
+        println("RARE ln prior of owner's words in this list: " + listOf("and", "for", "ave", "fur", "fir", "access", "the", "there", "or", "our", "out", "make", "maggie").joinToString("  ") { w -> w + "=" + lex.idOf(w).let { id -> if (id < 0) "n/a" else "%.1f".format(lex.logProb(id)) } })
+    }
 
     /** Where the real misses come from: words the list lacks, candidate recall, ranking misses (more / less common than the word meant), examples. */
     private fun diagnose(sw: List<RealSwipe.Swipe>, its: List<Item>) {

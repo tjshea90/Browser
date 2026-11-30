@@ -38,6 +38,8 @@ import app.kestrel.core.input.BackspaceRepeat
 import app.kestrel.core.input.MiniKeyboardModel
 import app.kestrel.core.input.TextEdit
 import app.kestrel.core.input.glide.GlideKeys
+import app.kestrel.core.input.glide.GlideLearning
+import app.kestrel.core.input.glide.KeptGlide
 import app.kestrel.core.input.glide.GlideResult
 import app.kestrel.core.input.glide.GlideTyping
 import app.kestrel.core.input.glide.LearnedExport
@@ -150,6 +152,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     private var pendingGuessed: String? = null  // the word the person picked INSTEAD of this guess: the correction that is learned when the picked word is kept
     private var lastDeleted: String? = null     // the glided word that was just deleted: the word that is kept next may be what they meant instead
     private var deletedAt = 0L                  // when it was deleted: a glide a few seconds later that gives the same word first again is a retry, so that word moves to second place
+    private var pendingSerial = 0               // which decode gave the pending word (the shared learning rule compares it with what the engine would have said without learning)
     private var pendingWeight = 1f              // 3 when the person CHOSE it from the strip: learned (like a kept glide) only when the next thing is not a Backspace
     private var lastGlidePrev: String? = null   // the word before the glide that is being decoded
     private var lastGlidePrev2: String? = null  // and the one before that
@@ -440,7 +443,8 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     private fun startGlideEngine() {
         if (!glideOn) return
         if (glide == null) {
-            glide = glideFactory?.invoke() ?: GlideTyping({ try { context.assets.open("glide/en.klx").use { it.readAllSized() } } catch (e: Exception) { null } }, glideExec, loadPersonal = { l.navGlideLearned() }, savePersonal = { l.navGlideLearnedSave(it) }, previewExecutor = previewExec)
+            glide = glideFactory?.invoke() ?: GlideTyping({ try { context.assets.open("glide/en.klx").use { it.readAllSized() } } catch (e: Exception) { null } }, glideExec, loadPersonal = { l.navGlideLearned() }, savePersonal = { l.navGlideLearnedSave(it) }, previewExecutor = previewExec,
+                loadShape = { try { context.assets.open("glide/swipe_encoder.bin").use { it.readAllSized() } } catch (e: Exception) { null } }).also { it.shapeModel = true }      // R40-6: the same trained shape network as Swoop reads glides with (one engine, one network; docs/KEYBOARD-LINK.md)
             ownWords = UserWords.parse(l.navGlideWords())
         }
         prepareGlide()
@@ -478,13 +482,9 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         val w = pendingWord ?: return
         pendingWord = null
         val g = glide ?: return
-        g.stats.onKept()
-        if (learnAllowed()) g.accepted(w) { h -> post { l.navGlideHabitChanged(h) } }   // PV1: not even where the thumb lands is learned in a private tab
-        if (learnAllowed()) {
-            // kept: the keyboard hears it (a word the person chose, or one that replaced a deleted one, counts more); a correction remembers what it was picked over (a pick) or put in the place of (a deletion)
-            val guessed = pendingGuessed ?: if (afterUndo) lastDeleted else null
-            g.learn(pendingPrev, w, maxOf(pendingWeight, if (afterUndo) 3f else 1f), pendingPrev2, guessed?.takeIf { it != w }, if (pendingGuessed != null) 1f else 0.5f, fromGlide = true, afterUndo = afterUndo)
-        }
+        // R40-6 (owner: "the built in keyboard in the browser is identical at all times to swoop and everything it learned"): ONE learning rule for both keyboards, in the engine (core GlideLearning): a glide that merely stays is a
+        // light lesson when its word is rare (so "ave", "access", "yo", "Maggie" cannot feed themselves), a word the person picked counts three times and takes back what the wrong first guess had earned. PV1: nothing in a private tab.
+        GlideLearning.confirm(g, KeptGlide(w, pendingPrev, pendingPrev2, pendingWeight, pendingGuessed, afterUndo, lastDeleted, serial = pendingSerial), learnAllowed()) { h -> post { l.navGlideHabitChanged(h) } }
         pendingWeight = 1f; pendingGuessed = null
         afterUndo = false
     }
@@ -513,7 +513,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         val before = model.text
         model.commitGlide(best.text)
         pageField?.let { sendEdit(it, before) }
-        pendingWord = best.text; pendingWeight = 1f; pendingGuessed = null
+        pendingWord = best.text; pendingWeight = 1f; pendingGuessed = null; pendingSerial = res.serial
         topGuess = best.text
         pendingPrev = lastGlidePrev; pendingPrev2 = lastGlidePrev2
         showGlideStrip(cands.map { it.text })
