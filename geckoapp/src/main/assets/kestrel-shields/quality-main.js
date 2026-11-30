@@ -6,6 +6,7 @@
 // the constructor is a Proxy of the original (statics, prototype and instanceof still work). It never calls a player: only quality.js does, and only while a film is full screen under Kestrel's controls.
 // Firefox only (Proxy, Reflect, accessors on window): the extension runs nowhere else. Every step is inside try/catch: a failed hook leaves the page exactly as it was.
 (function () {
+  if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
   try {
     if (window.__kstQM) return;
     if (typeof Proxy !== 'function' || typeof Reflect !== 'object') return;
