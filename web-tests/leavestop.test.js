@@ -16,19 +16,21 @@ before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser.close(); });
 
 const LINKS = '<a id="plain" href="/b">b</a><a id="blank" href="/b" target="_blank">b</a><a id="dl" href="/b" download>b</a><a id="hash" href="/a#x">x</a><a id="mail" href="mailto:a@b.example">m</a>' +
-  '<a id="handled" href="/b">h</a><video id="v" muted loop></video><a id="self" href="/b" target="_self">s</a><a id="off" href="/b">o</a>';
+  '<a id="handled" href="/b">h</a><video id="v" muted loop></video><a id="self" href="/b" target="_self">s</a><a id="off" href="/b">o</a>' +
+  '<form id="f" action="/b" method="get"><input name="q" value="x"><button id="go" type="submit">go</button></form><form id="fb" action="/b" target="_blank"><button id="gob" type="submit">x</button></form>' +
+  '<form id="fh" action="/b"><button id="goh" type="submit">h</button></form>';
 
 /** A page at https://site.example/a with the links above; [bkm] is what the fake background page answers to {k:'bkm'} (1 = Instant Back on). window.stop is counted. */
 async function site(bkm) {
   const context = await browser.newContext({ hasTouch: false, viewport: { width: 400, height: 700 } });
-  await context.route('https://**/*', (r) => r.fulfill({ contentType: 'text/html', headers: { 'cache-control': 'no-store' }, body: '<!doctype html><html><head><title>t</title></head><body>' + LINKS + '<script>document.getElementById("handled").addEventListener("click", function (e) { e.preventDefault(); });</script></body></html>' }));
+  await context.route('https://**/*', (r) => r.fulfill({ contentType: 'text/html', headers: { 'cache-control': 'no-store' }, body: '<!doctype html><html><head><title>t</title></head><body>' + LINKS + '<script>document.getElementById("handled").addEventListener("click", function (e) { e.preventDefault(); });document.getElementById("fh").addEventListener("submit", function (e) { e.preventDefault(); });</script></body></html>' }));
   const page = await context.newPage();
   await page.addInitScript((cfg) => {
     window.__msgs = []; window.__stops = 0;
     const note = (f) => { try { const o = JSON.parse(sessionStorage.getItem('kst') || '{"stops":0,"ph":[]}'); f(o); sessionStorage.setItem('kst', JSON.stringify(o)); } catch (e) { /* none */ } };
     const real = window.stop.bind(window);
     window.stop = function () { window.__stops++; note((o) => { o.stops++; }); return real(); };
-    window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); if (m.k === 'ph') note((o) => { o.ph.push(m); }); if (m.k === 'bkm') return Promise.resolve(cfg.bkm); return Promise.resolve(undefined); } } };
+    window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); if (m.k === 'ph') note((o) => { o.ph.push(m); }); if (m.k === 'bkm') return cfg.bkm === 'late' ? new Promise(function () {}) : Promise.resolve(cfg.bkm);   // 'late': the app has not answered yet return Promise.resolve(undefined); } } };
   }, { bkm });
   await page.addInitScript({ content: CONTENT });
   await page.goto('https://site.example/a');
@@ -85,4 +87,35 @@ test('PERF14: the pagehide report carries st=1 when the stop was used and st=0 w
   await Promise.all([off.waitForURL('https://site.example/b'), off.click('#plain')]);
   const b = (await saved(off)).ph;
   assert.ok(b.length >= 1 && b[b.length - 1].st === 0, JSON.stringify(b));
+});
+
+// NAV1 (owner 2026-12-01: "If i click a link or press back or do anything that is meant to load a different page, immediately stop loading the current page and go to the next page as quick as possible").
+test('NAV1: a form the person sends stops the unfinished loads once, and the form still opens the next page', async () => {
+  const page = await site(1);
+  await Promise.all([page.waitForURL('https://site.example/b?q=x'), page.click('#go')]);
+  assert.equal(page.url(), 'https://site.example/b?q=x', 'the form navigation was not cancelled by the stop');
+  assert.equal((await saved(page)).stops, 1, 'one stop for the submit');
+});
+
+test('NAV1: never for a form the page handled, a form for a new tab, with Instant Back off, or after the page already stopped once', async () => {
+  const handled = await site(1);
+  await handled.click('#goh');
+  assert.equal(await stops(handled), 0, 'a form the page handled itself');
+  const blank = await site(1);
+  await blank.click('#gob').catch(() => {});
+  assert.equal(await stops(blank), 0, 'a form that opens another tab');
+  const off = await site(0);
+  await Promise.all([off.waitForURL('https://site.example/b?q=x'), off.click('#go')]);
+  assert.equal((await saved(off)).stops, 0, 'Instant Back off');
+  const twice = await site(1);
+  await twice.evaluate(() => { document.getElementById('plain').addEventListener('click', function (e) { e.preventDefault(); }, true); });   // the page stays: only the stops are counted
+  await twice.evaluate(() => { document.getElementById('f').addEventListener('submit', function (e) { e.preventDefault(); }, true); });
+  await twice.click('#go');
+  assert.equal(await stops(twice), 0, 'a submit that something in the page cancelled first does not stop');
+});
+
+test('NAV1: a tap in the first moments of a page, before the app has answered, stops the old page too (ON until the app says otherwise)', async () => {
+  const early = await site('late');
+  await Promise.all([early.waitForURL('https://site.example/b'), early.click('#plain')]);
+  assert.equal((await saved(early)).stops, 1, 'the default is ON');
 });
