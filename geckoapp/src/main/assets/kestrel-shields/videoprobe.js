@@ -6,6 +6,7 @@
 // (none / blob: a script-made MediaSource / hls / dash / http: the kind, NEVER the address) and whether it is the top page or a frame. The background page checks them again and the app adds the site. Runs in every
 // frame at document_start; a few capture listeners, nothing else. Conservative ES5. Tested in headless Chromium by web-tests/videoprobe.test.js.
 (function () {
+  if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
   try {
     if (window.__kstVP) return;
     if (typeof browser === 'undefined' || !browser || !browser.runtime) return;

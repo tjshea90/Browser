@@ -16,6 +16,7 @@
 // Tested in headless Chromium against mock players that use the class names above (web-tests/players.test.js). A real ad could not be had from the sandbox: what a real ad does is unverified until the owner's Diagnostics
 // line "Other players' ads" shows ads skipped.
 (function () {
+  if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
   try {
     if (window.__kstPL) return;
     if (typeof browser === 'undefined' || !browser || !browser.runtime) return;

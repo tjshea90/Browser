@@ -6,6 +6,7 @@
 //   this file  --  document event __kst_sl_ready_v1 (so content.js can send again if it spoke first)  and  __kst_sl_n_v1 "<calls run>:<calls that threw>"  -->  content.js
 // The names are the canonical ones of core/filter/ScriptletRules.kt (aliases are folded there). Tested in headless Chromium by web-tests/scriptlets.test.js (plain DOM and JS: the same in Gecko).
 (function () {
+  if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
   var EVENT = '__kst_sl_v1', READY = '__kst_sl_ready_v1', REPORT = '__kst_sl_n_v1';
   try {
     if (typeof browser !== 'undefined' && browser && browser.runtime) return; // RX3-G1: declared in the manifest as well; a copy that ever ran in the isolated world (extension API present) must do nothing there

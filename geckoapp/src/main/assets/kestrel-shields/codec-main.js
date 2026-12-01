@@ -19,6 +19,7 @@
 // content script (an event with numbers and a short word, never an address), which relays it to Diagnostics. Conservative ES5, nothing runs until a player asks.
 // Tested in headless Chromium by web-tests/codec.test.js (the logic is plain DOM and the same in Gecko).
 (function () {
+  if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
   var CFG_EVENT = '__kst_codec_cfg_v1', REP_EVENT = '__kst_codec_rep_v1', READY_EVENT = '__kst_codec_ready_v1';
   try {
     if (typeof browser !== 'undefined' && browser && browser.runtime) return; // declared in the manifest as MAIN world; a copy that ever ran in the isolated world (extension API present) must do nothing there
