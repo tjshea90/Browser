@@ -1692,7 +1692,9 @@ open class BrowserActivity : Activity(), DockListener {
         if (now - lastLeaveShotAt < 1500) return // a chain of redirects or quick taps: one picture is enough
         lastLeaveShotAt = now
         Health.log("tabs", "leave-shot", "tab=${tab.id} from=${if (tab.isPrivateTab) "private tab" else UrlParts.hostOf(tab.url)}")
-        captureThumb(tab, forBack = true)
+        // NAV1: the engine waits for the app's answer to onLoadRequest before it starts the next page, and the picture is a read-back from the compositor (a call that held the UI thread for seconds on a busy page): the
+        // answer goes first and the picture is taken the moment this call has returned (the page on screen is still the old one: the next page cannot paint before its first byte has arrived).
+        Io.main.post { captureThumb(tab, forBack = true) }
     }
 
     // ---------------------------------------------------------------- RX3-Y2: the YouTube ad skipper's numbers (youtube.js reports differences; never an address; private tabs are dropped before)
