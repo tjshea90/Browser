@@ -141,7 +141,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
                 return GeckoResult.fromValue(deny)
             }
             if (request.target == NavigationDelegate.TARGET_WINDOW_CURRENT && a.dangerousDocument(tab, url)) return GeckoResult.fromValue(deny)
-            if (request.target == NavigationDelegate.TARGET_WINDOW_CURRENT) { a.leavingPage(tab, url); a.noteMainFrame(tab, url) }
+            if (request.target == NavigationDelegate.TARGET_WINDOW_CURRENT) { a.leavingPage(tab, url); a.noteMainFrame(tab, url); tab.gecko.loadRequestAt = android.os.SystemClock.uptimeMillis() }
             return GeckoResult.fromValue(allow)
         }
         // about:, blob:, data:, javascript:, view-source: and the engine's own schemes are the engine's business; everything else (mailto:,
@@ -196,6 +196,9 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
     override fun onPageStart(session: GeckoSession, url: String) {
         lastStartUrl = url
         tab.gecko.pageStartedAt = android.os.SystemClock.uptimeMillis(); tab.gecko.pageStartUrl = url // RX4-X2
+        // NAV1: how long the next page took to START after the engine asked the app (a tap on a link): the part of "I tapped and nothing happened" that the app and the engine's own busy page cause. A number only; no address; nothing for a private tab.
+        val asked = tab.gecko.loadRequestAt; tab.gecko.loadRequestAt = 0L
+        if (asked != 0L && !tab.isPrivateTab) { val gap = tab.gecko.pageStartedAt - asked; if (gap in 0..20_000L) { Health.count("nav.askToStart"); Health.log("nav", "ask-to-start", "$gap ms") } }
         if (a.isCurrentTab(tab)) app.kestrel.browser.download.DownloadController.pageLoading(true) // downloads step aside while this page loads
         app.kestrel.browser.diag.PageTimes.start(tab, url, tab.isPrivateTab)
         app.kestrel.browser.PageProfiler.pageStarted(tab)                       // ND1d
