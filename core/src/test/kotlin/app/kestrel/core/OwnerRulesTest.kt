@@ -843,6 +843,30 @@ class OwnerRulesTest {
         assertTrue("the leave-stop web tests have their own file", java.io.File("../web-tests/leavestop.test.js").exists() || java.io.File("web-tests/leavestop.test.js").exists())
     }
 
+    /**
+     * NAV1 (owner 2026-12-01: "If i click a link or press back or do anything that is meant to load a different page, immediately stop loading the current page and go to the next page as quick as possible"):
+     * every load the APP starts stops the page that is still loading first, in the order stop then load; the page's own taps (links, forms) are stopped by content.js; the app NEVER calls stop from the engine's
+     * "may I load this" answer (a stop there would cancel the next page too).
+     */
+    @Test fun nav1TheAppStopsTheLoadingPageBeforeItAsksForAnotherOne() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val load = act.substring(act.indexOf("private fun loadUrl(tab: Tab"), act.indexOf("private fun retry(tab: Tab)"))
+        assertTrue("the address load reads the loading state BEFORE it marks the tab as loading, and stops before it loads", load.indexOf("LeaveRule.stopBeforeAddress(tab.session != null, tab.loading)") in 0 until load.indexOf("tab.loading = true") &&
+            load.indexOf("if (stopOld) stopLeaving(tab, \"address\")") in 0 until load.indexOf("s.loadUri(url)"))
+        val step = act.substring(act.indexOf("private fun historyStep(t: Tab, delta: Int)"), act.indexOf("internal fun navStopAnswered"))
+        assertTrue("Back and Forward stop first (never inside a quick series: core LeaveRule), then step", step.contains("LeaveRule.stopBeforeHistoryStep(") && step.indexOf("stopLeaving(t,") in 0 until step.indexOf("t.session?.goBack()") && step.contains("t.session?.goForward()"))
+        assertTrue("the https swap stops first too", act.contains("Io.main.post { if (stopOld) stopLeaving(tab, \"swap\"); tab.session?.loadUri(url) }"))
+        assertTrue("the stop is the engine's own, counted by reason and noted once; a private tab leaves nothing", act.contains("try { s.stop() } catch (e: Exception) { return }") && act.contains("if (!t.isPrivateTab) { Health.count(\"nav.stop.\$why\"); Health.log(\"nav\", \"stop-before\", \"why=\$why\") }"))
+        assertTrue("the leave picture is taken after the answer to the engine, not before it", act.contains("Io.main.post { captureThumb(tab, forBack = true) }"))
+        val td = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt")
+        assertTrue("the engine's answer to OUR stop does not run the end-of-page work, and a watchdog ends 'loading' if no page starts", td.contains("LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) { a.navStopAnswered(tab); return }") && act.contains("t.gecko.pageStartedAt < stamp && t.loading"))
+        assertTrue("NEVER a stop from the engine's load request (it would cancel the next page as well)", !td.contains("stopLeaving(") && !Regex("""session\.stop\(\)""").containsMatchIn(td))
+        assertTrue("how long the next page took to start is measured (a number, no address, no private tab)", td.contains("Health.log(\"nav\", \"ask-to-start\"") && td.contains("if (asked != 0L && !tab.isPrivateTab)"))
+        val c = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        assertTrue("the page's own stop is ON until the app says otherwise and a form the person sends stops too", c.contains("var stopOnLeave = true, didStop = false;") && c.contains("window.addEventListener('submit', function (e) {") && c.contains("e.isTrusted !== true || e.defaultPrevented"))
+        assertTrue("the web tests for it exist", java.io.File("../web-tests/leavestop.test.js").readText().contains("NAV1: a form the person sends stops") || java.io.File("web-tests/leavestop.test.js").readText().contains("NAV1: a form the person sends stops"))
+    }
+
     /** PERF12 (owner 2026-11-23: "Look at the latest diagnostics and see if anything can be improved"): cut-short loads, loops, the quieter journal, the attach beacon, the extension version. */
     @Test fun perf12TheDiagnosticsSayWhatReallyHappened() {
         val td = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt")
