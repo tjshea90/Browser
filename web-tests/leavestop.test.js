@@ -30,7 +30,7 @@ async function site(bkm) {
     const note = (f) => { try { const o = JSON.parse(sessionStorage.getItem('kst') || '{"stops":0,"ph":[]}'); f(o); sessionStorage.setItem('kst', JSON.stringify(o)); } catch (e) { /* none */ } };
     const real = window.stop.bind(window);
     window.stop = function () { window.__stops++; note((o) => { o.stops++; }); return real(); };
-    window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); if (m.k === 'ph') note((o) => { o.ph.push(m); }); if (m.k === 'bkm') return cfg.bkm === 'late' ? new Promise(function () {}) : Promise.resolve(cfg.bkm);   // 'late': the app has not answered yet return Promise.resolve(undefined); } } };
+    window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); if (m.k === 'ph') note((o) => { o.ph.push(m); }); if (m.k === 'bkm') return cfg.bkm === 'late' /* the app has not answered yet */ ? new Promise(function () {}) : Promise.resolve(cfg.bkm); return Promise.resolve(undefined); } } };
   }, { bkm });
   await page.addInitScript({ content: CONTENT });
   await page.goto('https://site.example/a');
