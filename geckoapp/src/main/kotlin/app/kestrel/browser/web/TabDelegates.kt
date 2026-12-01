@@ -218,6 +218,9 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         val tookMs = app.kestrel.browser.diag.PageTimes.stop(tab, (0 until 4).sumOf { tab.blocked.get(it) }, success, cut)
         app.kestrel.browser.PageProfiler.pageStopped(a.applicationContext, tab)   // ND1d
         if (success && tookMs > 0L) tab.reloadMs = tookMs      // PERF24: what it costs to bring this tab back after it slept
+        // NAV1: this is the engine's answer to the stop the APP made right before it asked for another page (address bar, Back, Forward): the page that ended is the one being LEFT. The page being asked for is
+        // already on its way, so the screen keeps showing "loading" (no full progress line, no visit written for the new address, no curtain or preview ended early). A watchdog ends it if no page ever starts.
+        if (app.kestrel.core.session.LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) { a.navStopAnswered(tab); return }
         tab.loading = false
         tab.progress = 100
         tab.savedCopyOnce = false

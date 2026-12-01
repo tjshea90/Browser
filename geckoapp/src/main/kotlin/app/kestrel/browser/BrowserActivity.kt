@@ -1636,6 +1636,14 @@ open class BrowserActivity : Activity(), DockListener {
         if (delta < 0) t.session?.goBack() else t.session?.goForward()
     }
 
+    /** NAV1: the engine answered our stop (see TabDelegates.onPageStop). If no page has started 4 s later (nothing was loaded after all), the tab stops showing "loading" the ordinary way. */
+    internal fun navStopAnswered(t: Tab) {
+        val stamp = t.gecko.navStopAt
+        Io.main.postDelayed({
+            if (t.gecko.navStopAt == stamp && t.gecko.pageStartedAt < stamp && t.loading && tabs.contains(t)) { t.loading = false; t.progress = 100; pageFinished(t, false) }
+        }, 4_000L)
+    }
+
     /**
      * NAV1: stops the page in front of [t] (the engine cancels what it still loads) right before the app asks the engine to load or step to another page. The two messages reach the engine in the order they were
      * sent. Counted (`nav.stop.<why>`) and said once per stop so the next upload shows how often it happened; no address is named, a private tab leaves nothing at all.
