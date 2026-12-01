@@ -97,7 +97,7 @@ test('NAV1: a form the person sends stops the unfinished loads once, and the for
   assert.equal((await saved(page)).stops, 1, 'one stop for the submit');
 });
 
-test('NAV1: never for a form the page handled, a form for a new tab, with Instant Back off, or after the page already stopped once', async () => {
+test('NAV1: never for a form the page handled or cancelled, a form for a new tab, or with Instant Back off', async () => {
   const handled = await site(1);
   await handled.click('#goh');
   assert.equal(await stops(handled), 0, 'a form the page handled itself');
