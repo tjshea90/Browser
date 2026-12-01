@@ -488,7 +488,7 @@
     }
     // PERF13 (owner 2026-11-23: "other browsers can immediately go back to the last page"): the engine's OWN verdict when a page is left: `pagehide.persisted` is true only when the page really enters the engine's back/forward
     // cache. The app joins it with the next Back press to this page (Health `back press ... left=`), so the next upload says whether pages are refused at the moment they are left, and whether they were still loading then.
-    var stopOnLeave = false, didStop = false;
+    var stopOnLeave = true, didStop = false;   // NAV1: ON until the app says otherwise (Instant Back defaults ON): a tap in the first moments of a page, before the answer has come, must stop the old page too
     function askStopMode() { try { browser.runtime.sendMessage({ k: 'bkm' }).then(function (r) { stopOnLeave = (r === 1 || r === '1'); }, function () { /* the background page is not there */ }); } catch (x) { /* ignore */ } }
     askStopMode();
     window.addEventListener('load', function () { setTimeout(askStopMode, 1500); }, false);   // (the very first page of a run asks before the app has answered the page configuration)
@@ -507,6 +507,22 @@
         if (u.origin === location.origin && u.pathname === location.pathname && u.search === location.search) return;     // the same page (a place in it)
         var ms = document.querySelectorAll('video, audio'), i;
         for (i = 0; i < ms.length; i++) if (!ms[i].paused && !ms[i].ended) return;                                    // never cut a playing film or song
+        didStop = true;
+        window.stop();
+      } catch (x) { /* never break the page */ }
+    }, false);
+    // NAV1 (owner 2026-12-01: "If i click a link or press back or do anything that is meant to load a different page, immediately stop loading the current page"): a form the person sends (search box, login, a button of
+    // a form) leaves the page the same way a link does, so it stops the unfinished loads too. Same rules: after the page's own handlers, before the form's own navigation, a real submit of the person's, not handled by
+    // the page, into this window, once per page, never while media plays.
+    window.addEventListener('submit', function (e) {
+      try {
+        if (!stopOnLeave || didStop || !e || e.isTrusted !== true || e.defaultPrevented) return;
+        var f = e.target;
+        if (!f || !f.tagName || String(f.tagName).toLowerCase() !== 'form') return;
+        var sub = e.submitter, tg = String((sub && sub.getAttribute && sub.getAttribute('formtarget')) || f.getAttribute('target') || '').toLowerCase();
+        if (tg && tg !== '_self') return;
+        var ms = document.querySelectorAll('video, audio'), i;
+        for (i = 0; i < ms.length; i++) if (!ms[i].paused && !ms[i].ended) return;
         didStop = true;
         window.stop();
       } catch (x) { /* never break the page */ }
