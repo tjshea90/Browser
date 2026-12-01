@@ -1,13 +1,13 @@
-# CHECKPOINT 3768 — read me first, then TASKS.md
+# CHECKPOINT 3783 — read me first, then TASKS.md
 
-**Written:** 2026-12-01T08:54:44Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `efe80d2a` (this checkpoint is the commit after it)
+**Written:** 2026-12-01T09:10:19Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `8cb6c128` (this checkpoint is the commit after it)
 
 ## Just done
-wrote NAV1 (owner 5463: stop the old page at once on any navigation; find the site that failed today in the diagnostics) into TASKS.md
+NAV1 coded: core LeaveRule(+test), BrowserActivity stopLeaving before address/back/forward/swap loads, TabDelegates mutes the answer to our stop + ask-to-start metric, content.js stop default ON + form submit stop, leave-shot after the answer; web-tests leavestop NAV1 x3 green; research/NAV1_STOP_AND_SITE_2026-12-01.md written; core + gecko compile ok
 
 ## Do this next
-NAV1a: read the navigation path (BrowserActivity load/back/link tap -> GeckoSession) for why the old page keeps loading; NAV1c: python3 -B -I tools/diag_digest.py --days 2 for the failed site
+wait for gradle3.log in the scratchpad (:core:test :geckoapp:testDebugUnitTest) EXIT 0, then :app:testDebugUnitTest + cd web-tests && npm test, then bump geckoapp versionCode 221 / alpha120, tools/sync-ext-version.sh, release note docs/handoff/ALPHA120_RELEASE_NOTE.txt, bash ship.sh gecko, dispatch android.yml, record-release
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ NAV1a: read the navigation path (BrowserActivity load/back/link tap -> GeckoSess
 
 ## Last ten checkpoints
 ```
+  29df6bf2 ckpt 3768: wrote NAV1 (owner 5463: stop the old page at once on any navigation; find th
   0a49ba4b ckpt 3737: alpha119 RELEASED AND RECORDED (run 46520737587 green): FL1a tab flash curta
   77f608ab ckpt 3735: gated kestrel-g-v0.3.0-alpha119 (gecko code 220) and pushed it: handoff self
   beeb16b9 ckpt 3734: FL1a/b/c coded + tested (CurtainRuleTest, web-tests challenge.test.js, core 
@@ -25,5 +26,7 @@ NAV1a: read the navigation path (BrowserActivity load/back/link tap -> GeckoSess
   fce776d9 ckpt 3694: gated kestrel-g-v0.3.0-alpha118 (gecko code 219) and pushed it: handoff self
   dd437607 ckpt 3688: KPV1: MiniNav typedPrivate latch + strip hint + 4 tests (green); CLR1/CLR2: 
   4b53309a ckpt 3677: CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites +
-  c8129331 ckpt 3653: wrote the owner's four 2026-11-28 requests into TASKS.md (ND7 diag+autotune 
 ```
+
+(14 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
