@@ -36,8 +36,10 @@ object Catalog {
     /**
      * Experiments that were measured on the owner's tablet and are dropped for good (never planned, not even by 'test everything again'):
      * hw2 (hardware drawing without the helper process): 3.5 times the processor time (25 s against 7 s per pass) and WebGL stopped working (first real run, 2026-11-25).
+     * fps30 (calmer redrawing, 30 a second): REJECTED in both real runs (-29.8 % on 2026-11-25, -13.7 % on 2026-11-28: "gradient and blur smoothness 53 % worse"); the digest said "drop for good" (ND7).
+     * fontations (Rust font reader): the engine we ship (161) has no readable `gfx.font_rendering.fontations.enabled`, so its step FAILED on 2026-11-28 ("the engine's own value of that setting could not be read") and can never run (ND7).
      */
-    val RETIRED: Set<String> = setOf("hw2")
+    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations")
 
     private fun p(n: String, v: String) = Change.Pref(n, v)
 

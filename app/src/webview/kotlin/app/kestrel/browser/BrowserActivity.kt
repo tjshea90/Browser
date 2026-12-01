@@ -110,6 +110,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
     private lateinit var fullscreen: FrameLayout
     private var settingsView: SettingsView? = null
     private var listPanel: ListPanel? = null
+    private var clearPanel: app.kestrel.browser.ui.ClearDataPanel? = null
 
     private val tabs = ArrayList<Tab>()
     private var current: Tab? = null
@@ -695,7 +696,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         val panel = listPanel ?: ListPanel(this, pal, object : ListPanel.Listener {
             override fun open(url: String) { closeList(); current?.let { navigateTo(it, url) } }
             override fun delete(url: String) { Io.exec { if (listIsBookmarks) db?.removeBookmark(url) else db?.deleteHistory(url); reloadList() } }
-            override fun clearAll() { Io.exec { db?.clearHistory(); reloadList() } }
+            override fun clearData() { showClearData() }
             override fun close() { closeList() }
         }).also { listPanel = it }
         listIsBookmarks = bookmarks
@@ -760,7 +761,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
             for (t in tabs) { t.shields = Shields.effective(prefs, t.topHost); t.webView?.let { WebViewFactory.configure(it, t, prefs) } }
             if (!isPrivate) Io.exec { UpdateJob.schedule(applicationContext) } // the update schedule may have changed
         }
-        override fun clearBrowsingData() { this@BrowserActivity.clearBrowsingData() }
+        override fun clearBrowsingData() { this@BrowserActivity.showClearData() }
         override fun tidyStorage() { runStorageTidy(true) }
         override fun resetSiteShields() { Shields.clearAll(); toast("Per-site Shields reset") }
         override fun backupNow() { backup.backupNow() }
@@ -813,14 +814,30 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         try { if (live != null) live.clearCache(true) else WebView(this).apply { clearCache(true); destroy() } } catch (e: Exception) { /* no WebView provider at all */ }
     }
 
-    private fun clearBrowsingData() {
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
-        WebStorage.getInstance().deleteAllData()
-        clearHttpCache()
-        @Suppress("DEPRECATION") WebViewDatabase.getInstance(this).apply { clearHttpAuthUsernamePassword(); clearFormData() }
-        Io.exec { db?.clearHistory() }
-        toast("Browsing data cleared")
+    /** CLR2: the one Clear browsing data screen. The system WebView cannot clear "everything except some sites" (no list of the sites that hold data), so this build offers the four boxes without the keep list. */
+    private fun showClearData() {
+        val panel = clearPanel ?: app.kestrel.browser.ui.ClearDataPanel(this, pal, object : app.kestrel.browser.ui.ClearDataPanel.Listener {
+            override val canKeep: Boolean get() = false
+            override fun loadSites(done: (List<app.kestrel.core.clear.KeepSites.Choice>) -> Unit) { done(emptyList()) }
+            override fun clear(request: app.kestrel.core.clear.KeepSites.Request, done: (String) -> Unit) {
+                val said = ArrayList<String>()
+                if (request.siteData) {
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    WebStorage.getInstance().deleteAllData()
+                    @Suppress("DEPRECATION") WebViewDatabase.getInstance(this@BrowserActivity).apply { clearHttpAuthUsernamePassword(); clearFormData() }
+                    said.add("cookies and site data")
+                }
+                if (request.permissions) { try { android.webkit.GeolocationPermissions.getInstance().clearAll() } catch (e: Exception) { /* none */ }; said.add("site permissions") }
+                if (request.cache) { clearHttpCache(); said.add("cached files") }
+                if (request.history) { Io.exec { db?.clearHistory(); reloadList() }; said.add("history") }
+                val msg = "Cleared: " + said.joinToString(", ")
+                toast(msg); done(msg)
+            }
+            override fun close() { clearPanel?.let { detach(it) } }
+        }).also { clearPanel = it }
+        if (panel.parent == null) root.addView(panel, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        panel.open()
     }
 
     private fun quit() {
@@ -973,6 +990,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
     private fun handleBack(): Boolean {
         if (customView != null) { exitFullscreen(); return true }
         if (settingsView?.parent != null) { closeSettings(); return true }
+        if (clearPanel?.parent != null) { clearPanel?.onBack(); return true }
         if (listPanel?.parent != null) { closeList(); return true }
         if (tabSwitcher.visibility == View.VISIBLE) { hideTabSwitcher(); return true }
         if (findBar.visibility == View.VISIBLE) { closeFind(); return true }

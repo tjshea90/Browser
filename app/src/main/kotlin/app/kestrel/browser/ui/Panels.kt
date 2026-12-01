@@ -96,12 +96,13 @@ class ListPanel(ctx: Context, private val pal: Pal, private val l: Listener) : L
     interface Listener {
         fun open(url: String)
         fun delete(url: String)
-        fun clearAll()
+        /** CLR2: History's "Clear data" button opens the one Clear browsing data screen (history, cookies and site data, cache; keep the sites you are signed in to). */
+        fun clearData()
         fun close()
     }
 
     private val title = label(ctx, "", 20f, pal.fg, bold = true)
-    private val clear = textButton(ctx, "Clear all", pal.danger) { l.clearAll() }
+    private val clear = textButton(ctx, "Clear data", pal.danger) { l.clearData() }
     private val list = ListView(ctx)
     private val empty = label(ctx, "", 15f, pal.muted).apply { gravity = Gravity.CENTER; setPadding(ctx.dp(24), ctx.dp(48), ctx.dp(24), 0); includeFontPadding = true }
     private var items: List<Entry> = emptyList()
@@ -129,7 +130,7 @@ class ListPanel(ctx: Context, private val pal: Pal, private val l: Listener) : L
 
     fun bind(titleText: String, entries: List<Entry>, canClearAll: Boolean, emptyText: String) {
         title.text = titleText
-        clear.visibility = if (canClearAll && entries.isNotEmpty()) VISIBLE else GONE
+        clear.visibility = if (canClearAll) VISIBLE else GONE // History: shown even with no history rows left, cookies and the cache can still be cleared
         items = entries
         empty.text = emptyText
         empty.visibility = if (entries.isEmpty()) VISIBLE else GONE

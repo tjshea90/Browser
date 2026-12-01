@@ -186,6 +186,9 @@ class Prefs private constructor(ctx: Context) {
     /** Kestrel G: zoom the page to a text box that gets focus (the engine's default, so ON). OFF removes an animated zoom + repaint at the moment typing starts (EX-8, an A/B for the typing lag). */
     var inputAutoZoom: Boolean get() = bool("input_zoom", true); set(v) = put("input_zoom", v)
     var searchSuggestions: Boolean get() = bool("suggest", false); set(v) = put("suggest", v) // off: each keystroke would cost data + privacy
+    /** CLR1: the sites kept signed in when browsing data is cleared (registrable domains, a comma list; core KeepSites.encode/decode) and the sites the planner ticked that the person un-ticked. */
+    var keepSites: String get() = sp.getString("keep_sites", "") ?: ""; set(v) = put("keep_sites", v)
+    var keepSitesOff: String get() = sp.getString("keep_sites_off", "") ?: ""; set(v) = put("keep_sites_off", v)
     var clearOnExit: Boolean get() = bool("clear_exit", false); set(v) = put("clear_exit", v)
     /** EY-1: the browser opens showing a sharp picture of the page that was left, while the live page loads under it. Pictures stay on the tablet; switching this off deletes them. */
     var lastLook: Boolean get() = bool("last_look", true); set(v) = put("last_look", v)
