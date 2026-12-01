@@ -1,32 +1,29 @@
-# CHECKPOINT 2337 — read me first, then TASKS.md
+# CHECKPOINT 3768 — read me first, then TASKS.md
 
-**Written:** 2026-11-14T19:55:54Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `c977ba0` (this checkpoint is the commit after it)
+**Written:** 2026-12-01T08:54:44Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `efe80d2a` (this checkpoint is the commit after it)
 
 ## Just done
-alpha40 RELEASED AND RECORDED: kestrel-g-v0.3.0-alpha40 (gecko code 141, run 43634029105 green, APK in the Release, BUILDLOG.md line pushed); AY1-AY5 all ticked. In the tree but NOT in alpha40: BrowserActivity SLOW_PAGE_MS 60 s -> 30 s (a page whose slow script finished is normal again after 30 s; a stuck page keeps it fresh because the engine re-asks every 20 s)
+wrote NAV1 (owner 5463: stop the old page at once on any navigation; find the site that failed today in the diagnostics) into TASKS.md
 
 ## Do this next
-Owner answer for message 39 given in plain words (Release link https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha40). Open for the owner: AX1g system keyboard app YES/NO; tablet feedback on alpha40 (long press feel, panel pick-up, space slide). Nothing else is claimed or half done. If the owner reports a problem, start from research/MINI_NAV.md section AY2/AY3/AY4 (what each long press delivers, the classifier, the emulator recipe tools/emu/glide_emu.py holddrag|slide + tools/sitelab/presslab.py) and fix; the next release needs versionCode 142
+NAV1a: read the navigation path (BrowserActivity load/back/link tap -> GeckoSession) for why the old page keeps loading; NAV1c: python3 -B -I tools/diag_digest.py --days 2 for the failed site
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
-  e2056d0 ckpt 2333: alpha40 (gecko code 141) gated, pushed and the android.yml run DISPATCHED (ap
-  13e4374 ckpt 2325: gated kestrel-g-v0.3.0-alpha40 (gecko code 141) and pushed it: handoff self-t
-  917a332 ckpt 2320: AY2 final: content.js treats only a NEW non-empty selection as text (emulator
-  097f61f ckpt 2312: AY1, AY3, AY4 ticked with evidence (emulator proof of long press matrix, pick
-  ca5c468 ckpt 2300: AY2+AY4 coded and unit-tested: MiniNav.showAt, PanelLayout long press pick-up
-  bad447a ckpt 2287: AY1 coded+guarded; AY2 compiled (content.js contextmenu classifier -> backgro
-  9a31c5a ckpt 2282: AY1 code done (askSlowScript answers CONTINUE with no dialog, Health counter 
-  1eb7220 ckpt 2270: owner message 39 written into TASKS (AY1 no slow-page prompt, AY2 long press 
-  44a36fb ckpt 2266: alpha39 RELEASED AND RECORDED: kestrel-g-v0.3.0-alpha39 (gecko code 140, run 
-  418e420 ckpt 2260: alpha39 DISPATCHED (AX1: glide shapes + export/import): android.yml run_workf
+  0a49ba4b ckpt 3737: alpha119 RELEASED AND RECORDED (run 46520737587 green): FL1a tab flash curta
+  77f608ab ckpt 3735: gated kestrel-g-v0.3.0-alpha119 (gecko code 220) and pushed it: handoff self
+  beeb16b9 ckpt 3734: FL1a/b/c coded + tested (CurtainRuleTest, web-tests challenge.test.js, core 
+  3eb47b62 ckpt 3728: FL1 written into TASKS.md; investigated curtain/InlinePlayer/Cloudflare scri
+  71f2a218 ckpt 3698: alpha118 RELEASED AND RECORDED: kestrel-g-v0.3.0-alpha118 (gecko code 219, r
+  3bf36193 ckpt 3695: alpha118 (gecko code 219) gated green by ship.sh, pushed and DISPATCHED once
+  fce776d9 ckpt 3694: gated kestrel-g-v0.3.0-alpha118 (gecko code 219) and pushed it: handoff self
+  dd437607 ckpt 3688: KPV1: MiniNav typedPrivate latch + strip hint + 4 tests (green); CLR1/CLR2: 
+  4b53309a ckpt 3677: CLR1+CLR2 core+app+gecko code compiles and core tests pass (core KeepSites +
+  c8129331 ckpt 3653: wrote the owner's four 2026-11-28 requests into TASKS.md (ND7 diag+autotune 
 ```
-
-(2 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)
