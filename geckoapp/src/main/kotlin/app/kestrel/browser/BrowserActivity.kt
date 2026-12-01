@@ -1615,8 +1615,36 @@ open class BrowserActivity : Activity(), DockListener {
     }
     private val backWaitLine = Runnable { if (backCover != null) restoreOverlay.setWait(true, "") }
 
-    internal fun goBack(t: Tab) { armBackPicture(t, -1); t.session?.goBack() }
-    internal fun goForward(t: Tab) { armBackPicture(t, +1); t.session?.goForward() }
+    internal fun goBack(t: Tab) { historyStep(t, -1) }
+    internal fun goForward(t: Tab) { historyStep(t, +1) }
+
+    private var lastHistoryStepAt = 0L
+
+    /**
+     * NAV1 (owner 2026-12-01: "If i click a link or press back or do anything that is meant to load a different page, immediately stop loading the current page and go to the next page as quick as possible"):
+     * Back / Forward stop the page that is still loading BEFORE the engine is asked for the other one, so its late scripts, frames and pictures no longer share the hotspot with the page being asked for (and the
+     * engine can keep the unfinished page for the way back). Never inside a quick series of presses: the engine counts those from the page it has not left yet, and a stop in between would drop the first step
+     * (core [LeaveRule]).
+     */
+    private fun historyStep(t: Tab, delta: Int) {
+        val now = SystemClock.uptimeMillis()
+        val stop = LeaveRule.stopBeforeHistoryStep(t.session != null, t.loading, if (lastHistoryStepAt == 0L) Long.MAX_VALUE else now - lastHistoryStepAt)
+        lastHistoryStepAt = now
+        armBackPicture(t, delta)
+        if (stop) stopLeaving(t, if (delta < 0) "back" else "forward")
+        if (delta < 0) t.session?.goBack() else t.session?.goForward()
+    }
+
+    /**
+     * NAV1: stops the page in front of [t] (the engine cancels what it still loads) right before the app asks the engine to load or step to another page. The two messages reach the engine in the order they were
+     * sent. Counted (`nav.stop.<why>`) and said once per stop so the next upload shows how often it happened; no address is named, a private tab leaves nothing at all.
+     */
+    internal fun stopLeaving(t: Tab, why: String) {
+        val s = t.session ?: return
+        try { s.stop() } catch (e: Exception) { return }
+        t.gecko.navStopAt = SystemClock.uptimeMillis()
+        if (!t.isPrivateTab) { Health.count("nav.stop.$why"); Health.log("nav", "stop-before", "why=$why") }
+    }
 
     private fun armBackPicture(t: Tab, delta: Int) {
         Io.main.removeCallbacks(backPictureShow); backTarget = null
