@@ -80,6 +80,12 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
      */
     private var autoTrailAt = -1
     /**
+     * R32a: the cursor offset right after a "," "." "!" "?" that took the place of the space before it ([swapKey] is that mark), until anything else is done. One Backspace exactly here deletes the mark and puts the space
+     * back (what AOSP calls reverting the swap); every other edit or move forgets it. -1 = none.
+     */
+    private var swapAt = -1
+    private var swapKey = ""
+    /**
      * Owner R23b (2026-11-18): "never at any time allow the keyboard to learn and save anything from the clipboard. Just because i copy and paste something doesn't mean it is a word to learn." The end of the text before the
      * cursor that was TYPED on this keyboard by key presses, key by key (Backspace takes from its end; a paste, an app, a glide, a strip word, a cursor move or a new field empty it). Only a word that lies wholly inside it is ever
      * learned from tapping ([typedWord]).
@@ -115,7 +121,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
     /** A new field got the focus (onStartInput / onStartInputView). Forgets everything about the previous one. */
     fun startInput(info: FieldInfo) {
         field = info
-        composing = null; lastGlide = null; shift = ShiftState.OFF; composingUnknown = true; adopt = 0; keepTight = -1; autoTrailAt = -1; typedTail = ""; pastedTails.clear()
+        composing = null; lastGlide = null; shift = ShiftState.OFF; composingUnknown = true; adopt = 0; keepTight = -1; autoTrailAt = -1; swapAt = -1; typedTail = ""; pastedTails.clear()
         clearPending("c1"); early.clear(); inlineEditor = false
         selStart = info.initialSelStart; selEnd = info.initialSelEnd
         refresh()
@@ -163,7 +169,10 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
             return true
         }
         // the same selection as believed: usually only the composing region changed; but an app that replaced the text and left the cursor where it was looks the same, so with no own edit outstanding the window is checked
-        if (newSelStart == selStart && newSelEnd == selEnd && (!pending.isEmpty() || windowStillTrue())) return true
+        if (newSelStart == selStart && newSelEnd == selEnd && (!pending.isEmpty() || windowStillTrue())) {
+            if (pending.isEmpty()) composingEndedByApp(candStart, candEnd)
+            return true
+        }
         if (selStart < 0) {                                           // the first reports after an unknown state are the truth (and the text may have changed with them)
             keepTight = -1; autoTrailAt = -1; typedTail = ""
             if (adopt > 0) adopt--
@@ -176,7 +185,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (composing != null) ed.finishComposing()
         stats.foreignReports++
         val glide = lastGlide; val wasAt = selStart
-        composing = null; lastGlide = null; keepTight = -1; autoTrailAt = -1; typedTail = ""
+        composing = null; lastGlide = null; keepTight = -1; autoTrailAt = -1; swapAt = -1; typedTail = ""
         clearPending("c3")
         selStart = newSelStart; selEnd = newSelEnd
         refresh()
@@ -185,6 +194,21 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (glide != null && wasAt >= 0 && newSelStart == wasAt && before.endsWith(glide.text)) lastGlide = glide
         autoCaps()                                                  // the cursor stands somewhere else now: a sentence start asks for a capital, the middle of a sentence does not
         return false
+    }
+
+    /**
+     * R40-3 (owner 2026-11-28: "i delete half the word and press the correct word which is suggested, but it leaves the half typed word and simply adds the correct word to it"). The editor reports, with the selection, the
+     * composing region it holds. When no own edit is outstanding and the cursor is where this keyboard believes it is, a report that shows NO composing word (or another one) at the end of the word being tapped means
+     * the APP ended the word on its own (a web page's script, a React / Flutter / Compose field that re-sets its state, a spell checker). The letters stay in the text as plain text. Believing the old word still composing
+     * would make the next replacement (a strip word, an automatic fix, a Backspace) call setComposingText, which with no composing region INSERTS beside the letters instead of replacing them.
+     * [composingUnknown] makes the next edit close whatever the editor may still hold, so a wrong report costs a word that stops being underlined, never lost text.
+     */
+    private fun composingEndedByApp(candStart: Int, candEnd: Int) {
+        val c = composing ?: return
+        if (selStart < 0 || selStart != selEnd) return
+        if (candStart == selStart - c.length && candEnd == selStart) return           // still the word believed
+        composing = null; composingUnknown = true
+        stats.composingLost++
     }
 
     // ------------------------------------------------------------------------------------------------------------ typing
@@ -198,6 +222,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (key.isEmpty()) return
         stats.keys++
         settle()
+        swapAt = -1
         if (autoSpace && composing == null && isLetter(key) && needsAutoSpace() && commit(" ")) { lastGlide = null; autoCaps() }   // "hello." "w" -> "hello. w", and the new sentence starts with a capital
         if (composing == null && key.length == 1 && (key[0] == ' ' || key[0] in PRONOUN_BOUNDARY)) fixLoneI()
         val t = if (shift != ShiftState.OFF && isSingleCodePoint(key)) key.uppercase() else key
@@ -211,8 +236,11 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         val ownTrail = glideTrail || (autoTrailAt >= 0 && autoTrailAt == selStart)
         // owner R21: a closing quote also takes away the space our own glide or strip word left behind it ("this" and not "this ")
         val closingQuote = ownTrail && ((key == "\"" && insideQuotes(false)) || (key == "\u201D" && insideQuotes(true)))
-        // right after a glide, ".", ",", "/", ".com" ... close the word instead of standing after the space the glide added ("hello" ".com" = "hello.com")
-        if (((glideTrail && key in CLOSES_WORD) || closingQuote) && before.endsWith(" ") && selStart == selEnd) {
+        // R32a: the space after a word is a WEAK space (AOSP LatinIME / HeliBoard, which Gboard descends from): "," "." "!" "?" typed on it take its place, whoever put the space there: a glide, a strip word, an automatic
+        // fix or the person's own thumb ("hello " "," = "hello,"). Smileys (":" ";" ")") on a space the person typed keep it. Only when the text still shows a word and ONE space.
+        val swapManual = !ownTrail && autoSpace && key in SWAP_AFTER_SPACE && weakSpaceBefore()
+        // right after a glide or a strip word, ".", ",", "/", ".com" ... close the word instead of standing after the space that was added ("hello" ".com" = "hello.com")
+        if (((ownTrail && key in CLOSES_WORD) || closingQuote || swapManual) && before.endsWith(" ") && selStart == selEnd) {
             val s0 = selStart; val e0 = selEnd
             beginBatch()
             val ok = ed.deleteSurrounding(1, 0)
@@ -220,6 +248,10 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
             commit(t)
             endBatch(s0, e0)
             if (!ok) resync()
+            else {
+                if (typedTail.endsWith(" $t")) typedTail = typedTail.dropLast(t.length + 1) + t                    // (what was typed is what the text now says)
+                if (key in SWAP_AFTER_SPACE && selStart >= 0) { swapAt = selStart; swapKey = t }                  // (one Backspace right after puts the space back)
+            }
         } else commit(t)
         lastGlide = null; autoTrailAt = -1
         if (shift == ShiftState.ONCE) shift = ShiftState.OFF
@@ -234,12 +266,26 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (text.isEmpty()) return false
         settle()
         endComposing()
-        lastGlide = null; keepTight = -1; autoTrailAt = -1; typedTail = ""
+        lastGlide = null; keepTight = -1; autoTrailAt = -1; swapAt = -1; typedTail = ""
         text.takeLast(PASTE_TAIL).takeIf { it.isNotBlank() }?.let { pastedTails.add(it); while (pastedTails.size > 3) pastedTails.removeAt(0) }       // (R23b: nothing before this counts as context)
         val ok = commit(text)
         ensureWindow()
         autoCaps()
         return ok
+    }
+
+    /**
+     * R32a: the text before the cursor ends in a word (or a number, or a closing bracket) and ONE space, in a plain text box with nothing selected and no word being tapped: a "," "." "!" "?" typed now takes the
+     * place of that space. Two spaces, a space after punctuation, a space at the start of the text and address, password and number boxes are left as typed.
+     */
+    private fun weakSpaceBefore(): Boolean {
+        if (selStart >= 0 && selStart != selEnd) return false
+        if (composing != null) return false
+        if (field.kind != FieldKind.TEXT && field.kind != FieldKind.SEARCH) return false
+        val n = before.length
+        if (n < 2 || before[n - 1] != ' ') return false
+        val q = before[n - 2]
+        return q.isLetterOrDigit() || q in ")]}”’"
     }
 
     /** The previous character is sentence punctuation that touches a word or a number, and the word is not part of an address, an abbreviation or a number: a space belongs after it. */
@@ -300,6 +346,18 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
             lastGlide = null                        // (also clears lastCorrection)
             if (!ok) { resync(); return }
             revertedCorrection = fix
+            ensureWindow()
+            return
+        }
+        val sw = swapAt; swapAt = -1
+        if (sw >= 0 && sw == selStart && selStart == selEnd && composing == null && swapKey.isNotEmpty() && before.endsWith(swapKey) && verifyBefore(swapKey)) {      // R32a: the mark that took the space's place goes, and the space is back
+            val s0 = selStart; val e0 = selEnd
+            beginBatch()
+            var ok = ed.deleteSurrounding(swapKey.length, 0)
+            if (ok) { before = before.dropLast(swapKey.length); moveSel(-swapKey.length); ok = commit(" ") }
+            endBatch(s0, e0)
+            lastGlide = null
+            if (!ok) { resync(); return }
             ensureWindow()
             return
         }
@@ -382,7 +440,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
     fun enter() {
         settle()
         stats.enters++
-        endComposing(); lastGlide = null; keepTight = -1; autoTrailAt = -1; typedTail = ""
+        endComposing(); lastGlide = null; keepTight = -1; autoTrailAt = -1; swapAt = -1; typedTail = ""
         fixLoneI()
         val a = field.imeAction
         val useAction = !field.noEnterAction && a != ImeActions.UNSPECIFIED && a != ImeActions.NONE
@@ -398,6 +456,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (word.isEmpty()) return
         settle()
         endComposing()
+        swapAt = -1
         val form = caseForm(word, previousWord())
         val lead = leadForNewWord()
         val w = written(when (shiftWithLead(lead)) { ShiftState.LOCK -> word.uppercase(); ShiftState.ONCE -> if (form != null && form.first().isUpperCase()) form else (form ?: word).replaceFirstChar { it.uppercase() }; ShiftState.OFF -> form ?: word })
@@ -442,6 +501,10 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
     fun pickWord(word: String): Boolean {
         if (word.isEmpty() || (selStart >= 0 && selStart != selEnd)) return false
         settle()
+        swapAt = -1
+        // R40-3: the word before the cursor is the word to replace, WHOLE. When the app ended the composing word on its own in the middle of a word, only the end of it is composing: that composing part is closed first and the
+        // whole word is replaced as plain text (never just its tail, which would leave the first half of the word in front of the picked one).
+        if (composing != null && (wordBeforeCursor()?.length ?: 0) > composing!!.length) endComposing()
         val c = composing
         val stem = wordBeforeCursor() ?: ""
         var w = word
@@ -522,7 +585,7 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         if (delta == 0) return
         settle()
         stats.cursorMoves++
-        endComposing(); lastGlide = null; keepTight = -1; autoTrailAt = -1; typedTail = ""
+        endComposing(); lastGlide = null; keepTight = -1; autoTrailAt = -1; swapAt = -1; typedTail = ""
         val left = delta < 0
         val steps = minOf(Math.abs(delta), 64)
         var predicted = selStart >= 0 && selStart == selEnd   // a selection collapses to one end and the selected text joins the window: re-read instead of predicting
@@ -655,6 +718,57 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
     fun typedWord(): String? {
         val w = wordBeforeCursor() ?: return null
         return if (typedTail.endsWith(w)) w else null
+    }
+
+    /**
+     * R32c: the e-mail address that ends the text before the cursor, when ALL of it was typed on this keyboard key by key (null when any of it came from elsewhere: a paste, autofill, a strip word, a glide, a cursor move,
+     * or when it is no plain address). A full stop, comma or other mark that ends a sentence right behind it is not part of it. This is the only kind of address that is ever learned.
+     */
+    fun typedEmail(): String? {
+        if (selStart >= 0 && selStart != selEnd) return null
+        val raw = before.takeLastWhile { !it.isWhitespace() && it !in ADDRESS_STOPS }
+        val tok = raw.trimEnd('.', ',', ';', ':', '!', '?')
+        if (!tok.contains('@') || tok.length > app.kestrel.core.input.glide.EmailBook.MAX_LEN) return null
+        if (!app.kestrel.core.input.glide.EmailBook.isAddress(tok.lowercase())) return null
+        val tail = typedTail.dropLast(raw.length - tok.length)
+        return if (tail.endsWith(tok)) tok else null
+    }
+
+    /**
+     * R34c: an "@" stands inside the word before the cursor (after at least one character), so an address may be being typed. Allocates nothing: the keyboard asks after every key in every ordinary box.
+     */
+    fun atSignNear(): Boolean {
+        if (selStart >= 0 && selStart != selEnd) return false
+        var i = before.length - 1; var n = 0
+        while (i >= 0 && n <= app.kestrel.core.input.glide.EmailBook.MAX_LEN) {
+            val c = before[i]
+            if (c == '@') return i > 0 && !before[i - 1].isWhitespace() && before[i - 1] !in ADDRESS_STOPS
+            if (c.isWhitespace() || c in ADDRESS_STOPS) return false
+            i--; n++
+        }
+        return false
+    }
+
+    /** R32c: what has been typed of an address so far: the characters before the cursor back to the last space, comma, semicolon or bracket (not checked to be an address). */
+    fun addressPrefix(): String = if (selStart >= 0 && selStart != selEnd) "" else before.takeLastWhile { !it.isWhitespace() && it !in ADDRESS_STOPS }.takeLast(app.kestrel.core.input.glide.EmailBook.MAX_LEN + 1)
+
+    /**
+     * R32c: [address] goes in the place of the [typedLen] characters of an address typed so far (nothing is added behind it: an e-mail box takes no space). Verified against the editor first; false (nothing changed) when the text
+     * before the cursor is not what was expected, something is selected, or the editor refused.
+     */
+    fun pickAddress(typedLen: Int, address: String): Boolean {
+        if (address.isEmpty() || typedLen < 0 || typedLen > before.length || (selStart >= 0 && selStart != selEnd)) return false
+        settle(); endComposing(); swapAt = -1
+        if (typedLen > 0 && !verifyBefore(before.takeLast(typedLen))) return false
+        val s0 = selStart; val e0 = selEnd
+        beginBatch()
+        var ok = typedLen == 0 || ed.deleteSurrounding(typedLen, 0)
+        if (ok) { before = before.dropLast(typedLen); moveSel(-typedLen); ok = commit(address) }
+        endBatch(s0, e0)
+        lastGlide = null; autoTrailAt = -1; typedTail = ""
+        if (!ok) { resync(); return false }
+        ensureWindow()
+        return true
     }
 
     /** R23b: [word] stands inside one of the last pastes (so a correction of it is a correction of the clipboard's text, which teaches nothing). */
@@ -954,6 +1068,10 @@ class InputController(editor: EditorBridge, val stats: InputStats = InputStats()
         /** Punctuation after which the next word needs a space (when [autoSpace] is on). */
         const val AUTO_SPACE_AFTER = ".,!?;:"
         val CLOSES_WORD: Set<String> = setOf(".", ",", "?", "!", ":", ";", "/", ".com", ")", "'", "-", "_", "@", "%")
+        /** The characters that end an address typed so far (besides white space): a comma or semicolon between addresses, a bracket or quote around one. */
+        private const val ADDRESS_STOPS = ",;<>()[]\"'"
+        /** R32a: the marks that take the place of ANY single space after a word, even one the person typed (the smileys ":" ";" ")" keep a typed space). */
+        val SWAP_AFTER_SPACE: Set<String> = setOf(",", ".", "!", "?")
         /** A glide right after one of these starts the word without a space before it. */
         const val NO_SPACE_AFTER = "([{“‘/@#"
 

@@ -119,8 +119,17 @@ class GlideParams(
     val lengthSigmaLow: Float = 0.16f,
     val lengthSigmaHigh: Float = 0.30f,
     val lengthCap: Float = 4.0f,
+    /**
+     * Owner R29 (2026-11-21: "our or out when i try to type or", "fur when i glide the word for"). Every extra letter on a word's path is one more bend the straight lines between letters may take, so a word with
+     * an extra letter that lies ON the glide's line ("our", "out" for "or": o-u-r is one line) fits a wobbly path at least as well as the word the finger meant and often a little better, and the cost carries no
+     * price for that freedom. [letterW] cost units for each letter beyond the second (letters that repeat count once) is that price (the language then has the tie to settle, which it does well: "or" is commoner).
+     * 0 = no price (the earlier decoder).
+     */
+    val letterW: Float = 0f,
 ) {
     companion object {
+        /** R29: the price per extra letter that [forPitchDp] gives the decoder (see [letterW]); measured in FocusWordsLabTest / GlideLengthEvalTest. */
+        const val DEFAULT_LETTER_W = 0f
         /** Key pitch (dp) up to which the decoder is tuned on REAL swipes; from [LARGE_PITCH_DP] up it keeps its earlier, simulator-tuned values. */
         const val SMALL_PITCH_DP = 45f
         const val LARGE_PITCH_DP = 70f
@@ -131,9 +140,27 @@ class GlideParams(
          * (the donors' keys were 32-45 dp apart). A finger's scatter is roughly the same size in dp whatever the keyboard, so on big keys (a tablet: 60+ dp apart) it is a SMALLER share of a key and the straighter-line price fits better:
          * the price therefore slides from 1.0 at [SMALL_PITCH_DP] or less to the earlier 2.0 at [LARGE_PITCH_DP] or more, and the price of a letter the path never came near ([visitCap]) from 5 to the earlier 3 (+0.2 to +0.3 points on both slices). The tablet side is NOT validated on real swipes (there are none); it keeps the values the tests were tuned on.
          */
-        fun forPitchDp(pitchDp: Float, touchField: Boolean = true): GlideParams {
+        /**
+         * R28a (2026-11-20): how far what the keyboard LEARNED (a remembered glide shape, a correction made before) may lift a word whose path fits worse than the best one's, as a share of the phone-tuned reach
+         * ([GlideParams.patMaxGap], [GlideParams.confMaxGap]). The gaps are in pitch squared per letter and were tuned where the finger scatters 0.3 to 0.4 pitch. On bigger keys the same finger scatters less than 0.2 pitch, the
+         * right word fits almost exactly, a look-alike is clearly worse, and the phone-sized reach let a learned lift overrule a clean path ("the" -> "there", "and" -> "access"). In a simulated long stretch of use on the
+         * tablet's real key sizes (research/R28-short-vs-long-and-glide-start.md) this made the first choice 1 to 2 points worse than a keyboard that had learned nothing; the reach shrinking with the square of the pitch
+         * (the finger's scatter in pitches) and halving again over the next [REACH_RAMP_DP] dp brings it level with or above it. 1 up to [SMALL_PITCH_DP] (every phone): unchanged.
+         */
+        fun learnedReach(pitchDp: Float): Float {
+            if (pitchDp <= SMALL_PITCH_DP) return 1f
+            val r = SMALL_PITCH_DP / pitchDp
+            val t = ((pitchDp - SMALL_PITCH_DP) / REACH_RAMP_DP).coerceIn(0f, 1f)
+            return r * r * (1f - 0.5f * t)
+        }
+        /** The halving of the learned reach is complete this many dp above [SMALL_PITCH_DP] (the owner's tablet in portrait is at 55 dp, 10 above). */
+        const val REACH_RAMP_DP = 10f
+
+        fun forPitchDp(pitchDp: Float, touchField: Boolean = true, letterW: Float = DEFAULT_LETTER_W): GlideParams {
             val t = ((pitchDp - SMALL_PITCH_DP) / (LARGE_PITCH_DP - SMALL_PITCH_DP)).coerceIn(0f, 1f)
-            return GlideParams(shapeW = 1.0f + t, visitCap = 5.0f - 2.0f * t, lmMin = 0.45f, touchField = touchField)      // (lmMin: the language keeps at least this weight on a CLEAN glide, where look-alike words fit equally well; +0.1 / +0.2 points first choice on both slices, fewer short-for-long slips)
+            val d = GlideParams()
+            val g = learnedReach(pitchDp)
+            return GlideParams(shapeW = 1.0f + t, visitCap = 5.0f - 2.0f * t, lmMin = 0.45f, touchField = touchField, letterW = letterW, patMaxGap = d.patMaxGap * g, confMaxGap = d.confMaxGap * g)      // (lmMin: the language keeps at least this weight on a CLEAN glide, where look-alike words fit equally well; +0.1 / +0.2 points first choice on both slices, fewer short-for-long slips)
         }
     }
 }
@@ -474,8 +501,11 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
         if (!loadLetters(lex, id)) return Float.MAX_VALUE / 8
         setWork(0f, 0f)
         val c = dp(mCount)
-        return if (c >= Float.MAX_VALUE / 8) c else c + lengthCost()
+        return if (c >= Float.MAX_VALUE / 8) c else c + lengthCost() + letterCost()
     }
+
+    /** R29: the price of the freedom of every letter beyond the second ([GlideParams.letterW]). Call after [loadLetters]. */
+    private fun letterCost(): Float = if (p.letterW > 0f && mCount > 2) p.letterW * (mCount - 2) else 0f
 
     /**
      * R23c: what the length of the gesture says against the length of the ideal path through the letters in [letters] (call after [loadLetters]): z squared / 2 of how far the ratio is from what a finger draws, priced by
@@ -499,7 +529,7 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
         val o = meanOffset(mCount)
         val mx = o[0] * p.biasGain; val my = o[1] * p.biasGain
         setWork(mx, my)
-        val c2 = dp(mCount) + p.biasW * (mx * mx + my * my) * mCount + lengthCost()
+        val c2 = dp(mCount) + p.biasW * (mx * mx + my * my) * mCount + lengthCost() + letterCost()
         return if (c2 < cost1) c2 else cost1
     }
 
@@ -569,6 +599,9 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
         for (i in lexicons.indices) ids[i] = lexicons[i].idOf(prev)
         return ids
     }
+
+    /** R29: ln of [word]'s share in [lex] alone (no personal use, no pair); a word the list does not have counts as very rare (-20). */
+    fun staticLn(lex: GlideLexicon, word: String): Float { val id = lex.idOf(word); return if (id < 0) -20f else lex.logProb(id) }
 
     /**
      * R26a: ln P([next] | [cand] as the word before it), in the decoder's own terms (the word's share, the pair's share, the person's own pairs and the three-word phrase with [candPrev]
