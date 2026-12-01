@@ -81,6 +81,7 @@ import app.kestrel.browser.ui.ThumbStore
 import app.kestrel.core.session.BackLab
 import app.kestrel.core.session.BackScrollRules
 import app.kestrel.core.session.LazyStart
+import app.kestrel.core.session.LeaveRule
 import app.kestrel.core.session.LastLookMeta
 import app.kestrel.core.session.LastLookRules
 import app.kestrel.browser.ui.BottomDock
@@ -2030,6 +2031,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** [savedCopy]: load from the HTTP cache only (the flag is per navigation, so any other navigation clears it). */
     private fun loadUrl(tab: Tab, url: String, upgradedFrom: String?, savedCopy: Boolean = false) {
+        val stopOld = LeaveRule.stopBeforeAddress(tab.session != null, tab.loading)   // NAV1: read BEFORE this load marks the tab as loading
         tab.savedCopyOnce = savedCopy
         tab.prevUrl = tab.url
         tab.pendingNav = url
@@ -2054,6 +2056,7 @@ open class BrowserActivity : Activity(), DockListener {
         val s = ensureSession(tab, cover = false) // the address typed now replaces whatever the tab held: no preview of the old page
         syncEngineProtection(tab)
         if (current === tab) attachContent(tab)
+        if (stopOld) stopLeaving(tab, "address")   // NAV1: the page that was still loading stops first; the engine gets both messages in this order
         s.loadUri(url)
         updateUi()
     }
@@ -3875,7 +3878,10 @@ open class BrowserActivity : Activity(), DockListener {
         return true
     }
 
-    internal fun loadInTab(tab: Tab, url: String) { Io.main.post { tab.session?.loadUri(url) } }
+    internal fun loadInTab(tab: Tab, url: String) {
+        val stopOld = LeaveRule.stopBeforeAddress(tab.session != null, tab.loading)   // NAV1: the address was swapped for another one (https upgrade, a fallback): the page still loading stops first
+        Io.main.post { if (stopOld) stopLeaving(tab, "swap"); tab.session?.loadUri(url) }
+    }
 
     // ================================================================== files, permissions
 
