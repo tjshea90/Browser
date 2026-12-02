@@ -639,6 +639,35 @@ def focus_report(batches):
         print('  WATCH many loads failed: compatibility or network, see the PAGE COMPATIBILITY section')
 
 
+def storage_analysis(batches):
+    """ST1c (owner 2026-12-02: "Kestrel is getting huge, over 1gb"; research/STORAGE_1GB_2026-12-02.md): free space on the tablet and, from alpha123 on, where the app's own bytes are (device.st<Group>Mb, megabytes, no names).
+    The groups: Apk, Lib, Oat (compiled code), Site (engine site data), Profile (engine profile minus site data), HttpCache (the engine's cache2 folder), Tabs (previews), Updates, Streams, Other. stAgeH = how old the walk was."""
+    rows = []
+    for b in batches:
+        d = b.get('device', {}) if isinstance(b.get('device'), dict) else {}
+        if 'storageFreeMb' not in d and 'stHttpCacheMb' not in d:
+            continue
+        rows.append((str(b.get('at', ''))[:16], str(b.get('app', '?')).replace('0.3.0-', ''), d))
+    print('\n== STORAGE (ST1: free space, and where the app\'s own bytes are from alpha123 on; %d upload(s)) ==' % len(rows))
+    withmap = [r for r in rows if 'stHttpCacheMb' in r[2]]
+    for at, app, d in rows[-8:]:
+        free = d.get('storageFreeMb')
+        parts = ''
+        if 'stHttpCacheMb' in d:
+            names = [('Apk', 'package'), ('Lib', 'libs'), ('Oat', 'code'), ('Site', 'site data'), ('Profile', 'profile'), ('HttpCache', 'page cache'), ('Tabs', 'previews'), ('Updates', 'updates'), ('Streams', 'video parts'), ('Other', 'other')]
+            tot = sum(int(d.get('st%sMb' % k, 0)) for k, _ in names)
+            parts = '  app total %d MB: ' % tot + ', '.join('%s %d' % (lab, int(d.get('st%sMb' % k, 0))) for k, lab in names) + '; biggest site %d MB; walk %d h old%s' % (int(d.get('stTopSiteMb', 0)), int(d.get('stAgeH', 0)), '' if d.get('stComplete', 1) else ' (INCOMPLETE)')
+        print('  %s %-9s free %s MB%s' % (at, app, free, parts))
+    if not withmap:
+        print('  no upload carries the breakdown yet (it starts with alpha123, after the first storage tidy, which runs right after an update).')
+    else:
+        last = withmap[-1][2]
+        cache = int(last.get('stHttpCacheMb', 0))
+        print('  READ: the page cache (cache2) is %d MB in the newest upload; before alpha123 it sat at about 497 MB. If it is not shrinking toward ~110-270 MB while free space is 1-3 GB, the engine is not honouring smart size (check Diagnostics > Engine prefs for browser.cache.disk.smart_size.enabled).' % cache)
+        if int(last.get('stSiteMb', 0)) >= 300:
+            print('  ST1d TRIGGER: site data is %d MB (biggest site %d MB): design the size-and-age rule for site data (TASKS ST1d)' % (int(last.get('stSiteMb', 0)), int(last.get('stTopSiteMb', 0))))
+
+
 def drawing_analysis(batches):
     """GL2d (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md): which way the tablet drew the pages in each upload, and the "Parts of the page are missing" reports per mode.
     The mode is read back from the engine's own `engine draw-prefs` line (what really reached the engine); the saved settings are the fallback when the line was masked by a private tab or is missing.
@@ -1189,6 +1218,7 @@ def main(argv):
         print('  FILE PROBLEM: ' + x)
     focus_report(batches)
     drawing_analysis(batches)
+    storage_analysis(batches)
     self_checks(batches)
     kills_analysis(batches)
     first_starts_analysis(batches)
