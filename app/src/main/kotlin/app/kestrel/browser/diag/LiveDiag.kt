@@ -420,6 +420,7 @@ object LiveDiag {
         try { val am = c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager; val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
             m["ramTotalMb"] = mi.totalMem shr 20; m["ramAvailMb"] = mi.availMem shr 20; m["lowMemory"] = if (mi.lowMemory) 1L else 0L; m["lowRamDevice"] = if (am.isLowRamDevice) 1L else 0L } catch (e: Exception) { /* a fact is just missing */ }
         try { m["storageFreeMb"] = StatFs(c.filesDir.path).availableBytes shr 20 } catch (e: Exception) { /* missing */ }
+        try { m.putAll(StorageInfo.mapFacts(c)) } catch (e: Exception) { /* ST1c: where the app's own bytes are (megabytes per group, no names); missing until the first walk */ }
         try { val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager; m["powerSave"] = if (pm.isPowerSaveMode) 1L else 0L; m["thermal"] = pm.currentThermalStatus.toLong() } catch (e: Exception) { /* missing */ }
         try { val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager; val caps = cm.getNetworkCapabilities(cm.activeNetwork)
             if (caps != null) { m["wifi"] = if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) 1L else 0L; m["downKbps"] = caps.linkDownstreamBandwidthKbps.toLong() }

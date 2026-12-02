@@ -61,6 +61,7 @@ object StorageMap {
                 val isDir = k.isDirectory
                 if (isDir && (try { Files.isSymbolicLink(k.toPath()) } catch (e: Exception) { true })) continue // a folder link could loop; a file link only costs its own length (the engine's `lock` link points nowhere: 0)
                 val r = rel + k.name
+                if (r.size == 2 && r[0] == "cache" && r[1] == "streams-private") continue // PV1: what a private download staged is neither measured nor remembered (the app wipes it at every start)
                 if (isDir) {
                     val g = groupOf(group, r, true)
                     val size = walk(k, r, g)
@@ -110,7 +111,6 @@ object StorageMap {
             "cache" -> when {
                 isDir && rel[n - 1] == "cache2" -> HTTP_CACHE
                 n == 2 && isDir && rel[1] == "thumbs" -> TABS
-                n == 2 && isDir && rel[1] == "streams-private" -> STREAMS
                 n == 2 -> OTHER
                 else -> parent
             }

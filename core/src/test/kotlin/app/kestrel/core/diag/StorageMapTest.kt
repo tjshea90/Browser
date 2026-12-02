@@ -39,9 +39,9 @@ class StorageMapTest {
         assertEquals("the profile minus its site data", 20L, r.groups[StorageMap.PROFILE])
         assertEquals("entries and doomed both count: the folder, not only what is live", 2040L, r.groups[StorageMap.HTTP_CACHE])
         assertEquals("lastlook + tabstate + cache/thumbs", 5L + 2 + 4, r.groups[StorageMap.TABS])
-        assertEquals(500L, r.groups[StorageMap.UPDATES]); assertEquals("files/streams + cache/streams-private", 36L, r.groups[StorageMap.STREAMS])
+        assertEquals(500L, r.groups[StorageMap.UPDATES]); assertEquals("files/streams only: a private download's staging (cache/streams-private) is never measured", 30L, r.groups[StorageMap.STREAMS])
         assertEquals("stray install-folder file + session.txt + profile-last.json.gz", 7L + 3 + 9, r.groups[StorageMap.OTHER])
-        assertEquals("nothing is counted twice or left out", 100L + 300 + 50 + 7 + 1085 + 20 + 500 + 30 + 5 + 2 + 3 + 2000 + 40 + 4 + 6 + 9, r.total)
+        assertEquals("nothing is counted twice or left out", 100L + 300 + 50 + 7 + 1085 + 20 + 500 + 30 + 5 + 2 + 3 + 2000 + 40 + 4 + 9, r.total)
     }
 
     @Test fun sitesAreNamedByHostBiggestFirstAndAThirdPartyCountsUnderItsOwnHost() {
