@@ -58,9 +58,10 @@ object StorageMap {
             for (k in kids) {
                 if (seen >= max) { complete = false; break }
                 seen++
-                if (try { Files.isSymbolicLink(k.toPath()) } catch (e: Exception) { true }) continue
+                val isDir = k.isDirectory
+                if (isDir && (try { Files.isSymbolicLink(k.toPath()) } catch (e: Exception) { true })) continue // a folder link could loop; a file link only costs its own length (the engine's `lock` link points nowhere: 0)
                 val r = rel + k.name
-                if (k.isDirectory) {
+                if (isDir) {
                     val g = groupOf(group, r, true)
                     val size = walk(k, r, g)
                     sum += size
