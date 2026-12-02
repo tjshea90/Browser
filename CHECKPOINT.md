@@ -1,23 +1,22 @@
-# CHECKPOINT 4796 — read me first, then TASKS.md
+# CHECKPOINT 4797 — read me first, then TASKS.md
 
-**Written:** 2026-12-02T05:39:38Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/high-effort-task-c2iadv` · **builds on:** `a4231731` (this checkpoint is the commit after it)
+**Written:** 2026-12-02T05:53:52Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-47411c82-sxok4w` · **builds on:** `7b366073` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-g-v0.3.0-alpha122 (gecko code 223) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
+ST1a: wrote the owner's storage request into TASKS (ST1); evidence gathered: tablet readings Nov 18 package 91.7 + libs 131.7 + data 72.9 + cache 497.4 MB = 794 MB, cache pinned at its fixed 500 MB cap (gecko-prefs.txt browser.cache.disk.capacity=512000, smart_size off); Firefox Android's own default is smart size capped at 512 MB; Chrome caps HTTP cache at 20 percent of free space
 
 ## Do this next
-TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref claude/high-effort-task-c2iadv, inputs {"app":"gecko","full_build":"true","note":"The browser always uses the Swoop keyboard now: its own small keyboard can no longer be opened (no switch, no fallback); without Swoop installed the keyboard button explains it and opens Swoop's download page"}.
-When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha122), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha122 "The browser always uses the Swoop keyboard now: its own small keyboard can no longer be opened (no switch, no fallback); without Swoop installed the keyboard button explains it and opens Swoop's download page"
-NEVER ship kestrel-g-v0.3.0-alpha122 twice (check BUILDLOG.md and the Releases first).
+write research/STORAGE_1GB_2026-12-02.md, then ST1b (gecko-prefs.txt smart size, config version 11, read back browser.cache.disk.smart_size_cached_value in GeckoEngine.readBackPrefs list line ~230), then ST1c StorageBreakdown in app/.../diag/StorageInfo.kt + LiveDiag.kt ~line 422
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M geckoapp/src/main/assets/kestrel-shields/manifest.json
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  44ab3cd0 ckpt 4796: gated kestrel-g-v0.3.0-alpha122 (gecko code 223) and pushed it: handoff self
   a4231731 ckpt 4795: pre-ship: The browser always uses the Swoop keyboard now: its own small keyb
   028f0774 ckpt 4794: gated kestrel-g-v0.3.0-alpha121 (gecko code 222) and pushed it: handoff self
   fdd43a87 ckpt 4793: pre-ship: Keyboard in the panel is now identical to Swoop 0.7.0-alpha20: res
@@ -27,5 +26,4 @@ NEVER ship kestrel-g-v0.3.0-alpha122 twice (check BUILDLOG.md and the Releases f
   3cb25610 ckpt 3783: NAV1 coded: core LeaveRule(+test), BrowserActivity stopLeaving before addres
   29df6bf2 ckpt 3768: wrote NAV1 (owner 5463: stop the old page at once on any navigation; find th
   0a49ba4b ckpt 3737: alpha119 RELEASED AND RECORDED (run 46520737587 green): FL1a tab flash curta
-  77f608ab ckpt 3735: gated kestrel-g-v0.3.0-alpha119 (gecko code 220) and pushed it: handoff self
 ```
