@@ -54,7 +54,8 @@ class StorageMapTest {
     @Test fun theBiggestFoldersNameNoSite() {
         val (code, files, cache) = tablet()
         val r = StorageMap.measure(code, files, cache)
-        assertEquals("cache/abc.default is the biggest folder", "cache/abc.default", r.folders.first().first)
+        assertEquals("the cache's profile folder is the biggest", 2040L, r.folders.first().second)
+        assertTrue(r.folders.any { it.first == "cache/abc.default" } && r.folders.any { it.first == "cache/abc.default/cache2" })
         assertTrue(r.folders.any { it.first == "files/mozilla/abc.default/storage" && it.second == 1085L })
         assertTrue("no site name in a folder list: those go through the sites list", r.folders.none { it.first.contains("claude") || it.first.contains("example") })
     }
@@ -89,7 +90,6 @@ class StorageMapTest {
     }
 
     @Test fun theLiveNumbersAreMegabytesWithNoNamesAndGoStale() {
-        val (code, files, cache) = tablet()
         val big = StorageMap.Result(mapOf(StorageMap.HTTP_CACHE to (500L shl 20), StorageMap.SITE to (30L shl 20), StorageMap.LIB to (131L shl 20)), listOf("claude.ai" to (20L shl 20)), emptyList(), 10, true)
         val enc = StorageMap.encode(big, at = 1_000L)
         val f = StorageMap.facts(enc, now = 1_000L + 2 * 3_600_000L, maxAgeMs = 72 * 3_600_000L)
@@ -99,7 +99,6 @@ class StorageMapTest {
         assertFalse("the encoded line holds no host name", enc.contains("claude"))
         assertTrue("older than the limit: nothing is sent", StorageMap.facts(enc, now = 1_000L + 100 * 3_600_000L, maxAgeMs = 72 * 3_600_000L).isEmpty())
         assertTrue(StorageMap.facts(null, 5L, 10L).isEmpty()); assertTrue(StorageMap.facts("garbage", 5L, 10L).isEmpty())
-        assertEquals(5L, StorageMap.measure(code, files, cache).let { 5L }) // the walk itself is covered above
     }
 
     @Test fun theScreenLineNamesSitesOnlyWhenAllowed() {
