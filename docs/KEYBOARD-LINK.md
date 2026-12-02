@@ -1,3 +1,5 @@
+> **2026-12-02 (owner, R44-6): "There shouldn't be two different keyboards at all. The browser always uses swoop."** The panel's own keyboard can no longer be opened: the panel's bar opens Swoop (floating over the page, or the keyboard choice when Swoop is installed but not chosen; when Swoop is not installed a message and Swoop's download page), there is no Settings switch and no fallback. `KEYBOARD_PIN` says `mode=swoop-only`: the vendored engine under `core/.../input` is FROZEN (kept only for the one-time hand-over of what the old panel keyboard learned, and until its leftover code in `MiniNav` is deleted), `tools/sync-keyboard-core.sh` does nothing, the language model `en.klm` is NOT shipped here. Everything below describes the older design and holds only if that pin line is removed again.
+
 # One keyboard, two apps (Swoop <-> Kestrel)
 
 Owner request 16 (2026-11-17): the Kestrel browser should use the Swoop keyboard's improvements, keep its own floating navigation panel, and the two must not diverge, learning included.

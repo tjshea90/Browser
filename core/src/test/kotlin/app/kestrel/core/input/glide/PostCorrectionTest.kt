@@ -9,12 +9,12 @@ import java.util.concurrent.Executor
 
 /**
  * R26a (2026-11-19): the word a glide gives can show that the glided word BEFORE it was a look-alike. Scores are set by hand here ("form" fits the path a little better than "from"); the list says that "the"
- * follows "from" and never follows "form". Measured on real swipes this fixes about eight words for each one it spoils; these tests pin when it must act and, as important, when it must NOT.
+ * follows "from" and never follows "form". Measured on real swipes (R42, margin 2.0) this fixes about thirteen words for each one it spoils; these tests pin when it must act and, as important, when it must NOT.
  */
 class PostCorrectionTest {
     private val keys = GlideEval.keysFor(564f, 160f)
     private val bytes = LexiconFile.build(
-        listOf("form" to 600L, "from" to 700L, "the" to 300L, "world" to 800L, "hello" to 500L).map { LexiconFile.Entry(it.first, it.second) },
+        listOf("form" to 600L, "from" to 700L, "the" to 100L, "world" to 800L, "hello" to 500L).map { LexiconFile.Entry(it.first, it.second) },     // ("the" is rare enough that "from the" is about 2.9 nats of evidence: R42 raised the bar to GlideSession.REVISE_MARGIN 2.0)
         listOf(LexiconFile.Pair("from", "the", 3000L), LexiconFile.Pair("from", "world", 300L), LexiconFile.Pair("hello", "world", 400L))
     )
     private fun cand(text: String, score: Float) = GlideCandidate(text, score, 0.2f, 0f, text.length)
@@ -93,5 +93,22 @@ class PostCorrectionTest {
         e.glide(cand("hello", 5.0f), cand("world", 4.9f), more = listOf(cand("from", 4.8f)))
         e.glide(cand("the", 5.0f))
         assertEquals("from the ", e.rig.text)
+    }
+
+    @Test fun evidenceBelowTheMarginChangesNothing() {
+        // R42 (owner: "corrects a word before the latest word incorrectly which didn't need correction"): the bar for changing a word the person already saw is GlideSession.REVISE_MARGIN (2.0), not 1.0.
+        // Here the next word is only about 1.8 nats of evidence for "from" (a pair of 91 % against a word share of 10 %, minus the 0.2 the glide itself preferred "form"): enough under the old bar, not under this one.
+        val weak = LexiconFile.build(
+            listOf("form" to 600L, "from" to 700L, "the" to 300L, "world" to 800L, "hello" to 500L).map { LexiconFile.Entry(it.first, it.second) },
+            listOf(LexiconFile.Pair("from", "the", 3000L), LexiconFile.Pair("from", "world", 300L), LexiconFile.Pair("hello", "world", 400L)))
+        val rig = Rig("")
+        val engine = GlideTyping({ weak }, Executor { it.run() }, savePersonal = { })
+        val s = GlideSession(rig.c, { engine }, { 1_000L }, { })
+        engine.prepare(keys, null, null); assertTrue(engine.ready)
+        s.ui = object : GlideSession.Ui { override fun showCandidates(words: List<String>) {}; override fun clearCandidates() {}; override fun showNoWord() {} }
+        fun glide(vararg c: GlideCandidate) { val (p2, p) = s.context(); s.onDecoded(GlideResult(c.toList(), 1, true, 1.0f, emptyList()), p, p2); rig.sync(); rig.check() }
+        glide(cand("form", 5.0f), cand("from", 4.8f)); glide(cand("the", 5.0f))
+        assertEquals("a gain of about 1.8 nats is below the 2.0 bar: the word stays", "form the ", rig.text)
+        assertTrue(GlideSession.REVISE_MARGIN >= 2.0f)
     }
 }

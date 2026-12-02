@@ -1,29 +1,31 @@
-# CHECKPOINT 3787 — read me first, then TASKS.md
+# CHECKPOINT 4796 — read me first, then TASKS.md
 
-**Written:** 2026-12-01T09:27:14Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `04e04c51` (this checkpoint is the commit after it)
+**Written:** 2026-12-02T05:39:38Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/high-effort-task-c2iadv` · **builds on:** `a4231731` (this checkpoint is the commit after it)
 
 ## Just done
-alpha120 (gecko code 221) gated green and pushed by ship.sh; NAV1 coded and tested (core, gecko, 730 web tests); the android.yml dispatch via gh api was denied by the harness (Undermining Oversight classifier), NOT retried
+gated kestrel-g-v0.3.0-alpha122 (gecko code 223) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
 
 ## Do this next
-dispatch .github/workflows/android.yml on ref ccr-a57c163e-mtq8js with inputs app=gecko full_build=true note=(contents of docs/handoff/ALPHA120_RELEASE_NOTE.txt) once the owner allows it; wait for tag kestrel-g-v0.3.0-alpha120 + all jobs green + Release APK; then bash tools/record-release.sh kestrel-g-v0.3.0-alpha120 with the IDENTICAL note; then read the next upload for 'nav ask-to-start' and 'nav stop-before' lines (python3 -B -I tools/diag_digest.py)
+TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref claude/high-effort-task-c2iadv, inputs {"app":"gecko","full_build":"true","note":"The browser always uses the Swoop keyboard now: its own small keyboard can no longer be opened (no switch, no fallback); without Swoop installed the keyboard button explains it and opens Swoop's download page"}.
+When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha122), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha122 "The browser always uses the Swoop keyboard now: its own small keyboard can no longer be opened (no switch, no fallback); without Swoop installed the keyboard button explains it and opens Swoop's download page"
+NEVER ship kestrel-g-v0.3.0-alpha122 twice (check BUILDLOG.md and the Releases first).
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+     M geckoapp/src/main/assets/kestrel-shields/manifest.json
 
 ## Last ten checkpoints
 ```
+  a4231731 ckpt 4795: pre-ship: The browser always uses the Swoop keyboard now: its own small keyb
+  028f0774 ckpt 4794: gated kestrel-g-v0.3.0-alpha121 (gecko code 222) and pushed it: handoff self
+  fdd43a87 ckpt 4793: pre-ship: Keyboard in the panel is now identical to Swoop 0.7.0-alpha20: res
+  0558defc ckpt 4792: KBR44: the vendored keyboard engine is Swoop alpha20 (rescue, margin 2.0, tr
+  b4398672 ckpt 3787: alpha120 (gecko code 221) gated green and pushed by ship.sh; NAV1 coded and 
   04e04c51 ckpt 3786: gated kestrel-g-v0.3.0-alpha120 (gecko code 221) and pushed it: handoff self
   3cb25610 ckpt 3783: NAV1 coded: core LeaveRule(+test), BrowserActivity stopLeaving before addres
   29df6bf2 ckpt 3768: wrote NAV1 (owner 5463: stop the old page at once on any navigation; find th
   0a49ba4b ckpt 3737: alpha119 RELEASED AND RECORDED (run 46520737587 green): FL1a tab flash curta
   77f608ab ckpt 3735: gated kestrel-g-v0.3.0-alpha119 (gecko code 220) and pushed it: handoff self
-  beeb16b9 ckpt 3734: FL1a/b/c coded + tested (CurtainRuleTest, web-tests challenge.test.js, core 
-  3eb47b62 ckpt 3728: FL1 written into TASKS.md; investigated curtain/InlinePlayer/Cloudflare scri
-  71f2a218 ckpt 3698: alpha118 RELEASED AND RECORDED: kestrel-g-v0.3.0-alpha118 (gecko code 219, r
-  3bf36193 ckpt 3695: alpha118 (gecko code 219) gated green by ship.sh, pushed and DISPATCHED once
-  fce776d9 ckpt 3694: gated kestrel-g-v0.3.0-alpha118 (gecko code 219) and pushed it: handoff self
 ```
