@@ -669,8 +669,10 @@ class OwnerRulesTest {
         assertTrue("the baseline profile (from the lab's real ART profile) holds thousands of rules of this app, the engine's Java and the player", prof.lineSequence().count { it.isNotBlank() } > 8000 && prof.contains("Lapp/kestrel/browser/BrowserActivity;") && prof.contains("Lorg/mozilla/geckoview/GeckoSession;"))
         assertTrue("no comment lines in the rule file (profgen does not promise to accept them)", prof.lineSequence().none { it.startsWith("#") })
         val prefs = source("geckoapp/src/main/assets/gecko-prefs.txt")
-        assertTrue("config v10: the captcha telemetry actor, the login and the form-history machinery are off (nothing is stored; autofill is off in the GeckoView)",
-            prefs.contains("kestrel.config.version = 10") && prefs.contains("captchadetection.actor.enabled = false") && prefs.contains("signon.rememberSignons = false") && prefs.contains("browser.formfill.enable = false"))
+        assertTrue("config v11: the captcha telemetry actor, the login and the form-history machinery are off (nothing is stored; autofill is off in the GeckoView)",
+            prefs.contains("kestrel.config.version = 11") && prefs.contains("captchadetection.actor.enabled = false") && prefs.contains("signon.rememberSignons = false") && prefs.contains("browser.formfill.enable = false"))
+        assertTrue("ST1 (owner 2026-12-02: Kestrel is over 1 GB): the HTTP disk cache follows the free space (the engine's smart size, capped at 512 MB on Android); a fixed capacity line pinned it at 500 MB on a tablet with 0.5-3 GB free",
+            prefs.lineSequence().none { it.trim().startsWith("browser.cache.disk.capacity") || it.trim().startsWith("browser.cache.disk.smart_size.enabled") })
         val manifest = source("geckoapp/src/main/assets/kestrel-shields/manifest.json")
         assertTrue("the manifest has no duplicate exclude_matches key in one entry (the players.js entry had two: JSON kept the last and the script ran inside human-check frames)",
             Regex("\"exclude_matches\": \\[[^\\]]*\\],\\s*\"exclude_matches\"").find(manifest) == null)
