@@ -4,6 +4,7 @@ import android.content.Context
 import android.app.usage.StorageStatsManager
 import android.os.storage.StorageManager
 import android.provider.Settings
+import app.kestrel.core.diag.StorageMap
 import app.kestrel.core.update.UpdateLogic
 import java.io.File
 
@@ -125,7 +126,7 @@ object StorageInfo {
 
     // ---- ST1c (owner 2026-12-02: "Kestrel is getting huge, over 1gb"): where the bytes are, by folder (core StorageMap; research/STORAGE_1GB_2026-12-02.md)
 
-    @Volatile private var map: app.kestrel.core.diag.StorageMap.Result? = null
+    @Volatile private var map: StorageMap.Result? = null
     @Volatile private var mapAt = 0L
     private const val MAP_KEY = "stmap"
     private const val MAP_MAX_AGE_MS = 72L * 3_600_000L
@@ -134,26 +135,26 @@ object StorageInfo {
      * One walk of the install folder, files/ and cache/ (a few thousand to some tens of thousands of entries: off the UI thread, about once a day from the storage tidy and whenever Diagnostics opens). Keeps the
      * answer for the screen and writes the numbers (no site names) for the live diagnostics. Never throws.
      */
-    fun readMap(ctx: Context): app.kestrel.core.diag.StorageMap.Result? = try {
+    fun readMap(ctx: Context): StorageMap.Result? = try {
         val app = ctx.applicationContext
         val t0 = android.os.SystemClock.uptimeMillis()
         val code = try { File(app.applicationInfo.sourceDir).parentFile } catch (e: Exception) { null }
-        val r = app.kestrel.core.diag.StorageMap.measure(code, app.filesDir, app.cacheDir)
+        val r = StorageMap.measure(code, app.filesDir, app.cacheDir)
         map = r; mapAt = System.currentTimeMillis()
-        try { app.getSharedPreferences("kestrel_tidy", Context.MODE_PRIVATE).edit().putString(MAP_KEY, app.kestrel.core.diag.StorageMap.encode(r, mapAt)).apply() } catch (e: Exception) { /* the screen still has it */ }
-        Health.log("storage", "map", "total=${r.total shr 20}MB cache=${(r.groups[app.kestrel.core.diag.StorageMap.HTTP_CACHE] ?: 0L) shr 20}MB site=${(r.groups[app.kestrel.core.diag.StorageMap.SITE] ?: 0L) shr 20}MB entries=${r.entries} took=${android.os.SystemClock.uptimeMillis() - t0}ms")
+        try { app.getSharedPreferences("kestrel_tidy", Context.MODE_PRIVATE).edit().putString(MAP_KEY, StorageMap.encode(r, mapAt)).apply() } catch (e: Exception) { /* the screen still has it */ }
+        Health.log("storage", "map", "total=${r.total shr 20}MB cache=${(r.groups[StorageMap.HTTP_CACHE] ?: 0L) shr 20}MB site=${(r.groups[StorageMap.SITE] ?: 0L) shr 20}MB entries=${r.entries} took=${android.os.SystemClock.uptimeMillis() - t0}ms")
         r
     } catch (e: Exception) { null }
 
     /** The Diagnostics line. Site names only while [showSites] (the caller says no while a private tab exists). */
     fun mapText(showSites: Boolean): String {
         val r = map ?: return "Where the storage goes: (not read yet: it is read when this screen opens and about once a day)"
-        return app.kestrel.core.diag.StorageMap.describe(r, UpdateLogic::formatSize, showSites) + " (read " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(mapAt)) + ")"
+        return StorageMap.describe(r, UpdateLogic::formatSize, showSites) + " (read " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(mapAt)) + ")"
     }
 
     /** The numbers the live diagnostics may carry (megabytes per group, no names), from the last walk of the past three days; empty when there is none. */
     fun mapFacts(ctx: Context): Map<String, Long> = try {
-        app.kestrel.core.diag.StorageMap.facts(ctx.applicationContext.getSharedPreferences("kestrel_tidy", Context.MODE_PRIVATE).getString(MAP_KEY, null), System.currentTimeMillis(), MAP_MAX_AGE_MS)
+        StorageMap.facts(ctx.applicationContext.getSharedPreferences("kestrel_tidy", Context.MODE_PRIVATE).getString(MAP_KEY, null), System.currentTimeMillis(), MAP_MAX_AGE_MS)
     } catch (e: Exception) { emptyMap() }
 
     /** Bytes in the app's cache directory (the engine's network and image caches, previews): what "Clear cache" can give back. Off the UI thread. */
