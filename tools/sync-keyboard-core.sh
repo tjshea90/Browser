@@ -9,6 +9,9 @@
 set -euo pipefail
 k="${1:?usage: sync-keyboard-core.sh <Keyboard checkout>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
+# R44-6 (owner 2026-12-02: "There shouldn't be two different keyboards at all. The browser always uses swoop"): the panel's own keyboard is gone, the vendored engine below is FROZEN (kept only for the
+# one-time hand-over of what the old panel keyboard learned). There is nothing to bring in from the Keyboard repo any more.
+if grep -q '^mode=swoop-only' "$here/KEYBOARD_PIN" 2>/dev/null; then echo "KEYBOARD_PIN says mode=swoop-only: the browser has no keyboard of its own, nothing to sync"; exit 0; fi
 sha="$(git -C "$k" rev-parse HEAD)"
 if [ -n "$(git -C "$k" status --porcelain core ime/src/main/assets/glide)" ]; then echo "the Keyboard checkout has uncommitted changes in core/ or the word list: commit and push them there first" >&2; exit 1; fi
 rm -rf "$here/core/src/main/kotlin/app/kestrel/core/input" "$here/core/src/test/kotlin/app/kestrel/core/input"

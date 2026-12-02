@@ -452,8 +452,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         if (!glideOn) return
         if (glide == null) {
             glide = glideFactory?.invoke() ?: GlideTyping({ try { context.assets.open("glide/en.klx").use { it.readAllSized() } } catch (e: Exception) { null } }, glideExec, loadPersonal = { l.navGlideLearned() }, savePersonal = { l.navGlideLearnedSave(it) }, previewExecutor = previewExec,
-                loadShape = { try { context.assets.open("glide/swipe_encoder.bin").use { it.readAllSized() } } catch (e: Exception) { null } },
-                loadContext = { try { context.assets.open("glide/en.klm") } catch (e: Exception) { null } }).also { it.shapeModel = true }      // R44: ... and the same language model (Swoop alpha20, R42-5): streamed on the preview thread, skipped when less than 72 MB of heap are free (the engine's own guard), absent = the earlier behaviour; Diagnostics says which      // R40-6: the same trained shape network as Swoop reads glides with (one engine, one network; docs/KEYBOARD-LINK.md)
+                loadShape = { try { context.assets.open("glide/swipe_encoder.bin").use { it.readAllSized() } } catch (e: Exception) { null } }).also { it.shapeModel = true }      // R44: ... and the same language model (Swoop alpha20, R42-5): streamed on the preview thread, skipped when less than 72 MB of heap are free (the engine's own guard), absent = the earlier behaviour; Diagnostics says which      // R40-6: the same trained shape network as Swoop reads glides with (one engine, one network; docs/KEYBOARD-LINK.md)
             ownWords = UserWords.parse(l.navGlideWords())
         }
         prepareGlide()
