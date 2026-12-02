@@ -23,7 +23,7 @@ class CommonWordGuardTest {
     )
     // the lexicon of PostCorrectionTest (R26a): "from the" is a strong pair, "form the" is not one: the positive controls
     private val fromForm = LexiconFile.build(
-        listOf("form" to 600L, "from" to 700L, "the" to 300L, "yo" to 1L, "world" to 800L, "hello" to 500L).map { LexiconFile.Entry(it.first, it.second) },
+        listOf("form" to 600L, "from" to 700L, "the" to 100L, "yo" to 1L, "world" to 800L, "hello" to 500L).map { LexiconFile.Entry(it.first, it.second) },
         listOf(LexiconFile.Pair("from", "the", 3000L), LexiconFile.Pair("from", "world", 300L), LexiconFile.Pair("hello", "world", 400L))
     )
     private fun cand(text: String, score: Float) = GlideCandidate(text, score, 0.2f, 0f, text.length)

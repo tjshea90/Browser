@@ -1,0 +1,23 @@
+Swoop context language model (en.klm) - source, licence and notice
+
+en.klm is a compiled, adapted work made from the language model below. It tells the keyboard how likely a word is after the one or two words before it
+(for the strip's suggestions and for choosing between look-alike glided words).
+
+Source: Keith Vertanen and Per Ola Kristensson, "Dataset 2: Recommended Language Models" (2019), part of "Mobile Text Dataset and Language Models",
+Digital Commons @ Michigan Tech, https://digitalcommons.mtu.edu/mobiletext/2 . The model used is the word model "64k words, 3-gram, small". It accompanies the paper
+Keith Vertanen and Per Ola Kristensson, "Mining, analyzing, and modeling text written on mobile devices", Natural Language Engineering (2021).
+The model was trained on 504 million words of text (126 M words of forum posts, 126 M words of Twitter streaming data from December 2010 to June 2012, 126 M words of forum
+data from the ICWSM 2011 Spinn3r dataset and 126 M words of blog data from the ICWSM 2009 Spinn3r dataset). No text of those sources is in en.klm: only the model's numbers.
+
+Licence of the source: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/ ("This work is licensed under a Creative
+Commons Attribution 4.0 International License", as stated on the dataset page).
+
+CHANGES made to the original (as the licence requires us to say):
+ - only the words that are also in the keyboard's word list (en.klx) were kept; the others, and every word pair or triple containing one, were dropped;
+ - the one-word probabilities were replaced by the word frequencies of the keyboard's word list (renormalised over the kept words); the model's own one-word numbers
+   are not used. The two-word and three-word probabilities and all back-off weights are the model's own;
+ - the numbers were rounded to 1/128 of a natural logarithm and stored in the keyboard's compact binary format (the converter is
+   tools/src/main/kotlin/app/kestrel/tools/GlideContextCompiler.kt in the source repository).
+
+Because the frequencies come from en.klx, which is shared under Creative Commons Attribution-ShareAlike 4.0 International (see LICENSE.txt in this folder), en.klm is
+shared under the same CC BY-SA 4.0 licence (https://creativecommons.org/licenses/by-sa/4.0/); the notices of en.klx's sources are in LICENSE.txt.

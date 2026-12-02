@@ -21,6 +21,12 @@ if [ -f "$k/core/src/test/resources/swipe_reference.bin" ]; then mkdir -p "$here
 if [ -f "$k/ime/src/main/assets/glide/swipe_encoder.bin" ]; then
   cp "$k/ime/src/main/assets/glide/swipe_encoder.bin" "$k/ime/src/main/assets/glide/swipe_encoder-LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
 fi
+# R44 (owner, 2026-12-02: "swoop and the browser keyboard identical at all times. Identical mirrors. The same app. The same keyboard"): the language model (Swoop alpha20, R42-5) is part of the engine too.
+# The SAME file (CC BY-SA 4.0, notice next to it), committed ONCE here; its sha256 is in the pin so the two apps cannot drift. A missing file keeps the earlier behaviour (GlideLexicon.context == null).
+if [ -f "$k/ime/src/main/assets/glide/en.klm" ]; then
+  cp "$k/ime/src/main/assets/glide/en.klm" "$k/ime/src/main/assets/glide/en.klm-LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
+fi
 printf 'keyboard_repo=tjshea90/Keyboard\nkeyboard_commit=%s\nengine_sha256=%s\nword_list_sha256=%s\n' "$sha" "$(bash "$k/tools/core-input-hash.sh" "$k")" "$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klx" | cut -d' ' -f1)" > "$here/KEYBOARD_PIN"
 if [ -f "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" ]; then printf 'shape_sha256=%s\n' "$(sha256sum "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" | cut -d' ' -f1)" >> "$here/KEYBOARD_PIN"; fi
+if [ -f "$here/geckoapp/src/main/assets/glide/en.klm" ]; then printf 'model_sha256=%s\n' "$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klm" | cut -d' ' -f1)" >> "$here/KEYBOARD_PIN"; fi
 echo "synced from $sha"; cat "$here/KEYBOARD_PIN"

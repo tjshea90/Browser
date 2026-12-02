@@ -18,7 +18,21 @@ object GlideEval {
         throw IllegalStateException("glide word list not found (run from the repository root or core/)")
     }
 
-    fun loadLexicon(): BinaryLexicon = LexiconFile.read(findAsset().readBytes())
+    /**
+     * The shipped list WITH the shipped language model (R42-5), the way the app uses them: GLIDE_KLM=<file> measures another model, GLIDE_KLM=off none (the earlier scoring). Without the variable the file next to the list
+     * (en.klm) is used when it exists. A model made for a list of another size (GLIDE_KLX candidates) is ignored. The model object is shared between lists: it never changes after it is read.
+     */
+    fun loadLexicon(): BinaryLexicon {
+        val l = LexiconFile.read(findAsset().readBytes())
+        val env = System.getenv("GLIDE_KLM")
+        if (env == "off") return l
+        val f = if (!env.isNullOrEmpty()) File(env) else File(findAsset().parentFile, "en.klm")
+        if (f.exists()) l.context = sharedModel(f, l.size)
+        return l
+    }
+
+    private val models = HashMap<String, ContextModel?>()
+    @Synchronized private fun sharedModel(f: File, size: Int): ContextModel? = models.getOrPut(f.absolutePath + "#" + size + "#" + f.length()) { f.inputStream().use { ContextModelFile.read(it, size) } }
 
     /** The letter page laid out like the keyboard view lays it out: [widthDp] x [heightDp], 3 dp gaps. */
     fun keysFor(widthDp: Float = 292f, heightDp: Float = 161f): GlideKeys {

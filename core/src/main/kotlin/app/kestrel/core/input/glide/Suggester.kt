@@ -69,6 +69,13 @@ object Suggester {
         for (i in 0 until POOL) if (topLp[i] > -Float.MAX_VALUE) { val id = topIds[i]; offer(main.text(id), logP(main, pm, id, null, prevId, prev, prev2, total), false) }
         // the words that follow the one before and start with these letters (a pair the shipped list knows can be rarer than the top of the list)
         if (prevId >= 0) for (id in main.successors(prevId)) if (id in range) offer(main.text(id), logP(main, pm, id, null, prevId, prev, prev2, total), false)
+        // R42-5: what the language model expects after the last two words and that starts with these letters (a word the top of the list lacks can be the likely one here)
+        val cmx = main.context
+        if (cmx != null && !prev.isNullOrEmpty() && !fixesOnly) {
+            val ids = IntArray(FOLLOW_POOL); val lns = FloatArray(FOLLOW_POOL)
+            val k = cmx.topFollowers(contextId(main, cmx, prev2, true), contextId(main, cmx, prev, false), FOLLOW_POOL, ids, lns)
+            for (j in 0 until k) if (ids[j] in range) offer(main.text(ids[j]), logP(main, pm, ids[j], null, prevId, prev, prev2, total), false)
+        }
 
         // 2. the person's own words with these letters (also those the shipped list lacks)
         if (pm != null && !fixesOnly) for (w in pm.completions(t, 12, 1f)) {
@@ -134,12 +141,23 @@ object Suggester {
             }
             for (w in (pm?.topWords(6) ?: emptyList())) { if (w in out) continue; val id = main.idOf(w); out[w] = logP(main, pm, id.takeIf { it >= 0 && main.text(it).lowercase() == w } ?: -1, w, -1, null, null, total); shown[w] = w }
             for (w in STARTERS) if (w.lowercase() !in out) { val id = main.idOf(w); if (id >= 0) { out[w.lowercase()] = main.logProb(id) - 1f; shown[w.lowercase()] = main.text(id) } }
+            // R42-5: how sentences begin in chat, forums and tweets (the model's sentence-start context)
+            main.context?.let { cm ->
+                val ids = IntArray(FOLLOW_POOL); val lns = FloatArray(FOLLOW_POOL)
+                val k = cm.topFollowers(-1, cm.start, FOLLOW_POOL, ids, lns)
+                for (j in 0 until k) { val t = main.text(ids[j]); val l = t.lowercase(); if (l in VULGAR) continue; val old = out[l]; if (old == null || lns[j] > old) out[l] = lns[j]; if (l !in shown) shown[l] = t }
+            }
         } else {
             val prevId = main.idOf(prev)
             if (pm != null) for (w in pm.nextWords(prev, prev2, 10)) {
                 val id = main.idOf(w).takeIf { it >= 0 && main.text(it).lowercase() == w } ?: -1
                 if (id < 0 && pm.weightOf(w) < OWN_WORD_USES) continue
                 out[w] = logP(main, pm, id, w, prevId, prev, prev2, total); shown[w] = if (id >= 0) main.text(id) else w
+            }
+            main.context?.let { cm ->                       // R42-5: the likely next words by the model (two words of context)
+                val ids = IntArray(FOLLOW_POOL); val lns = FloatArray(FOLLOW_POOL)
+                val k = cm.topFollowers(contextId(main, cm, prev2, true), contextId(main, cm, prev, false), FOLLOW_POOL, ids, lns)
+                for (j in 0 until k) { val t = main.text(ids[j]); val l = t.lowercase(); if (l in out || (l in VULGAR && (pm?.weightOf(l) ?: 0f) <= 0f)) continue; out[l] = logP(main, pm, ids[j], null, prevId, prev, prev2, total); shown[l] = t }
             }
             if (prevId >= 0) {
                 val s = main.successors(prevId)
@@ -177,10 +195,18 @@ object Suggester {
     private fun logP(main: BinaryLexicon, pm: PersonalModel?, id: Int, own: String?, prevId: Int, prev: String?, prev2: String?, total: Double): Float {
         val text = (if (id >= 0) main.text(id) else own ?: return -30f).lowercase()
         var pu = if (id >= 0) Math.exp(main.logProb(id).toDouble()) else 0.0
-        if (pm != null) pu += pm.unigramMass(text, total) + pm.recentMass(text, total)
+        val puPersonal = if (pm != null) pm.unigramMass(text, total) + pm.recentMass(text, total) else 0.0
         var pb = 0.0
         var known = false
         if (prevId >= 0 && id >= 0) { known = true; val b = main.bigramLogProb(prevId, id); if (!b.isNaN()) pb = Math.exp(b.toDouble()) }
+        // R42-5: where the language model knows the word and a word stands before it, ITS probability (two words of context, back-off) replaces what the shipped list said (the word's share and its pair); what the person
+        // wrote stays on top as before, so with nothing learned the score is exactly the model's
+        val cm = main.context
+        if (cm != null && id >= 0 && !prev.isNullOrEmpty() && cm.known(id)) {
+            val lmP = Math.exp(cm.lnProb(contextId(main, cm, prev2, true), contextId(main, cm, prev, false), id).toDouble())
+            pu = lmP; pb = lmP; known = true
+        }
+        pu += puPersonal
         if (pm != null && prev != null) {
             val lam = pm.pairWeight(prev)
             if (lam > 0f) { pb = (1.0 - lam) * pb + lam * pm.pairProb(prev, text); known = true }
@@ -190,6 +216,16 @@ object Suggester {
         if (p <= 0.0) return -30f
         val lp = Math.log(p).toFloat()
         return lp - RARE_W * Rarity.below(lp)
+    }
+
+    /** How many next-word candidates the model is asked for. */
+    private const val FOLLOW_POOL = 48
+
+    /** The model's context id for the word before: the list's id when the model knows it, -1 when it does not; [second] = the word two back, where nothing there means "the sentence began at the word after it". */
+    private fun contextId(main: BinaryLexicon, cm: ContextModel, word: String?, second: Boolean): Int {
+        if (word.isNullOrEmpty()) return if (second) cm.start else -1
+        val id = main.idOf(word)
+        return if (id >= 0 && cm.known(id)) id else -1
     }
 
     private class Variant(val text: String, val cost: Float)
