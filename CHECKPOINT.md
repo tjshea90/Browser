@@ -1,15 +1,13 @@
-# CHECKPOINT 4819 — read me first, then TASKS.md
+# CHECKPOINT 4820 — read me first, then TASKS.md
 
-**Written:** 2026-12-03T20:59:14Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-08246583-9xx85y` · **builds on:** `8dd8609bb` (this checkpoint is the commit after it)
+**Written:** 2026-12-03T21:16:18Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-08246583-9xx85y` · **builds on:** `a272cbe13` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-g-v0.3.0-alpha126 (gecko code 227) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
+alpha126 SHIPPED: run 47202017256 green, Release kestrel-g-v0.3.0-alpha126 has the APK + sha256 + dm, recorded (7aedfc6b2); AX1b and AX1c ticked. NOT run on the tablet.
 
 ## Do this next
-TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref ccr-08246583-9xx85y, inputs {"app":"gecko","full_build":"true","note":"alpha126: closes a gap in alpha125's accessibility switch-off and fixes a hint that started too late. WHAT YOU ASKED: whether Kestrel needs Firefox's page accessibility engine at all, and to switch it off for good if it does not. WHAT I FOUND (five reviews by other AIs, every claim checked against the code and against the GeckoView 161 program code; the table is research/A11Y_REVIEWS_2026-12-03.md): nothing you do in Kestrel needs the engine's page accessibility; only a screen reader (or Voice Access, Switch Access, an app that reads page text) does. GeckoView starts and stops that engine LIVE whenever ANY accessibility service is switched on or off, and the setting that keeps it off cannot be changed once the engine has started. alpha125 wrote that setting only when a service was already on at the start. A helper service switched on later (your launcher and your call overlay app may now do that on purpose, to cost less when they are not needed) would have started the engine in the middle of a run. WHAT CHANGED: (1) Automatic now keeps the page accessibility off at every start unless a screen reader is on at that moment, whatever the helper services do. Always on and Always off are unchanged. (2) alpha125's hint that a screen reader switched on later needs a restart began only after the first time you left Kestrel and came back; it now begins as soon as the engine has started. (3) The live diagnostics count how often a helper service is switched on or off while Kestrel is in front (a number, never a name), so the digest can show whether the engine stayed off when a service came on. NOT PROVEN: nothing was run on the tablet. Not that the engine really stays off when a service is switched on later (that part is inside Firefox's own code; the upload word a11y_engine and the page times are the proof), not that pages are faster than in alpha125. If you use Voice Access, Switch Access or a helper that must read page text in Kestrel G, choose Always on under Settings, Network lab, Page accessibility."}.
-When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha126), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha126 "alpha126: closes a gap in alpha125's accessibility switch-off and fixes a hint that started too late. WHAT YOU ASKED: whether Kestrel needs Firefox's page accessibility engine at all, and to switch it off for good if it does not. WHAT I FOUND (five reviews by other AIs, every claim checked against the code and against the GeckoView 161 program code; the table is research/A11Y_REVIEWS_2026-12-03.md): nothing you do in Kestrel needs the engine's page accessibility; only a screen reader (or Voice Access, Switch Access, an app that reads page text) does. GeckoView starts and stops that engine LIVE whenever ANY accessibility service is switched on or off, and the setting that keeps it off cannot be changed once the engine has started. alpha125 wrote that setting only when a service was already on at the start. A helper service switched on later (your launcher and your call overlay app may now do that on purpose, to cost less when they are not needed) would have started the engine in the middle of a run. WHAT CHANGED: (1) Automatic now keeps the page accessibility off at every start unless a screen reader is on at that moment, whatever the helper services do. Always on and Always off are unchanged. (2) alpha125's hint that a screen reader switched on later needs a restart began only after the first time you left Kestrel and came back; it now begins as soon as the engine has started. (3) The live diagnostics count how often a helper service is switched on or off while Kestrel is in front (a number, never a name), so the digest can show whether the engine stayed off when a service came on. NOT PROVEN: nothing was run on the tablet. Not that the engine really stays off when a service is switched on later (that part is inside Firefox's own code; the upload word a11y_engine and the page times are the proof), not that pages are faster than in alpha125. If you use Voice Access, Switch Access or a helper that must read page text in Kestrel G, choose Always on under Settings, Network lab, Page accessibility."
-NEVER ship kestrel-g-v0.3.0-alpha126 twice (check BUILDLOG.md and the Releases first).
+AX1d/AX1e only: owner's launcher + LinkMeter work lives in their repos (cross-repo state in launcher CHECKPOINT); then the plain-words answer AX1e with the Release link on its own line. Heartbeat trig_017AmLwDveEDrbNwXQeGFHz2 (launcher) deleted only when AX1/DK1 done. Nothing else open in the browser repo for this request.
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -18,6 +16,7 @@ NEVER ship kestrel-g-v0.3.0-alpha126 twice (check BUILDLOG.md and the Releases f
 
 ## Last ten checkpoints
 ```
+  d711e2446 ckpt 4819: gated kestrel-g-v0.3.0-alpha126 (gecko code 227) and pushed it: handoff sel
   8dd8609bb ckpt 4818: AX1c coded and tested: PageA11y Automatic keeps the engine off unless a scr
   0acfd2fcc ckpt 4817: AX1a done: claim table research/A11Y_REVIEWS_2026-12-03.md written and chec
   33b2cef7e ckpt 4816: AX1 written into TASKS.md in the owner's words (five other-AI reviews of th
@@ -27,5 +26,7 @@ NEVER ship kestrel-g-v0.3.0-alpha126 twice (check BUILDLOG.md and the Releases f
   f5a042c89 ckpt 4812: YL2b done: the page-accessibility start guard now decides and commits at th
   a3f88e96f ckpt 4811: YL2b implemented and green: PageA11y (core rule + start guard, 15 tests), S
   e8f363475 ckpt 4810: YL2a: research addendum sections 8-9 written (what YT Lite learned after th
-  4f11b75e4 ckpt 4809: YL2 written into TASKS.md in the owner's words (cross-learning from YT Lite
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
