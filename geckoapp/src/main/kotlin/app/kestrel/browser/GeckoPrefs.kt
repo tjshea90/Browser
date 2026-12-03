@@ -106,7 +106,7 @@ object GeckoPrefs {
         a11yGuarded = true
         try {
             val q = app.kestrel.browser.diag.A11yState.quick(ctx)
-            val want = app.kestrel.core.a11y.PageA11y.forceOff(p.a11yMode, q.anyOn, q.screenReader)
+            val want = app.kestrel.core.a11y.PageA11y.forceOff(p.a11yMode, q.screenReader)      // AX1c: Automatic does not ask which services are on (GeckoView follows Android's accessibility state live)
             val plan = app.kestrel.core.a11y.PageA11y.atStart(want, markLeft = p.a11yStart != 0L, fails = p.a11yFails.toInt())
             if (plan.gaveUp) {
                 p.a11yMode = app.kestrel.core.a11y.PageA11y.ON; p.a11yWhy = app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE
