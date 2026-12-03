@@ -59,11 +59,14 @@ object PageA11y {
             else "$services accessibility service${if (services == 1) "" else "s"} on (all event types: $allEvents, may read window content: $windowContent, speak or braille: $readers), screen reader (touch exploration): ${if (screenReader) "yes" else "no"}"
     }
 
-    /** Should `accessibility.force_disabled: 1` be in the engine's config for this start? */
-    fun forceOff(mode: Int, anyOn: Boolean, screenReader: Boolean): Boolean = when (clamp(mode)) {
+    /**
+     * Should `accessibility.force_disabled: 1` be in the engine's config for this start? Automatic asks ONLY about a screen reader (see AX1c above): which helper services are on, now or later, does not matter.
+     * A screen reader switched on after the start cannot read pages before the next start; the activity tells the person once (BrowserActivity.screenReaderWatch).
+     */
+    fun forceOff(mode: Int, screenReader: Boolean): Boolean = when (clamp(mode)) {
         OFF -> true
         ON -> false
-        else -> anyOn && !screenReader
+        else -> !screenReader
     }
 
     /** What the start does after the safety net has looked: [forceOff] = write the preference, [fails] = the starts in a row that never settled (kept for the next start), [gaveUp] = switch the choice to Always on. */
