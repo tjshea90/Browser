@@ -642,11 +642,21 @@ open class BrowserActivity : Activity(), DockListener {
         }
     }
     private var screenReaderWatching = false
+    // AX1c (research/A11Y_REVIEWS_2026-12-03.md row B5): how often a helper service is switched on or off while the browser is in front (a count in the live diagnostics, never a name). GeckoView follows the same Android state live;
+    // with the preference in force since the start a service switched on LATER must not start the page accessibility, and this line is what the owner's A/B reads next to the engine's own word. At most 6 lines per run.
+    private var a11yFlips = 0
+    private val a11yStateWatch = android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener { on ->
+        if (++a11yFlips <= 6) Health.log("engine", "a11y", "a service switched ${if (on) "on" else "off"} while the browser runs; engine accessibility ${if (app.kestrel.browser.diag.A11yState.runningOff == true) "stays off (the preference was in force at the start)" else "is left to the engine"}")
+    }
+    private var a11yStateWatching = false
     private fun watchScreenReader(on: Boolean) {
         try {
             val am = getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager ?: return
-            if (on && !screenReaderWatching && app.kestrel.browser.diag.A11yState.runningOff == true) { am.addTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = true }
+            val decided = app.kestrel.browser.diag.A11yState.runningOff       // null until GeckoEngine.runtime decided the start (a cold start decides it AFTER onStart: see the call in the first-frame block)
+            if (on && !screenReaderWatching && decided == true) { am.addTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = true }
             else if (!on && screenReaderWatching) { am.removeTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = false }
+            if (on && !a11yStateWatching && decided != null) { am.addAccessibilityStateChangeListener(a11yStateWatch); a11yStateWatching = true }
+            else if (!on && a11yStateWatching) { am.removeAccessibilityStateChangeListener(a11yStateWatch); a11yStateWatching = false }
         } catch (e: Throwable) { /* only a hint to the person */ }
     }
 
