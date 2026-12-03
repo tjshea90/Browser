@@ -1144,6 +1144,9 @@ class OwnerRulesTest {
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertEquals("the start mark is taken away at the same moment as the hardware drawing trial's", app.kestrel.core.gfx.DrawTrial.STABLE_MS, app.kestrel.core.a11y.PageA11y.STABLE_MS)
         assertTrue("a steady start takes the accessibility mark away and a new screen reader is told about", act.contains("prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L") && act.contains("A screen reader is on: close Kestrel"))
+        assertTrue("AX1c: on a cold start the engine decides AFTER onStart, so the watch starts again once the runtime is ready (alpha125 began only at the next onStart); a helper service flipping is logged as a count, never a name",
+            act.contains("if (ProcessLife.uiVisible) watchScreenReader(true)") && act.contains("addAccessibilityStateChangeListener(a11yStateWatch)") && act.contains("if (++a11yFlips <= 6)") &&
+                act.indexOf("Health.log(\"engine\", \"runtime-ready\")") in 1 until act.indexOf("if (ProcessLife.uiVisible) watchScreenReader(true)"))
         assertTrue("the choice is automatic by default and is in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"a11y_mode\", 0)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"a11y_mode\", T.INT, 0, 2)"))
         assertTrue("the engine's state rides in every upload as a word", source("app/src/main/kotlin/app/kestrel/browser/diag/LiveDiag.kt").contains("out[\"a11y_engine\"] = it"))
     }
