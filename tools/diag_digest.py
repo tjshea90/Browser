@@ -605,10 +605,13 @@ def focus_report(batches):
         said = [e.split(' engine a11y ', 1)[1] for e in a11y_ev]
         gave = [s for s in said if s.startswith('gave up')]
         steady = sum(1 for s in said if s.startswith('steady'))
-        shown = next((s for s in reversed(said) if 'engine accessibility' in s), '')
+        shown = next((s for s in reversed(said) if s.startswith('mode=') and 'engine accessibility' in s), '')
+        flips = [s for s in said if s.startswith('a service switched')]      # alpha126+: a helper service switched on or off while the browser was in front (counts, never a name)
         print('  info  engine accessibility (alpha125+): uploads say %s; %d steady start(s), %d give-up(s)%s' % (', '.join('%s x%d' % kv for kv in a11y_up.most_common()), steady, len(gave), ' (the safety net put the choice back to Always on: READ the lines around it)' if gave else ''))
         if shown:
             print('        last line: ' + shown[:230])
+        if flips:
+            print('        %d time(s) a helper service was switched on or off while the browser was in front (alpha126+); last: %s' % (len(flips), flips[-1][:170]))
         print('        Reading it: off = Kestrel switched the engine\'s page accessibility off for the run (no screen reader was on at the start; alpha126 and later do it whether or not a helper service was on, because a service switched on later reaches the engine live); on = a service is on and the engine reads pages for it (the cost YT Lite measured on this tablet: about a third of its screen thread while scrolling); none = no service was on and the choice was not switching it off (Always on). The A/B of page times is under SETTING A/B (a11y_engine, a11y_mode).')
     else:
         print('  info  engine accessibility: no lines yet (alpha125 and later write an `engine a11y` line and the a11y_engine setting)')
