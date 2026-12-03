@@ -1127,7 +1127,8 @@ class OwnerRulesTest {
     @Test fun yl2PageAccessibilityIsOnePreferenceFromOneRuleBehindAGuardThatGivesUp() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("the preference is the one the research note names, written in the form tools/check-gecko-prefs.sh reads", gp.contains("append(\"  accessibility.force_disabled: 1\\n\")") && app.kestrel.core.a11y.PageA11y.PREF == "accessibility.force_disabled")
-        assertTrue("the rule is core PageA11y.forceOff and the safety net is PageA11y.atStart", gp.contains("PageA11y.forceOff(p.a11yMode, q.anyOn, q.screenReader)") && gp.contains("PageA11y.atStart(want, markLeft = p.a11yStart != 0L"))
+        assertTrue("the rule is core PageA11y.forceOff and the safety net is PageA11y.atStart; AX1c: Automatic does not ask which services are on (GeckoView follows Android's accessibility state live, so a service switched on after the start would otherwise start the engine's accessibility)",
+            gp.contains("PageA11y.forceOff(p.a11yMode, q.screenReader)") && !gp.contains("forceOff(p.a11yMode, q.anyOn") && gp.contains("PageA11y.atStart(want, markLeft = p.a11yStart != 0L"))
         val ge = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
         assertTrue("the guard runs once per process, at the REAL engine start, before the config file is written", gp.contains("fun a11yEngineStarting(ctx: Context, p: app.kestrel.browser.data.Prefs)") && gp.contains("if (a11yGuarded) return") &&
             ge.indexOf("GeckoPrefs.a11yEngineStarting(ctx, prefs)") in 1 until ge.indexOf(".configFilePath(GeckoPrefs.writeConfig(ctx))"))
