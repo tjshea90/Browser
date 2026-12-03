@@ -1,0 +1,81 @@
+# YL1: what the YT Lite performance test (same tablet, same hardware) teaches Kestrel
+
+Owner request 2026-12-03 (TASKS.md YL1, his words): "consider if anything you learned from this testing can improve anything in the kestrel browser app ... video playback quality, video playback smoothness, speed of the browser,
+scrolling smoothness, image loading speed and quality, or anything else ... which is running on the same tablet with identical hardware as the yt lite app. If you learned anything that can help improve the browser by optimizing
+it for the specific tablet hardware, include it in the update."
+
+Rule of this note: what was MEASURED on the tablet (by another app), what the browser ALREADY does, what was CHANGED, what was considered and NOT done, and what stays OPEN. Nothing in the code change of this round
+(alpha124) ran on the tablet: it is diagnostics, a digest fix and guards. Say so wherever it is quoted.
+
+## 1. Where the numbers come from, and what they can and cannot say
+
+- YT Lite 1.3.0 (a separate light YouTube client by the same owner, Compose + Media3 ExoPlayer, NOT this repo) has a built-in "Performance test": the app scrolls its own lists with its own scroll calls (no finger), plays two
+  videos (A: 720p at 25 fps, B: 720p at 60 fps) under four settings, and writes one report. The owner pasted the finished report (2026-12-03, 7 min 5 s, battery 40 %, 34.3 to 34.8 deg C, thermal status none).
+- Same device: alps 711 (MT8168B), Android 10 (API 29), armeabi-v7a, 1954 MB RAM, 128 MB heap class, low-RAM flag, 600x973 at 170 dpi, WebView 74.0.3729.186, no Google services.
+- It transfers to Kestrel only where the HARDWARE is the thing measured: the video decoders, the GPU compositor, the four A53 cores, the screen. It does NOT transfer for what is engine-specific (Compose recomposition is
+  YT Lite's own cost; Gecko's page work and WebRender are Kestrel's).
+- The network is NOT known from that report: its "about 1048 Mbit/s" is the Wi-Fi link rate the system reports, not the internet speed. A 5.7 Mbit/s video played 4 x 46 s with 0 stalls and a first picture after 1.3 to 1.7 s, so the
+  link was at least about that fast during the test. That neither confirms nor contradicts the hotspot's 5 Mbit/s cap in docs/HARDWARE.md.
+
+## 2. Facts measured on this tablet (all by the YT Lite test, one run)
+
+| What | Result | Meaning for Kestrel |
+| :- | :- | :- |
+| Hardware decoders (MediaCodecList) | H.264 `OMX.MTK.VIDEO.DECODER.AVC` 145 fps at 720p, 64 at 1080p, level 4.2; VP9 `...VP9` 68 at 720p, 30 at 1080p; HEVC `...HEVC` 145 at 720p, 64 at 1080p; AV1 software only (below 1080p30) | Same list as the Diagnostics "video fitness" lines of this repo (ANS60 section 1): confirmed from a second source. Never rely on AV1. |
+| VP9 hardware decode, 720p25 3.9 Mbit/s and 720p60 5.7 Mbit/s | 0 of 1511 and 0 of 2704 frames dropped, 0 stalls, decoder started in 85 to 141 ms, frames ready 44 to 45 ms ahead of their time | The DECODER is not the limit for 720p at 60 fps. Whatever limits a page video is the path after the decoder (compositing) and the network. |
+| Asynchronous MediaCodec queueing ("Smoother video decoding") | 0.0 % dropped with it, 0.0 % without; first picture 1.3 s vs 1.7 s (noise: the second default run gave 1.5 s) | No gain on this decoder. Confirms ANS60d "considered and not done"; now also a test guard (YL1d). |
+| Picture on a SurfaceView vs a TextureView ("Compatible video picture") for the same 720p60 film, 46 s | window drew 105 frames (over 33 ms: 19) vs 1771 frames (over 33 ms: 595): 17 times the frames, 31 times the slow ones; 97 % of the TextureView frames late, "GPU commands" 1645 of them | A SurfaceView picture costs the app window about 2 frames a second (the screen composes it as its own layer). A TextureView makes the GPU redraw the whole window for every video frame: the average frame took 32 ms, so the Mali-G52 MC2 manages roughly 30 full-window frames a second here, and 60 fps looks uneven. Kestrel's own player is a SurfaceView; keep it so (guard in YL1d). |
+| Scrolling a Compose list by app-driven scroll (Home, Search) | slow scroll 54 to 56 % of frames over 17 ms but only 24 to 33 over 33 ms in 15 s; fast flicks 58 % over 17 ms; late frames most often "recomposition and animation" then "GPU commands" | On a 60 Hz screen a frame over 17 ms is one missed refresh (common here), over 33 ms is a visible hitch: judge smoothness by the over-33 ms count (Kestrel's frame watcher and digest `jankFrames` already do: > 32 ms). |
+| Idle list page | 7 frames in 10 s | A quiet window costs almost nothing on this GPU. Kestrel's only idle animation is the Neon pulse (see section 3 and 5). |
+| Memory, the most after any part of the run | 110 MB PSS (java 22, native 23, graphics 33); NOT an idle number (it was taken after the video parts) | For scale only. Kestrel's own readings are per process (digest: memory by process). |
+| Heat | 34.3 deg C at start, 34.8 deg C highest, thermal status none, 7 minutes of continuous work | Battery temperature did not throttle anything in 7 minutes. It says nothing about the CPU die: that is what the new clocks line (YL1c) is for. |
+
+## 3. What Kestrel already does (so nothing was changed for these)
+
+| Lesson | Already in Kestrel | Where |
+| :- | :- | :- |
+| Video picture on a SurfaceView, decoder output zero-copy | Own full-screen and in-page player are Media3 on a SurfaceView; GeckoView's own default surface is not switched to a TextureView | `NativePlayerActivity`, `InlinePlayer`, ANS60 section 2 |
+| Hardware decoders first, no software extension renderers | Selector sorts hardware first; extension renderers off | `PlayerFactory` |
+| Do not force asynchronous queueing | Left at Media3's default (on only from API 31) | ANS60 section 5; guard added now |
+| Late frames judged by the over-33 ms count | Frame watcher logs frames over 32 ms; the live upload carries `jankFrames` | `diag/Health.kt`, digest |
+| Pictures kept as RGB_565 | Tab previews, last-look pictures and back pictures are RGB_565 | `ThumbStore`, `LastLook`, `BackPictures` |
+| Nothing competes with a scroll | The Neon glows hold still while a finger drags, during the fling after it, with the keyboard up, in the first seconds of a page load, during a video and while the app is away; the CPU meter reads a few `/proc` files every 5 s only while the app is in front. (The glows DO pulse at 10 Hz when the screen is otherwise idle: the owner asked twice for a pulse he can see, so that stays.) | `ui/Neon.kt`, `diag/CpuMeter.kt` |
+| A 60 fps page source cannot be composited at 60 fps | "At most 30 frames a second" switch for page players; hand-over to the own player where the page gives a real URL | Settings, ANS60 section 5, `VideoFlow` |
+| First picture at once on a cold start | The last look is drawn first: median 834 ms to the first picture in the owner's uploads | `StartTimeline`, digest |
+
+## 4. What was changed (alpha124; diagnostics, digest and guards only; NOT run on the tablet)
+
+1. **The digest tells the app's own cold start from the owner's time and from claude.ai** (YL1b). The old FOCUS number "cold start 18 s" mixed three things. From the owner's real uploads (119 cold starts): the first picture
+   comes after 834 ms (median); the first paint of an ordinary restored page after 7.3 s (median); claude.ai after 19.6 s; 73 of the 119 runs are not counted (the owner typed or chose a page first, or the process had waited in
+   the background). So the app's start is fast; the long number is mostly one page, which keeps the page process's main thread at 99 to 100 % for the whole load (PROFILE_CLAUDE_AI.md).
+2. **A CPU-clock reading at every busy moment** (YL1c): the `cpu busy` line now ends with ` | clocks 1500/1500/1500/1500 of 2000 MHz` (the four cores' current clock and the chip's top clock) or ` | clocks unreadable`
+   when this Android build does not let an app read `/sys/devices/system/cpu/cpu*/cpufreq`. Five tiny file reads on the IO lane, at most once per 30 s, only while the app is in front. The digest prints the median share of the
+   top clock at the busy moments. It answers one question that nothing in the uploads could: is the chip simply slow (clocks at the top while claude.ai loads: nothing to tune but the work itself) or held back (the governor
+   or the heat keeps the cores low: something to tune or to explain)?
+3. **Guards** (YL1d, `OwnerRulesTest`): no TextureView and no `BACKEND_TEXTURE_VIEW` in the app code; no `forceEnableMediaCodecAsynchronousQueueing`. A later edit that adds either fails the build and points here.
+4. **docs/HARDWARE.md** carries the measured facts above (YL1e).
+
+## 5. Considered and NOT done, with the reason
+
+- **Force asynchronous MediaCodec queueing on Android 10**: measured no gain (section 2); Media3 itself turns it on only from Android 12.
+- **TextureView for any video** ("compatible" picture): 17 times the window frames and 31 times the slow ones on this GPU (section 2).
+- **Allow VP9 or 60 fps on pages by default**: the decoder copes (0 drops at 720p60), but a page's video reaches the screen through the engine's compositor, where the YT Lite TextureView result is the nearest
+  evidence: about 30 full-window frames a second. The owner's own Diagnostics show 0.8 % dropped frames for YouTube in a page today; changing the default format policy without a tablet run could lose that. The digest's
+  "Video formats" A/B (setting_ab) and the dropped-frame lines are the way to decide; this note adds no new default.
+- **Handing a MediaSource/blob (YouTube) page video to the own player**: it has no address to hand over (the existing declines in the Diagnostics are exactly these).
+- **Hide-bars-while-scrolling to save frames** (it cut YT Lite's slow-scroll late frames from 56 % to 16 %): that gain was Compose recomposition work, which Kestrel does not have; a Gecko page scrolls inside the engine.
+- **Smaller pictures in lists (Coil-style sizing)**: Kestrel's page images are decoded by the engine, not by the app; its own bitmaps are already RGB_565 and small.
+- **Stopping the Neon pulse when the screen is idle** (YT Lite's idle window drew 7 frames in 10 s; Kestrel's glows step at 10 Hz, one tiny layer-alpha frame each): the owner asked twice for a pulse he can see, and the cost is NOT
+  measured (no number says it is more than a few percent of one core). Left as it is. If the owner ever wants the last bit of battery, a "pulse only for the first N seconds after a touch" switch is the lever; the Diagnostics
+  frame counter while idle would show the price first.
+
+## 6. Open questions (the new lines will answer them from the next upload)
+
+1. Between the page's load-stop and its first paint there is a steady 3 to 4.6 s on cold starts (digest first-start section). Candidates: GPU process and compositor start-up, the first WebRender frame. NOT proven.
+   Next evidence: a profile of a cold start (Settings > Live diagnostics > Record 25 seconds), read with `tools/profile_digest.py --shape`.
+2. Does the CPU run at its top clock while claude.ai loads? Read the CPU CLOCKS line of the FOCUS REPORT (section 1) after the owner has used alpha124. "unreadable" is an answer too: then no clock-based tuning is possible from an app.
+3. Does a busy moment come with a full run queue (the `/proc/loadavg` line already printed: `tasks running on the whole tablet at the busy moments`)? If the clocks are at the top AND the queue is full, the chip is saturated by Kestrel itself.
+
+## 7. How to read the next upload
+
+`python3 -B -I tools/diag_digest.py` > FOCUS REPORT > "1. SPEED OF THE APP": the three cold-start lines, the CPU clock line, the run-queue line. Compare with the numbers in section 4.1 of this note.

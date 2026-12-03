@@ -439,6 +439,55 @@ def page_got_analysis(batches):
         print('      %s | %s -> %s' % (head.strip(), first, v))
 
 
+def cold_start_runs(ev):
+    """YL1b: one dict per COLD start from the flat event list: the marks the app writes ('start <mark> cold N ms', N = ms since the process started), the page
+    host it was restoring (from 'engine warm-start <host>' or 'tabs early-cover <host>') and 'typed' = when the owner began typing, in ms of the log clock (a
+    little after the process clock: close enough to tell 'typed before the first paint' from 'after'). A new run starts at the 'run start' marker, or when a
+    mark repeats (older uploads were thinned and may lack the marker)."""
+    runs, cur, st = [], {}, {'typed': None, 'host': None}
+    def flush():
+        nonlocal cur
+        if cur:
+            cur['typed'] = st['typed']; cur['host'] = st['host']
+            runs.append(cur)
+        cur = {}; st['typed'] = None; st['host'] = None
+    for e in ev:
+        if ' run start ' in e:
+            flush(); continue
+        m = re.search(r' start (activity|frame|look|runtime|open|stop|paint) cold (\d+) ms', e)
+        if m:
+            k, v = m.group(1), int(m.group(2))
+            if k in cur or (k in ('activity', 'frame') and ('runtime' in cur or 'open' in cur)):
+                flush()
+            cur[k] = v
+            continue
+        h = re.search(r' (?:engine warm-start|tabs early-cover) (\S+)', e)
+        if h and st['host'] is None:
+            st['host'] = h.group(1)
+        if ' win typing-mode true' in e and st['typed'] is None:
+            t = re.match(r'\+([\d.]+)s', e)
+            if t:
+                st['typed'] = int(float(t.group(1)) * 1000)
+    flush()
+    return runs
+
+
+def cold_run_is_the_apps_own(r):
+    """YL1b: does this cold start measure the APP (it opened the page it was restoring, at once) and not the owner? Left out: no open or paint mark; the
+    session opened more than 3 s after the engine was ready (the app started on Home and the owner typed or chose a page: 27 of 88 runs in the 78 uploads
+    of 2026-12-03); the owner began typing before the first paint (the paint is then the page he chose); the process had been alive in the background
+    for more than 5 s before the screen was made (keep-ready: the marks count from the process start, not from the owner's tap)."""
+    if 'paint' not in r or 'open' not in r:
+        return False
+    if r.get('activity', r.get('frame', 0)) > 5000:
+        return False
+    if r['open'] - r.get('runtime', 0) > 3000:
+        return False
+    if r.get('typed') is not None and r['typed'] < r['paint']:
+        return False
+    return True
+
+
 def focus_report(batches):
     """PERF16 (owner 2026-11-24: "Focus future diagnostics on speed of app, page loading speed, video playback, page compatibility, and privacy and security"): five sections, each with its key numbers and a plain verdict
     (OK / WATCH / BAD, the threshold is printed), built only from what the tablet already sends. Read this first; the older sections below are the detail. Verdicts are first guesses: judge them, do not relay them blind."""
@@ -475,8 +524,27 @@ def focus_report(batches):
 
     # ---- 1. speed of the app
     print('\n-- 1. SPEED OF THE APP --')
-    paints = [int(m.group(1)) for e in ev for m in [re.search(r' start paint cold (\d+) ms', e)] if m]
-    print(verdict(med(paints), 10000, 20000, ' ms', what='cold start to first paint (median)'))
+    # YL1b (2026-12-03): the old single line ("cold start to first paint 18 s, WATCH") put three different things into one median: the app's own start, the OWNER's time
+    # to choose a page (27 of 88 cold starts opened the page more than 3 s after the engine was ready: he typed first) and the load of claude.ai, which is the page the
+    # tablet restores most often and which is CPU-bound for about 20 s on a cold engine (research/PROFILE_CLAUDE_AI.md). They are told apart now.
+    cold = cold_start_runs(ev)
+    mine = [r for r in cold if cold_run_is_the_apps_own(r)]
+    looks = [r['look'] for r in cold if 'look' in r and r['look'] < 30000]
+    firsts = [r['frame'] for r in cold if 'frame' in r and r['frame'] < 30000]
+    print(verdict(med(looks), 1500, 3000, ' ms', what='cold start to first picture (median)'))
+    print('        (the picture of the last page, drawn %d times at a start; the first screen of the app after %s ms)' % (len(looks), med(firsts) if firsts else '?'))
+    is_claude = lambda r: (r.get('host') or '').endswith('claude.ai')
+    claude = [r['paint'] for r in mine if is_claude(r)]
+    other = [r['paint'] for r in mine if r.get('host') and not is_claude(r)]
+    unknown = [r['paint'] for r in mine if not r.get('host')]
+    print(verdict(med(other), 10000, 20000, ' ms', what='cold start to first paint, other pages'))
+    print(verdict(med(claude), 10000, 20000, ' ms', what='cold start to first paint, claude.ai'))
+    print('        (the app opened the page itself, the engine started cold; other pages: %d start(s); claude.ai: %d; page not recorded: %d%s)'
+          % (len(other), len(claude), len(unknown), ', median %s ms' % med(unknown) if unknown else ''))
+    left_out = [r for r in cold if 'paint' in r and not cold_run_is_the_apps_own(r)]
+    paints_all = [r['paint'] for r in cold if 'paint' in r]
+    print('  info  %d of %d cold starts are not counted above: the owner typed or chose a page first, or the process had waited in the background; every one counted (the old number): median %s ms'
+          % (len(left_out), len(paints_all), med(paints_all)))
     print(verdict(dev_med('coldRuntime'), 1500, 3000, ' ms', what='engine ready after start (median)'))
     addr = [num(k.get('avg')) for k in kvs('win typing-address')]
     print(verdict(med(addr), 25, 80, ' ms', what='typing in the address bar, mean wait'))
@@ -505,9 +573,31 @@ def focus_report(batches):
         print('  info  memory by process, median of the uploads (PSS, peak of the run): ' + ', '.join('%s %s MB (peak %s)' % (k[3:-2], dev_med(k), dev_med(k[:-2] + 'PeakMb')) for k in pss) + '; together %s MB (peak %s)' % (dev_med('pssSumMb'), dev_med('pssSumPeakMb')))
     else:
         print('  info  memory by process: no readings yet (alpha111 and later send pssTabMb and friends; before that the page process was invisible)')
-    runq = [int(m.group(1)) for e in ev for m in [re.search(r' cpu busy .* \| sys load \S+ run (\d+)$', e)] if m]
+    runq = [int(m.group(1)) for e in ev for m in [re.search(r' cpu busy .* \| sys load \S+ run (\d+)(?: \| clocks .*)?$', e)] if m]
     if runq:
         print('  info  tasks running on the whole tablet at the busy moments (/proc/loadavg, 4 cores): median %s, most %s, %d of %d with 5 or more (the processor is full)' % (med(runq), max(runq), sum(1 for x in runq if x >= 5), len(runq)))
+    # YL1c (alpha124+): what the cores ran at at the busy moments: ' | clocks 1500/1500/1500/1500 of 2000 MHz' (a core that cannot be read is '?') or ' | clocks unreadable' appended to a cpu busy line
+    clk = [e for e in ev if ' cpu busy ' in e and ' | clocks ' in e]
+    if clk:
+        unread = sum(1 for e in clk if e.endswith(' | clocks unreadable'))
+        shares, tops = [], []
+        for e in clk:
+            m = re.search(r' \| clocks ([\d?/]+)(?: of (\d+))? MHz$', e)
+            if not m or not m.group(2):
+                continue
+            cur = [int(x) for x in m.group(1).split('/') if x.isdigit()]
+            top = int(m.group(2))
+            if cur and top > 0:
+                shares.append(min(100, max(cur) * 100 // top)); tops.append(top)
+        if shares:
+            print(verdict(med(shares), 85, 60, ' %', lower_is_better=False, what='CPU clock at busy moments (fastest core, % of top)'))
+            print('  info  %d busy moment(s) with clocks (%d unreadable); the chip tops out at %s MHz; slowest busy moment %d %% of it. Reading it: near 100 %% = the chip is simply slow at its top clock, nothing to tune but the work itself; well under 100 %% while a process is saturated = the governor or the heat holds the cores back.' % (len(shares), unread, med(tops), min(shares)))
+        elif unread == len(clk):
+            print('  info  CPU clocks at the busy moments: all %d readings unreadable - this tablet does not let the app read the cpufreq files; nothing can be said about throttling from here' % len(clk))
+        else:
+            print('  info  CPU clocks at the busy moments: %d reading(s), none with a known top clock (%d unreadable)' % (len(clk), unread))
+    else:
+        print('  info  CPU clocks at the busy moments: no readings yet (alpha124 and later add them to each cpu busy line)')
     print(verdict(dev_med('cpuParentAvg'), 40, 70, ' %', what='parent process CPU, average (one core = 100)'))
     print(verdict(dev_med('jankFrames'), 60, 200, '', what='slow screen frames per upload (median)'))
 

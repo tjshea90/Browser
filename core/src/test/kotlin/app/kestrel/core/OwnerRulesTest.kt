@@ -1096,4 +1096,29 @@ class OwnerRulesTest {
         assertTrue("its numbers join the live-diagnostics device facts", source("app/src/main/kotlin/app/kestrel/browser/diag/LastRun.kt").contains("ProcMem.numbers()"))
         assertTrue("the busy moments carry the system run queue", source("app/src/main/kotlin/app/kestrel/browser/diag/CpuMeter.kt").contains("/proc/loadavg") && source("app/src/main/kotlin/app/kestrel/browser/diag/CpuMeter.kt").contains("+ sysLoad()"))
     }
+
+    /** Every Kotlin file under [dir] (from the repository root or from core/), comments taken out, as path to code: a guard must not trip on a sentence that explains why something is NOT used. */
+    private fun codeUnder(dir: String): List<Pair<String, String>> {
+        val root = listOf(dir, "../$dir").map { File(it) }.firstOrNull { it.isDirectory } ?: throw IllegalStateException("$dir not found (run from the repository root or core/)")
+        return root.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { f -> f.path to f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), " ").replace(Regex("(?m)(^|\\s)//[^\\n]*"), " ") }.toList()
+    }
+
+    // YL1d (owner request 2026-12-03, research/YTLITE_SAME_TABLET_2026-12-03.md): YT Lite measured two things on THIS tablet that must not be undone by a later edit.
+    // (1) A TextureView picture made the GPU redraw the whole window for every video frame: 17 times the window frames and 31 times the slow ones of the same film on a SurfaceView (the screen composes a SurfaceView as its own layer).
+    // (2) Asking MediaCodec for asynchronous queueing gained nothing here (0.0 % dropped frames both ways); Media3 itself turns it on only from Android 12. Both stay out until a tablet run says otherwise.
+    @Test fun yl1dTheFilmStaysOnASurfaceViewAndTheCodecIsNeverForcedIntoAsynchronousQueueing() {
+        assertTrue("the guard really reads the app code, not an empty folder", codeUnder("app/src/main").size > 20 && codeUnder("geckoapp/src/main").size > 20)
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) {
+            val files = codeUnder(dir)
+            assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
+            for ((path, code) in files) {
+                for (banned in listOf("TextureView", "BACKEND_TEXTURE_VIEW"))
+                    assertFalse("$path uses $banned: a film must stay on a SurfaceView (research/YTLITE_SAME_TABLET_2026-12-03.md section 2: 17 times the window frames on this GPU)", code.contains(banned))
+                assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
+            }
+        }
+        assertTrue("the full-screen player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("p.setVideoSurfaceView(surface)"))
+        assertTrue("the inline player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("p.setVideoSurfaceView(surface)"))
+    }
 }

@@ -7,6 +7,7 @@ import app.kestrel.browser.Io
 import app.kestrel.core.diag.CpuReport
 import app.kestrel.core.diag.CpuSeries
 import app.kestrel.core.diag.ProcStat
+import app.kestrel.core.livediag.CpuClocks
 import java.io.File
 
 /**
@@ -120,7 +121,7 @@ object CpuMeter {
                         moments.add(Moment(now, short(p.name), pct, said))
                         while (moments.size > 6) moments.removeAt(0)
                     }
-                    if (now - p.loggedAt > 30_000) { p.loggedAt = now; Health.log("cpu", "busy", "${short(p.name)} ${pct.toInt()} % [$said]" + sysLoad()) }
+                    if (now - p.loggedAt > 30_000) { p.loggedAt = now; Health.log("cpu", "busy", "${short(p.name)} ${pct.toInt()} % [$said]" + sysLoad() + clocks()) }
                 } catch (e: Exception) { /* gone */ } finally { p.snapping = false }
             }
         }, SNAP_MS)
@@ -130,6 +131,16 @@ object CpuMeter {
     private fun sysLoad(): String = try {
         val f = File("/proc/loadavg").readText().trim().split(' ')
         if (f.size >= 4 && f[0].length < 8) " | sys load ${f[0]} run ${f[3].substringBefore('/').filter { it.isDigit() }}" else ""
+    } catch (e: Exception) { "" }
+
+    /**
+     * YL1c: what the cores run at right now (cpufreq `scaling_cur_freq`, kHz) and the chip's top clock, appended to a busy moment: a slow chip (the cores are already at the top clock, nothing to tune) or a held-back
+     * one (the governor or the heat keeps them low)? Five tiny reads on the IO lane, once per busy moment at most every 30 s; a tablet that does not let an app read them gives " | clocks unreadable" (and the digest says so once).
+     */
+    private fun clocks(): String = try {
+        val cur = (0 until cores.coerceAtMost(8)).map { i -> CpuClocks.parseKhz(readText("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")) }
+        val top = CpuClocks.parseKhz(readText("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")) ?: CpuClocks.parseKhz(readText("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq"))
+        CpuClocks.line(cur, top)
     } catch (e: Exception) { "" }
 
     /** thread id -> (thread name, ticks) of one process. */

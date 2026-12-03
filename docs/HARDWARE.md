@@ -20,3 +20,16 @@ internet **only through a phone hotspot**, has **2 GB of RAM**, and has **no Goo
 
 Still unknown (read them from the in-app About page after the first install and update this file): WebView **package and version** (the single most important unknown: it sets how many
 modern sites render, and a `com.android.webview` provider cannot be replaced by sideloading Google's build), free storage, true ABI.
+
+## Measured on this tablet by another app (YT Lite 1.3.0, 2026-12-03; details and limits: `research/YTLITE_SAME_TABLET_2026-12-03.md`)
+
+One run of YT Lite's built-in test on the same device (alps 711, Android 10, 1954 MB RAM, WebView 74.0.3729.186, 600x973 at 170 dpi). It measured the hardware, not Gecko; nothing here was run in Kestrel.
+
+| Fact | Meaning for the design |
+|---|---|
+| Hardware decoders: H.264 `OMX.MTK.VIDEO.DECODER.AVC` 145 fps at 720p / 64 at 1080p (level 4.2); VP9 `...VP9` 68 at 720p / 30 at 1080p; HEVC 145 at 720p / 64 at 1080p. AV1: software only, below 1080p30. | Never plan on AV1. VP9 and HEVC are real hardware paths, H.264 is the widest. |
+| 720p VP9 at 25 and at 60 fps through the hardware decoder: 0 dropped frames in 1511 and 2704, 0 stalls, decoder start 85 to 141 ms, frames ready 44 to 45 ms early. | The decoder is not what limits a 720p60 film on this tablet; the path after it (compositing) and the network are. |
+| A film on a TextureView made the GPU redraw the whole window for every video frame: average frame 32 ms (about 30 a second), 17 times the window frames and 31 times the over-33 ms frames of the same film on a SurfaceView. A SurfaceView costs the window about 2 frames a second. | A full-window composited picture tops out near 30 fps on the Mali-G52 MC2. Own players stay on a SurfaceView (guard `OwnerRulesTest.yl1d...`). A 60 fps page video that the engine composites cannot be smooth; cap it at 30 or hand it over. |
+| Asynchronous MediaCodec queueing: no difference (0.0 % dropped both ways). | Do not force it on Android 10 (guard). |
+| 60 Hz screen: a frame over 17 ms is one missed refresh and is common; over 33 ms is a visible hitch. | Judge smoothness by frames over 33 ms (the Diagnostics `jank` and the digest `jankFrames` do). |
+| 7 minutes of continuous scrolling and playing: battery 34.3 to 34.8 deg C, thermal status none. | Battery temperature did not throttle. CPU clocks at busy moments are read from alpha124 on (`cpu busy ... | clocks ...`). |

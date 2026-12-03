@@ -325,6 +325,65 @@ check "digest LOAD ANALYSIS calls the busy page CPU-bound, the far site NETWORK-
 check "digest LOAD ANALYSIS leaves out a load the person looked away from and prints the Shields A/B and the cost per request" 'grep -q "busy.example.com  *3 loads" "$T/ld4/out.txt" && grep -q "Shields A/B: up 24.0 s (3 loads) vs down 12.0 s (2 loads)" "$T/ld4/out.txt" && grep -q "Shields cost per request.*1.63 ms" "$T/ld4/out.txt" && grep -q "Sends: 1 automatic" "$T/ld4/out.txt" && grep -q "slowcdn.example.org (xhr) x3" "$T/ld4/out.txt"'
 check "digest LOAD ANALYSIS says plainly when there are no timing lines yet" 'python3 -B -I "$D/tools/diag_digest.py" --dir "$T/diag" | grep -q "no .page timing. lines yet"'
 
+# ---------------------------------------------------------------- YL1b: the digest tells the app's own cold start from the owner's own time and from claude.ai's heavy cold load (synthetic)
+TY="$T/yl1b/diag/$(date -u +%F)"; mkdir -p "$TY"
+python3 -I - "$TY" <<'PY'
+import json, sys, datetime
+d = sys.argv[1]
+ev = []
+def run(host, marks, typed=None, home=False):
+    ev.append('+0.2s run start utc=2026-12-03T00:00:00Z build=0.3.0-alpha999 code=999')
+    if not home:
+        ev.append('+0.4s tabs early-cover %s' % host); ev.append('+0.5s engine warm-start %s' % host)
+    for name, ms in marks:
+        ev.append('+%.3fs start %s cold %d ms' % (ms / 1000.0 - 0.1, name, ms))
+        if typed is not None and name == 'runtime':
+            ev.append('+%.3fs win typing-mode true' % typed)
+# 1: claude.ai restored by the app, nothing typed: 20 s to the first paint (counted, claude.ai)
+run('claude.ai', [('frame', 600), ('look', 800), ('runtime', 1000), ('open', 1050), ('stop', 3000), ('paint', 20000)])
+# 2: github.com restored by the app, nothing typed: 6 s (counted, other pages)
+run('github.com', [('frame', 500), ('look', 700), ('runtime', 900), ('open', 950), ('stop', 2500), ('paint', 6000)])
+# 3: the app started on Home and the owner chose a page 12 s later: NOT the app's own time
+run('x', [('frame', 600), ('runtime', 1000), ('open', 12000), ('stop', 12500), ('paint', 17000)], typed=3.0, home=True)
+# 4: restored github.com but the owner began typing at 2 s, before the first paint: NOT counted
+run('github.com', [('frame', 500), ('runtime', 900), ('open', 950), ('stop', 2500), ('paint', 9000)], typed=2.0)
+now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+b = {'v': 3, 'install': 'abc123', 'app': '0.3.0-alpha999', 'code': 999, 'android': 29, 'model': '711', 'at': now, 'dropped': 0, 'thinned': 0, 'settings': {}, 'kinds': {}, 'sites': [], 'advice': [],
+     'device': {'coldPaint': 18138}, 'snapshot': ['Kestrel diagnostics'], 'events': ev}
+json.dump(b, open(d + '/130000-abc123.json', 'w'))
+PY
+python3 -B -I "$D/tools/diag_digest.py" --dir "$T/yl1b/diag" > "$T/yl1b/out.txt" 2>&1
+check "digest YL1b: the cold start to the first paint of claude.ai is its own line (20 s, not mixed with other pages)" 'grep -E "cold start to first paint, claude.ai +20000 ms" "$T/yl1b/out.txt"'
+check "digest YL1b: other pages are their own line (6 s) and the owner typing or choosing a page is left out" 'grep -E "cold start to first paint, other pages +6000 ms" "$T/yl1b/out.txt" && grep -q "2 of 4 cold starts are not counted above" "$T/yl1b/out.txt"'
+check "digest YL1b: the first picture (the last look) has a line of its own" 'grep -E "cold start to first picture \(median\) +[78]00 ms" "$T/yl1b/out.txt"'
+
+# ---------------------------------------------------------------- YL1c: the digest reads the CPU clocks appended to the cpu busy lines (synthetic)
+for K in yl1c yl1c2; do mkdir -p "$T/$K/diag/$(date -u +%F)"; done
+python3 -I - "$T/yl1c/diag/$(date -u +%F)" "$T/yl1c2/diag/$(date -u +%F)" <<'PY'
+import json, sys, datetime
+now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+def write(d, ev):
+    b = {'v': 3, 'install': 'abc123', 'app': '0.3.0-alpha999', 'code': 999, 'android': 29, 'model': '711', 'at': now, 'dropped': 0, 'thinned': 0, 'settings': {}, 'kinds': {}, 'sites': [], 'advice': [],
+         'device': {}, 'snapshot': ['Kestrel diagnostics'], 'events': ev}
+    json.dump(b, open(d + '/140000-abc123.json', 'w'))
+write(sys.argv[1], [
+    '+10.000s cpu busy tab 99 % [GeckoMain 90, DOM Worker 5] | sys load 3.50 run 4 | clocks 1500/1500/1500/1500 of 2000 MHz',
+    '+50.000s cpu busy tab 99 % [GeckoMain 95] | sys load 3.90 run 5 | clocks 2000/2000/2000/2000 of 2000 MHz',
+    '+90.000s cpu busy parent 80 % [main 60] | sys load 2.00 run 3 | clocks 600/?/600/600 of 2000 MHz',
+    '+120.000s cpu busy tab 90 % [GeckoMain 80] | sys load 1.00 run 2',
+    '+150.000s cpu busy tab 95 % [GeckoMain 70] | sys load 2.50 run 3 | clocks unreadable'])
+write(sys.argv[2], [
+    '+10.000s cpu busy tab 99 % [GeckoMain 90] | sys load 3.50 run 4 | clocks unreadable',
+    '+50.000s cpu busy tab 99 % [GeckoMain 95] | clocks unreadable'])
+PY
+python3 -B -I "$D/tools/diag_digest.py" --dir "$T/yl1c/diag" > "$T/yl1c/out.txt" 2>&1
+python3 -B -I "$D/tools/diag_digest.py" --dir "$T/yl1c2/diag" > "$T/yl1c2/out.txt" 2>&1
+check "digest YL1c: the median share of the top clock at the busy moments (fastest core: 75, 100, 30 -> 75 %, WATCH)" 'grep -E "WATCH +CPU clock at busy moments.* 75 %" "$T/yl1c/out.txt"'
+check "digest YL1c: says how many busy moments had clocks, how many were unreadable, the top clock and the slowest moment" 'grep -E "3 busy moment.s. with clocks .1 unreadable.; the chip tops out at 2000 MHz; slowest busy moment 30 %" "$T/yl1c/out.txt"'
+check "digest YL1c: the run-queue line still reads the busy lines that now end in clocks (5 readings with a run queue, 1 with 5 or more)" 'grep -E "median 3, most 5, 1 of 5 with 5 or more" "$T/yl1c/out.txt"'
+check "digest YL1c: a tablet that does not let the app read the cpufreq files is said plainly, not guessed" 'grep -E "all 2 readings unreadable" "$T/yl1c2/out.txt"'
+check "digest YL1c: without any clocks line the digest says they are not there yet" 'python3 -B -I "$D/tools/diag_digest.py" --dir "$T/diag" | grep -q "CPU clocks at the busy moments: no readings yet"'
+
 # ---------------------------------------------------------------- VD1: the digest's VIDEO PROBLEMS by site from the `video gate|codec-no|error` lines (synthetic)
 TV="$T/vd1/diag/$(date -u +%F)"; mkdir -p "$TV"
 python3 -I - "$TV" <<'PY'
