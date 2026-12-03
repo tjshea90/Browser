@@ -108,6 +108,15 @@ class Prefs private constructor(ctx: Context) {
     /** GL2c (core PaintReports): times (epoch ms, comma separated, oldest first) of the "Parts of the page are missing" taps of the last 3 days. */
     var paintReports: String get() = sp.getString("paint_reports", "") ?: ""; set(v) = put("paint_reports", v)
     /**
+     * YL2 (core PageA11y, research/YTLITE_SAME_TABLET_2026-12-03.md section 10): "Page accessibility (screen readers)". 0 = Automatic (the engine's accessibility is switched off while no screen reader is on), 1 = Always on
+     * (the engine's own rule: on for ANY accessibility service), 2 = Always off. Applies at the next start. [a11yStart] is the time of a start that put the engine's preference in force; the engine's first steady picture
+     * (15 s of drawing, or the app left after its first picture) takes it away. [a11yFails] counts the starts in a row that left it (two switch the choice to Always on by themselves; [a11yWhy] keeps the sentence for Settings).
+     */
+    var a11yMode: Int get() = sp.getInt("a11y_mode", 0).coerceIn(0, 2); set(v) = put("a11y_mode", v.coerceIn(0, 2))
+    var a11yStart: Long get() = sp.getLong("a11y_start", 0L); set(v) = put("a11y_start", v)
+    var a11yFails: Long get() = sp.getLong("a11y_fails", 0L); set(v) = put("a11y_fails", v)
+    var a11yWhy: String get() = sp.getString("a11y_why", "") ?: ""; set(v) = put("a11y_why", v)
+    /**
      * OPT1 (research/OPTIMIZER.md, Auto-tune): the engine preferences a run asked for, `name=value` per line (only names of core Catalog; written into the engine's start-up config by GeckoPrefs.labOverrides),
      * and typed access to the app settings the catalog can change, by key. Nothing outside the catalog's keys can be read or written through [optGet] / [optSet].
      */
