@@ -384,6 +384,32 @@ check "digest YL1c: the run-queue line still reads the busy lines that now end i
 check "digest YL1c: a tablet that does not let the app read the cpufreq files is said plainly, not guessed" 'grep -E "all 2 readings unreadable" "$T/yl1c2/out.txt"'
 check "digest YL1c: without any clocks line the digest says they are not there yet" 'python3 -B -I "$D/tools/diag_digest.py" --dir "$T/diag" | grep -q "CPU clocks at the busy moments: no readings yet"'
 
+# ---------------------------------------------------------------- YL2: the digest reads the engine's accessibility lines, the clock at scroll starts and the new A/B keys (synthetic)
+for K in yl2 yl2b; do mkdir -p "$T/$K/diag/$(date -u +%F)"; done
+python3 -I - "$T/yl2/diag/$(date -u +%F)" "$T/yl2b/diag/$(date -u +%F)" <<'PY'
+import json, sys, datetime
+now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+def write(d, ev, settings, device):
+    b = {'v': 3, 'install': 'abc123', 'app': '0.3.0-alpha999', 'code': 999, 'android': 29, 'model': '711', 'at': now, 'dropped': 0, 'thinned': 0, 'settings': settings, 'kinds': {}, 'sites': [], 'advice': [],
+         'device': device, 'snapshot': ['Kestrel diagnostics'], 'events': ev}
+    json.dump(b, open(d + '/150000-abc123.json', 'w'))
+write(sys.argv[1], [
+    '+20.000s engine a11y mode=auto 2 accessibility services on (all event types: 2, may read window content: 2, speak or braille: 0), screen reader (touch exploration): no -> engine accessibility OFF (accessibility.force_disabled=1)',
+    '+40.000s engine a11y steady: the engine ran with its accessibility off and drew for 15 s'],
+    {'a11y_engine': 'off'},
+    {'scrollClkN': 6, 'scrollClkStart': 900, 'scrollClkLater': 1400, 'scrollClkSlow': 4, 'scrollClkTop': 2001, 'scrollClkOnN': 3, 'scrollClkOnStart': 2001, 'scrollClkOnLater': 2001, 'scrollClkOnSlow': 0, 'scrollBoostRuns': 3, 'scrollBoostSec': 12})
+write(sys.argv[2], [
+    '+20.000s engine a11y gave up: two starts in a row with the engine accessibility switched off did not settle, so it was put back to Always on (the engine decides by itself again)'],
+    {'a11y_engine': 'on'}, {})
+PY
+python3 -B -I "$D/tools/diag_digest.py" --dir "$T/yl2/diag" > "$T/yl2/out.txt" 2>&1
+python3 -B -I "$D/tools/diag_digest.py" --dir "$T/yl2b/diag" > "$T/yl2b/out.txt" 2>&1
+check "digest YL2: reads the upload's a11y_engine word and counts the steady start" 'grep -E "engine accessibility .alpha125\+.: uploads say off x1; 1 steady start.s., 0 give-up.s." "$T/yl2/out.txt"'
+check "digest YL2: shows the engine line itself (counts, never a name)" 'grep -E "last line: mode=auto 2 accessibility services on .* engine accessibility OFF" "$T/yl2/out.txt"'
+check "digest YL2: a give-up of the safety net is called out so the start problem is read first" 'grep -E "1 give-up.s. \(the safety net put the choice back to Always on" "$T/yl2b/out.txt"'
+check "digest YL2: the clock at the start of a scroll, experiment off and on, with what the experiment cost" 'grep -E "clock at the start of a scroll .*off = 6 scrolls, 900 MHz at the first move, 1400 MHz 300 ms later, 4 started under 60 % of the top clock .2001 MHz" "$T/yl2/out.txt" && grep -E "experiment ON = 3 scrolls, 2001 MHz at the first move.*ran 3 time.s., 12 s in all" "$T/yl2/out.txt"'
+check "digest YL2: without any line or number it says they are not there yet (alpha125 adds them)" 'python3 -B -I "$D/tools/diag_digest.py" --dir "$T/diag" | grep -q "engine accessibility: no lines yet" && python3 -B -I "$D/tools/diag_digest.py" --dir "$T/diag" | grep -q "clock at the start of a scroll: no readings yet"'
+
 # ---------------------------------------------------------------- VD1: the digest's VIDEO PROBLEMS by site from the `video gate|codec-no|error` lines (synthetic)
 TV="$T/vd1/diag/$(date -u +%F)"; mkdir -p "$TV"
 python3 -I - "$TV" <<'PY'
