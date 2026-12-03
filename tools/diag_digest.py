@@ -609,7 +609,7 @@ def focus_report(batches):
         print('  info  engine accessibility (alpha125+): uploads say %s; %d steady start(s), %d give-up(s)%s' % (', '.join('%s x%d' % kv for kv in a11y_up.most_common()), steady, len(gave), ' (the safety net put the choice back to Always on: READ the lines around it)' if gave else ''))
         if shown:
             print('        last line: ' + shown[:230])
-        print('        Reading it: off = Kestrel switched the engine\'s page accessibility off for the run (a helper service was on, no screen reader); on = a service is on and the engine reads pages for it (the cost YT Lite measured on this tablet: about a third of its screen thread while scrolling); none = no service was on. The A/B of page times is under SETTING A/B (a11y_engine, a11y_mode).')
+        print('        Reading it: off = Kestrel switched the engine\'s page accessibility off for the run (no screen reader was on at the start; alpha126 and later do it whether or not a helper service was on, because a service switched on later reaches the engine live); on = a service is on and the engine reads pages for it (the cost YT Lite measured on this tablet: about a third of its screen thread while scrolling); none = no service was on and the choice was not switching it off (Always on). The A/B of page times is under SETTING A/B (a11y_engine, a11y_mode).')
     else:
         print('  info  engine accessibility: no lines yet (alpha125 and later write an `engine a11y` line and the a11y_engine setting)')
     # YL2 (alpha125+): the clock at the start of scrolls (device numbers scrollClk*, MHz; "On" = the experiment "Keep the processor fast while scrolling" was on). YT Lite measured the same tablet: a scroll starts at the lowest clock
