@@ -33,3 +33,13 @@ One run of YT Lite's built-in test on the same device (alps 711, Android 10, 195
 | Asynchronous MediaCodec queueing: no difference (0.0 % dropped both ways). | Do not force it on Android 10 (guard). |
 | 60 Hz screen: a frame over 17 ms is one missed refresh and is common; over 33 ms is a visible hitch. | Judge smoothness by frames over 33 ms (the Diagnostics `jank` and the digest `jankFrames` do). |
 | 7 minutes of continuous scrolling and playing: battery 34.3 to 34.8 deg C, thermal status none. | Battery temperature did not throttle. CPU clocks at busy moments are read from alpha124 on (`cpu busy ... | clocks ...`). |
+
+## Learned later from the same app (YT Lite 1.4.0 to 1.6.0, 2026-12-03; YL2; details, sources and limits: `research/YTLITE_SAME_TABLET_2026-12-03.md` sections 8 to 12)
+
+One owner, one tablet, one run per report; the numbers are about the tablet and Android, not about Kestrel's code. The two accessibility services are the owner's own apps (their ids are not written in this public repository).
+
+| Fact | Meaning for the design |
+|---|---|
+| Two accessibility services are switched on, touch exploration (the screen-reader flag) is off. In YT Lite's scroll parts the talk with them took about 37 / 31 / 8 % of its whole screen thread. | GeckoView turns the page engine's accessibility on for ANY enabled service, not only a screen reader, so Kestrel G very probably builds an accessibility tree of every page on this tablet. alpha125: Settings > Network lab > "Page accessibility (screen readers)", Automatic = off unless a screen reader is on (engine preference `accessibility.force_disabled`). Not run on the tablet; the digest's SETTING A/B is the measurement. |
+| The four cores share ONE clock; a scroll that starts from a quiet tablet starts at the lowest clock and the governor catches up late: 16.0 % / 7.8 % of screen updates missed at an average 1307 / 1230 MHz, 2.5 % with one lowest-priority thread holding the clock at 2001 MHz (a scroll driven by the app, not a finger). | alpha125 reads the clock at the start of every scroll (`scrollClk*` numbers, `cpu scroll-clocks` line) and ships the hold as an experiment, OFF by default ("Keep the processor fast while scrolling"). The default is decided from the next uploads. |
+| The first run after an install is slower: Android compiles the baseline profile only while idle and charging. | Already handled (LAB5 `ProfileVerifier` line, LAB7 install-time compile): nothing to do. |
