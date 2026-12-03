@@ -38,7 +38,7 @@ class PageA11yTest {
         assertEquals(PageA11y.AUTO, PageA11y.clamp(-5))
         assertEquals(PageA11y.OFF, PageA11y.clamp(9))
         assertEquals(PageA11y.CHOICES.size, PageA11y.MAX + 1)
-        assertTrue("a wild saved mode behaves as a known one", PageA11y.forceOff(7, anyOn = true, screenReader = true))   // 7 -> Always off
+        assertTrue("a wild saved mode behaves as a known one", PageA11y.forceOff(7, screenReader = true))   // 7 -> Always off
     }
 
     @Test fun theEnginePreferenceIsTheOneNamedInTheResearchNote() {
