@@ -894,7 +894,7 @@ open class BrowserActivity : Activity(), DockListener {
             }
             android.view.MotionEvent.ACTION_POINTER_DOWN -> dragged = true // a pinch is a gesture too
             android.view.MotionEvent.ACTION_MOVE -> {
-                if (!dragged && (Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop)) dragged = true
+                if (!dragged && (Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop)) { dragged = true; scrollStarted() }      // YL2: the clock readings at the start of a scroll, and the experiment (off by default)
                 if (!pressMovedFar && (Math.abs(ev.x - pressX) > touchSlop * 3 || Math.abs(ev.y - pressY) > touchSlop * 3)) pressMovedFar = true
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
