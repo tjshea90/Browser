@@ -79,3 +79,30 @@ Rule of this note: what was MEASURED on the tablet (by another app), what the br
 ## 7. How to read the next upload
 
 `python3 -B -I tools/diag_digest.py` > FOCUS REPORT > "1. SPEED OF THE APP": the three cold-start lines, the CPU clock line, the run-queue line. Compare with the numbers in section 4.1 of this note.
+
+---
+
+# YL2 addendum (2026-12-03, after alpha124): what YT Lite learned AFTER the note above
+
+The first note (sections 1 to 7) used YT Lite's first finished report (1.3.0). Two more reports came in afterwards (1.4.0 and 1.5.0) and YT Lite 1.6.0 was built from them. The owner asked (YL2): "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it".
+Same tablet, same owner, ONE run per report, and the numbers are about the tablet and Android, not about Kestrel's code. This repository is public: the two accessibility services are the owner's own apps and their ids are deliberately NOT written here.
+
+## 8. What YT Lite measured since (provenance: YT Lite's AUDIT.md section M8, its saved reports 1.4.0 and 1.5.0)
+
+1. **Two accessibility services are switched on, touch exploration is off** (head line of the 1.5.0 report: "accessibility ON, touch exploration off, 2 service(s) switched on"). In YT Lite's three watched scroll parts the accessibility bridge was in 55.0 / 49.2 / 30.6 % of the UI thread's busy
+   looks while the thread was busy 67.6 / 62.2 / 27.3 % of all looks: about 37 / 31 / 8 % of the whole UI thread went to talking to the two services. Mechanism: every change on the screen sends an accessibility event to Android's accessibility manager (a SYNCHRONOUS binder call on the UI
+   thread, 2.2 % of the looks by itself) and the services then ask for the tree again; YT Lite is a Compose app, where the tree walk is the expensive part.
+2. **The processor clock lags behind a scroll.** YT Lite's fast flicks (the app scrolls its list by itself) missed 16.0 % of the screen refreshes at an average CPU clock of 1307 MHz (first run), 7.8 % at 1230 MHz minutes later, and 2.5 % with ONE lowest-priority thread keeping a core busy
+   (clock 2001 MHz flat for the whole part). The four cores share one clock (one cluster), so one busy core holds it. NOT measured with a finger: YT Lite 1.6.0 has a finger step (boost off / on / off) that the owner has not run yet. A scroll the app makes by itself gets no touch boost from
+   the vendor; whether a finger's scroll does is exactly the open question.
+3. **The first run after an install is cold** (16.0 % then 7.8 % a few minutes later is partly cold code and cold picture caches, not separable). Android compiles the baseline profile only while the tablet is idle and charging, unless the install itself compiles.
+4. YT Lite's own video-open hitch (12 of the first 15 frames over 33 ms): caption cleaning, a picture handed to the media session and the notification, all on YT Lite's UI thread. Nothing in it is about the tablet.
+
+## 9. Each finding checked against Kestrel (code, the shipped GeckoView 161 library, the owner's 78 live uploads)
+
+| YT Lite learned | Kestrel today | Verdict |
+| :- | :- | :- |
+| 1. accessibility services cost the UI thread, and are on | **GeckoView 161's own code (read from the shipped library: `SessionAccessibility.Settings.isEnabled()`) turns the page engine's accessibility on when Android says ANY accessibility service is enabled (`AccessibilityManager.isEnabled()`), not only a screen reader**; touch exploration is a second flag that only changes a few input details. With the engine on, Gecko builds an accessibility tree for every page and sends events to Android for focus, text and scroll changes. Kestrel never set or recorded any of it. `research/TYPING.md` item 3 asked the owner in November whether an accessibility service is on and the answer never came: YT Lite's report is that answer. So Kestrel G has most probably run with the page engine's accessibility on all along (NOT proven for Kestrel's own runs: the state was never recorded). The engine's `accessibility.force_disabled` exists in 161 (library strings). 78 uploads: no accessibility line at all. | **APPLY** (section 10): record the state, and keep the engine's accessibility off unless a screen reader is on, with a Settings choice and a start guard. |
+| 2. a lagging clock costs flick frames | alpha124 reads the clocks at busy moments only (no upload yet), nothing at scroll time. Gecko scrolls on its compositor thread: no Java scroller, so a vendor boost hooked into Java scrollers cannot see it; a touch-driven boost (the input path) may or may not cover the fling. | **ADD** (section 10): read the clocks while the finger scrolls (evidence), and an opt-in "keep the processor fast while scrolling" (default OFF) whose effect the clock line and the digest show. The default waits for YT Lite's finger step. |
+| 3. cold first run, compile state | already done: LAB5 reads `ProfileVerifier` (`start art` line), LAB7 hands the `.dm` file to the installer (the update compiles while it installs). 123 start lines in the uploads read `profile-code=1 embedded=true compiled=yes waiting=yes`. | nothing to do |
+| 4. video-open hitch | not applicable: Kestrel makes no media-session picture or notification of its own for page films, the engine does captions. | nothing to do |
