@@ -142,6 +142,8 @@ class Prefs private constructor(ctx: Context) {
     var labDither: Boolean get() = bool("lab_dither", false); set(v) = put("lab_dither", v)
     var labBytecode: Boolean get() = bool("lab_bytecode", false); set(v) = put("lab_bytecode", v)
     var labGcPar: Boolean get() = bool("lab_gcpar", false); set(v) = put("lab_gcpar", v)
+    /** YL2 (core perf/ScrollBoost.kt): "Keep the processor fast while scrolling" (default OFF): one lowest-priority thread holds the cores' shared clock up while a finger drags a page and for the glide after it. Read at every scroll start (no restart). */
+    var labBoost: Boolean get() = bool("lab_boost", false); set(v) = put("lab_boost", v)
     /** EX-12: speculation rules (a site's own "fetch the next page early" hints): 0 off, 1 dry run (candidates recorded, nothing fetched), 2 on. A pre-release engine feature. */
     var labSpec: Int get() = sp.getInt("lab_spec", 0); set(v) = put("lab_spec", v.coerceIn(0, 2))
     /** EX-14: while LinkMeter's Fast Wi-Fi is on, ask websites for WebP / JPEG / PNG instead of AVIF (cheaper to decode on this CPU when bytes are cheap; image.http.accept on the USER branch, cleared when the profile ends). OFF: the owner's Decode lab numbers (AVIF 108 ms vs WebP 50 ms vs JPEG 27 ms per picture, research/EX_RESULTS.md) say AVIF still wins on the 5 Mbit/s hotspot; the lab page was removed afterwards (research/DIAG_TOOLS.md). */
