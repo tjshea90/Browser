@@ -45,11 +45,11 @@ class ScrollBoostTest {
         val s = ScrollClockStats()
         assertEquals("nothing read yet", 0, s.total()); assertTrue(s.numbers().isEmpty()); assertTrue(s.line().contains("no scroll start was read yet"))
         assertTrue(s.add(false, 850_000, 1_100_000, 2_001_000))
-        assertTrue(s.add(false, 1_150_000, 1_300_000, 2_001_000))
+        assertTrue(s.add(false, 1_350_000, 1_300_000, 2_001_000))
         assertTrue(s.add(true, 2_001_000, 2_001_000, 2_001_000))
         assertEquals(3, s.total())
         val n = s.numbers()
-        assertEquals(2L, n["scrollClkN"]); assertEquals(1000L, n["scrollClkStart"]); assertEquals(1200L, n["scrollClkLater"]); assertEquals(1L, n["scrollClkSlow"])   // 850 MHz is under 60 % of 2001; 1150 is not
+        assertEquals(2L, n["scrollClkN"]); assertEquals(1100L, n["scrollClkStart"]); assertEquals(1200L, n["scrollClkLater"]); assertEquals(1L, n["scrollClkSlow"])   // 850 MHz is under 60 % of 2001 (1200 MHz); 1350 is not
         assertEquals(1L, n["scrollClkOnN"]); assertEquals(2001L, n["scrollClkOnStart"]); assertEquals(0L, n["scrollClkOnSlow"]); assertEquals(2001L, n["scrollClkTop"])
     }
 
