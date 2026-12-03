@@ -1,13 +1,13 @@
-# CHECKPOINT 4811 — read me first, then TASKS.md
+# CHECKPOINT 4812 — read me first, then TASKS.md
 
-**Written:** 2026-12-03T19:23:49Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-08246583-9xx85y` · **builds on:** `2367dff3a` (this checkpoint is the commit after it)
+**Written:** 2026-12-03T19:31:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-08246583-9xx85y` · **builds on:** `0c9c23845` (this checkpoint is the commit after it)
 
 ## Just done
-YL2b implemented and green: PageA11y (core rule + start guard, 15 tests), ScrollBoost rule + clock stats (9 tests), GeckoPrefs guardA11y/a11yLines (accessibility.force_disabled), A11yState, Settings choice Page accessibility + switch Keep the processor fast while scrolling (default off), engine a11y Health line + upload word a11y_engine, ScrollBoost/ScrollClocks hooks in dispatchTouchEvent, digest lines + SETTING A/B keys, research sections 10-12, HARDWARE.md facts, ALPHA125_RELEASE_NOTE draft; :core:test 2413 ok, :app:testDebugUnitTest 531 ok, :geckoapp:compileDebugKotlin ok, check-gecko-prefs 84 names 0 missing
+YL2b done: the page-accessibility start guard now decides and commits at the real engine start (GeckoEngine.create -> GeckoPrefs.a11yEngineStarting, once per process), not in writeConfig/warm-up, so background-only starts are never counted as unsettled starts; OptimizerApply clears the a11y mark like the draw trial; OwnerRulesTest guards updated (66/0), PageA11yTest 15/0, check-gecko-prefs 84/0 missing, test_handoff 114/0, :geckoapp:compileDebugKotlin green; YL2a+YL2b ticked
 
 ## Do this next
-1) append the two yl2 guards from the scratchpad file yl2-guards.kt.txt to core/src/test/kotlin/app/kestrel/core/OwnerRulesTest.kt (before the last brace) and run gradle :core:test --tests OwnerRulesTest; 2) bash tools/test_handoff.sh (new YL2 digest checks); 3) tick YL2a-c in TASKS.md with evidence; 4) bump geckoapp/build.gradle.kts to code 226 / 0.3.0-alpha126? NO: alpha125 code 226, bash tools/sync-ext-version.sh, bash ship.sh gecko with the ALPHA125 note, ONE android.yml dispatch (app=gecko full_build=true ref=ccr-08246583-9xx85y) via gh api, verify tag/jobs/release, tools/record-release.sh, answer owner
+ship alpha125: bump geckoapp/build.gradle.kts 225->226 and 0.3.0-alpha124->0.3.0-alpha125, bash tools/sync-ext-version.sh, ckpt, bash ship.sh gecko with the note in docs/handoff/ALPHA125_RELEASE_NOTE.txt, ONE android.yml dispatch (app=gecko full_build=true ref=ccr-08246583-9xx85y), verify tag+jobs+release, then tools/record-release.sh, tick YL2c, report to owner
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ YL2b implemented and green: PageA11y (core rule + start guard, 15 tests), Scroll
 
 ## Last ten checkpoints
 ```
+  a3f88e96f ckpt 4811: YL2b implemented and green: PageA11y (core rule + start guard, 15 tests), S
   e8f363475 ckpt 4810: YL2a: research addendum sections 8-9 written (what YT Lite learned after th
   4f11b75e4 ckpt 4809: YL2 written into TASKS.md in the owner's words (cross-learning from YT Lite
   4c65fe3d0 ckpt 4808: YL1 DONE AND SHIPPED: alpha124 (gecko code 225) released and recorded: run 
@@ -27,5 +28,5 @@ YL2b implemented and green: PageA11y (core rule + start guard, 15 tests), Scroll
   8410c57cb ckpt 4802: ST1 SHIPPED: alpha123 (gecko code 224) released and recorded, run 468232592
 ```
 
-(34 automatic checkpoint(s) since the last deliberate one — the
+(4 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
