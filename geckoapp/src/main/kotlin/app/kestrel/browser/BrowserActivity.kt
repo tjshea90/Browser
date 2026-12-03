@@ -3442,8 +3442,9 @@ open class BrowserActivity : Activity(), DockListener {
      */
     // PERF25 (core DrawTrial): a hardware drawing trial start is "steady" after the engine has drawn for DrawTrial.STABLE_MS, or when the app is left after its first picture; then its start mark is taken away.
     private var drawTrialSteady: Runnable? = null
+    // YL2 (core PageA11y) uses the same steady moment: a start with the engine's accessibility switched off leaves prefs.a11yStart, taken away here (PageA11y.STABLE_MS = DrawTrial.STABLE_MS).
     internal fun drawTrialComposited() {
-        if (prefs.drawTrialStart == 0L || drawTrialSteady != null) return
+        if ((prefs.drawTrialStart == 0L && prefs.a11yStart == 0L) || drawTrialSteady != null) return
         val r = Runnable { drawTrialSteadyNow("drew for ${app.kestrel.core.gfx.DrawTrial.STABLE_MS / 1000} s") }
         drawTrialSteady = r
         Io.main.postDelayed(r, app.kestrel.core.gfx.DrawTrial.STABLE_MS)
@@ -3452,6 +3453,7 @@ open class BrowserActivity : Activity(), DockListener {
         drawTrialSteady?.let { Io.main.removeCallbacks(it) }
         drawTrialSteady = null
         if (prefs.drawTrialStart != 0L) { prefs.drawTrialStart = 0L; Health.log("engine", "draw-trial", "steady: " + app.kestrel.core.gfx.DrawTrial.label(prefs.drawTrial) + " " + why) }
+        if (prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L; Health.log("engine", "a11y", "steady: the engine ran with its accessibility off and $why") }
     }
 
     internal fun sessionGone(tab: Tab, crashed: Boolean) {
