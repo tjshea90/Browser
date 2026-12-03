@@ -10,8 +10,12 @@ package app.kestrel.core.a11y
  *
  * THE LEVER: the engine's own preference [PREF] (1 = never start accessibility). It is read at start-up (it comes with the config file the engine reads before it starts), so a change applies at the next start.
  *
- * THE RULE ([forceOff]): Automatic = off while no screen reader is on (touch exploration is Android's mark of a screen reader and the very flag GeckoView itself calls a screen reader); Always on = the engine's own
+ * THE RULE ([forceOff]): Automatic = off unless a screen reader is on at the start (touch exploration is Android's mark of a screen reader and the very flag GeckoView itself calls a screen reader); Always on = the engine's own
  * behaviour; Always off. Pure Kotlin so the rules are tested on the JVM; the Android side only reads what Android says and writes the saved numbers.
+ *
+ * AX1c (alpha126, research/A11Y_REVIEWS_2026-12-03.md rows A2 and B5): Automatic does NOT ask which services are on. alpha125 wrote the preference only when a service was already on at the start. GeckoView 161 follows Android's
+ * accessibility state LIVE (it registers a state listener that calls `toggleNativeAccessibility(isEnabled())` whenever any service is switched on or off), and the preference cannot be changed once the engine has started, so a
+ * helper service that came on AFTER the start (a call overlay used only while it is needed, a launcher that sleeps, a service Android restarted) would have started the page accessibility in the middle of a run.
  *
  * THE SAFETY NET ([atStart]): a start with the preference in force leaves a mark that the engine's first steady picture takes away. Two starts in a row that never settled switch the choice to "Always on" by
  * itself (the first start after an install often ends within seconds for reasons of its own, research/DG1_FIRST_RUN_AFTER_INSTALL.md: one is not enough to blame the preference).
