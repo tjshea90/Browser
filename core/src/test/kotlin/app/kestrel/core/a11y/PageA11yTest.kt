@@ -10,21 +10,27 @@ class PageA11yTest {
 
     @Test fun theOwnersTabletAutomaticSwitchesTheEngineAccessibilityOff() {
         // two helper services on, touch exploration off (YT Lite's report head): the engine's accessibility is not needed and is switched off
-        assertTrue(PageA11y.forceOff(PageA11y.AUTO, anyOn = true, screenReader = false))
+        assertTrue(PageA11y.forceOff(PageA11y.AUTO, screenReader = false))
     }
 
     @Test fun aScreenReaderKeepsTheEngineAccessibilityOnInAutomatic() {
-        assertFalse(PageA11y.forceOff(PageA11y.AUTO, anyOn = true, screenReader = true))
+        assertFalse(PageA11y.forceOff(PageA11y.AUTO, screenReader = true))
     }
 
-    @Test fun withNoServiceAutomaticWritesNothing() {
-        assertFalse("nothing to switch off: the engine's own start-up stays untouched", PageA11y.forceOff(PageA11y.AUTO, anyOn = false, screenReader = false))
+    @Test fun automaticSwitchesTheEngineAccessibilityOffEvenWhenNoServiceIsOnAtTheStart() {
+        // AX1c (research/A11Y_REVIEWS_2026-12-03.md rows A2 and B5): GeckoView 161 follows Android's accessibility state LIVE, and the preference cannot be changed after the engine has started.
+        // So a helper service switched on later (a call overlay used only while needed, a service Android restarted) would start the page accessibility mid-run if the start had left it free.
+        // The rule therefore takes no "is any service on" input at all: there is nothing to pass, and nothing to get wrong.
+        val rule = PageA11y::class.java.declaredMethods.filter { it.name == "forceOff" }
+        assertEquals("one rule", 1, rule.size)
+        assertEquals("inputs: the choice and whether a screen reader is on, nothing else", listOf(Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType), rule[0].parameterTypes.toList())
+        assertTrue(PageA11y.forceOff(PageA11y.AUTO, screenReader = false))
     }
 
     @Test fun alwaysOnNeverAndAlwaysOffAlways() {
-        for (any in listOf(false, true)) for (reader in listOf(false, true)) {
-            assertFalse("Always on writes nothing (any=$any reader=$reader)", PageA11y.forceOff(PageA11y.ON, any, reader))
-            assertTrue("Always off always writes the preference (any=$any reader=$reader)", PageA11y.forceOff(PageA11y.OFF, any, reader))
+        for (reader in listOf(false, true)) {
+            assertFalse("Always on writes nothing (reader=$reader)", PageA11y.forceOff(PageA11y.ON, reader))
+            assertTrue("Always off always writes the preference (reader=$reader)", PageA11y.forceOff(PageA11y.OFF, reader))
         }
     }
 
