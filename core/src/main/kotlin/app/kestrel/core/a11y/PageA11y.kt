@@ -109,6 +109,6 @@ object PageA11y {
 
     /** Settings text under the choice: why it exists, in plain words. */
     const val ABOUT = "Firefox's engine builds a second copy of every page for assistive apps (an accessibility tree) as soon as ANY accessibility service is switched on, not only a screen reader: a launcher helper, a floating button or an automation app is enough. " +
-        "On this tablet's four slow cores that copy costs processor time on every page load and every scroll, and every change sends Android a message. Automatic leaves it off unless a screen reader (Android's touch exploration) is on, " +
-        "so a screen reader keeps working and a helper service does not slow the pages. Pick Always on if you use Voice Access, Switch Access or an app that must read the text of a page. The apps' own screens stay readable either way. Kestrel G only."
+        "On this tablet's four slow cores that copy costs processor time on every page load and every scroll, and every change sends Android a message. Automatic leaves it off unless a screen reader (Android's touch exploration) is on when Kestrel starts, " +
+        "so a screen reader keeps working and a helper service does not slow the pages, even one that is switched on later. Pick Always on if you use Voice Access, Switch Access or an app that must read the text of a page. The apps' own screens stay readable either way. Kestrel G only."
 }
