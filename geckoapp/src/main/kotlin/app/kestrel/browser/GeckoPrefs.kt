@@ -96,11 +96,12 @@ object GeckoPrefs {
     @Volatile private var a11yForceOff = false
 
     /**
-     * YL2: once per process, BEFORE the config file is written (like [guardTrial]). The rule is core PageA11y.forceOff (the choice in Settings, what Android says about services and screen readers); the safety net is
-     * PageA11y.atStart: a start with the preference in force leaves [app.kestrel.browser.data.Prefs.a11yStart], the engine's first steady picture takes it away, and two starts in a row that never settled put the
-     * choice back to Always on, so the person never meets a browser that will not open because of this preference. Any failure here only means the engine decides by itself.
+     * YL2: ONCE per process, called by GeckoEngine.create at the REAL engine start, just before the config file is written (a process that was started only for a background job never starts the engine, so it must
+     * neither set the start mark nor count as a start that did not settle). The rule is core PageA11y.forceOff (the choice in Settings, what Android says about services and screen readers right now); the safety
+     * net is PageA11y.atStart: a start with the preference in force leaves [app.kestrel.browser.data.Prefs.a11yStart], the engine's first steady picture takes it away, and two starts in a row that never settled put
+     * the choice back to Always on, so the person never meets a browser that will not open because of this preference. Any failure here only means the engine decides by itself.
      */
-    private fun guardA11y(ctx: Context, p: app.kestrel.browser.data.Prefs) {
+    fun a11yEngineStarting(ctx: Context, p: app.kestrel.browser.data.Prefs) {
         if (a11yGuarded) return
         a11yGuarded = true
         try {
@@ -170,7 +171,6 @@ object GeckoPrefs {
         if (sweep.isNotEmpty()) app.kestrel.browser.diag.Health.log("engine", "sweep", sweep.joinToString(" ; "))
         app.kestrel.browser.optimizer.OptimizerGuard.beforeEngine(ctx)      // OPT1: a run that is active decides the start configuration (and puts the person's own back after a failed start or a closed app)
         guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))     // PERF25: before anything reads the trial number
-        guardA11y(ctx, app.kestrel.browser.data.Prefs.get(ctx))      // YL2: before the config is built: whether the engine's accessibility is switched off for this run
         var yaml = yaml(text, sweep + labOverrides(app.kestrel.browser.data.Prefs.get(ctx))) + labLines(app.kestrel.browser.data.Prefs.get(ctx)) + drawLines(app.kestrel.browser.data.Prefs.get(ctx)) + a11yLines(a11yForceOff)
         // DEBUG builds only (the emulator rig): `setprop debug.kestrel.moz_log "nsHttp:5,nsSocketTransport:5"` and restart makes Gecko log those modules to files/gecko-moz.log
         // (adb: run-as <package> cat files/gecko-moz.log). The value is restricted to module:level pairs so nothing else can ride into the engine's environment.

@@ -119,6 +119,7 @@ object GeckoEngine {
             .queryParameterStrippingPrivateBrowsingEnabled(true)
             .bounceTrackingProtectionMode(ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED)
             .build()
+        GeckoPrefs.a11yEngineStarting(ctx, prefs)     // YL2 (core PageA11y): whether the engine's own accessibility is switched off for this run, decided at the real engine start, before the config below is written
         val settings = GeckoRuntimeSettings.Builder()
             // The engine preferences (assets/gecko-prefs.txt: AV1 off, memory/cache budget, no animations, security pins) are applied before Gecko starts.
             .configFilePath(GeckoPrefs.writeConfig(ctx))
