@@ -612,6 +612,16 @@ def focus_report(batches):
         print('        Reading it: off = Kestrel switched the engine\'s page accessibility off for the run (a helper service was on, no screen reader); on = a service is on and the engine reads pages for it (the cost YT Lite measured on this tablet: about a third of its screen thread while scrolling); none = no service was on. The A/B of page times is under SETTING A/B (a11y_engine, a11y_mode).')
     else:
         print('  info  engine accessibility: no lines yet (alpha125 and later write an `engine a11y` line and the a11y_engine setting)')
+    # YL2 (alpha125+): the clock at the start of scrolls (device numbers scrollClk*, MHz; "On" = the experiment "Keep the processor fast while scrolling" was on). YT Lite measured the same tablet: a scroll starts at the lowest clock
+    # and the governor catches up late; whether that happens in THIS browser is what these numbers say.
+    if any('scrollClkN' in d or 'scrollClkOnN' in d for d in devs):
+        top_mhz = dev_med('scrollClkTop')
+        print('  info  clock at the start of a scroll (alpha125+; uploads that have it): off = %s scrolls, %s MHz at the first move, %s MHz 300 ms later, %s started under 60 %% of the top clock (%s MHz)' % (dev_med('scrollClkN'), dev_med('scrollClkStart'), dev_med('scrollClkLater'), dev_med('scrollClkSlow'), top_mhz))
+        if any('scrollClkOnN' in d for d in devs):
+            print('        experiment ON = %s scrolls, %s MHz at the first move, %s MHz 300 ms later, %s started slow; it ran %s time(s), %s s in all (battery and heat)' % (dev_med('scrollClkOnN'), dev_med('scrollClkOnStart'), dev_med('scrollClkOnLater'), dev_med('scrollClkOnSlow'), dev_med('scrollBoostRuns'), dev_med('scrollBoostSec')))
+        print('        Reading it: a start well under the top clock that is still low 300 ms later = the governor lags behind scrolls on this tablet (the experiment has something to fix); a start already near the top = nothing to gain. One person, one tablet: compare with the real-scrolling lateness numbers (Settings > Measure scrolling) before changing a default.')
+    else:
+        print('  info  clock at the start of a scroll: no readings yet (alpha125 and later add scrollClk* numbers to the uploads)')
     print(verdict(dev_med('cpuParentAvg'), 40, 70, ' %', what='parent process CPU, average (one core = 100)'))
     print(verdict(dev_med('jankFrames'), 60, 200, '', what='slow screen frames per upload (median)'))
 
