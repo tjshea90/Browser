@@ -86,7 +86,8 @@ object GeckoPrefs {
     /**
      * YL2 (core PageA11y, research/YTLITE_SAME_TABLET_2026-12-03.md section 10): the engine's own accessibility is switched off for this run when no screen reader needs it. GeckoView starts that engine
      * (a second copy of every page for assistive apps, and a message to Android at every focus, text and scroll change) as soon as ANY accessibility service is on; the owner's tablet has two of them. The
-     * preference is read once, at the engine's start, from this very config file. Off = no line: the engine decides by itself.
+     * preference is read once, at the engine's start, from this very config file. Off = no line: the engine decides by itself. AX1c: the line is written whether or not a service is on at the start, because a service
+     * switched on later reaches the engine live (research/A11Y_REVIEWS_2026-12-03.md, rows A2 and B5).
      */
     internal fun a11yLines(forceOff: Boolean): String = buildString {
         if (forceOff) append("  accessibility.force_disabled: 1\n")
