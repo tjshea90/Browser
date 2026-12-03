@@ -898,6 +898,7 @@ open class BrowserActivity : Activity(), DockListener {
                 if (!pressMovedFar && (Math.abs(ev.x - pressX) > touchSlop * 3 || Math.abs(ev.y - pressY) > touchSlop * 3)) pressMovedFar = true
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                ScrollBoost.fingerUp()      // YL2: the glide after the finger is still covered for a moment
                 pressActive = false; if (!pressOnPanel) pressEndAt = SystemClock.uptimeMillis()
                 lastTouchAt = SystemClock.uptimeMillis()
                 if (ev.actionMasked == android.view.MotionEvent.ACTION_UP && !dragged && ev.eventTime - ev.downTime <= 700L && tapInPage(ev)) lastPressAt = SystemClock.uptimeMillis()   // a tap on the page: Kestrel's player may take a film over now
