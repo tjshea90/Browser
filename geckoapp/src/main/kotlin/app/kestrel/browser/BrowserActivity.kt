@@ -760,7 +760,7 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
-        watchScreenReader(false)       // YL2
+        watchScreenReader(false); ScrollBoost.stop()       // YL2: no helper thread while the app is away
         current?.session?.setActive(false) // stops rendering and throttles the page: saves battery and mobile data
         silenceStraysSoon() // SND1
         Io.fast { NetworkMonitor.stop() }
