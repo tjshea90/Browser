@@ -1121,4 +1121,38 @@ class OwnerRulesTest {
         assertTrue("the full-screen player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("p.setVideoSurfaceView(surface)"))
         assertTrue("the inline player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("p.setVideoSurfaceView(surface)"))
     }
+
+    // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
+    // (1) The engine's own accessibility is switched off by ONE preference, written by ONE place, from ONE rule the JVM tests run (core PageA11y), behind a start guard that gives up by itself.
+    @Test fun yl2PageAccessibilityIsOnePreferenceFromOneRuleBehindAGuardThatGivesUp() {
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("the preference is the one the research note names, written in the form tools/check-gecko-prefs.sh reads", gp.contains("append(\"  accessibility.force_disabled: 1\\n\")") && app.kestrel.core.a11y.PageA11y.PREF == "accessibility.force_disabled")
+        assertTrue("the rule is core PageA11y.forceOff and the safety net is PageA11y.atStart", gp.contains("PageA11y.forceOff(p.a11yMode, q.anyOn, q.screenReader)") && gp.contains("PageA11y.atStart(want, markLeft = p.a11yStart != 0L"))
+        assertTrue("the guard runs once per process and before the config is built", gp.contains("if (a11yGuarded) return") && gp.indexOf("guardA11y(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep"))
+        assertTrue("the preference is written only from the guarded decision", gp.contains("a11yLines(a11yForceOff)") && gp.contains("if (plan.gaveUp)"))
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) for ((path, code) in codeUnder(dir)) {
+            if (!path.endsWith("GeckoPrefs.kt") && !path.endsWith("GeckoEngine.kt"))
+                assertFalse("$path names the accessibility preference: only GeckoPrefs writes it (GeckoEngine only reads it back)", code.contains("force_disabled"))
+            assertFalse("$path forces the engine's accessibility on or off through GeckoView's own switch", code.contains("setForceEnabled(") || code.contains("SessionAccessibility.Settings"))
+        }
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertEquals("the start mark is taken away at the same moment as the hardware drawing trial's", app.kestrel.core.gfx.DrawTrial.STABLE_MS, app.kestrel.core.a11y.PageA11y.STABLE_MS)
+        assertTrue("a steady start takes the accessibility mark away and a new screen reader is told about", act.contains("prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L") && act.contains("A screen reader is on: close Kestrel"))
+        assertTrue("the choice is automatic by default and is in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"a11y_mode\", 0)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"a11y_mode\", T.INT, 0, 2)"))
+        assertTrue("the engine's state rides in every upload as a word", source("app/src/main/kotlin/app/kestrel/browser/diag/LiveDiag.kt").contains("out[\"a11y_engine\"] = it"))
+    }
+
+    // (2) The clock readings at scroll starts are evidence only; the experiment behind them is OFF by default, runs at the lowest priority, is bounded, asks about battery saver and heat OFF the screen thread, and never runs while the app is away.
+    @Test fun yl2TheScrollExperimentIsOffByDefaultLowestPriorityBoundedAndNeverOnTheScreenThread() {
+        assertTrue("off by default and in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("bool(\"lab_boost\", false)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"lab_boost\", T.BOOL)"))
+        val sb = source("geckoapp/src/main/kotlin/app/kestrel/browser/ScrollBoost.kt")
+        assertTrue("no thread starts unless the switch is on", sb.indexOf("if (!experiment) return") in 1 until sb.indexOf("start(ctx.applicationContext)"))
+        assertTrue("lowest priority, a daemon thread, a failed start swallowed and counted", sb.contains("Process.THREAD_PRIORITY_LOWEST") && sb.contains("t.isDaemon = true") && sb.contains("scrollboost.startFailed"))
+        assertTrue("battery saver and heat are asked inside the thread, never on the screen thread", sb.indexOf("pm?.isPowerSaveMode") > sb.indexOf("private fun spin("))
+        assertTrue("the thread's work is bounded by the core rule (cap, glide, constraint)", sb.contains("ScrollBoostRule.wanted(on, now, since, down, lastActive, constrained)") && app.kestrel.core.perf.ScrollBoostRule.CAP_MS <= 60_000L)
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("it is stopped when the app leaves the screen, and the finger lifting is told to it", act.contains("ScrollBoost.stop()") && act.contains("ScrollBoost.fingerUp()"))
+        assertTrue("nothing is recorded while a private tab is in front", act.contains("ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true)") && sb.contains("if (!privateTab) ScrollClocks.scrollStarted(experiment, now)"))
+        assertTrue("the readings are rate-limited and bounded", sb.contains("MIN_GAP_MS = 4_000L") && sb.contains("MAX_SAMPLES = 80"))
+    }
 }
