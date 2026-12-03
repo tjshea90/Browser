@@ -631,6 +631,23 @@ open class BrowserActivity : Activity(), DockListener {
         val appCtx = applicationContext
         Io.fast { NetworkMonitor.start(appCtx) } // binder calls and the first preferences read: not on the UI thread (start and stop share this lane, so they stay in order)
         Neon.foreground(true)
+        watchScreenReader(true)
+    }
+
+    // YL2 (core PageA11y): this run's engine accessibility is OFF because no screen reader was on at the start. A screen reader switched on NOW cannot read pages before the next start: the person is told once.
+    private val screenReaderWatch = android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener { on ->
+        if (on && app.kestrel.browser.diag.A11yState.runningOff == true) {
+            Health.log("engine", "a11y", "a screen reader was switched on while the engine's accessibility is off; it reads pages after the next start")
+            toast("A screen reader is on: close Kestrel from the recent-apps list and open it again, so the screen reader can read pages")
+        }
+    }
+    private var screenReaderWatching = false
+    private fun watchScreenReader(on: Boolean) {
+        try {
+            val am = getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager ?: return
+            if (on && !screenReaderWatching && app.kestrel.browser.diag.A11yState.runningOff == true) { am.addTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = true }
+            else if (!on && screenReaderWatching) { am.removeTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = false }
+        } catch (e: Throwable) { /* only a hint to the person */ }
     }
 
     override fun onResume() {
