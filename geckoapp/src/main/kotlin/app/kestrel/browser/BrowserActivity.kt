@@ -916,6 +916,11 @@ open class BrowserActivity : Activity(), DockListener {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** YL2 (core perf/ScrollBoost.kt): a finger began to drag. Never breaks a touch; the experiment runs only while its switch is on, and nothing is recorded while a private tab is in front. */
+    private fun scrollStarted() {
+        try { ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true) } catch (e: Throwable) { /* only a helper */ }
+    }
+
     /** FS1: the screen turned (the tablet, the rotate button, a page's lock): the engine is told so `screen.orientation` and a full-screen video's layout follow. The activity handles the change itself (manifest configChanges). */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         val cfgAt = SystemClock.uptimeMillis()
