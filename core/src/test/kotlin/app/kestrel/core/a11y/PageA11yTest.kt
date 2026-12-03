@@ -111,8 +111,15 @@ class PageA11yTest {
         assertTrue(same, same.contains("started with its accessibility off") && !same.contains("Takes effect"))
         val changed = PageA11y.settingsNote(PageA11y.ON, snap(), runningOff = true)
         assertTrue("choosing Always on while it started off needs a restart: $changed", changed.contains("Takes effect the next time Kestrel starts"))
+        // AX1c: Automatic with no service on and the engine started free (the choice was Always on, or a screen reader was on at the start): the preference is wanted now, so a restart is said
         val none = PageA11y.settingsNote(PageA11y.AUTO, snap(anyOn = false, services = 0), runningOff = false)
-        assertTrue(none, none.contains("no accessibility service is on") && none.contains("did not need it") && !none.contains("Takes effect"))
+        assertTrue(none, none.contains("no accessibility service is on") && none.contains("started without the switch") && none.contains("Takes effect"))
+        // and the common case after AX1c: no service on, the engine already started with the preference in force: nothing more to do
+        val quiet = PageA11y.settingsNote(PageA11y.AUTO, snap(anyOn = false, services = 0), runningOff = true)
+        assertTrue(quiet, quiet.contains("started with its accessibility off") && !quiet.contains("Takes effect"))
+        // a screen reader at the start keeps Automatic from writing it, so a run that started off while one is on asks for a restart
+        val reader = PageA11y.settingsNote(PageA11y.AUTO, snap(reader = true), runningOff = true)
+        assertTrue(reader, reader.contains("Takes effect"))
     }
 
     @Test fun theSettingsTextAdmitsWhoLosesAndWhoKeeps() {
