@@ -395,7 +395,8 @@ def write(d, ev, settings, device):
     json.dump(b, open(d + '/150000-abc123.json', 'w'))
 write(sys.argv[1], [
     '+20.000s engine a11y mode=auto 2 accessibility services on (all event types: 2, may read window content: 2, speak or braille: 0), screen reader (touch exploration): no -> engine accessibility OFF (accessibility.force_disabled=1)',
-    '+40.000s engine a11y steady: the engine ran with its accessibility off and drew for 15 s'],
+    '+40.000s engine a11y steady: the engine ran with its accessibility off and drew for 15 s',
+    '+95.000s engine a11y a service switched on while the browser runs; engine accessibility stays off (the preference was in force at the start)'],
     {'a11y_engine': 'off'},
     {'scrollClkN': 6, 'scrollClkStart': 900, 'scrollClkLater': 1400, 'scrollClkSlow': 4, 'scrollClkTop': 2001, 'scrollClkOnN': 3, 'scrollClkOnStart': 2001, 'scrollClkOnLater': 2001, 'scrollClkOnSlow': 0, 'scrollBoostRuns': 3, 'scrollBoostSec': 12})
 write(sys.argv[2], [
