@@ -83,6 +83,41 @@ object GeckoPrefs {
         if (app.kestrel.core.gfx.DrawTrial.softwareDrawing(p.labSoft, p.drawTrial)) append("  gfx.webrender.software: true\n")
     }
 
+    /**
+     * YL2 (core PageA11y, research/YTLITE_SAME_TABLET_2026-12-03.md section 10): the engine's own accessibility is switched off for this run when no screen reader needs it. GeckoView starts that engine
+     * (a second copy of every page for assistive apps, and a message to Android at every focus, text and scroll change) as soon as ANY accessibility service is on; the owner's tablet has two of them. The
+     * preference is read once, at the engine's start, from this very config file. Off = no line: the engine decides by itself.
+     */
+    internal fun a11yLines(forceOff: Boolean): String = buildString {
+        if (forceOff) append("  accessibility.force_disabled: 1\n")
+    }
+
+    @Volatile private var a11yGuarded = false
+    @Volatile private var a11yForceOff = false
+
+    /**
+     * YL2: once per process, BEFORE the config file is written (like [guardTrial]). The rule is core PageA11y.forceOff (the choice in Settings, what Android says about services and screen readers); the safety net is
+     * PageA11y.atStart: a start with the preference in force leaves [app.kestrel.browser.data.Prefs.a11yStart], the engine's first steady picture takes it away, and two starts in a row that never settled put the
+     * choice back to Always on, so the person never meets a browser that will not open because of this preference. Any failure here only means the engine decides by itself.
+     */
+    private fun guardA11y(ctx: Context, p: app.kestrel.browser.data.Prefs) {
+        if (a11yGuarded) return
+        a11yGuarded = true
+        try {
+            val q = app.kestrel.browser.diag.A11yState.quick(ctx)
+            val want = app.kestrel.core.a11y.PageA11y.forceOff(p.a11yMode, q.anyOn, q.screenReader)
+            val plan = app.kestrel.core.a11y.PageA11y.atStart(want, markLeft = p.a11yStart != 0L, fails = p.a11yFails.toInt())
+            if (plan.gaveUp) {
+                p.a11yMode = app.kestrel.core.a11y.PageA11y.ON; p.a11yWhy = app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE
+                app.kestrel.browser.diag.Health.log("engine", "a11y", "gave up: " + app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE)
+            }
+            p.a11yFails = plan.fails.toLong()
+            p.a11yStart = if (plan.forceOff) System.currentTimeMillis() else 0L
+            a11yForceOff = plan.forceOff
+            app.kestrel.browser.diag.A11yState.record(plan.forceOff, plan.gaveUp)
+        } catch (e: Throwable) { a11yForceOff = false }      // never block the engine's start
+    }
+
     @Volatile private var trialGuarded = false
 
     /**
