@@ -101,9 +101,9 @@ object PageA11y {
 
     /** The sentence under the Settings choice: what is true right now and when it takes effect. */
     fun settingsNote(mode: Int, snap: Snapshot, runningOff: Boolean): String {
-        val would = forceOff(mode, snap.anyOn, snap.screenReader)
-        val now = if (runningOff) "The engine started with its accessibility off." else if (snap.anyOn) "The engine started with its accessibility on." else "The engine did not need it (no service was on)."
-        val next = if (would != runningOff && (snap.anyOn || would)) " Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again)." else ""
+        val would = forceOff(mode, snap.screenReader)
+        val now = if (runningOff) "The engine started with its accessibility off." else if (snap.anyOn) "The engine started with its accessibility on." else "The engine started without the switch (no service is on right now)."
+        val next = if (would != runningOff) " Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again)." else ""
         return "Right now: ${snap.text()}. $now$next"
     }
 
