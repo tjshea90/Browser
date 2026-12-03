@@ -2843,6 +2843,7 @@ open class BrowserActivity : Activity(), DockListener {
         // LD4: the numbers behind the Diagnostics screen's long text lines, as numbers: the extension's cost, the CPU, the memory of every process, the start-up marks, the slow-frame counter
         try { ShieldsBridge.stats?.let { st -> m.putAll(app.kestrel.core.livediag.ExtCost.numbers(st.listeners, st.checks, st.totalUs, st.maxUs, st.slow)); m["extLoadMs"] = st.loadMs } } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.CpuMeter.numbers()) } catch (e: Exception) { /* optional */ }
+        try { m.putAll(ScrollClocks.numbers()); m.putAll(ScrollBoost.numbers()) } catch (e: Exception) { /* optional: YL2, the clock at scroll starts and what the experiment cost */ }
         try { m.putAll(app.kestrel.browser.diag.LastRun.memoryNumbers(applicationContext)) } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.StartTimeline.numbers()) } catch (e: Exception) { /* optional */ }
         m["jankFrames"] = Health.counter("frames.jank").toLong()
