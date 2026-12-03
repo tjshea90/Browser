@@ -598,6 +598,20 @@ def focus_report(batches):
             print('  info  CPU clocks at the busy moments: %d reading(s), none with a known top clock (%d unreadable)' % (len(clk), unread))
     else:
         print('  info  CPU clocks at the busy moments: no readings yet (alpha124 and later add them to each cpu busy line)')
+    # YL2 (alpha125+): the page engine's own accessibility. One `engine a11y ...` line per run (counts of services and what the engine did, never a name) and the upload's a11y_engine setting (off / on / none)
+    a11y_ev = [e for e in ev if ' engine a11y ' in e]
+    a11y_up = Counter((b.get('settings', {}) or {}).get('a11y_engine', 'unknown') for b in batches)
+    if a11y_ev or any(k != 'unknown' for k in a11y_up):
+        said = [e.split(' engine a11y ', 1)[1] for e in a11y_ev]
+        gave = [s for s in said if s.startswith('gave up')]
+        steady = sum(1 for s in said if s.startswith('steady'))
+        shown = next((s for s in reversed(said) if 'engine accessibility' in s), '')
+        print('  info  engine accessibility (alpha125+): uploads say %s; %d steady start(s), %d give-up(s)%s' % (', '.join('%s x%d' % kv for kv in a11y_up.most_common()), steady, len(gave), ' (the safety net put the choice back to Always on: READ the lines around it)' if gave else ''))
+        if shown:
+            print('        last line: ' + shown[:230])
+        print('        Reading it: off = Kestrel switched the engine\'s page accessibility off for the run (a helper service was on, no screen reader); on = a service is on and the engine reads pages for it (the cost YT Lite measured on this tablet: about a third of its screen thread while scrolling); none = no service was on. The A/B of page times is under SETTING A/B (a11y_engine, a11y_mode).')
+    else:
+        print('  info  engine accessibility: no lines yet (alpha125 and later write an `engine a11y` line and the a11y_engine setting)')
     print(verdict(dev_med('cpuParentAvg'), 40, 70, ' %', what='parent process CPU, average (one core = 100)'))
     print(verdict(dev_med('jankFrames'), 60, 200, '', what='slow screen frames per upload (median)'))
 
