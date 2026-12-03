@@ -32,9 +32,9 @@ object PageA11y {
     const val GIVE_UP_AFTER = 2
 
     val CHOICES = listOf(
-        "Automatic: off unless a screen reader is on (faster)",
+        "Automatic (default): off unless a screen reader is on, so the engine has less to do",
         "Always on: Android's own rule, the engine reads pages for any accessibility service",
-        "Always off: faster, but no screen reader can read pages",
+        "Always off: the least for the engine to do, but no screen reader can read pages",
     )
 
     fun clamp(mode: Int): Int = mode.coerceIn(AUTO, MAX)
