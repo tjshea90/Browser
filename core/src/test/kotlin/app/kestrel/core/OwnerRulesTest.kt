@@ -1128,8 +1128,13 @@ class OwnerRulesTest {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("the preference is the one the research note names, written in the form tools/check-gecko-prefs.sh reads", gp.contains("append(\"  accessibility.force_disabled: 1\\n\")") && app.kestrel.core.a11y.PageA11y.PREF == "accessibility.force_disabled")
         assertTrue("the rule is core PageA11y.forceOff and the safety net is PageA11y.atStart", gp.contains("PageA11y.forceOff(p.a11yMode, q.anyOn, q.screenReader)") && gp.contains("PageA11y.atStart(want, markLeft = p.a11yStart != 0L"))
-        assertTrue("the guard runs once per process and before the config is built", gp.contains("if (a11yGuarded) return") && gp.indexOf("guardA11y(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep"))
-        assertTrue("the preference is written only from the guarded decision", gp.contains("a11yLines(a11yForceOff)") && gp.contains("if (plan.gaveUp)"))
+        val ge = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the guard runs once per process, at the REAL engine start, before the config file is written", gp.contains("fun a11yEngineStarting(ctx: Context, p: app.kestrel.browser.data.Prefs)") && gp.contains("if (a11yGuarded) return") &&
+            ge.indexOf("GeckoPrefs.a11yEngineStarting(ctx, prefs)") in 1 until ge.indexOf(".configFilePath(GeckoPrefs.writeConfig(ctx))"))
+        assertFalse("a process that never starts the engine (a background job, the config warm-up on every start) must not set the start mark or count as a start that did not settle",
+            gp.contains("guardA11y(") || body(gp, "@Synchronized fun writeConfig").contains("a11yEngineStarting") || body(ge, "fun prewarmConfig(ctx: Context)").contains("a11yEngineStarting"))
+        assertTrue("the preference is written only from the guarded decision, and a run of the optimizer does not trip the guard between two steps", gp.contains("a11yLines(a11yForceOff)") && gp.contains("if (plan.gaveUp)") &&
+            source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerApply.kt").contains("p.a11yStart = 0L; p.a11yFails = 0L"))
         for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) for ((path, code) in codeUnder(dir)) {
             if (!path.endsWith("GeckoPrefs.kt") && !path.endsWith("GeckoEngine.kt"))
                 assertFalse("$path names the accessibility preference: only GeckoPrefs writes it (GeckoEngine only reads it back)", code.contains("force_disabled"))
