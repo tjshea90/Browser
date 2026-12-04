@@ -144,8 +144,7 @@ const FILMV = '<video id="film" preload="auto" muted playsinline poster="https:/
 test('an autoplay muted video laid exactly over the film\'s video is told to the app as an advertisement (a: 1); the film itself is not', async () => {
   const page = await openWithAsks(SHELL(FILMV + '<div style="position:absolute;inset:0;z-index:20;background:#000"><video id="ad" autoplay muted playsinline preload="auto" src="https://ads.example/ad.mp4" style="width:100%;height:100%"></video></div>'));
   await settle(page, 300);
-  const c = await page.locator('#ad').boundingBox();
-  await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await page.evaluate(() => document.getElementById('ad').dispatchEvent(new CustomEvent('__kst_gate_v1')));   // Kestrel's own bar pressed play on it (videobar.js): the path of the owner's log
   await settle(page, 400);
   const asks = await page.evaluate(() => window.__asks);
   assert.ok(asks.length >= 1, 'the press asked the app');
@@ -155,14 +154,12 @@ test('an autoplay muted video laid exactly over the film\'s video is told to the
 test('a lone autoplay muted video (a hero loop, a film that starts by itself) is no advertisement; nor is an autoplay video beside a film', async () => {
   const lone = await openWithAsks(SHELL('<video id="v" autoplay muted playsinline preload="auto" src="https://cdn.example/film.mp4" style="width:100%;height:100%"></video>'));
   await settle(lone, 300);
-  let c = await lone.locator('#v').boundingBox();
-  await lone.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await lone.evaluate(() => document.getElementById('v').dispatchEvent(new CustomEvent('__kst_gate_v1')));
   await settle(lone, 400);
   assert.equal((await lone.evaluate(() => window.__asks))[0].a, 0);
   const beside = await openWithAsks('<div style="display:flex">' + FILMV.replace('position:absolute;inset:0;width:100%;height:100%', 'width:300px;height:170px') + '<video id="v" autoplay muted playsinline preload="auto" src="https://cdn.example/other.mp4" style="width:300px;height:170px"></video></div>');
   await settle(beside, 300);
-  c = await beside.locator('#v').boundingBox();
-  await beside.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await beside.evaluate(() => document.getElementById('v').dispatchEvent(new CustomEvent('__kst_gate_v1')));
   await settle(beside, 400);
   assert.equal((await beside.evaluate(() => window.__asks))[0].a, 0, 'two videos side by side are not an overlay');
 });
