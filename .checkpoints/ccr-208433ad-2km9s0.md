@@ -1,21 +1,22 @@
-# CHECKPOINT 4841 — read me first, then TASKS.md
+# CHECKPOINT 4842 — read me first, then TASKS.md
 
-**Written:** 2026-12-04T21:19:13Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `8c99b585` (this checkpoint is the commit after it)
+**Written:** 2026-12-04T21:23:53Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `aceebffc` (this checkpoint is the commit after it)
 
 ## Just done
-VF2 recorded in TASKS (owner msg: bdsmvilla lag + videos not loading + ad-only video); read digest: sensitive-site masked, 63 loads CPU-bound lateness 66 percent
+VF2: cause of the ad-only video FOUND (hand-over of a filter-listed ad file; research/VF2_SITE_AD_AND_LAG.md); lag evidence written
 
 ## Do this next
-VF2: investigate the site itself (headless fetch of its video page to see the ad player + scripts), then our own scripts' cost (content.js, guard-main.js, shields cosmetic) on lab page; claim VF2 with tools/claim.sh done
+VF2a code: (1) core WebHandOver + VideoFlow.start decline when Shields lists block the film address (ask Engine.peek() check, type media); (2) gate lets a held element whose file Shields blocks load without a tap (gate-main.js + content.js + background.js 'adq'); tests: core WebHandOverTest, web-tests gate.test.js, OwnerRulesTest; then lag: effects calm
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    ?? research/VF2_SITE_AD_AND_LAG.md
 
 ## Last ten checkpoints
 ```
+  aceebffc ckpt 4841: VF2 recorded in TASKS (owner msg: bdsmvilla lag + videos not loading + ad-on
   385396e3 ckpt 4840: alpha130 RELEASED + recorded (https://github.com/tjshea90/Browser/releases/t
   b092a3ad ckpt 4839: alpha130 gated+pushed; android.yml dispatched ONCE: run 47398497047 - DO NOT
   ffb07490 ckpt 4838: gated kestrel-g-v0.3.0-alpha130 (gecko code 231) and pushed it: handoff self
@@ -25,5 +26,4 @@ VF2: investigate the site itself (headless fetch of its video page to see the ad
   fb70a054 ckpt 4834: VF1 recorded in TASKS (owner msg after alpha129 dispatch): pause->play opens
   3f1ddce6 ckpt 4833: alpha129 (TV1 picture choice) gated+pushed; android.yml dispatched ONCE: run
   66b20da3 ckpt 4832: gated kestrel-g-v0.3.0-alpha129 (gecko code 230) and pushed it: handoff self
-  7e873640 ckpt 4831: pre-ship: alpha129: Kestrel own video player can now use the sharper picture
 ```
