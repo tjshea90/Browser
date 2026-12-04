@@ -1347,8 +1347,30 @@ onMsg(function (m, sender) {
     p: String(page).slice(0, 300), f: String(frame).slice(0, 2000),       // (the frame is matched against the sniffed streams of that frame, whose address is not cut at 300: knownIn compares them whole)
     tp: sender.frameId === 0 ? 1 : 0, g: null, a: m.a === 1 ? 1 : 0 };      // ANS61: a = the page's own player says an advertisement plays (an ad-state class, gate-main.js adNow)                          // ANS55f: tp = the film is in the top document (a frame's box cannot be placed on the page); g = its box, eleven numbers (the content script checked their ranges)
   if (Array.isArray(m.g) && m.g.length === 11) { var g = [], j, v; for (j = 0; j < 11; j++) { v = +m.g[j]; if (!isFinite(v)) { g = null; break; } g.push(v); } o.g = g; }
-  return send(o).then(function (r) { try { var j = r ? JSON.parse(r) : null; return { h: (j && j.h === 1) ? 1 : 0 }; } catch (e) { return { h: 0 }; } }, function () { return { h: 0 }; });
+  function ask() { return send(o).then(function (r) { try { var j = r ? JSON.parse(r) : null; return { h: (j && j.h === 1) ? 1 : 0 }; } catch (e) { return { h: 0 }; } }, function () { return { h: 0 }; }); }
+  // VF1d: a film in a FRAME. The numbers the frame sent are relative to the frame; the top page says where the frame's content box is (content.js `fbox`) and the two are joined into the box of the film in the
+  // page, `fb` = 1 tells the app that this box is already the page's. The film must lie inside the frame's box (a film cut off by the frame is not placed); no answer, no box, no `fb`: the page's own player plays it.
+  if (sender.frameId !== 0 && o.g) {
+    if (tabId < 0 || !browser.tabs || typeof browser.tabs.sendMessage !== 'function') { o.g = null; return ask(); }
+    return browser.tabs.sendMessage(tabId, { k: 'fbox', u: String(sender.url || '').slice(0, 2000) }, { frameId: 0 }).then(function (r) {
+      o.g = frameBox(o.g, r && r.b); o.fb = o.g ? 1 : 0;
+      return ask();
+    }, function () { o.g = null; return ask(); });
+  }
+  return ask();
 });
+// VF1d: the film's box inside the frame (fg: the gate's eleven numbers, relative to the frame's viewport) and the frame's content box in the top page (tb: the same eleven numbers) make the film's box in the top
+// page: its place plus the frame's, the page's viewport numbers from the top page, a box that does not follow the page's scroll if either does. null when something does not add up.
+function frameBox(fg, tb) {
+  if (!fg || !tb || !Array.isArray(tb) || tb.length !== 11) return null;
+  var i, t = [];
+  for (i = 0; i < 11; i++) { var x = +tb[i]; if (!isFinite(x)) return null; t.push(x); }
+  if (t[2] < 1 || t[3] < 1) return null;
+  var w = fg[2], h = fg[3];
+  if (fg[0] < -2 || fg[1] < -2 || fg[0] + w > t[2] + 2 || fg[1] + h > t[3] + 2) return null;                  // not inside the frame: scrolled or cut off
+  function r2(q) { return Math.round(q * 100) / 100; }
+  return [r2(t[0] + fg[0]), r2(t[1] + fg[1]), w, h, t[4], t[5], t[6], t[7], t[8], t[9], (fg[10] || t[10]) ? 1 : 0];
+}
 
 // FB4: turn.js (top frame only) tells the viewport the engine gave a full-screen page, in device pixels: numbers only, clamped; the app compares it with its view and gives the engine a real size change when they differ.
 onMsg(function (m, sender) {
