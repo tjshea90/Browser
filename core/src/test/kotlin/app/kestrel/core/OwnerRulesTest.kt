@@ -1139,7 +1139,7 @@ class OwnerRulesTest {
     @Test fun nd1dTheProfileRecorderStartsOnlyFromTheTwoSettingsButtonsAndAsksTheRuleFirst() {
         val pp = source("geckoapp/src/main/kotlin/app/kestrel/browser/PageProfiler.kt")
         assertTrue("the rule is asked before the engine's profiler is started, and with the private-tab facts", pp.indexOf("ProfileRule.whyNot(") in 0 until pp.indexOf("ProfilerController.startProfiler(") && pp.contains("tab?.isPrivateTab == true, PrivateGuard.active()"))
-        assertTrue("it samples only the rule's threads and features (no native stack walking), never a wildcard", pp.contains("startProfiler(ProfileRule.THREADS, ProfileRule.FEATURES)") && !pp.contains("stackwalk"))
+        assertTrue("it samples only the rule's threads and features (no native stack walking), never a wildcard", pp.contains("startProfiler(ProfileRule.threads(load), ProfileRule.FEATURES)") && !pp.contains("stackwalk"))
         assertTrue("a private tab that appeared while it recorded throws the recording away BEFORE anything is written or sent", pp.indexOf("if (PrivateGuard.active()) { Health.count(\"profile.discarded\")") in 0 until pp.indexOf("profile-last.json.gz") && pp.indexOf("profile.discarded") in 0 until pp.indexOf("LiveDiag.sendProfile("))
         assertTrue("the recording goes only through the live-diagnostics channel (switch, token, private repository, no private tab)", pp.contains("LiveDiag.sendProfile(") && !pp.contains("HttpURLConnection") && !pp.contains("api.github.com"))
         val callers = listOf("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt", "geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt", "geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").map { source(it) }

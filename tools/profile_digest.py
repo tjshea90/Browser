@@ -311,6 +311,33 @@ def thread_report(t, out):
     out.append('  %-26s %-14s %6d samples over %5.1f s%s  | %s' % (t.name[:26], str(t.proc)[:14], n, wall, cpu_note, top))
 
 
+def drawing_report(t, out, top=8):
+    """VF2d: a thread that is not a main thread (the renderer, the compositor, WebRender's scene builder / render backend / workers; a scroll recording samples them): its busy share and the label or leaf frames that hold
+    most of its non-idle samples. Without native stack walking only labelled code has a name: a thread that is busy and shows only addresses is still the answer to 'is the drawing side the limit'."""
+    n = len(t.samples)
+    busy = busy_samples(t)
+    out.append('-- %s of %s: %d samples, busy in %.0f%% of them' % (t.name, t.proc, n, pct(busy, n)))
+    leaf, inc = Counter(), Counter()
+    for s in t.samples:
+        if s.get('stack') is None or t.stack_category(s['stack']) == 'Idle':
+            continue
+        chain = t.leaf_chain(s['stack'])
+        if not chain:
+            continue
+        leaf[t.frame_text(chain[0])[:80]] += 1
+        seen = set()
+        for fi in chain:
+            tx = t.frame_text(fi)
+            if tx and tx not in seen and not _HEX.match(tx):
+                seen.add(tx)
+                inc[tx[:80]] += 1
+    if not leaf:
+        out.append('     (no busy sample)')
+        return
+    out.append('     leaf: ' + '; '.join('%s %d' % (k, v) for k, v in leaf.most_common(top)))
+    out.append('     named: ' + '; '.join('%s %d' % (k, v) for k, v in inc.most_common(top)))
+
+
 def busy_samples(t):
     return sum(1 for s in t.samples if s.get('stack') is not None and t.stack_category(s['stack']) != 'Idle')
 
@@ -604,6 +631,11 @@ def report(prof, only_shape=False, symbolicate=False, post=None, cache_path=None
     out.append('\n== THREADS (share of samples per category) ==')
     for t in sorted(threads, key=lambda x: -len(x.samples)):
         thread_report(t, out)
+    drawers = [t for t in threads if not t.main and len(t.samples) > 20]
+    if drawers:
+        out.append('\n== THE DRAWING AND HELPER THREADS (a scroll recording; busiest first: is the renderer or the compositor the limit while the page waits for paint?) ==')
+        for t in sorted(drawers, key=lambda x: -busy_samples(x))[:8]:
+            drawing_report(t, out)
     page = busiest_main(threads, 'tab') or busiest_main(threads, 'content')
     if page is None:
         out.append('\n!! THE PAGE PROCESS IS NOT IN THIS RECORDING (no thread of a content / tab process). Read the gathering log above: when a child process fails to hand over its profile (an out-of-memory in the page process while it wrote its part) only the parent and graphics processes are here.')

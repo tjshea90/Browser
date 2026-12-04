@@ -25,6 +25,15 @@ object ProfileRule {
     /** The threads the engine samples (name parts; a thread whose name contains one of them): the main thread of each process (the page's, the parent's, the graphics process's). The helper, worker and style threads of the first two recordings were not what was asked and every thread adds its markers and samples to what the page process must write at the end. */
     val THREADS = arrayOf("GeckoMain")
 
+    /** VF2d (owner 2026-12-04/05: "the entire site ... laggy, including scrolling"; research/VF3_LAG_AFTER_ALPHA131.md): the first scroll recording (bdsmvilla.com, 15 s, processor drawing) showed the page's main thread
+     * 67 % IDLE with 384 "RefreshDriverTick waiting for paint" markers: the page waits for the DRAWING side, which GeckoMain alone cannot see. A "what I do now" recording (a scroll) therefore also samples the engine's
+     * drawing threads: the renderer (where the processor drawing or the graphics chip's commands run), the compositor, and WebRender's scene builder, render backend and workers. Name parts, no wildcard. Their
+     * processes (the graphics process) are small; the load recording keeps the single thread that kept the page process from running out of memory. */
+    val NOW_THREADS = arrayOf("GeckoMain", "Renderer", "Compositor", "WRSceneBuilder", "WRRenderBackend", "WRWorker")
+
+    /** The thread names a recording samples: [load] true = a page load (one thread), false = "what I do now". */
+    fun threads(load: Boolean): Array<String> = if (load) THREADS else NOW_THREADS
+
     /** What it records per sample: script stacks (with the script's file) and the processor time each thread used. No native stack walking: it slows a weak processor down and cannot be read without symbols. */
     val FEATURES = arrayOf("js", "cpu")
 
