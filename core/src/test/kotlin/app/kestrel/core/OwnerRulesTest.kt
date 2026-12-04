@@ -1133,13 +1133,17 @@ class OwnerRulesTest {
             val files = codeUnder(dir)
             assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
             for ((path, code) in files) {
-                for (banned in listOf("TextureView", "BACKEND_TEXTURE_VIEW"))
-                    assertFalse("$path uses $banned: a film must stay on a SurfaceView (research/YTLITE_SAME_TABLET_2026-12-03.md section 2: 17 times the window frames on this GPU)", code.contains(banned))
+                // TV1 (owner 2026-12-04: a TextureView is clearly sharper on his tablet): a TextureView exists in ONE file, PictureSurface, which only core's frame-rate rule or the owner's switch can reach; the whole engine view never moves to one
+                if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
+                assertFalse("$path moves the engine view to a TextureView (BACKEND_TEXTURE_VIEW composites every pixel of the whole page twice; the owner's sharpness finding is about films only)", code.contains("BACKEND_TEXTURE_VIEW"))
                 assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
             }
         }
-        assertTrue("the full-screen player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("p.setVideoSurfaceView(surface)"))
-        assertTrue("the inline player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("p.setVideoSurfaceView(surface)"))
+        val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
+        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(mode(), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
+        assertTrue("the full-screen player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
+        assertTrue("the inline player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
+        assertTrue("Automatic never gives a TextureView to a film above 30 fps or of unknown rate, and the owner's choice is a setting that defaults to Automatic", source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt").contains("else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
     }
 
     // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
