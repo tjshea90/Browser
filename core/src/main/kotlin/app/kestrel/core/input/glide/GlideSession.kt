@@ -261,7 +261,12 @@ class GlideSession(
         const val FIX_GAP = 4f
         /** R33: what a wrong first guess had earned is taken back, this many uses, when the person picks another word over it. */
         const val UNLEARN_WRONG = GlideLearning.UNLEARN_WRONG
-        /** A candidate must beat the first choice by this many cost units (nats of the language score) with the next word counted. Measured: 1.0 = +0.8 points first choice, 8 words fixed for each one spoiled. */
-        const val REVISE_MARGIN = 1.0f
+        /**
+         * A candidate must beat the first choice by this many cost units (nats of the language score) with the next word counted. R26a measured 1.0 = +0.8 points first choice. R42 (owner 2026-12-01, twice now: "corrects a word
+         * before the latest word incorrectly which didn't need correction in the first place"): replayed on 9 506 judged words of real swipes (two slices, research/R42-glide-prediction-research.md section 4.6): margin 1.0 changes
+         * 123 words, 86 mended and 15 spoiled (+0.75 points); 1.5: 60 / 9 (+0.54); **2.0: 50 changed, 39 mended, 3 spoiled (+0.38 points; 13 mended for each spoiled, wrong changes cut by 80 %)**; 3.0: 18 / 1 (+0.18).
+         * A wrong change of a word the person already saw costs more than a missed fix (Golding 1996, Wilcox-O'Hearn 2014), so the bar is 2.0.
+         */
+        const val REVISE_MARGIN = 2.0f
     }
 }

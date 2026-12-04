@@ -15,4 +15,10 @@ if [ -n "$wantshape" ]; then
   gotshape="$(sha256sum "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" 2>/dev/null | cut -d' ' -f1)"
   [ "$gotshape" = "$wantshape" ] || { echo "the shape network differs from KEYBOARD_PIN (or is missing): run tools/sync-keyboard-core.sh" >&2; exit 1; }
 fi
+# R44: the language model (when the pin names one) is part of the engine too
+wantmodel="$(grep '^model_sha256=' "$here/KEYBOARD_PIN" | cut -d= -f2 || true)"
+if [ -n "$wantmodel" ]; then
+  gotmodel="$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klm" 2>/dev/null | cut -d' ' -f1)"
+  [ "$gotmodel" = "$wantmodel" ] || { echo "the language model differs from KEYBOARD_PIN (or is missing): run tools/sync-keyboard-core.sh" >&2; exit 1; }
+fi
 echo "keyboard engine matches the pin"

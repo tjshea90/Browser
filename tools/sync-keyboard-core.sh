@@ -9,6 +9,9 @@
 set -euo pipefail
 k="${1:?usage: sync-keyboard-core.sh <Keyboard checkout>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
+# R44-6 (owner 2026-12-02: "There shouldn't be two different keyboards at all. The browser always uses swoop"): the panel's own keyboard is gone, the vendored engine below is FROZEN (kept only for the
+# one-time hand-over of what the old panel keyboard learned). There is nothing to bring in from the Keyboard repo any more.
+if grep -q '^mode=swoop-only' "$here/KEYBOARD_PIN" 2>/dev/null; then echo "KEYBOARD_PIN says mode=swoop-only: the browser has no keyboard of its own, nothing to sync"; exit 0; fi
 sha="$(git -C "$k" rev-parse HEAD)"
 if [ -n "$(git -C "$k" status --porcelain core ime/src/main/assets/glide)" ]; then echo "the Keyboard checkout has uncommitted changes in core/ or the word list: commit and push them there first" >&2; exit 1; fi
 rm -rf "$here/core/src/main/kotlin/app/kestrel/core/input" "$here/core/src/test/kotlin/app/kestrel/core/input"
@@ -21,6 +24,12 @@ if [ -f "$k/core/src/test/resources/swipe_reference.bin" ]; then mkdir -p "$here
 if [ -f "$k/ime/src/main/assets/glide/swipe_encoder.bin" ]; then
   cp "$k/ime/src/main/assets/glide/swipe_encoder.bin" "$k/ime/src/main/assets/glide/swipe_encoder-LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
 fi
+# R44 (owner, 2026-12-02: "swoop and the browser keyboard identical at all times. Identical mirrors. The same app. The same keyboard"): the language model (Swoop alpha20, R42-5) is part of the engine too.
+# The SAME file (CC BY-SA 4.0, notice next to it), committed ONCE here; its sha256 is in the pin so the two apps cannot drift. A missing file keeps the earlier behaviour (GlideLexicon.context == null).
+if [ -f "$k/ime/src/main/assets/glide/en.klm" ]; then
+  cp "$k/ime/src/main/assets/glide/en.klm" "$k/ime/src/main/assets/glide/en.klm-LICENSE.txt" "$here/geckoapp/src/main/assets/glide/"
+fi
 printf 'keyboard_repo=tjshea90/Keyboard\nkeyboard_commit=%s\nengine_sha256=%s\nword_list_sha256=%s\n' "$sha" "$(bash "$k/tools/core-input-hash.sh" "$k")" "$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klx" | cut -d' ' -f1)" > "$here/KEYBOARD_PIN"
 if [ -f "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" ]; then printf 'shape_sha256=%s\n' "$(sha256sum "$here/geckoapp/src/main/assets/glide/swipe_encoder.bin" | cut -d' ' -f1)" >> "$here/KEYBOARD_PIN"; fi
+if [ -f "$here/geckoapp/src/main/assets/glide/en.klm" ]; then printf 'model_sha256=%s\n' "$(sha256sum "$here/geckoapp/src/main/assets/glide/en.klm" | cut -d' ' -f1)" >> "$here/KEYBOARD_PIN"; fi
 echo "synced from $sha"; cat "$here/KEYBOARD_PIN"
