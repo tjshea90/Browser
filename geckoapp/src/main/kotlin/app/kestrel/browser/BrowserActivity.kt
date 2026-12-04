@@ -3018,6 +3018,17 @@ open class BrowserActivity : Activity(), DockListener {
     private val settingsListener = object : SettingsListener {
         override fun openAutoTune() { startActivity(Intent(this@BrowserActivity, app.kestrel.browser.optimizer.OptimizerActivity::class.java)) }
         override fun keepReadyOff() { KeepReadyService.stop(applicationContext, "off") }   // KR1
+        override fun drawModeRunning() = GeckoPrefs.startedMode   // VF2d-4c
+        override fun restartNow() {   // VF2d-4c: the person's own button; the trampoline kills this process (the keep-ready hold with it), then opens the browser again
+            Health.log("life", "restart-now", "asked in Settings (a setting that is read once per process)")
+            flushCounters(); saveSessionNow()
+            current?.takeIf { !it.isPrivateTab }?.session?.let { try { it.flushSessionState(); flushStateWanted = true } catch (e: Throwable) { /* the periodic state is what there is */ } }
+            Toast.makeText(this@BrowserActivity, "Restarting Kestrel...", Toast.LENGTH_SHORT).show()
+            Io.main.postDelayed({   // the engine answers the state flush within a few hundred ms, and that answer is written on the UI thread
+                KeepReadyService.stop(applicationContext, "restart")
+                app.kestrel.browser.optimizer.ProcessRestart.restartInto(applicationContext, Intent(this@BrowserActivity, MainActivity::class.java), this@BrowserActivity, "Kestrel")
+            }, 900)
+        }
         override fun recordProfile(load: Boolean) { closeSettings(); PageProfiler.start(this@BrowserActivity, current, load) }   // ND1d: only these two Settings buttons start a recording
         override fun closeSettings() { this@BrowserActivity.closeSettings() }
         override fun prefsChanged() {

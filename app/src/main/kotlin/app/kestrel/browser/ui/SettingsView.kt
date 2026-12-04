@@ -21,6 +21,10 @@ interface SettingsListener {
     fun keepReadyOff() {}
     /** ND1d: Settings > Live diagnostics > the two recording buttons (Kestrel G): [load] true = reload the page in front and record its load, false = record 25 seconds of what the person does now. */
     fun recordProfile(load: Boolean) {}
+    /** VF2d-4c: the drawing mode the engine of this process was started with, null before it started or in a build without such an engine. */
+    fun drawModeRunning(): app.kestrel.core.gfx.DrawGuard.Mode? = null
+    /** VF2d-4c: save the tabs, end the whole process (the keep-ready hold included) and open Kestrel again, so a setting that is only read at process start applies. */
+    fun restartNow() {}
     fun closeSettings()
     fun prefsChanged()
     fun clearBrowsingData()
@@ -247,7 +251,13 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
                 choice("How pages are drawn", listOf("The processor: slower, never leaves a part of a page undrawn", "The graphics chip, with fixes: smoother, still being tested"), app.kestrel.core.gfx.DrawGuard.choiceOf(prefs.labSoft, prefs.drawTrial)) {
                     val (soft, trial) = app.kestrel.core.gfx.DrawGuard.valuesOf(it)
                     prefs.labSoft = soft; prefs.drawTrial = trial; prefs.drawTrialStart = 0L; prefs.drawTrialWhy = ""; prefs.drawNote = ""; l.prefsChanged()
+                    rebuild()   // VF2d-4c: the "Drawing right now" line and the restart button follow the choice
                 }
+                // VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the engine reads this once per process
+                val drawRunning = l.drawModeRunning()
+                app.kestrel.core.gfx.DrawGuard.runningNote(drawRunning, prefs.labSoft, prefs.drawTrial)?.let { info("Drawing right now", it) }
+                if (app.kestrel.core.gfx.DrawGuard.waitingForRestart(drawRunning, prefs.labSoft, prefs.drawTrial))
+                    button("Restart Kestrel now", "Saves your tabs, ends Kestrel completely and opens it again with the drawing you chose, in about 10 seconds. Private tabs close and are not kept.") { l.restartNow() }
                 if (prefs.drawNote.isNotEmpty()) info("Kestrel changed this by itself", prefs.drawNote.replaceFirstChar { it.uppercase() } + ".")
                 else if (prefs.drawTrialWhy.isNotEmpty()) info("The graphics chip switched itself off", prefs.drawTrialWhy.replaceFirstChar { it.uppercase() } + ".")
                 info("About drawing", "With the processor every page is drawn by the four slow cores: no graphics-driver fault can leave a part of a page undrawn, but pages draw about 6 pictures a second after they load, typing and scrolling wait for it, and a heavy page shows its first picture after 15 seconds instead of 2. Brave and Chrome draw on the graphics chip. This tablet's graphics driver once left bands of text and pictures undrawn when the engine used its own drawing shortcuts, so with the graphics chip Kestrel always turns those shortcuts off, plus the two Mali paths Mozilla's bug reports name. If parts of a page are still missing, open the menu and tap Parts of the page are missing: the second report within 3 days switches Kestrel to the processor by itself. If Kestrel cannot start with the graphics chip, it switches itself to the processor. Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again). Every upload records the mode and the reports.")
