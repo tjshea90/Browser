@@ -1,21 +1,23 @@
-# CHECKPOINT 4849 — read me first, then TASKS.md
+# CHECKPOINT 4850 — read me first, then TASKS.md
 
-**Written:** 2026-12-04T22:32:38Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `a7460916` (this checkpoint is the commit after it)
+**Written:** 2026-12-04T22:43:10Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `00ec72b3` (this checkpoint is the commit after it)
 
 ## Just done
-alpha131 SHIPPED: run 47433809643 attempt 2 green (test-jvm/check/test-js/build-gecko), release kestrel-g-v0.3.0-alpha131 has apk+sha256+dm, recorded in BUILDLOG.md. Not run on the tablet. VF2a lag still open.
+VF2d: read the 3 newest uploads; film played in the PAGE's own player (not Kestrel's TextureView), engine draws all pages with the processor since alpha112, scroll-start clock low, no scroll-time numbers exist; wrote research/VF3_LAG_AFTER_ALPHA131.md + TASKS VF2d-1..3; no code changed
 
 ## Do this next
-Wait for the owner: install alpha131, open bdsmvilla; if film shows after the ad and no ad-only state, tick VF2b/VF2c evidence. For the lag (VF2a): owner scrolls ~1 min then Settings > Live diagnostics > Send now and says home or film page; then python3 -B -I tools/diag_digest.py and read the sensitive-site rows. Optionally resolve the SYNC CONFLICT with claude/keen-mendel-eq59zt by hand (git merge origin/claude/keen-mendel-eq59zt, keep both sides). Do NOT dispatch alpha131 again.
+WAIT for the owner's uploads (Real scrolling line + profile + A/B of the scroll hold and graphics-chip drawing). Then python3 -B -I tools/diag_digest.py and python3 -B -I tools/profile_digest.py and follow the decision table in research/VF3_LAG_AFTER_ALPHA131.md section 6 (VF2d-3). Do NOT re-dispatch alpha131; any change = alpha132.
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
+    ?? research/VF3_LAG_AFTER_ALPHA131.md
 
 ## Last ten checkpoints
 ```
+  c96e3a1b ckpt 4849: alpha131 SHIPPED: run 47433809643 attempt 2 green (test-jvm/check/test-js/bu
   3c0d9216 ckpt 4848: alpha131 run 47433809643 attempt 1: test-jvm failed on the known FLK1 flake 
   51a9effe ckpt 4847: alpha131 dispatched ONCE: android.yml run 47433809643 (gecko, full_build, re
   313e2899 ckpt 4846: gated kestrel-g-v0.3.0-alpha131 (gecko code 232) and pushed it: handoff self
@@ -25,5 +27,7 @@ Wait for the owner: install alpha131, open bdsmvilla; if film shows after the ad
   216a6084 ckpt 4842: VF2: cause of the ad-only video FOUND (hand-over of a filter-listed ad file;
   aceebffc ckpt 4841: VF2 recorded in TASKS (owner msg: bdsmvilla lag + videos not loading + ad-on
   385396e3 ckpt 4840: alpha130 RELEASED + recorded (https://github.com/tjshea90/Browser/releases/t
-  b092a3ad ckpt 4839: alpha130 gated+pushed; android.yml dispatched ONCE: run 47398497047 - DO NOT
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
