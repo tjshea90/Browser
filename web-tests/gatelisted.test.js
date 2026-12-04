@@ -119,3 +119,50 @@ test('at most 40 questions a document, so a page of many autoplay videos cannot 
   await settle(page, 800);
   assert.equal(page.asked.length, 40);
 });
+
+// ---- VF2a: a pre-roll that no class names: an autoplay muted video laid over the film's video is reported to the app as an advertisement (a: 1)
+async function openWithAsks(html) {
+  const context = await browser.newContext({ hasTouch: false });
+  await context.route('https://**/*', (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.endsWith('.mp4')) return r.fulfill({ status: 200, contentType: 'video/mp4', body: Buffer.alloc(2000) });
+    return r.fulfill({ contentType: 'text/html', body: `<!doctype html><html><head><title>t</title></head><body style="margin:0">${html}</body></html>` });
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.__asks = [];
+    document.addEventListener('__kst_gate_ask_v1', (e) => { try { window.__asks.push(JSON.parse(String(e.detail))); } catch (x) { /* ignore */ } }, true);
+  });
+  await page.addInitScript({ content: GATE });
+  await page.addInitScript(() => { document.dispatchEvent(new CustomEvent('__kst_gate_cfg_v1', { detail: '1+' })); });   // (the rule is on and the app may take a film over)
+  await page.goto('https://site.example/');
+  return page;
+}
+const SHELL = (inner) => `<div style="position:relative;width:480px;height:270px">${inner}</div>`;
+const FILMV = '<video id="film" preload="auto" muted playsinline poster="https://x.example/p.jpg" style="position:absolute;inset:0;width:100%;height:100%"><source src="https://cdn.example/film.mp4" type="video/mp4"></video>';
+
+test('an autoplay muted video laid exactly over the film\'s video is told to the app as an advertisement (a: 1); the film itself is not', async () => {
+  const page = await openWithAsks(SHELL(FILMV + '<div style="position:absolute;inset:0;z-index:20;background:#000"><video id="ad" autoplay muted playsinline preload="auto" src="https://ads.example/ad.mp4" style="width:100%;height:100%"></video></div>'));
+  await settle(page, 300);
+  const c = await page.locator('#ad').boundingBox();
+  await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await settle(page, 400);
+  const asks = await page.evaluate(() => window.__asks);
+  assert.ok(asks.length >= 1, 'the press asked the app');
+  assert.equal(asks[0].a, 1, 'the overlay is an advertisement');
+});
+
+test('a lone autoplay muted video (a hero loop, a film that starts by itself) is no advertisement; nor is an autoplay video beside a film', async () => {
+  const lone = await openWithAsks(SHELL('<video id="v" autoplay muted playsinline preload="auto" src="https://cdn.example/film.mp4" style="width:100%;height:100%"></video>'));
+  await settle(lone, 300);
+  let c = await lone.locator('#v').boundingBox();
+  await lone.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await settle(lone, 400);
+  assert.equal((await lone.evaluate(() => window.__asks))[0].a, 0);
+  const beside = await openWithAsks('<div style="display:flex">' + FILMV.replace('position:absolute;inset:0;width:100%;height:100%', 'width:300px;height:170px') + '<video id="v" autoplay muted playsinline preload="auto" src="https://cdn.example/other.mp4" style="width:300px;height:170px"></video></div>');
+  await settle(beside, 300);
+  c = await beside.locator('#v').boundingBox();
+  await beside.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await settle(beside, 400);
+  assert.equal((await beside.evaluate(() => window.__asks))[0].a, 0, 'two videos side by side are not an overlay');
+});

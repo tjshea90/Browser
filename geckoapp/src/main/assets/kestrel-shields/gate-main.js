@@ -213,6 +213,27 @@
         n = n.parentElement || ((rn && rn !== document && rn.host) ? rn.host : null);
       }
     } catch (e) { /* ignore */ }
+    return overlaysFilm(el);
+  }
+  // VF2a: a pre-roll that no player class names (a site's own player: a muted AUTOPLAY video laid exactly over the film's video until the ad ends or fails). The page asked for the autoplay (the gate kept it), the
+  // element is muted and player-sized, and another player-sized video of the page sits in the very same box (within 12 px): the one on top is an ad over the film, never the film. The app then leaves it to the
+  // page (its ad code has to see it end), the same as for a named ad state.
+  function overlaysFilm(el) {
+    try {
+      var r = peek(el);
+      if (!r || !r.autoplay || !el.muted) return false;
+      var a = el.getBoundingClientRect();
+      if (a.width < 150 || a.height < 80) return false;
+      var vs = document.getElementsByTagName('video');
+      if (vs.length < 2 || vs.length > 40) return false;
+      for (var i = 0; i < vs.length; i++) {
+        var o = vs[i];
+        if (o === el) continue;
+        var b = o.getBoundingClientRect();
+        if (b.width < 150 || b.height < 80) continue;
+        if (Math.abs(a.left - b.left) <= 12 && Math.abs(a.top - b.top) <= 12 && Math.abs(a.width - b.width) <= 12 && Math.abs(a.height - b.height) <= 12) return true;
+      }
+    } catch (e) { /* ignore */ }
     return false;
   }
   function factsOf(el, why) {
