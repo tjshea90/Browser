@@ -1040,6 +1040,20 @@ class OwnerRulesTest {
         assertFalse("the old 'not-inline ... full-screen player' fallback is gone", start.contains("\"not-inline\""))
     }
 
+    @Test fun vf1dAFilmInAFrameIsPlacedByTheExtensionJoiningTheFrameBoxWithTheFramesPlaceInTheTopPage() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val page = flow.substringAfter("private fun pageOf(").substringBefore("private fun decline(")
+        assertTrue("the app takes a box from the top document (tp) or one the extension joined for a frame (fb), nothing else", page.contains("m.optInt(\"tp\") != 1 && m.optInt(\"fb\") != 1"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        assertTrue("the background page asks the TOP frame (frameId 0) where the frame's content box is, and only for a frame", bg.contains("sender.frameId !== 0 && o.g") && bg.contains("{ k: 'fbox', u:") && bg.contains("{ frameId: 0 }"))
+        assertTrue("a failed or empty answer leaves no box and no fb: the page's own player plays", bg.contains("o.g = null; o.fb = 0; return ask();") && bg.contains("o.fb = o.g ? 1 : 0;"))
+        assertTrue("the film must lie inside the frame's box", bg.contains("fg[0] + w > t[2] + 2"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        assertTrue("only a frame the top page holds itself is placed, and a frame that scrolls does not follow the page", content.contains("if (window.parent !== window.top) gg = null;") && content.contains("gg[10] = 1"))
+        assertTrue("only the top frame answers fbox, and it answers nothing for a transformed, hidden or ambiguous frame", content.contains("if (window === window.top) {") && content.contains("k !== 'fbox'") && content.contains("resolve({ b: null })") && content.contains("hits === 1 ? hit"))
+        assertFalse("no web page can ask: the answer goes only through the extension channel, never a DOM event", content.substringAfter("m.k !== 'fbox'").substringBefore("the frame's own part").contains("CustomEvent"))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
