@@ -25,5 +25,6 @@ object OptimizerApply {
         for ((k, v) in c.settings) if (k in Catalog.settingKeys()) p.optSet(k, v)
         p.optPrefs = encodeEngine(c.engine.filterKeys { it in Catalog.engineNames() })
         p.drawTrialStart = 0L       // the run has its own start guard (OptimizerGuard); the trial's own mark must not switch a tested setting off between two of its steps
+        p.a11yStart = 0L; p.a11yFails = 0L      // YL2: the same for the page-accessibility start mark: a run's quick restarts must not flip that choice between two steps
     }
 }

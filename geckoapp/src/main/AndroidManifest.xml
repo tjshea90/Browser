@@ -111,10 +111,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- KR1 (research/DIAG_2026-11-27.md 2.3): no network, no wake lock; ends when the app returns, after the chosen time, or when the task is swiped away (stopWithTask is left at its default, true). -->
+        <!-- KR1 (research/DIAG_2026-11-27.md 2.3): no network, no wake lock; ends when the app returns, after the chosen time, or when the task is removed (swiped away, or cleared from Recents, e.g. by the Launcher's Back to custom launcher tidy).
+             KH1 (owner 2026-12-04): Android's own default for a service is stopWithTask=false, which kept this hold, and its notification, alive after the task was gone (the earlier comment here said the default was true: wrong). It is switched ON for this one service. -->
         <service
             android:name=".KeepReadyService"
             android:exported="false"
+            android:stopWithTask="true"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
