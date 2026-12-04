@@ -123,6 +123,18 @@ object GeckoPrefs {
     @Volatile private var trialGuarded = false
 
     /**
+     * VF2d-4c: the drawing mode the engine of THIS process was started with (null until [GeckoEngine] creates the runtime). The engine reads the config once per process, so this stays true until the process ends,
+     * whatever Settings says later; Settings compares it with the saved choice ([app.kestrel.core.gfx.DrawGuard.waitingForRestart]).
+     */
+    @Volatile var startedMode: app.kestrel.core.gfx.DrawGuard.Mode? = null
+        private set
+
+    /** Called once, right before the first GeckoRuntime.create of the process, after the config file was written from [p]. */
+    internal fun noteEngineStarted(p: app.kestrel.browser.data.Prefs) {
+        if (startedMode == null) startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial)
+    }
+
+    /**
      * PERF25: once per process, BEFORE the config file is written. A trial start leaves a mark ([app.kestrel.browser.data.Prefs.drawTrialStart]) that the engine's first steady picture takes away; a mark that is still
      * there means the last start with the trial never steadied (the graphics driver killed the app or hung it): the trial switches itself off now, so the person never meets a browser that will not open.
      */

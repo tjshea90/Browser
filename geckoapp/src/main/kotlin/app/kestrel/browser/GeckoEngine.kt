@@ -145,6 +145,7 @@ object GeckoEngine {
             .fontSizeFactor(prefs.textZoom / 100f)
             .preferredColorScheme(colorScheme(prefs))
             .build()
+        GeckoPrefs.noteEngineStarted(prefs)  // VF2d-4c: the drawing mode this process starts with (the config above was written from the same saved values)
         val createAt = android.os.SystemClock.uptimeMillis()
         // PERF20: the engine hears Android's memory signals through the gate (core TrimGate): false alarms are held, real shortage passes. A wrapper context only; the engine finds the real Application through it.
         return GeckoRuntime.create(EngineTrimGate.install(ctx), settings).also { r ->
