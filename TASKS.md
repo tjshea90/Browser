@@ -1414,3 +1414,6 @@ Owner, verbatim: "1) review the diagnostics and auto tune diagnostics i sent and
   - [ ] PDF1a Diagnostics read (done in this session): api.apexclearing.com loads never painted (paint=-1, first open 44.6 s, later tabs left UNPAINTED); no download-pipeline line was ever logged in 82 uploads, so the logs cannot say which step stalled.
   - [ ] PDF1b HYPOTHESIS to prove from the engine's own files: the statement is an inline application/pdf; Brave on Android has no PDF viewer so it downloads, Kestrel G opens it in the engine's pdf.js in the tab (heavy on the MT8168B, never paints). Check pdfjs prefs in the pinned GeckoView 161 AAR.
   - [ ] PDF1c Fix: PDFs download by default (as Brave does); Settings choice to open them in the page instead; log what happens (host + step, never the address) so the next attempt is conclusive.
+- [ ] TV1 (owner, verbatim, 2026-12-04) "I discovered that textureview is significantly sharper for videos than surfaceview on my tablet. Should anything be changed in kestrel to default to textureview?"
+  - [ ] TV1a Find every place Kestrel picks SurfaceView vs TextureView for video (own player, inline player, full screen, the engine's own video) and what the default is today.
+  - [ ] TV1b Decide with evidence what to change; say what was NOT proven on the tablet.
