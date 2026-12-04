@@ -8,7 +8,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import androidx.media3.common.C
@@ -51,7 +50,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
     var host: Listener? = null
     private val main = Handler(Looper.getMainLooper())
     private val recovery = PlayerRecovery(main) { e, t -> say(e, t) }     // RVW3 PB1: a link that drops in the middle of a film is tried again, the film does not end
-    private val surface = SurfaceView(ctx).apply { setZOrderMediaOverlay(true) }   // above the engine's own surface (a regular one), still below the window's own views
+    private val pic = PictureSurface(this, true, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture }) { say("picture", it) }   // TV1: a SurfaceView above the engine's own surface, or a TextureView for a film that can afford the sharper picture
     private val controls = PlayerControlsView(ctx).apply { inline = true }
     private var player: ExoPlayer? = null
     private var quality: PlayerQuality? = null            // ANS60c: the quality list (the same rules as the full-screen player's)
@@ -123,7 +122,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
         visibility = View.GONE
         isClickable = true                         // the touches of its box are its own: a tap that reached the page's own (paused) element would start the page's player again
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        addView(surface, LayoutParams(1, 1, Gravity.CENTER))               // a point until the shape of the picture is known (fit()): a surface that fills the box first would show a stretched frame
+        addView(pic.view, LayoutParams(1, 1, Gravity.CENTER))               // a point until the shape of the picture is known (fit()): a surface that fills the box first would show a stretched frame
         addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         controls.listener = this
         addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) fit() }
@@ -133,8 +132,8 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
 
     /** FL1b (owner 2026-11-30: "a flash of the last video which was playing when I load a new video"): the one surface is re-used for every film and keeps the size of the last picture; back to a point until the next film's shape is known. */
     private fun shrinkSurface() {
-        val lp = surface.layoutParams as? LayoutParams ?: return
-        if (lp.width != 1 || lp.height != 1) { lp.width = 1; lp.height = 1; lp.gravity = Gravity.CENTER; surface.layoutParams = lp }
+        val lp = pic.view.layoutParams as? LayoutParams ?: return
+        if (lp.width != 1 || lp.height != 1) { lp.width = 1; lp.height = 1; lp.gravity = Gravity.CENTER; pic.view.layoutParams = lp }
         picW = 0; picH = 0
     }
 
@@ -177,8 +176,9 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
                         if (!priv) { NativePlayerStats.width = picW; NativePlayerStats.height = picH }
                         fit()
                     }
+                    pic.choose(p)                                                                                  // TV1: the film's frame rate is known now
                 }
-                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { controls.showQuality = q.onTracks(p, tracks) }       // one picture only (a plain file): no button
+                override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { controls.showQuality = q.onTracks(p, tracks); pic.choose(p) }       // one picture only (a plain file): no button
             })
             meter = PlaybackMeter(priv) { e, t -> say(e, t) }.also { p.addAnalyticsListener(it) }
             p.addAnalyticsListener(object : AnalyticsListener {
@@ -198,7 +198,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
                     }
                 }
             })
-            p.setVideoSurfaceView(surface)
+            pic.bind(p)
             p.setMediaSource(if (first != null) built.newSource(first.url) else built.source)
             if (startMs > 0L) p.seekTo(startMs)
             p.prepare()
@@ -277,8 +277,8 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
         val w = width; val h = height
         if (w <= 0 || h <= 0 || picW <= 0 || picH <= 0) return
         val r = InlineBox.letterbox(InlineBox.Rect(0, 0, w, h), picW, picH, pixelRatio) ?: return
-        val lp = surface.layoutParams as FrameLayout.LayoutParams
-        if (lp.width != r.w || lp.height != r.h) { lp.width = r.w.coerceAtLeast(1); lp.height = r.h.coerceAtLeast(1); lp.gravity = Gravity.CENTER; surface.layoutParams = lp }
+        val lp = pic.view.layoutParams as FrameLayout.LayoutParams
+        if (lp.width != r.w || lp.height != r.h) { lp.width = r.w.coerceAtLeast(1); lp.height = r.h.coerceAtLeast(1); lp.gravity = Gravity.CENTER; pic.view.layoutParams = lp }
     }
 
     // ---------------------------------------------------------------------------------------- state -> the controls

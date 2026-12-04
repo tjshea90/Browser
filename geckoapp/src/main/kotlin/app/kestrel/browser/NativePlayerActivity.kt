@@ -12,7 +12,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -71,7 +70,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
     private val main = Handler(Looper.getMainLooper())
     private val recovery = app.kestrel.browser.web.PlayerRecovery(main) { e, t -> say(e, t) }     // RVW3 PB1: a link that drops in the middle of a film is tried again, the film does not end
     private lateinit var stage: FrameLayout
-    private lateinit var surface: SurfaceView
+    private lateinit var pic: app.kestrel.browser.web.PictureSurface   // TV1: a SurfaceView, or a TextureView for a film that can afford the sharper picture (core VideoPicture)
     private lateinit var controls: PlayerControlsView
     private var player: ExoPlayer? = null
     private var built: PlayerFactory.Built? = null                  // PERF5b: kept to build the source of another quality of the film
@@ -130,8 +129,8 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         turner.enter()
 
         stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        surface = SurfaceView(this)
-        stage.addView(surface, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))              // ANS53f: a point until the shape of the picture is known (fit()): a surface that fills the screen first stretches the first frames
+        pic = app.kestrel.browser.web.PictureSurface(stage, false, { Prefs.get(applicationContext).videoPicture }) { say("picture", it) }
+        stage.addView(pic.view, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))              // ANS53f: a point until the shape of the picture is known (fit()): a surface that fills the screen first stretches the first frames
         controls = PlayerControlsView(this).apply { listener = this@NativePlayerActivity; showRotate = true }
         stage.addView(controls, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         sheet = QualitySheet(this).apply { listener = object : QualitySheet.Listener { override fun onPick(row: QualitySheet.Row) { pickQuality(row) } override fun onDismiss() { model.pin(false) } } }
@@ -195,8 +194,10 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
                     if (!priv) { NativePlayerStats.width = picW; NativePlayerStats.height = picH }
                     fit()                                              // (ANS53f: no turning to landscape here any more: the screen follows the tablet)
                 }
+                pic.choose(p)                                          // TV1: the film's frame rate is known now
+
             }
-            override fun onTracksChanged(tracks: Tracks) { controls.showQuality = quality.onTracks(p, tracks) }          // one picture only (a plain file): nothing to choose, no button
+            override fun onTracksChanged(tracks: Tracks) { controls.showQuality = quality.onTracks(p, tracks); pic.choose(p) }          // one picture only (a plain file): nothing to choose, no button
         })
         meter = app.kestrel.browser.web.PlaybackMeter(priv) { e, t -> say(e, t) }.also { p.addAnalyticsListener(it) }
         p.addAnalyticsListener(object : AnalyticsListener {
@@ -216,7 +217,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
                 }
             }
         })
-        p.setVideoSurfaceView(surface)
+        pic.bind(p)
         p.setMediaSource(source)
         if (startMs > 0L) p.seekTo(startMs)
         p.prepare()
@@ -348,14 +349,14 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
 
     /** The picture in the middle of the screen at its own shape (black bars around it); the controls fill the whole screen. */
     private fun fit() {
-        if (!::stage.isInitialized || !::surface.isInitialized) return
+        if (!::stage.isInitialized || !::pic.isInitialized) return
         val w = stage.width; val h = stage.height
         if (w <= 0 || h <= 0 || picW <= 0 || picH <= 0) return                  // (shape unknown: the surface stays a point)
         val pw = picW * pixelRatio
         val scale = Math.min(w / pw, h / picH.toFloat())
-        val lp = surface.layoutParams as FrameLayout.LayoutParams
+        val lp = pic.view.layoutParams as FrameLayout.LayoutParams
         val nw = (pw * scale).toInt().coerceAtLeast(1); val nh = (picH * scale).toInt().coerceAtLeast(1)
-        if (lp.width != nw || lp.height != nh) { lp.width = nw; lp.height = nh; lp.gravity = Gravity.CENTER; surface.layoutParams = lp }
+        if (lp.width != nw || lp.height != nh) { lp.width = nw; lp.height = nh; lp.gravity = Gravity.CENTER; pic.view.layoutParams = lp }
     }
 
     @Suppress("DEPRECATION")
