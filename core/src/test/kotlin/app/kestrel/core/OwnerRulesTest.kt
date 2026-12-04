@@ -1027,6 +1027,19 @@ class OwnerRulesTest {
         assertTrue("the hand-over leaves a log line with the site, type and wait (no address) and none for a private tab", del.contains("if (!tab.isPrivateTab) Health.log(\"download\", \"handed\"") && !del.substringAfter("Health.log(\"download\", \"handed\"").substringBefore("\n").contains("address}"))
     }
 
+    /** VF1 (owner 2026-12-04: a film that plays in the page at the first press opened Kestrel's FULL-SCREEN player at the second play): Kestrel's player never opens full screen by itself while "Play web videos inside the page" is on. */
+    @Test fun vf1KestrelsPlayerNeverOpensFullScreenByItselfWhenItCannotBePlacedInThePage() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val start = flow.substringAfter("private fun start(tab: Tab, why: WebHandOver.Why").substringBefore("/** A page film went full screen in the page and was not handed over before")
+        assertTrue("with the setting on, only a person's full screen (the page film went full screen, the page is full screen) or the setting off may open the full-screen player", start.contains("val inlineOnly = a.prefs.webInline && why != WebHandOver.Why.FULLSCREEN && !a.isFullscreenOf(tab)"))
+        assertTrue("a film that cannot be placed (frame, no box, late playlist) is declined BEFORE the page's media is paused, so the page's own player goes on in the page",
+            start.contains("if (inlineOnly && placed == null) {") && start.indexOf("if (inlineOnly && placed == null) {") < start.indexOf("tab.gecko.mediaSession?.pause()") && start.contains("return decline(tab, \"the film cannot be placed inside the page"))
+        assertTrue("an inline player that fails to start gives the page its film back and declines (no full-screen launch)", start.contains("tab.gecko.mediaSession?.play()") && start.contains("the inline player did not start: the page's own player plays it there"))
+        val launches = Regex("NativePlayerActivity\\.launch\\(").findAll(start).count()
+        assertTrue("exactly one full-screen launch is left in start(), and it comes after the inline-only decline", launches == 1 && start.indexOf("NativePlayerActivity.launch(") > start.indexOf("if (inlineOnly && placed == null) {"))
+        assertFalse("the old 'not-inline ... full-screen player' fallback is gone", start.contains("\"not-inline\""))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
