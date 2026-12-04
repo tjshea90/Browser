@@ -238,6 +238,10 @@ check "a COLD clone with no context is told the exact next step" 'COUT="$(cd "$T
 printf '{"prompt":"please build X, my key is ghp_%s ok"}' "$(printf 'c%.0s' $(seq 1 36))" | bash tools/capture_inbox.sh
 check "inbox captures the message, redacts the key, and commits it" 'grep -q "please build X" INBOX.md && grep -q "REDACTED-KEY" INBOX.md && ! grep -q "ghp_c" INBOX.md && [ "$(bash tools/unpushed.sh)" = 0 ]'
 
+printf '{"prompt":"<agent-message from=\"a1b2\">[Subagent hand-back] the report</agent-message>"}' | bash tools/capture_inbox.sh
+printf '{"prompt":"<system-reminder>some harness note</system-reminder>"}' | bash tools/capture_inbox.sh
+check "inbox ignores a subagent hand-back and a system reminder (ST1e), still keeps the owner's own message" '! grep -q "Subagent hand-back" INBOX.md && ! grep -q "harness note" INBOX.md && grep -q "please build X" INBOX.md'
+
 # ---------------------------------------------------------------- outbox capture
 OB_T="$T/ob.jsonl"
 printf '%s\n' '{"type":"user","message":{"role":"user","content":"hi"}}' "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Finding: the answer is 42, my key is ghp_$(printf 'c%.0s' $(seq 1 36))\"}]}}" > "$OB_T"

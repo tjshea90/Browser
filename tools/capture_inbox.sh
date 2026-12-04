@@ -41,7 +41,8 @@ sys.stdout.write(p)
 [ -z "$PROMPT" ] && exit 0
 
 # The harness'"'"'s own notices arrive as prompts too; they are not the owner'"'"'s words.
-case "$PROMPT" in "<task-notification>"*) exit 0 ;; esac
+# ST1e: a subagent's hand-back ("<agent-message from=...>", model output) and a system reminder are not the owner's words either; recording them made INBOX list requests nobody made.
+case "$PROMPT" in "<task-notification>"*|"<agent-message"*|"<system-reminder"*) exit 0 ;; esac
 
 [ -f INBOX.md ] || printf '# INBOX — every message the owner sends, verbatim (written by tools/capture_inbox.sh)\n' > INBOX.md
 {
