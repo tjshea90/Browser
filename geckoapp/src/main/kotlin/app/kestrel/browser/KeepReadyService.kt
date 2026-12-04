@@ -23,8 +23,12 @@ import app.kestrel.core.mem.KeepReady
  * the engine's content process killed 7 times in 17 hours, always while the app was away, and a 25 to 30 second reload of claude.ai after each).
  *
  * It does nothing else: no network, no timers except the one that ends it, no wake lock. It ends when the app comes back to the front ([stop], called from onStart), after the time the person chose
- * (Settings > Appearance > Keep the page ready when I leave), when the task is swiped away (the manifest keeps the default `stopWithTask`: Android stops the service, then [onDestroy] lets the process
- * go), or by the notification's "Let go" button. The notification is silent, has no status-bar icon (importance MIN), says nothing about any page and is hidden on the lock screen.
+ * (Settings > Appearance > Keep the page ready when I leave), when the task is removed (swiped away, or cleared from Recents, for example by the Launcher's Back to custom launcher tidy), or by the
+ * notification's "Let go" button. The notification is silent, has no status-bar icon (importance MIN), says nothing about any page and is hidden on the lock screen (not in the shade of an unlocked tablet).
+ *
+ * KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is
+ * `stopWithTask=false`, so a removed task did NOT stop it (the system only calls onTaskRemoved, which this class does not implement) and the manifest comment that said the default was true was wrong.
+ * The manifest entry now sets `android:stopWithTask="true"` on this one service: when the task is removed, Android stops it ([onDestroy] runs with why "removed"), and [onDestroy] lets the process go.
  */
 @SuppressLint("NotificationPermission")
 class KeepReadyService : Service() {
