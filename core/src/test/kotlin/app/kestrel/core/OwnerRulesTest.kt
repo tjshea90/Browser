@@ -1054,6 +1054,23 @@ class OwnerRulesTest {
         assertFalse("no web page can ask: the answer goes only through the extension channel, never a DOM event", content.substringAfter("m.k !== 'fbox'").substringBefore("the frame's own part").contains("CustomEvent"))
     }
 
+    @Test fun vf2aAnAdFileTheBlockListsNameIsNeverHandedToKestrelsPlayerAndAHeldAutoplayAdIsLetGoSoThePageSeesItFail() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val start = flow.substringAfter("private fun start(").substringBefore("lastRefused = null\n        if (a.inline.active && a.inline.url == d.url)")
+        assertTrue("the hand-over declines a file Shields would cancel for the page", start.contains("listedFile(tab, d.url) ->") && start.contains("return decline(tab, adWhy)"))
+        val fn = flow.substringAfter("private fun listedFile(").substringBefore("private fun start(")
+        assertTrue("same engine and same conditions as a request of the page: Shields up, ads blocked, site not allow-listed, a media request", fn.contains("s.shieldsUp && s.blockAds && !fs.isPageAllowed(pageHost)") && fn.contains("RequestType.MEDIA") && fn.contains("Verdict.isBlocked"))
+        assertTrue("a failing check never blocks a film", fn.contains("catch (e: Exception) { false }"))
+        val gate = source("geckoapp/src/main/assets/kestrel-shields/gate-main.js")
+        assertTrue("only a video the page meant to start by itself (autoplay held back), an http(s) address, 40 questions a document", gate.contains("!r.hasAutoplay || adqLeft <= 0") && gate.contains("/^https?:\\/\\//i.test(u)") && gate.contains("adqLeft = 40"))
+        assertTrue("a yes opens the element and gives the page's autoplay back; nothing opens on a no or on an unknown number", gate.contains("if (d[1] !== '1' || !on) return;") && gate.contains("openEl(el, 'listed'); giveAutoplay(el, r);") && gate.contains("if (!el) return;"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        assertTrue("the content script checks the address and rations the questions; the answer carries only the gate's own number", content.contains("adqAsked >= 40") && content.contains("browser.runtime.sendMessage({ k: 'adq', u: q.u })") && content.contains("detail: id + '|1'"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        val adq = bg.substringAfter("m.k !== 'adq'").substringBefore("VF1d: the film's box inside the frame")
+        assertTrue("the background page answers {b: 1} only when the engine is on for the site and the lists cancel a MEDIA request of that page; any failure is {b: 0}", adq.contains("mode !== MODE_ON || engine === null || engineOff") && adq.contains("engine.check(url, host, E.typeMask('media'))") && adq.contains("(v & 1) !== 0") && adq.contains("fail closed"))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
