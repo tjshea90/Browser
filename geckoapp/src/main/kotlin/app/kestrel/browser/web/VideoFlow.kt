@@ -439,6 +439,22 @@ class VideoFlow(private val a: BrowserActivity) {
         return false
     }
 
+    /**
+     * VF2a (owner 2026-12-04: "only an advertisement loads and i can't skip to the regular video"; the upload showed Kestrel's own player playing `xvacdn77.tsyndicate.com/.../850x480.mp4`, a host EasyList blocks): would
+     * Shields cancel the PAGE's own request for [url]? Kestrel's player is the app, so its request never meets the lists: handing over a file the lists block plays an advertisement the page's ad code then never sees
+     * finished (its element stays closed), and the film stays behind it. The same engine and the same conditions as [app.kestrel.browser.web.ShieldsBridge] judges a request with (Shields up for the page's site, ads
+     * blocked, the site not allow-listed, a media request): one hash lookup on the UI thread, nothing when the lists are still loading.
+     */
+    private fun listedFile(tab: Tab, url: String): Boolean {
+        val pageHost = tab.topHost ?: UrlParts.hostOf(tab.url) ?: return false
+        val fs = app.kestrel.browser.shield.Engine.peek() ?: return false
+        return try {
+            val s = app.kestrel.browser.shield.Shields.effective(a.prefs, pageHost)
+            s.shieldsUp && s.blockAds && !fs.isPageAllowed(pageHost) &&
+                app.kestrel.core.filter.Verdict.isBlocked(fs.check(url, pageHost, app.kestrel.core.filter.RequestType.MEDIA, app.kestrel.core.filter.Psl.default))
+        } catch (e: Exception) { false }
+    }
+
     private fun start(tab: Tab, why: WebHandOver.Why, el: WebHandOver.Element, frame: String, geometry: app.kestrel.core.media.InlineBox.Page? = null): Boolean {
         val mode = a.prefs.webVideoMode
         if (mode == WebHandOver.NEVER) return decline(tab, "the setting says the page's own player")
@@ -460,6 +476,7 @@ class VideoFlow(private val a: BrowserActivity) {
         val adWhy = when {
             d == null -> null
             tab.media.find(d.url)?.decoy == true -> "the finder marked this file as an advertisement or decoration"
+            listedFile(tab, d.url) -> "the block lists name this file (an advertisement): the page's own player asks for it, Shields cancels the request and its ad player goes on to the film"   // VF2a
             !tab.isPrivateTab && WebHandOver.playedThrough(d.url, lastFor(d.url), NativePlayerActivity.lastPositionMs, NativePlayerActivity.lastDurationMs,
                 if (NativePlayerActivity.lastStoppedAt == 0L) -1L else now - NativePlayerActivity.lastStoppedAt) -> "Kestrel's player played this clip to its end a moment ago (an advertisement the page has to see finished)"
             else -> null
