@@ -2,7 +2,7 @@
 # One per line:  name = true|false|integer|"string".   They are default-branch prefs applied before Gecko starts, so "once" prefs (caches, graphics) work.
 # A name that does not exist in the bundled engine is a SILENT no-op: tools/check-gecko-prefs.sh checks every name against the real GeckoView in CI.
 # Bump kestrel.config.version when this list changes: Diagnostics reads it back to prove the file was applied.
-kestrel.config.version = 10
+kestrel.config.version = 11
 
 # --- video codecs (media.av1.enabled, media.mediasource.vp9.enabled, media.hevc.enabled) are no longer fixed here: GeckoEngine.applyVideo decides them from the device's own decoder list and Settings > Video
 # (research/VIDEO_AUDIT.md; a codec with no hardware decoder is not offered, so sites send H.264, which the tablet decodes in hardware)
@@ -31,9 +31,9 @@ dom.lazy-loading.margin.top = "1500.0"
 dom.lazy-loading.margin.bottom = "1500.0"
 gfx.webrender.precache-shaders = true
 image.mem.surfacecache.size_factor = 20
-# --- caches: a fixed 512 MB disk cache saves repeat bytes on the hotspot; compile JS bytecode caches after 2 loads instead of 4
-browser.cache.disk.smart_size.enabled = false
-browser.cache.disk.capacity = 512000
+# --- caches: the HTTP disk cache is NOT pinned here any more (ST1, research/STORAGE_1GB_2026-12-02.md). It sat at a fixed 500 MB on a tablet with 0.5-3 GB free, which made the app over 1 GB and left no room
+# for an update. The engine's own smart size (browser.cache.disk.smart_size.enabled, on by default) follows the free space, as Chrome's cache does, and on Android it never passes 512 MB: about 110 MB at 1 GB free,
+# about 270 MB at 3 GB, 512 MB on a roomy disk. Do NOT add browser.cache.disk.capacity back (it only counts while smart size is off). Compile JS bytecode caches after 2 loads instead of 4.
 dom.script_loader.bytecode_cache.strategy = 1
 # --- keyboard scroll is instant. The page-side "no animations" (ui.prefersReducedMotion = 1, image.animation_mode = "once") is now Settings > Video > Calm pages, OFF by default: with it fixed on, a
 # site's loading symbol could stay frozen on screen (alpha26 and before; GeckoEngine.applyVideo sets it live)
