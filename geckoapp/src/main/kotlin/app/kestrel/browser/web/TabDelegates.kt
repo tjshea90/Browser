@@ -270,6 +270,8 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         // blob: file: the second request gets the site's web page); the manager closes it unused when its own request works, and a declined question drops it.
         val address = app.kestrel.browser.net.HandedOver.offer(response, tab.isPrivateTab)
         tab.gecko.handedAt = android.os.SystemClock.uptimeMillis()
+        // PDF1: the log never said when a page handed a file over (82 uploads, no download line), so a statement that "just hung" could not be placed. Site name, type, size and how long the page waited; never the address; nothing for a private tab.
+        if (!tab.isPrivateTab) Health.log("download", "handed", "host=${app.kestrel.core.url.UrlParts.hostOf(address) ?: "?"} status=${response.statusCode} type=${header("Content-Type")?.substringBefore(';')?.trim() ?: "?"} len=$length attachment=${header("Content-Disposition")?.contains("attachment", true) == true} waited=${if (tab.gecko.pageStartedAt > 0L) tab.gecko.handedAt - tab.gecko.pageStartedAt else -1L}ms")
         app.kestrel.browser.Io.main.postDelayed({ app.kestrel.browser.Io.exec { app.kestrel.browser.net.HandedOver.streams.sweep() } }, app.kestrel.core.download.Handed.MAX_AGE_MS + 5_000L)
         a.download(tab, address, null, header("Content-Disposition"), header("Content-Type")?.substringBefore(';')?.trim(), length, redirected = response.redirected)
     }
