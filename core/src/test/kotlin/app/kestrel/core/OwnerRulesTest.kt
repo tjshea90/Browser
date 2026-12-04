@@ -1022,7 +1022,14 @@ class OwnerRulesTest {
         assertTrue("the notification says nothing about any page and is hidden on the lock screen; it has a Let go button", svc.contains("VISIBILITY_SECRET") && svc.contains("\"Let go\"") && !svc.contains("tab.url"))
         assertTrue("it ends by itself after the chosen time and lets the process go when nothing is on screen", svc.contains("handler.postDelayed(timeout, minutes * 60_000L)") && svc.contains("if (!ProcessLife.uiAlive) ProcessLife.maybeExit()"))
         val man = source("geckoapp/src/main/AndroidManifest.xml")
-        assertTrue("declared, not exported, special use with its subtype, and the swipe-away default (stopWithTask) is NOT switched off", man.contains(".KeepReadyService") && man.contains("android:foregroundServiceType=\"specialUse\"") && man.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE") && man.contains("FOREGROUND_SERVICE_SPECIAL_USE") && !man.contains("android:stopWithTask"))
+        assertTrue("the manifest names the service", man.contains("android:name=\".KeepReadyService\""))
+        val keepReadyEntry = man.substringAfter("android:name=\".KeepReadyService\"").substringBefore("</service>")
+        assertTrue("declared, not exported, special use with its subtype", keepReadyEntry.contains("android:exported=\"false\"") && keepReadyEntry.contains("android:foregroundServiceType=\"specialUse\"") && man.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE") && man.contains("FOREGROUND_SERVICE_SPECIAL_USE"))
+        // KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is stopWithTask=FALSE (a removed task does not stop it),
+        // which the old comment here had backwards. The hold must end with its task, and only this one service is switched (the download service is not touched).
+        assertTrue("KH1: the hold ends with its task: android:stopWithTask=\"true\" on KeepReadyService (Android's default is false: the notification outlived a swipe-away and the Launcher's Recents clear)", keepReadyEntry.contains("android:stopWithTask=\"true\""))
+        assertEquals("KH1: exactly one service in the manifest sets stopWithTask (KeepReadyService)", 1L, Regex("android:stopWithTask=").findAll(man).count().toLong())
+        assertFalse("KH1: nothing tells the next reader the default is true", man.contains("is left at its default, true") || svc.contains("keeps the default `stopWithTask`"))
         val life = source("app/src/main/kotlin/app/kestrel/browser/ProcessLife.kt")
         assertTrue("a hold keeps the process while it runs, so the person's pause is not read as a quit, and ends with it", life.contains("if (keepReady) return"))
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
@@ -1095,5 +1102,73 @@ class OwnerRulesTest {
         assertTrue("it runs with the CPU meter: started when the app comes to the front, stopped when it goes", act.contains("CpuMeter.start(packageName); app.kestrel.browser.diag.ProcMem.start(applicationContext)") && act.contains("CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()"))
         assertTrue("its numbers join the live-diagnostics device facts", source("app/src/main/kotlin/app/kestrel/browser/diag/LastRun.kt").contains("ProcMem.numbers()"))
         assertTrue("the busy moments carry the system run queue", source("app/src/main/kotlin/app/kestrel/browser/diag/CpuMeter.kt").contains("/proc/loadavg") && source("app/src/main/kotlin/app/kestrel/browser/diag/CpuMeter.kt").contains("+ sysLoad()"))
+    }
+
+    /** Every Kotlin file under [dir] (from the repository root or from core/), comments taken out, as path to code: a guard must not trip on a sentence that explains why something is NOT used. */
+    private fun codeUnder(dir: String): List<Pair<String, String>> {
+        val root = listOf(dir, "../$dir").map { File(it) }.firstOrNull { it.isDirectory } ?: throw IllegalStateException("$dir not found (run from the repository root or core/)")
+        return root.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { f -> f.path to f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), " ").replace(Regex("(?m)(^|\\s)//[^\\n]*"), " ") }.toList()
+    }
+
+    // YL1d (owner request 2026-12-03, research/YTLITE_SAME_TABLET_2026-12-03.md): YT Lite measured two things on THIS tablet that must not be undone by a later edit.
+    // (1) A TextureView picture made the GPU redraw the whole window for every video frame: 17 times the window frames and 31 times the slow ones of the same film on a SurfaceView (the screen composes a SurfaceView as its own layer).
+    // (2) Asking MediaCodec for asynchronous queueing gained nothing here (0.0 % dropped frames both ways); Media3 itself turns it on only from Android 12. Both stay out until a tablet run says otherwise.
+    @Test fun yl1dTheFilmStaysOnASurfaceViewAndTheCodecIsNeverForcedIntoAsynchronousQueueing() {
+        assertTrue("the guard really reads the app code, not an empty folder", codeUnder("app/src/main").size > 20 && codeUnder("geckoapp/src/main").size > 20)
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) {
+            val files = codeUnder(dir)
+            assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
+            for ((path, code) in files) {
+                for (banned in listOf("TextureView", "BACKEND_TEXTURE_VIEW"))
+                    assertFalse("$path uses $banned: a film must stay on a SurfaceView (research/YTLITE_SAME_TABLET_2026-12-03.md section 2: 17 times the window frames on this GPU)", code.contains(banned))
+                assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
+            }
+        }
+        assertTrue("the full-screen player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("p.setVideoSurfaceView(surface)"))
+        assertTrue("the inline player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("p.setVideoSurfaceView(surface)"))
+    }
+
+    // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
+    // (1) The engine's own accessibility is switched off by ONE preference, written by ONE place, from ONE rule the JVM tests run (core PageA11y), behind a start guard that gives up by itself.
+    @Test fun yl2PageAccessibilityIsOnePreferenceFromOneRuleBehindAGuardThatGivesUp() {
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("the preference is the one the research note names, written in the form tools/check-gecko-prefs.sh reads", gp.contains("append(\"  accessibility.force_disabled: 1\\n\")") && app.kestrel.core.a11y.PageA11y.PREF == "accessibility.force_disabled")
+        assertTrue("the rule is core PageA11y.forceOff and the safety net is PageA11y.atStart; AX1c: Automatic does not ask which services are on (GeckoView follows Android's accessibility state live, so a service switched on after the start would otherwise start the engine's accessibility)",
+            gp.contains("PageA11y.forceOff(p.a11yMode, q.screenReader)") && !gp.contains("forceOff(p.a11yMode, q.anyOn") && gp.contains("PageA11y.atStart(want, markLeft = p.a11yStart != 0L"))
+        val ge = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the guard runs once per process, at the REAL engine start, before the config file is written", gp.contains("fun a11yEngineStarting(ctx: Context, p: app.kestrel.browser.data.Prefs)") && gp.contains("if (a11yGuarded) return") &&
+            ge.indexOf("GeckoPrefs.a11yEngineStarting(ctx, prefs)") in 1 until ge.indexOf(".configFilePath(GeckoPrefs.writeConfig(ctx))"))
+        assertFalse("a process that never starts the engine (a background job, the config warm-up on every start) must not set the start mark or count as a start that did not settle",
+            gp.contains("guardA11y(") || body(gp, "@Synchronized fun writeConfig").contains("a11yEngineStarting") || body(ge, "fun prewarmConfig(ctx: Context)").contains("a11yEngineStarting"))
+        assertTrue("the preference is written only from the guarded decision, and a run of the optimizer does not trip the guard between two steps", gp.contains("a11yLines(a11yForceOff)") && gp.contains("if (plan.gaveUp)") &&
+            source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerApply.kt").contains("p.a11yStart = 0L; p.a11yFails = 0L"))
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) for ((path, code) in codeUnder(dir)) {
+            if (!path.endsWith("GeckoPrefs.kt") && !path.endsWith("GeckoEngine.kt"))
+                assertFalse("$path names the accessibility preference: only GeckoPrefs writes it (GeckoEngine only reads it back)", code.contains("force_disabled"))
+            assertFalse("$path forces the engine's accessibility on or off through GeckoView's own switch", code.contains("setForceEnabled(") || code.contains("SessionAccessibility.Settings"))
+        }
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertEquals("the start mark is taken away at the same moment as the hardware drawing trial's", app.kestrel.core.gfx.DrawTrial.STABLE_MS, app.kestrel.core.a11y.PageA11y.STABLE_MS)
+        assertTrue("a steady start takes the accessibility mark away and a new screen reader is told about", act.contains("prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L") && act.contains("A screen reader is on: close Kestrel"))
+        assertTrue("AX1c: on a cold start the engine decides AFTER onStart, so the watch starts again once the runtime is ready (alpha125 began only at the next onStart); a helper service flipping is logged as a count, never a name",
+            act.contains("if (ProcessLife.uiVisible) watchScreenReader(true)") && act.contains("addAccessibilityStateChangeListener(a11yStateWatch)") && act.contains("if (++a11yFlips <= 6)") &&
+                act.indexOf("Health.log(\"engine\", \"runtime-ready\")") in 1 until act.indexOf("if (ProcessLife.uiVisible) watchScreenReader(true)"))
+        assertTrue("the choice is automatic by default and is in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"a11y_mode\", 0)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"a11y_mode\", T.INT, 0, 2)"))
+        assertTrue("the engine's state rides in every upload as a word", source("app/src/main/kotlin/app/kestrel/browser/diag/LiveDiag.kt").contains("out[\"a11y_engine\"] = it"))
+    }
+
+    // (2) The clock readings at scroll starts are evidence only; the experiment behind them is OFF by default, runs at the lowest priority, is bounded, asks about battery saver and heat OFF the screen thread, and never runs while the app is away.
+    @Test fun yl2TheScrollExperimentIsOffByDefaultLowestPriorityBoundedAndNeverOnTheScreenThread() {
+        assertTrue("off by default and in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("bool(\"lab_boost\", false)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"lab_boost\", T.BOOL)"))
+        val sb = source("geckoapp/src/main/kotlin/app/kestrel/browser/ScrollBoost.kt")
+        assertTrue("no thread starts unless the switch is on", sb.indexOf("if (!experiment) return") in 1 until sb.indexOf("start(ctx.applicationContext)"))
+        assertTrue("lowest priority, a daemon thread, a failed start swallowed and counted", sb.contains("Process.THREAD_PRIORITY_LOWEST") && sb.contains("t.isDaemon = true") && sb.contains("scrollboost.startFailed"))
+        assertTrue("battery saver and heat are asked inside the thread, never on the screen thread", sb.indexOf("pm?.isPowerSaveMode") > sb.indexOf("private fun spin("))
+        assertTrue("the thread's work is bounded by the core rule (cap, glide, constraint)", sb.contains("ScrollBoostRule.wanted(on, now, since, down, lastActive, constrained)") && app.kestrel.core.perf.ScrollBoostRule.CAP_MS <= 60_000L)
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("it is stopped when the app leaves the screen, and the finger lifting is told to it", act.contains("ScrollBoost.stop()") && act.contains("ScrollBoost.fingerUp()"))
+        assertTrue("nothing is recorded while a private tab is in front", act.contains("ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true)") && sb.contains("if (!privateTab) ScrollClocks.scrollStarted(experiment, now)"))
+        assertTrue("the readings are rate-limited and bounded", sb.contains("MIN_GAP_MS = 4_000L") && sb.contains("MAX_SAMPLES = 80"))
     }
 }
