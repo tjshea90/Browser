@@ -1064,6 +1064,7 @@ class OwnerRulesTest {
         val gate = source("geckoapp/src/main/assets/kestrel-shields/gate-main.js")
         assertTrue("only a video the page meant to start by itself (autoplay held back), an http(s) address, 40 questions a document", gate.contains("!r.hasAutoplay || adqLeft <= 0") && gate.contains("/^https?:\\/\\//i.test(u)") && gate.contains("adqLeft = 40"))
         assertTrue("a yes opens the element and gives the page's autoplay back; nothing opens on a no or on an unknown number", gate.contains("if (d[1] !== '1' || !on) return;") && gate.contains("openEl(el, 'listed'); giveAutoplay(el, r);") && gate.contains("if (!el) return;"))
+        assertTrue("a muted autoplay video laid exactly over another player-sized video of the page counts as an advertisement for the hand-over (a site's own pre-roll that no class names)", gate.contains("function overlaysFilm(el)") && gate.contains("return overlaysFilm(el);") && gate.contains("!r.autoplay || !el.muted"))
         val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
         assertTrue("the content script checks the address and rations the questions; the answer carries only the gate's own number", content.contains("adqAsked >= 40") && content.contains("browser.runtime.sendMessage({ k: 'adq', u: q.u })") && content.contains("detail: id + '|1'"))
         val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
