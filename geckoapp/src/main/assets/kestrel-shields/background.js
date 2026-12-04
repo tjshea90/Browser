@@ -1351,11 +1351,11 @@ onMsg(function (m, sender) {
   // VF1d: a film in a FRAME. The numbers the frame sent are relative to the frame; the top page says where the frame's content box is (content.js `fbox`) and the two are joined into the box of the film in the
   // page, `fb` = 1 tells the app that this box is already the page's. The film must lie inside the frame's box (a film cut off by the frame is not placed); no answer, no box, no `fb`: the page's own player plays it.
   if (sender.frameId !== 0 && o.g) {
-    if (tabId < 0 || !browser.tabs || typeof browser.tabs.sendMessage !== 'function') { o.g = null; return ask(); }
+    if (tabId < 0 || !browser.tabs || typeof browser.tabs.sendMessage !== 'function') { o.g = null; o.fb = 0; return ask(); }
     return browser.tabs.sendMessage(tabId, { k: 'fbox', u: String(sender.url || '').slice(0, 2000) }, { frameId: 0 }).then(function (r) {
       o.g = frameBox(o.g, r && r.b); o.fb = o.g ? 1 : 0;
       return ask();
-    }, function () { o.g = null; return ask(); });
+    }, function () { o.g = null; o.fb = 0; return ask(); });
   }
   return ask();
 });
