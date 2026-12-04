@@ -15,13 +15,13 @@ import app.kestrel.core.media.VideoPicture
  * A film starts on a SurfaceView (the picture that has always worked); when the player knows the film's frame rate ([choose], called from the size and track callbacks) the view is swapped once for a
  * TextureView if the rule says so, in the same place with the same layout, and swapped back when a quality change brings a film above 30 fps. Main thread only. The GeckoView's own surface is never touched.
  */
-class PictureSurface(private val parent: FrameLayout, private val overlay: Boolean, private val mode: () -> Int, private val log: (String) -> Unit) {
+class PictureSurface(private val parent: FrameLayout, private val mediaOverlay: Boolean, private val mode: () -> Int, private val log: (String) -> Unit) {
     var view: View = make(false)
         private set
     val sharp: Boolean get() = view is TextureView
 
     private fun make(texture: Boolean): View =
-        if (texture) TextureView(parent.context) else SurfaceView(parent.context).apply { if (overlay) setZOrderMediaOverlay(true) } // overlay: above the engine's own surface, below the window's own views
+        if (texture) TextureView(parent.context) else SurfaceView(parent.context).apply { if (this@PictureSurface.mediaOverlay) setZOrderMediaOverlay(true) } // mediaOverlay: above the engine's own surface, below the window's own views
 
     private fun put(p: ExoPlayer, v: View) { if (v is TextureView) p.setVideoTextureView(v) else p.setVideoSurfaceView(v as SurfaceView) }
 

@@ -514,7 +514,7 @@ class OwnerRulesTest {
         assertTrue("the overlay follows the page by the engine's compositor (CompositorScrollDelegate), never by a message of the page's script (a busy page would lag)",
             host.contains("GeckoSession.CompositorScrollDelegate") && host.contains("InlineBox.Track(") && !host.contains("pageScrolled") && !view.contains("runtime.sendMessage"))
         assertTrue("the picture is a media-overlay SurfaceView (above the engine's own surface, below the window's views) and never stretched",
-            view.contains("setZOrderMediaOverlay(true)") && view.contains("InlineBox.letterbox(") && view.contains("a point until the shape of the picture is known"))
+            view.contains("PictureSurface(this, true,") && source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt").contains("setZOrderMediaOverlay(true)") && view.contains("InlineBox.letterbox(") && view.contains("a point until the shape of the picture is known"))
         assertTrue("a drag or a second finger that starts on the picture goes to the page (it scrolls or zooms as if nothing lay over it); a short tap is the controls'",
             view.contains("private fun startPass()") && view.contains("ACTION_POINTER_DOWN -> if (!passing) startPass()") && host.contains("engine.dispatchTouchEvent(c)") && view.contains("model.onTap("))
         for (why in listOf("inline.backPressed()", "inline.stop(\"the app was left\")", "inline.stop(\"the screen turned\")", "inline.stop(\"another page is in front\")", "inline.stop(\"the page changed\")", "inline.stop(\"the tab list opened\")", "inline.stop(\"the page went full screen\")", "inline.stop(\"closing\")"))
