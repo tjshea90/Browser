@@ -1022,7 +1022,14 @@ class OwnerRulesTest {
         assertTrue("the notification says nothing about any page and is hidden on the lock screen; it has a Let go button", svc.contains("VISIBILITY_SECRET") && svc.contains("\"Let go\"") && !svc.contains("tab.url"))
         assertTrue("it ends by itself after the chosen time and lets the process go when nothing is on screen", svc.contains("handler.postDelayed(timeout, minutes * 60_000L)") && svc.contains("if (!ProcessLife.uiAlive) ProcessLife.maybeExit()"))
         val man = source("geckoapp/src/main/AndroidManifest.xml")
-        assertTrue("declared, not exported, special use with its subtype, and the swipe-away default (stopWithTask) is NOT switched off", man.contains(".KeepReadyService") && man.contains("android:foregroundServiceType=\"specialUse\"") && man.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE") && man.contains("FOREGROUND_SERVICE_SPECIAL_USE") && !man.contains("android:stopWithTask"))
+        assertTrue("the manifest names the service", man.contains("android:name=\".KeepReadyService\""))
+        val keepReadyEntry = man.substringAfter("android:name=\".KeepReadyService\"").substringBefore("</service>")
+        assertTrue("declared, not exported, special use with its subtype", keepReadyEntry.contains("android:exported=\"false\"") && keepReadyEntry.contains("android:foregroundServiceType=\"specialUse\"") && man.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE") && man.contains("FOREGROUND_SERVICE_SPECIAL_USE"))
+        // KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is stopWithTask=FALSE (a removed task does not stop it),
+        // which the old comment here had backwards. The hold must end with its task, and only this one service is switched (the download service is not touched).
+        assertTrue("KH1: the hold ends with its task: android:stopWithTask=\"true\" on KeepReadyService (Android's default is false: the notification outlived a swipe-away and the Launcher's Recents clear)", keepReadyEntry.contains("android:stopWithTask=\"true\""))
+        assertEquals("KH1: exactly one service in the manifest sets stopWithTask (KeepReadyService)", 1L, Regex("android:stopWithTask=").findAll(man).count().toLong())
+        assertFalse("KH1: nothing tells the next reader the default is true", man.contains("is left at its default, true") || svc.contains("keeps the default `stopWithTask`"))
         val life = source("app/src/main/kotlin/app/kestrel/browser/ProcessLife.kt")
         assertTrue("a hold keeps the process while it runs, so the person's pause is not read as a quit, and ends with it", life.contains("if (keepReady) return"))
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
