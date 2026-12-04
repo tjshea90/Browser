@@ -185,6 +185,8 @@ class Prefs private constructor(ctx: Context) {
     var fullscreenBars: Int get() = sp.getInt("fs_bars", 0).coerceIn(0, 1); set(v) = put("fs_bars", v.coerceIn(0, 1))
     /** VP1 (owner message 49): 0 = Kestrel's own controls over a full-screen video (the default), 1 = the page's own controls. */
     var fsControls: Int get() = sp.getInt("fs_controls", 0).coerceIn(0, 1); set(v) = put("fs_controls", v.coerceIn(0, 1))
+    /** PDF1 (owner 2026-12-04: a statement from api.apexclearing.com "just hung" in Kestrel G and "automatically downloads" in Brave): OFF (default) = a PDF is downloaded like in Brave and Chrome on Android; ON = the engine's own PDF viewer (pdf.js) shows it in the page, which is heavy for this tablet. Kestrel G only (the system WebView has no viewer and always downloads). */
+    var pdfInPage: Boolean get() = bool("pdf_in_page", false); set(v) = put("pdf_in_page", v)
     /** Calm pages: sites see "reduce motion" and GIFs play once (the owner's "have no animations", now for pages too). OFF since alpha27: a site that hides its loading symbol from an animation, or whose reduce-motion style leaves one frozen, kept it on screen. */
     var calmPages: Boolean get() = bool("calm_pages", false); set(v) = put("calm_pages", v)
     /** RX4-M0e: count the late screen updates while a real page scrolls (a frame callback that runs only during a scroll) and show the totals in Diagnostics. OFF: nothing runs. */

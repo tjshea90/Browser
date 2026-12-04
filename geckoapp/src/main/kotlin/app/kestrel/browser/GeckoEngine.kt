@@ -351,6 +351,9 @@ object GeckoEngine {
         triInt("media.preload.default", if (prefs.videoPressToPlay) 1 else null)
         triInt("media.preload.auto", if (prefs.videoPressToPlay) 1 else null)
         tri("media.hevc.enabled", d.hevc)
+        // PDF1: the engine opens a PDF in its own viewer (pdf.js) unless `pdfjs.disabled` is true; then (on Android there is no embed fallback: pdfjs.sys.mjs StreamConverterFactory throws) the response goes to
+        // onExternalResponse and the download manager, which is what Chrome and Brave on Android do. Default = download; the Settings switch clears the pref (the engine's own "viewer on").
+        tri("pdfjs.disabled", if (prefs.pdfInPage) null else true)
         if (prefs.calmPages) {
             pref("ui.prefersReducedMotion") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("ui.prefersReducedMotion", 1, u) }
             pref("image.animation_mode") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("image.animation_mode", "once", u) }
