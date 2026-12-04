@@ -1014,6 +1014,19 @@ class OwnerRulesTest {
     }
 
     /** ND1 / KR1 (owner 2026-11-27: "Use the newest diagnostics and improve the browser as much as possible"; research/DIAG_2026-11-27.md): the page stays ready while the app is away, Settings builds only open sections, a restored preview keeps its page. */
+    /** PDF1 (owner 2026-12-04: a statement from a broker's server "just hung" in Kestrel G and downloaded by itself in Brave): a PDF downloads unless the owner asked for the engine's viewer. */
+    @Test fun pdf1APdfDownloadsLikeBraveUnlessTheOwnerAsksForTheViewerInThePage() {
+        val engine = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the engine's PDF viewer is switched off unless Settings says so (pdfjs.disabled true by default, cleared when pdfInPage is on)", engine.contains("tri(\"pdfjs.disabled\", if (prefs.pdfInPage) null else true)"))
+        assertTrue("it is applied at every start and on every Settings change (applyVideo runs from both)", engine.contains("applyVideo(ctx, prefs)") && engine.contains("fun applyPrefs"))
+        assertTrue("Diagnostics reads the pref back, so a wrong name or type shows", engine.contains("\"pdfjs.disabled\", \"ui.prefersReducedMotion\""))
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("default OFF (download)", prefs.contains("var pdfInPage: Boolean get() = bool(\"pdf_in_page\", false)"))
+        assertTrue("the Settings switch exists only in Kestrel G and is in the Downloads section", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").substringAfter("section(\"Downloads\")").substringBefore("section(\"Phone helper").contains("if (app.kestrel.browser.Flavor.hasPdfViewer) toggle(\"Open PDF files in the page\""))
+        val del = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").substringAfter("override fun onExternalResponse").substringBefore("override fun onSlowScript")
+        assertTrue("the hand-over leaves a log line with the site, type and wait (no address) and none for a private tab", del.contains("if (!tab.isPrivateTab) Health.log(\"download\", \"handed\"") && !del.substringAfter("Health.log(\"download\", \"handed\"").substringBefore("\n").contains("address}"))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
