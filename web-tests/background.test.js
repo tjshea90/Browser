@@ -2203,3 +2203,23 @@ test('VF1d: no box when the top page cannot say (no answer, null, an error, junk
   r = await vhandWith(() => { throw new Error('the top page is never asked about its own film'); }, g, 0);
   eq(r.vh[0].g, g); assert.equal(r.vh[0].tp, 1); assert.equal(r.vh[0].fb, undefined);
 });
+
+// ---------------------------------------------------------------- VF2a: a held ad video whose file the lists cancel
+test('VF2a: the gate\'s question "would the lists cancel this file?" is answered by the same engine that judges requests, and only a listed file gets {b: 1}', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  await until(() => h.of('img').length >= 3, 'the image transfer');
+  await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
+  eq(await h.message({ k: 'adq', u: 'https://ads.example.com/preroll/850x480.mp4' }, 1, PAGE, 0), { b: 1 }, 'a file of a listed host (||ads.example.com^)');
+  eq(await h.message({ k: 'adq', u: 'https://cdn.nothing.test/film.mp4' }, 1, PAGE, 0), { b: 0 }, 'a file the lists do not name stays held');
+  eq(await h.message({ k: 'adq', u: 'javascript:alert(1)' }, 1, PAGE, 0), { b: 0 }, 'only http(s)');
+  eq(await h.message({ k: 'adq', u: 'https://ads.example.com/x.mp4' }, -1, PAGE, 0), undefined, 'a message from no tab is not answered');
+  eq(await h.message({ k: 'adq', u: 'x'.repeat(5000) }, 1, PAGE, 0), { b: 0 }, 'a huge address');
+});
+
+test('VF2a: a page the app says is off (Shields down) gets {b: 0}: the held video stays held', async () => {
+  const h = harness(standardApp({ cfg: `0:1:${ID}` }));
+  h.mainFrame(PAGE);
+  await until(() => h.of('img').length >= 3, 'the image transfer');
+  eq(await h.message({ k: 'adq', u: 'https://ads.example.com/preroll/850x480.mp4' }, 1, PAGE, 0), { b: 0 });
+});
