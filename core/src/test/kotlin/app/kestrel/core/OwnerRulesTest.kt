@@ -1233,4 +1233,19 @@ class OwnerRulesTest {
         assertTrue("nothing is recorded while a private tab is in front", act.contains("ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true)") && sb.contains("if (!privateTab) ScrollClocks.scrollStarted(experiment, now)"))
         assertTrue("the readings are rate-limited and bounded", sb.contains("MIN_GAP_MS = 4_000L") && sb.contains("MAX_SAMPLES = 80"))
     }
+
+    /** VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the drawing choice is read once per process, so Settings says what runs and restarts for real. */
+    @Test fun theDrawingChoiceHasARealRestartButton() {
+        val engine = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the mode is noted once, after the config was written and right before the runtime is created", engine.indexOf("GeckoPrefs.writeConfig(ctx)") in 1 until engine.indexOf("GeckoPrefs.noteEngineStarted(prefs)") && engine.indexOf("GeckoPrefs.noteEngineStarted(prefs)") in 1 until engine.indexOf("GeckoRuntime.create(EngineTrimGate.install(ctx), settings)"))
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("only the first start of a process sets it (a later create cannot move what the engine really read)", gp.contains("if (startedMode == null) startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial)"))
+        val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("Settings shows the running mode and the button only when the choice differs from it", ui.contains("DrawGuard.runningNote(drawRunning, prefs.labSoft, prefs.drawTrial)") && ui.contains("DrawGuard.waitingForRestart(drawRunning, prefs.labSoft, prefs.drawTrial)") && ui.contains("button(\"Restart Kestrel now\""))
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val fn = act.substringAfter("override fun restartNow()").substringBefore("override fun closeSettings()")
+        assertTrue("the tabs are saved first, the keep-ready hold is ended and the whole process restarts into the browser", fn.indexOf("saveSessionNow()") in 1 until fn.indexOf("ProcessRestart.restartInto(") && fn.contains("KeepReadyService.stop(") && fn.contains("MainActivity::class.java"))
+        assertTrue("a private tab's state is never asked for", fn.contains("current?.takeIf { !it.isPrivateTab }"))
+        assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"$who is restarting Kestrel\")"))
+    }
 }
