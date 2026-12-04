@@ -424,10 +424,11 @@ class VideoFlow(private val a: BrowserActivity) {
         return start(tab, why, elementOf(m), m.optString("f"), pageOf(m))
     }
 
-    /** ANS55f: where the pressed element's box is (the gate's eleven numbers; only for a film in the top document that moves with the page's own scroll), or null: the film then plays in the full-screen player. */
+    /** ANS55f: where the pressed element's box is (the gate's eleven numbers), or null: the film then plays in the page's own player (never in the full-screen one by itself, VF1). VF1d: a film in a frame counts when the
+     *  extension joined its box with the frame's place in the top page and says so (`fb` = 1); the numbers are then the page's, like those of a film in the top document. */
     private fun pageOf(m: JSONObject): app.kestrel.core.media.InlineBox.Page? {
         val g = m.optJSONArray("g") ?: return null
-        if (g.length() != 11 || m.optInt("tp") != 1) return null
+        if (g.length() != 11 || (m.optInt("tp") != 1 && m.optInt("fb") != 1)) return null
         val v = DoubleArray(11) { g.optDouble(it, Double.NaN) }
         if (v.any { it.isNaN() || it.isInfinite() }) return null
         return app.kestrel.core.media.InlineBox.Page(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], follows = v[10] == 0.0)
@@ -487,7 +488,7 @@ class VideoFlow(private val a: BrowserActivity) {
         if (inlineOnly && placed == null) {
             if (!tab.isPrivateTab) Health.log("inline", "not-placed", when {
                 why == WebHandOver.Why.LATE -> "a playlist came late: the page's own player goes on in the page"
-                geometry == null -> "the page told no box (a film in a frame, or the question carried no numbers): the page's own player plays it in the page"
+                geometry == null -> "the page told no box (a frame in a frame, a frame the top page could not find or place, a film cut off by its frame, or the question carried no numbers): the page's own player plays it in the page"
                 else -> "the box cannot be placed (fixed or scrolling box, zoomed page, small or off screen): the page's own player plays it in the page; page box ${geometry.w.toInt()}x${geometry.h.toInt()} at ${geometry.x.toInt()},${geometry.y.toInt()}, visual viewport scale ${"%.3f".format(geometry.vvScale)} width ${geometry.vvW.toInt()}, scroll ${geometry.pageX.toInt()},${geometry.pageY.toInt()}, follows ${geometry.follows}, view ${a.inline.viewSize()}"
             })
             return decline(tab, "the film cannot be placed inside the page: the page's own player plays it there (never full screen by itself)")
