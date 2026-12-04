@@ -476,6 +476,22 @@ class VideoFlow(private val a: BrowserActivity) {
         val seed = tab.media.find(d.url) ?: MediaCandidate(d.url, d.kind, "", -1, tab.url, frame, System.currentTimeMillis())
         val alts = if (d.kind == MediaKind.HLS) siblingsOf(tab, d.url) else emptyList()          // PERF5b: the film's other qualities (one list each) for the quality button of Kestrel's player
         val headers = MediaHeaders.sets(seed, tab.url).firstOrNull()?.map { "${it.key}: ${it.value}" }.orEmpty()
+        // VF1 (owner 2026-12-04: "I want it to always play within the website, unless i press the fullscreen button. If video playback is better or smoother using kestrel video player, use it but don't automatically
+        // open it full screen"; the log showed it: 6 hand-overs in 4 days, every one fell back to the full-screen player because the film was in a frame or told no box, and it came on the SECOND play because the first
+        // press had no stream to hand over yet). With "Play web videos inside the page" on (the default) Kestrel's player is only ever started over the page's own video box; a film that cannot be placed there (a film in
+        // a frame, no box told, a box that scrolls or is fixed, a zoomed page, a playlist that came late) is left to the page's own player, in the page. It is full screen only when the person asked for it: the page's
+        // film went full screen (why FULLSCREEN), the page is full screen already, or Settings says "Off: always opens full screen".
+        val inlineOnly = a.prefs.webInline && why != WebHandOver.Why.FULLSCREEN && !a.isFullscreenOf(tab)
+        val placed: Pair<app.kestrel.core.media.InlineBox.Page, app.kestrel.core.media.InlineBox.Rect>? =
+            if (inlineOnly && why != WebHandOver.Why.LATE) geometry?.let { g -> a.inline.boxFor(g)?.let { g to it } } else null
+        if (inlineOnly && placed == null) {
+            if (!tab.isPrivateTab) Health.log("inline", "not-placed", when {
+                why == WebHandOver.Why.LATE -> "a playlist came late: the page's own player goes on in the page"
+                geometry == null -> "the page told no box (a film in a frame, or the question carried no numbers): the page's own player plays it in the page"
+                else -> "the box cannot be placed (fixed or scrolling box, zoomed page, small or off screen): the page's own player plays it in the page; page box ${geometry.w.toInt()}x${geometry.h.toInt()} at ${geometry.x.toInt()},${geometry.y.toInt()}, visual viewport scale ${"%.3f".format(geometry.vvScale)} width ${geometry.vvW.toInt()}, scroll ${geometry.pageX.toInt()},${geometry.pageY.toInt()}, follows ${geometry.follows}, view ${a.inline.viewSize()}"
+            })
+            return decline(tab, "the film cannot be placed inside the page: the page's own player plays it there (never full screen by itself)")
+        }
         try { tab.gecko.mediaSession?.pause() } catch (e: Throwable) { /* the page's own film may have no media session */ }
         // pressed again on the same page (Back from Kestrel's player, play once more): it continues where the person stopped, not from the page's own start (RAM only, never for a private tab)
         val startMs = if (tab.isPrivateTab) d.startMs else WebHandOver.resumeMs(d.startMs, d.url, lastFor(d.url), NativePlayerActivity.lastPositionMs, NativePlayerActivity.lastDurationMs,
@@ -485,15 +501,14 @@ class VideoFlow(private val a: BrowserActivity) {
             WebHandStats.lastTaken = "${if (d.kind == MediaKind.HLS) "a stream" else "a file"}, ${d.note}, from ${startMs / 1000} s"
             Health.log("video", "hand-over", "${why.name.lowercase()} ${if (d.kind == MediaKind.HLS) "HLS" else "file"} from ${startMs / 1000} s (${d.note}) on ${UrlParts.hostOf(d.url) ?: "?"} ${d.url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/').take(40)}")   // (the host and the last piece of the address name which list was chosen: the Diagnostics of owner message 55 could not tell)
         }
-        // ANS55f (owner message 55): INSIDE the page when the box can be told (the person's choice, Settings > Play web videos inside the page): the film plays over the page's own video box; else (a frame, a
-        // fixed or scrolling box, a zoomed page, a small thumbnail, a film that came late or went full screen) the full-screen screen takes it as before
-        if (a.prefs.webInline && geometry == null && why != WebHandOver.Why.LATE && why != WebHandOver.Why.FULLSCREEN && !tab.isPrivateTab) Health.log("inline", "not-inline", "the page told no box (a film in a frame, or the question carried no numbers): full-screen player")
-        if (a.prefs.webInline && geometry != null && why != WebHandOver.Why.LATE && why != WebHandOver.Why.FULLSCREEN && !a.isFullscreenOf(tab)) {
-            val box = a.inline.boxFor(geometry)
-            if (box != null && a.inline.start(tab, d.url, headers, startMs, geometry, box, alts)) { a.lastPressAt = 0L; return true }
-            if (!tab.isPrivateTab) Health.log("inline", "not-inline", if (box == null) "the box cannot be placed (frame, fixed or scrolling box, zoomed page, small or off screen): full-screen player; page box ${geometry.w.toInt()}x${geometry.h.toInt()} at ${geometry.x.toInt()},${geometry.y.toInt()}, visual viewport scale ${"%.3f".format(geometry.vvScale)} width ${geometry.vvW.toInt()}, scroll ${geometry.pageX.toInt()},${geometry.pageY.toInt()}, follows ${geometry.follows}, view ${a.inline.viewSize()}" else "the inline player did not start: full-screen player")
+        if (placed != null) {
+            if (a.inline.start(tab, d.url, headers, startMs, placed.first, placed.second, alts)) { a.lastPressAt = 0L; return true }
+            // it did not start: the page's own player goes on in the page (VF1: never full screen by itself)
+            try { tab.gecko.mediaSession?.play() } catch (e: Throwable) { /* none */ }
+            if (!tab.isPrivateTab) Health.log("inline", "not-placed", "the inline player did not start: the page's own player plays it in the page")
+            return decline(tab, "the inline player did not start: the page's own player plays it there")
         }
-        NativePlayerActivity.launch(a, d.url, headers, startMs, if (d.kind == MediaKind.HLS) 720 else 1080, tab.isPrivateTab, 0, 0, fromPage = true, alts = alts)
+        NativePlayerActivity.launch(a, d.url, headers, startMs, if (d.kind == MediaKind.HLS) 720 else 1080, tab.isPrivateTab, 0, 0, fromPage = true, alts = alts)   // only here: the person asked for full screen (see above)
         a.lastPressAt = 0L
         if (a.isFullscreenOf(tab)) a.exitFullscreenFromControls()                  // a film that was full screen in the page: the page's full screen ends, Kestrel's player takes the screen
         return true
