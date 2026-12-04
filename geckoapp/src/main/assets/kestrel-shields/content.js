@@ -609,6 +609,21 @@
         }, function () { try { document.dispatchEvent(new CustomEvent(NEV, { detail: id + '|0' })); } catch (x) { /* ignore */ } });
       } catch (x) { /* ignore */ }
     }, true);
+    // VF2a: a video the gate holds closed (autoplay held back) names a file: is it one the block lists cancel anyway? The background page asks the filter engine (same rule as any request of this page: Shields up, ads
+    // blocked, site not allow-listed) and answers {b: 1} only for a listed file; then the gate lets that element load, so the page sees the cancelled request as an ordinary media error and its ad player goes on
+    // to the film. Any page script can dispatch the same event: the address is checked, a document gets 40 questions, and the answer carries nothing but the number the gate itself gave.
+    var QEV = '__kst_gate_adq_v1', QAEV = '__kst_gate_adqa_v1', adqAsked = 0;
+    document.addEventListener(QEV, function (e) {
+      try {
+        if (adqAsked >= 40 || typeof e.detail !== 'string' || e.detail.length > 4300) return;
+        var q = JSON.parse(e.detail), id = q.i | 0;
+        if (!(id > 0 && id < 100000) || typeof q.u !== 'string' || !/^https?:\/\//i.test(q.u) || q.u.length > 4000) return;
+        adqAsked++;
+        browser.runtime.sendMessage({ k: 'adq', u: q.u }).then(function (r) {
+          try { if (r && r.b === 1) document.dispatchEvent(new CustomEvent(QAEV, { detail: id + '|1' })); } catch (x) { /* ignore */ }
+        }, function () { /* no answer: the element stays closed */ });
+      } catch (x) { /* ignore */ }
+    }, true);
     var CCFG = '__kst_codec_cfg_v1', CREP = '__kst_codec_rep_v1', CREADY = '__kst_codec_ready_v1', cx = null, cReports = 0;
     function pushCodec() { if (cx !== null) { try { document.dispatchEvent(new CustomEvent(CCFG, { detail: cx })); } catch (e) { /* ignore */ } } }
     document.addEventListener(CREADY, pushCodec, true);
