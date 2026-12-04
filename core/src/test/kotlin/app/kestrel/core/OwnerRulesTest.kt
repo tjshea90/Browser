@@ -1246,6 +1246,6 @@ class OwnerRulesTest {
         val fn = act.substringAfter("override fun restartNow()").substringBefore("override fun closeSettings()")
         assertTrue("the tabs are saved first, the keep-ready hold is ended and the whole process restarts into the browser", fn.indexOf("saveSessionNow()") in 1 until fn.indexOf("ProcessRestart.restartInto(") && fn.contains("KeepReadyService.stop(") && fn.contains("MainActivity::class.java"))
         assertTrue("a private tab's state is never asked for", fn.contains("current?.takeIf { !it.isPrivateTab }"))
-        assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"$who is restarting Kestrel\")"))
+        assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"\$who is restarting Kestrel\")"))
     }
 }
