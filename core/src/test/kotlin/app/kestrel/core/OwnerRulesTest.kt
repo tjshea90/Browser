@@ -968,13 +968,33 @@ class OwnerRulesTest {
         assertTrue("VF2f-1 (owner 2026-12-05: Make the graphics card the default): with nothing saved the trial is ON (the graphics chip with the fixes), an older install that saved only the processor choice keeps the processor, and it stays limited to 0..1 (trial 2 was measured on the tablet in the first Auto-tune run: 3.5x the processor time and WebGL broken, so it is gone; a saved 2 reads as 1)", prefs.contains("var drawTrial: Int get() = (if (sp.contains(\"draw_trial\")) sp.getInt(\"draw_trial\", 0) else if (sp.getBoolean(\"lab_soft\", false)) 0 else 1).coerceIn(0, 1); set(v) = put(\"draw_trial\", v.coerceIn(0, 1))") && prefs.contains("var labSoft: Boolean get() = bool(\"lab_soft\", false)"))
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("its engine prefs come from the pure rule, and CPU drawing is not written while a trial runs", gp.contains("DrawTrial.lines(p.drawTrial)") && gp.contains("DrawTrial.overrides(p.drawTrial)") && gp.contains("DrawTrial.softwareDrawing(p.labSoft, p.drawTrial)"))
-        assertTrue("the start guard runs before the config is written, once per process", gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep") && gp.contains("if (trialGuarded) return") && gp.contains("DrawTrial.startFailed(trial, p.drawTrialStart)"))
+        assertTrue("the start guard runs before the config is written, once per process", gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep") && gp.contains("if (trialGuarded) return") && gp.contains("DrawTrial.atStart(trial, markLeft = p.drawTrialStart != 0L, fails = p.drawTrialFails.toInt())") && !gp.contains("startFailed"))
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertTrue("a steady start takes the mark away (after the steady time, or when the app is left after its first picture) and an early page-process crash ends the trial", act.contains("DrawTrial.STABLE_MS") && act.contains("drawTrialSteadyNow(\"left after its first picture\")") && act.contains("DrawTrial.crashEndsTrial(prefs.drawTrial"))
         assertTrue("the first picture of the engine starts the steady timer", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").contains("a.drawTrialComposited()"))
         assertTrue("it is in Settings (GL2b: as the second answer of the one drawing choice) and in a backup", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("DrawGuard.valuesOf(it)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"draw_trial\", T.INT, 0, 2)"))
         assertTrue("the Diagnostics read-back names the trial's prefs", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.use-optimized-shaders") && source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.draw-calls-for-texture-copy"))
         assertTrue("the digest compares page loads with and without the trial", source("tools/diag_digest.py").contains("'draw_trial'") && source("tools/diag_digest.py").contains("hardware trial"))
+    }
+
+    /**
+     * VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode instead of the graphics chip mode, even though graphics says it is the default mode"): the uploads of that day showed the cause.
+     * The start mark of the drawing trial was taken away only after a first PAGE picture, so a start that ended in an ordinary way before that (left on the Home screen, restarted from Settings) read as a failed start
+     * at the next start and wrote the processor. An ordinary end must never count; a hard death in front still can, and only twice in a row.
+     */
+    @Test fun vf2hAnOrdinaryLeaveOrRestartIsNeverAFailedStartOfTheDrawingTrial() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val stop = body(act, "override fun onStop()")
+        assertTrue("leaving the app takes BOTH start marks away even when no page picture was ever drawn (the Home screen has none)",
+            stop.contains("if (drawTrialSteady != null) drawTrialSteadyNow(\"left after its first picture\")") && stop.contains("else endStartMarks("))
+        val ends = body(act, "internal fun endStartMarks(why: String)")
+        assertTrue("it clears the trial's mark and the page-accessibility mark and the pending steady timer", ends.contains("prefs.drawTrialStart = 0L") && ends.contains("prefs.a11yStart = 0L") && ends.contains("removeCallbacks(it)"))
+        assertTrue("the person's Restart Kestrel now button takes the marks away before the process is ended", body(act, "override fun restartNow()").contains("endStartMarks("))
+        assertTrue("every deliberate restart (Auto-tune too) clears them inside the trampoline call", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("p.drawTrialStart = 0L; p.a11yStart = 0L"))
+        assertTrue("a steady start and a choice in Settings reset the count of starts in a row",
+            act.contains("prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L") && source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L"))
+        assertTrue("the count is a saved number, so a kill between two starts cannot lose it", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var drawTrialFails: Long get() = sp.getLong(\"draw_trial_fails\", 0L)"))
+        assertEquals("two starts in a row, the same number as the page-accessibility guard", app.kestrel.core.a11y.PageA11y.GIVE_UP_AFTER, app.kestrel.core.gfx.DrawTrial.GIVE_UP_AFTER)
     }
 
     /** OPT1 (owner 2026-11-24: "an automated system ... that tries all different experiments and settings ... finds the best speed"; research/OPTIMIZER.md): the wiring that makes Auto-tune safe. */
