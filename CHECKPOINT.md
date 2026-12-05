@@ -1,21 +1,23 @@
-# CHECKPOINT 4888 — read me first, then TASKS.md
+# CHECKPOINT 4889 — read me first, then TASKS.md
 
-**Written:** 2026-12-05T15:22:53Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `309a016c` (this checkpoint is the commit after it)
+**Written:** 2026-12-05T15:26:59Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `3c9e19c2` (this checkpoint is the commit after it)
 
 ## Just done
-VF2j (diagnostics for the Lighter motion experiment sent) and VF2k (keeps showing 1 accessibility service on) written to TASKS in the owner's words.
+VF2j read: Lighter motion ACTED (CSS transitions 17.8 s -> 29 ms inside the page, lk marker not yet needed) but made NO measurable difference (APZ 112.2 vs 113.6 ms, composite 22.1 vs 24.0 ms, spread larger): not proven, leave OFF, candidate to delete. New tools/profile_ab.py + tools/test_profile_ab.py (in test_handoff). Side finding: 12-05 recordings are 28% faster than the 12-04 chip one but Calmer redrawing is ON and Measure scrolling OFF now (confounded). research section 13.
 
 ## Do this next
-VF2j: cd ../Kestrel-Private; git fetch origin main; list profiles/2026-12-05* and diag/2026-12-05* newer than 06:01; read meta.settings.light_motion per profile; python3 -B -I tools/diag_digest.py (LIGHTER MOTION lk line); python3 -B -I tools/profile_digest.py per file; decide by research section 12. VF2k: grep the Settings/Diagnostics text 'accessibility service' in app/src and geckoapp/src, read PageA11y.healthText, A11yState.
+1) answer the owner in plain words (verdict, the Calmer redrawing / Measure scrolling lead, the next A/B steps). 2) VF2k accessibility: Settings info row 'Page accessibility, right now' says 1 accessibility service on; add on-screen-only service names (A11yState, never logged/sent) + a button that opens Android accessibility settings + fix the stale 'close from recent apps' text + put a11y mode in StartOnly so the restart bar shows; test, ship alpha139.
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+     M research/VF3_LAG_AFTER_ALPHA131.md
+     M tools/test_handoff.sh
 
 ## Last ten checkpoints
 ```
+  bbfd5d12 ckpt 4888: VF2j (diagnostics for the Lighter motion experiment sent) and VF2k (keeps sh
   309a016c ckpt 4887: alpha138 SHIPPED and recorded: run 47501514546 green (check, test-js, test-j
   5493c79f ckpt 4886: alpha138 gates green and the workflow DISPATCHED ONCE: run 47501514546 (andr
   2080889d ckpt 4885: gated kestrel-g-v0.3.0-alpha138 (gecko code 239) and pushed it: handoff self
@@ -25,5 +27,7 @@ VF2j: cd ../Kestrel-Private; git fetch origin main; list profiles/2026-12-05* an
   bfbb99aa ckpt 4882: alpha137 gates green, workflow DISPATCHED ONCE: run 47491586775 (android.yml
   135fb61e ckpt 4881: gated kestrel-g-v0.3.0-alpha137 (gecko code 238) and pushed it: handoff self
   4ad1f685 ckpt 4880: pre-ship: alpha137: a new, optional picture for Kestrel's own video player, 
-  e1799749 ckpt 4880: alpha136 SHIPPED: run 47488538151 green (check, test-js, test-jvm, build-gec
 ```
+
+(2 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
