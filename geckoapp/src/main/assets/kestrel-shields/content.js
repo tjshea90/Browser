@@ -779,7 +779,20 @@
       } catch (e) { /* ignore */ }
       return undefined;
     });
-    browser.runtime.sendMessage({ k: 'guard', h: location.hostname }).then(function (r) { wanted = !(r && r.on === false); topHost = (r && r.top) ? String(r.top) : ''; push(); cx = (r && typeof r.cx === 'string') ? r.cx.slice(0, 160) : ''; pushCodec(); gt = !(r && r.gt === false); ho = !!(r && r.ho === true); pp = !!(r && r.pp === true); pushGate(); if (r && r.lab === true && window.KestrelVF) window.KestrelVF.probe(); }, function () {});
+    // VF2g (owner 2026-12-05: the film site lags while scrolling even with no film started; its recordings show a page that animates all the time: 30 CSS transitions and 73 compositor animations in 15 s of scrolling,
+    // a re-drawn picture cache on 9 of 10 frames). The Settings switch "Lighter motion (experiment)" (flag 8192, `lm` of the guard answer): every transition and animation of the page ends within a millisecond
+    // (the usual reduced-motion rule: the end state comes at once and transitionend / animationend still fire, so a page that waits for them keeps working). CSS only; the page's own scripts are untouched.
+    function lighten() {
+      try {
+        var st = document.createElement('style');
+        st.setAttribute('data-kestrel', 'lm');
+        st.textContent = '*,*::before,*::after{transition-duration:1ms!important;transition-delay:0s!important;animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;scroll-behavior:auto!important}';
+        var into = document.documentElement || document.head;
+        if (into) into.appendChild(st);
+        else document.addEventListener('DOMContentLoaded', function () { try { (document.documentElement || document.head).appendChild(st); } catch (e1) { /* ignore */ } }, { once: true });
+      } catch (e) { /* ignore */ }
+    }
+    browser.runtime.sendMessage({ k: 'guard', h: location.hostname }).then(function (r) { if (r && r.lm === true) lighten(); wanted = !(r && r.on === false); topHost = (r && r.top) ? String(r.top) : ''; push(); cx = (r && typeof r.cx === 'string') ? r.cx.slice(0, 160) : ''; pushCodec(); gt = !(r && r.gt === false); ho = !!(r && r.ho === true); pp = !!(r && r.pp === true); pushGate(); if (r && r.lab === true && window.KestrelVF) window.KestrelVF.probe(); }, function () {});
   } catch (e) { /* never break the page */ }
 })();
 
