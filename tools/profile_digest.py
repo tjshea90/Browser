@@ -289,6 +289,15 @@ def pct(a, b):
     return 0.0 if not b else 100.0 * a / b
 
 
+def thread_cpu_s(t):
+    """The CPU seconds the thread really used (sum of threadCPUDelta in the unit the file states), or None when the file carries none or an unknown unit. A parked WebRender worker still has a stack that
+    is not labelled 'Idle', so the share of non-idle samples calls it busy (VF2d-4: 'busy 100%' on idle workers): the CPU time is the number to rank by."""
+    cpu = sum(s['threadCPUDelta'] for s in t.samples if isinstance(s.get('threadCPUDelta'), (int, float)))
+    unit = str(((t.prof.get('meta') or {}).get('sampleUnits') or {}).get('threadCPUDelta', '')).lower()
+    per_s = {'\u00b5s': 1e6, 'us': 1e6, 'ns': 1e9, 'ms': 1e3}.get(unit)
+    return cpu / per_s if per_s and cpu else None
+
+
 def thread_report(t, out):
     n = len(t.samples)
     if not n:
@@ -316,7 +325,12 @@ def drawing_report(t, out, top=8):
     most of its non-idle samples. Without native stack walking only labelled code has a name: a thread that is busy and shows only addresses is still the answer to 'is the drawing side the limit'."""
     n = len(t.samples)
     busy = busy_samples(t)
-    out.append('-- %s of %s: %d samples, busy in %.0f%% of them' % (t.name, t.proc, n, pct(busy, n)))
+    times = [s['time'] for s in t.samples if isinstance(s.get('time'), (int, float))]
+    wall = (max(times) - min(times)) / 1000.0 if len(times) > 1 else 0.0
+    cpu = thread_cpu_s(t)
+    cpu_note = '' if cpu is None else '; cpu %.2f s = %.0f%% of one core' % (cpu, 100.0 * cpu / wall if wall else 0)
+    out.append('-- %s of %s: %d samples, busy in %.0f%% of them%s' % (t.name, t.proc, n, pct(busy, n), cpu_note))
+    draw_markers(t, out, wall)
     leaf, inc = Counter(), Counter()
     for s in t.samples:
         if s.get('stack') is None or t.stack_category(s['stack']) == 'Idle':
@@ -336,6 +350,22 @@ def drawing_report(t, out, top=8):
         return
     out.append('     leaf: ' + '; '.join('%s %d' % (k, v) for k, v in leaf.most_common(top)))
     out.append('     named: ' + '; '.join('%s %d' % (k, v) for k, v in inc.most_common(top)))
+
+
+def draw_markers(t, out, wall, top=6):
+    """VF2d: what a drawing thread wrote down: how many of each marker (a render, a composite, a scene) and how often per second, then the intervals that took the most time. Only joined start/end rows count
+    as an interval (marker_intervals); a marker with a start row alone is a count, never a duration."""
+    allrows = rows(t.th.get('markers'), ['name', 'phase'])
+    if not allrows:
+        return
+    cnt = Counter(t.s(r.get('name')) for r in allrows)
+    out.append('     markers: ' + '; '.join('%s %d%s' % (nm[:28], c, (' (%.1f/s)' % (c / wall)) if wall else '') for nm, c in cnt.most_common(top)))
+    dur, many = Counter(), Counter()
+    for nm, a, b, d in marker_intervals(t):
+        dur[nm] += b - a
+        many[nm] += 1
+    if dur:
+        out.append('     time inside intervals (ms, how many, mean ms): ' + '; '.join('%s %.0f %dx %.1f' % (nm[:28], ms, many[nm], ms / many[nm]) for nm, ms in dur.most_common(top)))
 
 
 def busy_samples(t):
@@ -633,8 +663,8 @@ def report(prof, only_shape=False, symbolicate=False, post=None, cache_path=None
         thread_report(t, out)
     drawers = [t for t in threads if not t.main and len(t.samples) > 20]
     if drawers:
-        out.append('\n== THE DRAWING AND HELPER THREADS (a scroll recording; busiest first: is the renderer or the compositor the limit while the page waits for paint?) ==')
-        for t in sorted(drawers, key=lambda x: -busy_samples(x))[:8]:
+        out.append('\n== THE DRAWING AND HELPER THREADS (a scroll recording; most CPU first: is the renderer or the compositor the limit while the page waits for paint?) ==')
+        for t in sorted(drawers, key=lambda x: (-(thread_cpu_s(x) or 0.0), -busy_samples(x)))[:8]:
             drawing_report(t, out)
     page = busiest_main(threads, 'tab') or busiest_main(threads, 'content')
     if page is None:
