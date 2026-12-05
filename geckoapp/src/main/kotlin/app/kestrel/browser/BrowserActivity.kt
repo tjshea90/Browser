@@ -3019,6 +3019,7 @@ open class BrowserActivity : Activity(), DockListener {
         override fun openAutoTune() { startActivity(Intent(this@BrowserActivity, app.kestrel.browser.optimizer.OptimizerActivity::class.java)) }
         override fun keepReadyOff() { KeepReadyService.stop(applicationContext, "off") }   // KR1
         override fun drawModeRunning() = GeckoPrefs.startedMode   // VF2d-4c
+        override fun restartWaiting() = GeckoPrefs.changedSinceStart(prefs)   // VF2e-1
         override fun restartNow() {   // VF2d-4c: the person's own button; the trampoline kills this process (the keep-ready hold with it), then opens the browser again
             Health.log("life", "restart-now", "asked in Settings (a setting that is read once per process)")
             flushCounters(); saveSessionNow()

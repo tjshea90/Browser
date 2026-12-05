@@ -55,7 +55,7 @@ object DrawGuard {
         val now = chosenName(choiceOfMode(running))
         if (!waitingForRestart(running, labSoft, trial)) return "This run of Kestrel draws pages with $now."
         return "This run of Kestrel is still drawing with $now. Your choice (${chosenName(choiceOf(labSoft, trial))}) is only used after Kestrel restarts. Closing it is not always enough: " +
-            "while Kestrel keeps pages ready in memory (Settings > Appearance) the app stays alive and does not start again. The button below restarts it for real: your tabs come back, private tabs close."
+            "while Kestrel keeps pages ready in memory (Settings > Appearance) the app stays alive and does not start again. The Restart Kestrel now bar at the bottom of Settings restarts it for real: your tabs come back, private tabs close."
     }
 
     /** A hardware trial that switches itself off (a start that never steadied, an early crash of the page process) lands on the processor, never on the plain graphics chip. */

@@ -23,6 +23,8 @@ interface SettingsListener {
     fun recordProfile(load: Boolean) {}
     /** VF2d-4c: the drawing mode the engine of this process was started with, null before it started or in a build without such an engine. */
     fun drawModeRunning(): app.kestrel.core.gfx.DrawGuard.Mode? = null
+    /** VF2e-1: the names of the switches changed since the engine started that it reads only at its start (see core StartOnly); empty = nothing waits for a restart. */
+    fun restartWaiting(): List<String> = emptyList()
     /** VF2d-4c: save the tabs, end the whole process (the keep-ready hold included) and open Kestrel again, so a setting that is only read at process start applies. */
     fun restartNow() {}
     fun closeSettings()
@@ -58,6 +60,8 @@ interface SettingsListener {
 /** Settings: plain scrolling rows, no AndroidX preference library. */
 class SettingsView(private val ctx: Context, private val pal: Pal, private val prefs: Prefs, private val l: SettingsListener) : LinearLayout(ctx) {
     private val body = LinearLayout(ctx)
+    /** VF2e-1: always on screen under the list (not inside it, so it is there whatever the scroll position) while a switch that is read only at the engine's start has been changed: ONE real restart for all of them. */
+    private val restartBar = LinearLayout(ctx).apply { orientation = VERTICAL; visibility = GONE }
     /** The titles of the sections, in order, as the last [rebuild] listed them (tests and [openAll]). */
     private val titles = ArrayList<String>()
 
@@ -84,10 +88,27 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ctx.dp(56)))
         body.orientation = VERTICAL
         addView(ScrollView(ctx).apply { addView(body); isFillViewport = true }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(restartBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         rebuild()
     }
 
+    /** VF2e-1: shows or hides the restart bar from what the engine says has changed since it started. Called after every rebuild and every switch. */
+    private fun refreshRestartBar() {
+        restartBar.removeAllViews()
+        val names = l.restartWaiting()
+        restartBar.visibility = if (names.isEmpty()) GONE else VISIBLE
+        if (names.isEmpty()) return
+        restartBar.setBackgroundColor(pal.chromeBg)
+        restartBar.addView(View(ctx).apply { setBackgroundColor(pal.divider) }, LayoutParams(LayoutParams.MATCH_PARENT, 1))
+        val row = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(ctx.dp(16), ctx.dp(10), ctx.dp(16), ctx.dp(10)); minimumHeight = ctx.dp(56); isClickable = true; background = ripple(pal.fg, null, 0f) }
+        row.addView(label(ctx, "Restart Kestrel now", 16f, pal.fg).apply { includeFontPadding = true })
+        row.addView(label(ctx, app.kestrel.core.gfx.StartOnly.note(names), 13f, pal.muted).apply { setPadding(0, ctx.dp(2), 0, 0); includeFontPadding = true })
+        row.setOnClickListener { l.restartNow() }
+        restartBar.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
     fun rebuild() {
+        refreshRestartBar()
         body.removeAllViews()
         card = null
         titles.clear()
@@ -256,20 +277,18 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
                 // VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the engine reads this once per process
                 val drawRunning = l.drawModeRunning()
                 app.kestrel.core.gfx.DrawGuard.runningNote(drawRunning, prefs.labSoft, prefs.drawTrial)?.let { info("Drawing right now", it) }
-                if (app.kestrel.core.gfx.DrawGuard.waitingForRestart(drawRunning, prefs.labSoft, prefs.drawTrial))
-                    button("Restart Kestrel now", "Saves your tabs, ends Kestrel completely and opens it again with the drawing you chose, in about 10 seconds. Private tabs close and are not kept.") { l.restartNow() }
                 if (prefs.drawNote.isNotEmpty()) info("Kestrel changed this by itself", prefs.drawNote.replaceFirstChar { it.uppercase() } + ".")
                 else if (prefs.drawTrialWhy.isNotEmpty()) info("The graphics chip switched itself off", prefs.drawTrialWhy.replaceFirstChar { it.uppercase() } + ".")
-                info("About drawing", "With the processor every page is drawn by the four slow cores: no graphics-driver fault can leave a part of a page undrawn, but pages draw about 6 pictures a second after they load, typing and scrolling wait for it, and a heavy page shows its first picture after 15 seconds instead of 2. Brave and Chrome draw on the graphics chip. This tablet's graphics driver once left bands of text and pictures undrawn when the engine used its own drawing shortcuts, so with the graphics chip Kestrel always turns those shortcuts off, plus the two Mali paths Mozilla's bug reports name. If parts of a page are still missing, open the menu and tap Parts of the page are missing: the second report within 3 days switches Kestrel to the processor by itself. If Kestrel cannot start with the graphics chip, it switches itself to the processor. Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again). Every upload records the mode and the reports.")
+                info("About drawing", "With the processor every page is drawn by the four slow cores: no graphics-driver fault can leave a part of a page undrawn, but pages draw about 6 pictures a second after they load, typing and scrolling wait for it, and a heavy page shows its first picture after 15 seconds instead of 2. Brave and Chrome draw on the graphics chip. This tablet's graphics driver once left bands of text and pictures undrawn when the engine used its own drawing shortcuts, so with the graphics chip Kestrel always turns those shortcuts off, plus the two Mali paths Mozilla's bug reports name. If parts of a page are still missing, open the menu and tap Parts of the page are missing: the second report within 3 days switches Kestrel to the processor by itself. If Kestrel cannot start with the graphics chip, it switches itself to the processor. Takes effect the next time Kestrel starts (the Restart Kestrel now bar appears at the bottom; closing the app is not enough while Kestrel keeps pages ready). Every upload records the mode and the reports.")
                 // YL2 (core PageA11y, research/YTLITE_SAME_TABLET_2026-12-03.md): the engine's own accessibility (a second copy of every page for assistive apps) is on for ANY accessibility service; Automatic leaves it off unless a screen reader is on
                 choice("Page accessibility (screen readers)", app.kestrel.core.a11y.PageA11y.CHOICES, prefs.a11yMode) { prefs.a11yMode = it; prefs.a11yFails = 0L; prefs.a11yWhy = ""; rebuild() }
                 info("Page accessibility, right now", app.kestrel.core.a11y.PageA11y.settingsNote(prefs.a11yMode, app.kestrel.browser.diag.A11yState.read(ctx), app.kestrel.browser.diag.A11yState.runningOff == true))
                 if (prefs.a11yWhy.isNotEmpty()) info("Kestrel changed this by itself", prefs.a11yWhy.replaceFirstChar { it.uppercase() } + ".")
                 info("About page accessibility", app.kestrel.core.a11y.PageA11y.ABOUT)
-                toggle("Calmer redrawing (experimental)","The engine redraws a page at most 30 times a second instead of 60. Pages that animate while they load (spinners, skeleton blocks, moving banners) cost the tablet half the drawing work, which leaves more of it for the page's own loading, most of all with Software drawing on. Scrolling and video are not limited. Off by default; try it on a slow page (the next diagnostics compare page load times with it on and off). Takes effect the next time Kestrel starts.", prefs.labFps30) { prefs.labFps30 = it; l.prefsChanged() }
-                toggle("Cheaper gradients (experiment)", "The page is drawn without the fine dither that hides banding in smooth gradients. Less work for the processor on pages with big gradients and glows (marketing pages), a little visible banding. Off by default. Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again). Every upload records it, so the report compares page times with and without.", prefs.labDither) { prefs.labDither = it; l.prefsChanged() }
-                toggle("Compile scripts on first load (experiment)", "The engine saves the compiled form of a page's scripts the first time it sees them instead of after the second visit, so the second visit of a heavy page skips compiling. Costs a little work and disk space on the first visit. Off by default. Takes effect the next time Kestrel starts.", prefs.labBytecode) { prefs.labBytecode = it; l.prefsChanged() }
-                toggle("Parallel script clean-up (experiment)", "The script engine's memory clean-up may use more than one processor core. Fewer pauses on script-heavy pages if a core is free, none if all four are busy. Off by default. Takes effect the next time Kestrel starts.", prefs.labGcPar) { prefs.labGcPar = it; l.prefsChanged() }
+                toggle("Calmer redrawing (experimental)","The engine redraws a page at most 30 times a second instead of 60. Pages that animate while they load (spinners, skeleton blocks, moving banners) cost the tablet half the drawing work, which leaves more of it for the page's own loading, most of all with Software drawing on. Scrolling and video are not limited. Off by default; try it on a slow page (the next diagnostics compare page load times with it on and off). Takes effect when Kestrel starts (the Restart Kestrel now bar appears at the bottom after you change it).", prefs.labFps30) { prefs.labFps30 = it; l.prefsChanged() }
+                toggle("Cheaper gradients (experiment)", "The page is drawn without the fine dither that hides banding in smooth gradients. Less work for the processor on pages with big gradients and glows (marketing pages), a little visible banding. Off by default. Takes effect the next time Kestrel starts (the Restart Kestrel now bar appears at the bottom; closing the app is not enough while Kestrel keeps pages ready). Every upload records it, so the report compares page times with and without.", prefs.labDither) { prefs.labDither = it; l.prefsChanged() }
+                toggle("Compile scripts on first load (experiment)", "The engine saves the compiled form of a page's scripts the first time it sees them instead of after the second visit, so the second visit of a heavy page skips compiling. Costs a little work and disk space on the first visit. Off by default. Takes effect when Kestrel starts (the Restart Kestrel now bar appears at the bottom after you change it).", prefs.labBytecode) { prefs.labBytecode = it; l.prefsChanged() }
+                toggle("Parallel script clean-up (experiment)", "The script engine's memory clean-up may use more than one processor core. Fewer pauses on script-heavy pages if a core is free, none if all four are busy. Off by default. Takes effect when Kestrel starts (the Restart Kestrel now bar appears at the bottom after you change it).", prefs.labGcPar) { prefs.labGcPar = it; l.prefsChanged() }
                 toggle("Keep the processor fast while scrolling (experiment)", "Off by default. On: while a finger drags a page, and for the moment it keeps gliding, one idle-priority helper keeps the tablet's four cores at their top speed, which the tablet otherwise raises only after a scroll has begun. YT Lite's own lists missed 7.8 % of their screen updates at the speed the tablet chose and 2.5 % with it held (a scroll driven by the program, not a finger, and not in a browser: nobody has measured this one yet). Costs battery and heat while you scroll; it stops by itself after 40 seconds, under Android's battery saver, when the tablet is warm and when the app is away. Takes effect at once. Every upload carries the clock at the start of scrolls, so the next report compares it with and without.", prefs.labBoost) { prefs.labBoost = it }
                 choice("Fetch the next page early (experimental)",listOf("Off", "Dry run: only note what would be fetched", "On: sites that ask for it get their next page fetched when you press down"), prefs.labSpec) { prefs.labSpec = it; l.prefsChanged() }
                 toggle("No AVIF pictures on Fast Wi-Fi", "While LinkMeter's Fast Wi-Fi is on, websites are asked for WebP or JPEG pictures instead of AVIF: bigger files, but far less decoding work for this tablet's processor. Turn it on if pictures seem slow to appear on Fast Wi-Fi. No effect without Fast Wi-Fi.", prefs.labNoAvif) { prefs.labNoAvif = it; l.prefsChanged() }
@@ -389,7 +408,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         row.background = ripple(pal.fg, null, 0f)
         row.isClickable = true
         row.setOnClickListener { sw.toggle() }
-        sw.setOnCheckedChangeListener { _, c -> set(c); l.prefsChanged() }
+        sw.setOnCheckedChangeListener { _, c -> set(c); l.prefsChanged(); refreshRestartBar() }
     }
 
     private fun choice(title: String, options: List<String>, selected: Int, set: (Int) -> Unit) {
