@@ -1254,4 +1254,20 @@ class OwnerRulesTest {
         assertTrue("a private tab's state is never asked for", fn.contains("current?.takeIf { !it.isPrivateTab }"))
         assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"\$who is restarting Kestrel\")"))
     }
+
+    /** VF2g (owner 2026-12-05: the film site lags with no film started, an ordinary page does not): the "Lighter motion (experiment)" switch reaches the page and nothing else, and is off by default. */
+    @Test fun lighterMotionIsAnOffByDefaultCssSwitchOnly() {
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("off by default", prefs.contains("var lightMotion: Boolean get() = bool(\"light_motion\", false)"))
+        val bridge = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/ShieldsBridge.kt")
+        assertTrue("flag 8192 follows only that switch", bridge.contains("(if (prefs().lightMotion) 8192 else 0)"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        assertTrue("the guard answer carries it, closed until the app has answered", bg.contains("lm: told && (f & 8192) !== 0"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        val fn = content.substringAfter("function lighten() {").substringBefore("browser.runtime.sendMessage({ k: 'guard'")
+        assertTrue("it is a style rule only: durations of one millisecond so transitionend and animationend still fire, no display, visibility or opacity rule, no script", fn.contains("transition-duration:1ms!important") && fn.contains("animation-duration:1ms!important") && !fn.contains("display:") && !fn.contains("visibility:") && !fn.contains("opacity:") && !fn.contains("Element.prototype"))
+        assertTrue("and runs only when the answer says so", content.contains("if (r && r.lm === true) lighten();"))
+        val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("the switch is in Settings and says it is an experiment", ui.contains("toggle(\"Lighter motion (experiment)\"") && ui.contains("prefs.lightMotion = it"))
+    }
 }
