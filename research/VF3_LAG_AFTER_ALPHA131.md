@@ -39,3 +39,24 @@ Reading it: main thread busy while scrolling -> the site (lighter effects switch
 - MEASURED, profile 230117 (page load, graphics-chip setting just chosen, still software in the engine): load is script-bound as expected (page JS 32 %); not comparable with the scroll.
 - NOT VISIBLE: the renderer / compositor threads (the recording sampled `GeckoMain` only). alpha132: a "what I do now" recording also samples Renderer, Compositor, WRSceneBuilder, WRRenderBackend, WRWorker (`ProfileRule.NOW_THREADS`); the digest prints THE DRAWING AND HELPER THREADS (busy share, leaf and named label frames; --symbolicate names native frames).
 - DECISION TABLE for the next recordings: renderer / compositor ~100 % busy while the page waits -> drawing-bound: (a) software drawing: per-site "lighter effects" switch (CSS filter / backdrop-filter / transition off, an A/B on the owner's tablet) and the graphics-chip mode with a safer Mali set; (b) graphics chip already in force and still waiting -> look at the compositor / surface path (SurfaceView, vsync). Renderer idle while the page waits -> something else holds the transaction (the Android surface, vsync, a thread starved by the keyboard's accessibility events).
+
+## 9. alpha132 recordings read (2026-12-05): the first fair graphics-chip vs processor comparison
+Files: profile 234050 (owner says: graphics chip, after the keep-ready hold was out of the way: the recording shows GL calls, so it really was the chip) and 234349 (processor). Both are a 15 s "what I do now" scroll of bdsmvilla.com with the drawing threads sampled. Read with `python3 -B -I tools/profile_digest.py <file>` (section THE DRAWING AND HELPER THREADS, now ranked by CPU, with marker counts per second and mean interval length).
+- VF2d-4c CONFIRMED: the keep-ready service (KR1) keeps the process alive, the engine reads `gecko-config.yaml` once per process, so a closed-and-reopened app never applied the draw choice. alpha133 adds "Drawing right now" + "Restart Kestrel now" (core `DrawGuard.waitingForRestart/runningNote`, `GeckoPrefs.startedMode`, `BrowserActivity.restartNow`, `ProcessRestart.restartInto(.., who)`).
+
+| per 15 s of scrolling | graphics chip (234050) | processor (234349) |
+| :- | :- | :- |
+| renders (Composite) | 307 = 20 /s | 124 = 8 /s |
+| mean length of one Composite (wall) | 38 ms | 92 ms |
+| Renderer thread CPU | 6.3 s = 43 % of a core | 10.3 s = 69 % of a core |
+| inside OpenGL calls, per render | about 14 ms (3.5 ms x 4) | about 64 ms (4.3 ms x 15) |
+| WRRenderBackend BuildFrame, mean | 15 ms | 10 ms |
+| APZ scroll to presented, mean (count) | 157 ms (186) | 453 ms (61) |
+| content frame time, mean (count) | 149 ms (86) | 232 ms (67) |
+| render reasons | ASYNC_IMAGE on every composite (304) | ASYNC_IMAGE on every composite (122) |
+
+- MEASURED: the graphics chip draws 2.5 times as many frames, each in 40 % of the time. The Renderer thread still spends 79 % of the wall clock INSIDE a Composite (11.8 s of 14.9 s) on the chip: even with the chip a render is 38 ms against a 16.7 ms frame, so a ceiling of about 26 renders a second and a scroll-to-picture delay of 157 ms. The page's own thread is not the limit (section 8).
+- MEASURED: every render carries the reason ASYNC_IMAGE (an image or video frame that is updated by the compositor, not by the page). In both modes every composite is requested by an async image: the film (in the page's own player) or looping preview clips / animated images on the page. Which one is NOT proven: a recording with the film paused vs playing on a page of previews would say.
+- CAUTION: the profiler itself (js + cpu features, 4 slow cores) costs CPU and makes everything a little slower than a normal scroll; compare the two files with each other, not with the stopwatch.
+- NOT PROVEN: that the cut-off text of 2026-11-23 (research/PAINT_GLITCH.md) is gone on the chip with fixes. The owner went back to the processor on 11-27 for a reason not recorded in a file; ask.
+- NEXT LEVERS (all unproven, in order of cost): (1) the owner tries the chip with the alpha133 restart button and says whether it scrolls better and whether anything is cut off; whether it becomes the default is the owner's decision. (2) What fills the renders with ASYNC_IMAGE: record the same site with the film paused (no play press) and compare; if the renders drop, stop preview clips / animated images while scrolling or while off screen. (3) Re-enable partial present in the processor mode (the engine default for SWGL is a full redraw). (4) Per-site "lighter effects" switch (CSS filter / backdrop-filter / transition off), only if (2) shows the page, not the film, causes the renders.
