@@ -166,12 +166,16 @@ object GeckoPrefs {
             app.kestrel.browser.diag.Health.log("engine", "draw-guard", "left plain mode: " + app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE)
         }
         val trial = p.drawTrial
-        if (trial == 0) { if (p.drawTrialStart != 0L) p.drawTrialStart = 0L; return }
-        if (app.kestrel.core.gfx.DrawTrial.startFailed(trial, p.drawTrialStart)) {
-            trialSwitchedOff(ctx, p, "the last start with '" + app.kestrel.core.gfx.DrawTrial.label(trial) + "' never steadied, so it was switched off")
+        if (trial == 0) { if (p.drawTrialStart != 0L) p.drawTrialStart = 0L; p.drawTrialFails = 0L; return }
+        // VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode"): ONE start that left its mark is not a failed driver (leaving the app or restarting it takes the mark away now,
+        // see BrowserActivity.endStartMarks); two in a row are. The count rides in the saved settings so a kill between the two cannot lose it.
+        val plan = app.kestrel.core.gfx.DrawTrial.atStart(trial, markLeft = p.drawTrialStart != 0L, fails = p.drawTrialFails.toInt())
+        p.drawTrialFails = plan.fails.toLong()
+        if (plan.switchOff) {
+            trialSwitchedOff(ctx, p, "two starts in a row with '" + app.kestrel.core.gfx.DrawTrial.label(trial) + "' ended while the app was in front, before the engine had drawn for 15 seconds, so it was switched off")
         } else {
             p.drawTrialStart = System.currentTimeMillis()
-            app.kestrel.browser.diag.Health.log("engine", "draw-trial", "start: " + app.kestrel.core.gfx.DrawTrial.label(trial))
+            app.kestrel.browser.diag.Health.log("engine", "draw-trial", "start: " + app.kestrel.core.gfx.DrawTrial.label(trial) + (if (plan.fails > 0) " (the last start ended early: " + plan.fails + " in a row)" else ""))
         }
     }
 
