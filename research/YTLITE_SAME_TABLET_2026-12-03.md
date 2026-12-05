@@ -133,3 +133,22 @@ Same tablet, same owner, ONE run per report, and the numbers are about the table
 2. The line `clock at the start of a scroll`: a start well under the top clock that is still low 300 ms later = the governor lags behind scrolls here; a start already near the top = nothing to gain from the experiment.
 3. SETTING A/B: `a11y_engine` (off against default = the uploads before alpha125, a before/after of everything else too: read it as a hint), `a11y_mode` (only appears once the owner tries Always on for a day: the real A/B), `lab_boost` (the experiment).
 4. The owner can do the clean test by hand: Settings > Network lab > Page accessibility > Always on for one day, then back to Automatic, and (separately) the scroll experiment on for one day. The digest does the rest.
+
+## 13. YL3 (2026-12-05): what YT Lite 1.9.0 to 1.15.0 added, what was ported, what was not
+
+Owner request 2026-12-05 (TASKS.md YL3, given in the YT Lite session): consider whether the "own sharp picture" and the rest of what YT Lite learned improves Kestrel's video playback or anything else; implement and release it. Provenance: github.com/tjshea90/yt-lite, `docs/TEXTUREVIEW-TUNING.md` (sections 7 to 16), `docs/perf/*.txt` (the owner's reports). Nothing here ran in Kestrel; Gecko's own page video is a different path (no ExoPlayer, no surface choice) and is NOT touched.
+
+### 13.1 Ported: the own renderer as the fourth picture choice (opt-in, default stays Automatic)
+- What: Settings > "Picture of Kestrel's own player" > "Sharp without redrawing the window (experimental, Android 13 or older)" = `VideoPicture.OWN`. Files: `geckoapp/.../web/GlPicture.kt` (EGL ES2 thread, external-OES shader, `eglPresentationTimeANDROID`, crash marker `glpicture.trying`, failure counter), `GlStats.kt` (the numbers that go to the log when the film ends), `EvenRelease.kt` (paced release: a 48+ fps film's pictures are released with their time 32 ms early; core `PacedRelease` has the tested arithmetic), `PictureSurface.kt` (the one place that decides), `PlayerFactory.create(..., pic)` (wraps the stock codec factory only when the choice is OWN; Kestrel keeps Media3's own video renderer, YT Lite replaced it).
+- Why: YT Lite measured it pixel-identical to the TextureView (likeness 0.9997, three reports) and 58 of 59 pictures a second at 60 fps against 31 to 46 for the TextureView; the window is not redrawn per picture, so a 30 fps film also costs the GPU less than on the TextureView Automatic gives it.
+- Fallbacks: any GL failure puts the film on the plain SurfaceView for the rest of that player (`glFailed`); an app stop while the renderer starts or draws its first picture is found by the marker file next run and the choice is put back to Automatic (`modeReset`); SDK 34 and newer never use it; a film that is not 48+ fps gets no paced release (an HLS film that does not state its frame rate is one of those: it then draws about 52 of 59 pictures a second as in YT Lite 1.11.0).
+- Slip fix carried over (YT Lite 1.15.0): every new codec gets a fresh external texture (`GlPicture.newTexture`: detach, new texture, attach, `releaseTexImage`), because three reports showed the first H.264 picture after a VP9 stream of the same size drawn with VP9's colours. In Kestrel it is asked for in the codec factory, when a codec is made (old one released, new one has released nothing). INF, not run.
+- What the next report/owner must show: the choice is tried on a 720p60 and a 30 fps film in the full-screen player and in the page; the log lines `picture: own renderer ...` and the summary at the end (pictures drawn, ms per step, replaced, errors); a stopped renderer says `picture: the own renderer stopped (...)`.
+
+### 13.2 NOT done, with the reason
+- H.264-only as Automatic: VP9 saves a third of the bytes on a 5 Mbit/s hotspot; the VF3 reports say the page film is render-bound, not decode-bound; the VP9 colour tint is about 1.8 % of the range. The owner can already choose "H.264 only" in Settings.
+- A 720p cap for page MSE video: the evidence (YT Lite's picture reports) is about Media3 films; HLS already has the cap (PictureCap).
+- The scroll boost as a default: Kestrel's own A/B on the lagging film site showed no change (VF3 section 8); YT Lite's gain was in a Compose list.
+- The viewport fix of YT Lite 1.14.1: not needed, Kestrel pins a quality by `TrackSelectionOverride`.
+- YT Lite's other 60 fps ladders (half-rate, processor hold on the TextureView, GPU probe): YT Lite deleted them in 1.15.0, they bought nothing.
+
