@@ -679,7 +679,7 @@ def focus_report(batches):
     else:
         print('  info  PAGE ANIMATION: no frame-cadence numbers yet (fm= appears in uploads from alpha100)')
     # VF2i (owner 2026-12-05: how to A/B Lighter motion): lk=1 = the page carried the Lighter motion style, lk=0 = it did not; alpha138+ (no lk = an older app, or the page could not look)
-    lk_pages = [parse_timing(e) or {} for b in bodies for e in b.get('events', []) if isinstance(e, str) and ' page timing ' in e and ' lk=' in e]
+    lk_pages = [parse_timing(e) or {} for b in batches for e in b.get('events', []) if isinstance(e, str) and ' page timing ' in e and ' lk=' in e]
     if lk_pages:
         print('  info  LIGHTER MOTION on the page itself (alpha138+): %d of %d timed page loads carried the style, %d did not (compare with the light_motion setting of the upload: ON with no lk=1 page = the switch did not reach the page)' % (
             sum(1 for t in lk_pages if t.get('lk') == 1), len(lk_pages), sum(1 for t in lk_pages if t.get('lk') == 0)))
