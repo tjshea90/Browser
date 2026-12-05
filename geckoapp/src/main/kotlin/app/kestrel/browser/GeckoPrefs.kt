@@ -129,9 +129,27 @@ object GeckoPrefs {
     @Volatile var startedMode: app.kestrel.core.gfx.DrawGuard.Mode? = null
         private set
 
+    /**
+     * VF2e-1: the Settings switches the engine reads only when its process starts, name -> a text of their value (a change of the text = a change of the switch). The names are the ones the person sees in Settings.
+     * Not in here: the Network lab switches that GeckoEngine.applyLab (and the video ones of applyVideo) also set live, they apply at once.
+     */
+    internal fun startOnly(p: app.kestrel.browser.data.Prefs): Map<String, String> = linkedMapOf(
+        "How pages are drawn" to (drawLines(p) + app.kestrel.core.gfx.DrawTrial.overrides(p.drawTrial).joinToString(",")),
+        "Calmer redrawing" to p.labFps30.toString(),
+        "Cheaper gradients" to p.labDither.toString(),
+        "Compile scripts on first load" to p.labBytecode.toString(),
+        "Parallel script clean-up" to p.labGcPar.toString(),
+        "Auto-tune settings" to p.optPrefs,
+    )
+
+    @Volatile private var startedOnly: Map<String, String>? = null
+
+    /** The names of the start-only switches changed since this process started its engine (empty before it started). Cheap: a few string builds, no file or engine call. */
+    fun changedSinceStart(p: app.kestrel.browser.data.Prefs): List<String> = app.kestrel.core.gfx.StartOnly.changed(startedOnly, startOnly(p))
+
     /** Called once, right before the first GeckoRuntime.create of the process, after the config file was written from [p]. */
     internal fun noteEngineStarted(p: app.kestrel.browser.data.Prefs) {
-        if (startedMode == null) startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial)
+        if (startedMode == null) { startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial); startedOnly = startOnly(p) }
     }
 
     /**
