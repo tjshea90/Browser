@@ -129,7 +129,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         turner.enter()
 
         stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        pic = app.kestrel.browser.web.PictureSurface(stage, false, { Prefs.get(applicationContext).videoPicture }) { say("picture", it) }
+        pic = app.kestrel.browser.web.PictureSurface(stage, false, { Prefs.get(applicationContext).videoPicture }, applicationContext.filesDir, { Prefs.get(applicationContext).videoPicture = 0 }) { say("picture", it) }
         stage.addView(pic.view, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))              // ANS53f: a point until the shape of the picture is known (fit()): a surface that fills the screen first stretches the first frames
         controls = PlayerControlsView(this).apply { listener = this@NativePlayerActivity; showRotate = true }
         stage.addView(controls, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -169,7 +169,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
     // ---------------------------------------------------------------------------------------- the player
 
     private fun buildPlayer(url: String, headerLines: List<String>, startMs: Long, maxH: Int, pick: QualityLabel.Rung?, auto: Boolean, alts: List<SiblingQualities.Alt> = emptyList()) {
-        val built = PlayerFactory.create(this, url, headerLines)             // ANS55f: shared with the player inside the page
+        val built = PlayerFactory.create(this, url, headerLines, pic)             // ANS55f: shared with the player inside the page
         this.built = built
         val p = built.player
         quality = PlayerQuality(priv, { Prefs.get(applicationContext).nativeMaxH }, { Prefs.get(applicationContext).nativeMaxH = it }, { e, t -> say(e, t) }, { a -> switchSource(a) })
@@ -438,6 +438,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
                 if (priv) { lastUrl = ""; lastAlts = emptyList() } else { lastUrl = shownUrl; lastAlts = if (::quality.isInitialized) quality.alts.map { it.url } else emptyList(); lastDurationMs = p.duration.let { d -> if (d == C.TIME_UNSET || d < 0L) 0L else d }; lastStoppedAt = SystemClock.uptimeMillis() }   // (RAM only, never for a private tab)
                 if (!priv) NativePlayerStats.last = "ended after ${(SystemClock.uptimeMillis() - startedAt) / 1000} s"
             } catch (e: Throwable) { /* gone */ }
+            try { if (::pic.isInitialized) pic.release() } catch (e: Throwable) { /* gone */ }      // YL3: the own renderer (if it was the picture) is let go before the player is
             try { p.release() } catch (e: Throwable) { /* gone */ }
         }
         model.stop()

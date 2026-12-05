@@ -15,4 +15,17 @@ class VideoPictureTest {
         assertEquals(true, VideoPicture.useTexture(VideoPicture.SHARP, 60f)); assertEquals(true, VideoPicture.useTexture(VideoPicture.SHARP, -1f))
         assertEquals(false, VideoPicture.useTexture(VideoPicture.SMOOTH, 24f))
     }
+    @Test fun theOwnRendererIsOnlyEverTheOwnersChoiceAndOnlyWhereItCanBeUsed() {
+        // YL3: Automatic never picks it, whatever the frame rate
+        for (fps in listOf(-1f, 24f, 30f, 60f)) assertEquals("Automatic at $fps", false, VideoPicture.useOwn(VideoPicture.AUTO, true))
+        assertEquals(true, VideoPicture.useOwn(VideoPicture.OWN, true))
+        assertEquals("where it cannot be used the choice is not honoured", false, VideoPicture.useOwn(VideoPicture.OWN, false))
+        assertEquals(false, VideoPicture.useOwn(VideoPicture.SHARP, true)); assertEquals(false, VideoPicture.useOwn(VideoPicture.SMOOTH, true))
+    }
+    @Test fun whereTheOwnRendererIsNotUsedTheChoiceFollowsAutomatic() {
+        assertEquals(VideoPicture.AUTO, VideoPicture.plainMode(VideoPicture.OWN))
+        assertEquals(VideoPicture.SHARP, VideoPicture.plainMode(VideoPicture.SHARP)); assertEquals(VideoPicture.SMOOTH, VideoPicture.plainMode(VideoPicture.SMOOTH))
+        assertEquals(VideoPicture.OWN, VideoPicture.LAST)
+        assertEquals("YT Lite never ran it on Android 14 or newer", 33, VideoPicture.OWN_MAX_SDK)
+    }
 }

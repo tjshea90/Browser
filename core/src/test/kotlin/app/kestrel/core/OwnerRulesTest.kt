@@ -395,7 +395,7 @@ class OwnerRulesTest {
         val player = source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt")
         val factory = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt")   // ANS55f: the ExoPlayer is built in ONE place now, for the full-screen screen and the player inside the page
         val playerAndFactory = player + factory
-        assertTrue("hardware decoders first, no software extension decoders", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt").let { it.contains("it.hardwareAccelerated && !it.softwareOnly") && it.contains("EXTENSION_RENDERER_MODE_OFF") } && player.contains("PlayerFactory.create(this, url, headerLines)"))
+        assertTrue("hardware decoders first, no software extension decoders", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt").let { it.contains("it.hardwareAccelerated && !it.softwareOnly") && it.contains("EXTENSION_RENDERER_MODE_OFF") } && player.contains("PlayerFactory.create(this, url, headerLines"))
         assertTrue("small buffers: 15 to 30 s, 16 MiB at most (the app heap class is 128 MB)", playerAndFactory.contains("setBufferDurationsMs(15_000, 30_000, 1_500, 3_000)") && playerAndFactory.contains("setTargetBufferBytes(16 * 1024 * 1024)"))
         assertTrue("sound off when the screen is left, audio focus and headphones handled", player.contains("override fun onPause() {") && player.contains("player?.pause()") && playerAndFactory.contains("AudioAttributes.DEFAULT, true") && playerAndFactory.contains("setHandleAudioBecomingNoisy(true)"))
         assertTrue("a private tab's film is not counted or logged", player.contains("private fun say(event: String, text: String) { if (!priv) Health.log") && player.contains("if (!priv) { NativePlayerStats.plays++"))
@@ -1199,16 +1199,39 @@ class OwnerRulesTest {
             assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
             for ((path, code) in files) {
                 // TV1 (owner 2026-12-04: a TextureView is clearly sharper on his tablet): a TextureView exists in ONE file, PictureSurface, which only core's frame-rate rule or the owner's switch can reach; the whole engine view never moves to one
-                if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
+                // YL3: the own renderer's two files only TALK about it in their comments (they draw on a SurfaceView's surface through EGL); they may not make or bind one
+                if (path.endsWith("GlPicture.kt") || path.endsWith("EvenRelease.kt")) assertFalse("$path makes or binds a TextureView", code.contains("TextureView(") || code.contains("setVideoTextureView"))
+                else if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
                 assertFalse("$path moves the engine view to a TextureView (BACKEND_TEXTURE_VIEW composites every pixel of the whole page twice; the owner's sharpness finding is about films only)", code.contains("BACKEND_TEXTURE_VIEW"))
                 assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
             }
         }
         val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
-        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(mode(), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
+        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(VideoPicture.plainMode(mode()), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
         assertTrue("the full-screen player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
         assertTrue("the inline player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
         assertTrue("Automatic never gives a TextureView to a film above 30 fps or of unknown rate, and the owner's choice is a setting that defaults to Automatic", source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt").contains("else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
+    }
+
+    // YL3 (owner 2026-12-05, TASKS.md YL3): the own renderer (ported from YT Lite 1.15.0, never run in Kestrel) is an OPT-IN fourth picture choice. It must never become what Automatic does, must be reachable only through PictureSurface,
+    // must put the choice back to Automatic after an app stop inside it, and the film's stock renderers factory must stay untouched when it is not wanted.
+    @Test fun yl3TheOwnRendererIsOnlyEverTheOwnersChoice() {
+        val vp = source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt")
+        assertTrue("only the choice OWN, and only where it can be used, gives the own renderer", vp.contains("fun useOwn(mode: Int, ownPossible: Boolean): Boolean = mode == OWN && ownPossible"))
+        assertTrue("the pref default stays Automatic", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
+        val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
+        assertTrue("PictureSurface starts it only through the core rule, behind the marker check, and puts the choice back to Automatic", ps.contains("VideoPicture.useOwn(mode(),") && ps.contains("GlPicture.crashedBefore(d)") && ps.contains("modeReset()") && ps.contains("VideoPicture.OWN_MAX_SDK"))
+        assertTrue("a failure puts the film on the plain SurfaceView", ps.contains("private fun glFailed") && ps.contains("setVideoSurfaceView(sv)"))
+        for ((path, code) in codeUnder("app/src/main") + codeUnder("geckoapp/src/main")) {
+            if (path.endsWith("GlPicture.kt") || path.endsWith("PictureSurface.kt")) continue
+            assertFalse("$path makes the own renderer: only web/PictureSurface may", code.contains("GlPicture("))
+        }
+        val pf = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt")
+        assertTrue("without a PictureSurface (or when it says no) the codec factory is the stock one", pf.contains("if (pic == null) DefaultRenderersFactory(ctx)") && pf.contains("pic.pacing(stock) ?: stock"))
+        assertTrue("both players give PlayerFactory their picture surface and let the renderer go before the player", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("PlayerFactory.create(this, url, headerLines, pic)") && it.contains("pic.release()") } &&
+            source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("PlayerFactory.create(context, url, headerLines, pic)") && it.contains("pic.release()") })
+        val gl = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/GlPicture.kt")
+        assertTrue("the renderer keeps its marker file around the risky moments and its failure counter", gl.contains("glpicture.trying") && gl.contains("FAILS_MAX = 3") && gl.contains("fun crashedBefore"))
     }
 
     // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
