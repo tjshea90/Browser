@@ -222,6 +222,7 @@
         h2: R.h2, h1: R.h1, h3: R.h3, js: R.js, css: R.css, img: R.img, xhr: R.xhr, oth: R.oth,
         lm: [Math.round(lagMax), Math.round(lagTot), lagTicks],
         nodes: count('*'), scr: count('script'), fr: count('iframe'),
+        lk: lighterMotionApplied(),     // VF2i: 1 = content.js put the Lighter motion style into this page, 0 = it did not
         hid: hid, pt: partial ? 1 : 0, sl: sl, at: Math.round(perf.now()),
         fm: fmRes, ch: chKind || checkKind(), chs: chAt >= 0 ? Math.round(perf.now() - chAt) : -1,
         rd: n ? (+n.redirectCount || 0) : 0
