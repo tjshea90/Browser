@@ -189,7 +189,7 @@ object GeckoPrefs {
      */
     internal fun trialSwitchedOff(ctx: Context, p: app.kestrel.browser.data.Prefs, why: String) {
         p.drawTrialWhy = why
-        p.drawTrial = 0; p.drawTrialStart = 0L
+        p.drawTrial = 0; p.drawTrialStart = 0L; p.drawTrialFails = 0L
         if (!autoTuneActive(ctx)) {
             p.labSoft = app.kestrel.core.gfx.DrawGuard.TRIAL_FALLBACK_SOFT
             p.drawNote = "the graphics chip stopped drawing steadily ($why); Kestrel draws with the processor until you choose the graphics chip again in Settings"

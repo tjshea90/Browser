@@ -272,7 +272,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
                 // GL2b (owner 2026-11-26: undrawn cut-off pictures and text): ONE choice instead of Safe drawing + Software drawing + trial. The mode that cut text (graphics chip with the engine's own shortcuts) cannot be picked.
                 choice("How pages are drawn", listOf("The processor: slower, never leaves a part of a page undrawn", "The graphics chip, with fixes (default): about twice as many pictures a second, and nothing cut off or undrawn on the owner's tablet so far"), app.kestrel.core.gfx.DrawGuard.choiceOf(prefs.labSoft, prefs.drawTrial)) {
                     val (soft, trial) = app.kestrel.core.gfx.DrawGuard.valuesOf(it)
-                    prefs.labSoft = soft; prefs.drawTrial = trial; prefs.drawTrialStart = 0L; prefs.drawTrialWhy = ""; prefs.drawNote = ""; l.prefsChanged()
+                    prefs.labSoft = soft; prefs.drawTrial = trial; prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L; prefs.drawTrialWhy = ""; prefs.drawNote = ""; l.prefsChanged()
                     rebuild()   // VF2d-4c: the "Drawing right now" line and the restart button follow the choice
                 }
                 // VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the engine reads this once per process

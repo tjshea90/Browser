@@ -14,6 +14,8 @@ object ProcessRestart {
 
     /** [who] names what asked for the restart in the notification that is the way back if the automatic start fails (Auto-tune, or the person's own Restart button in Settings). */
     fun restartInto(ctx: Context, target: Intent, closing: Activity? = null, who: String = "Auto-tune") {
+        // VF2h: a restart on purpose (the person's button or an Auto-tune step) is never a failed start of the drawing trial or of the page-accessibility choice
+        try { val p = app.kestrel.browser.data.Prefs.get(ctx); p.drawTrialStart = 0L; p.a11yStart = 0L } catch (e: Exception) { /* the restart itself matters more */ }
         postFallback(ctx, target, who)
         val i = Intent(ctx, RestartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra("target", target).putExtra("pid", Process.myPid())
         ctx.startActivity(i)

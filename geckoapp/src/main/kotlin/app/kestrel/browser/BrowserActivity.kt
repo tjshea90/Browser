@@ -771,6 +771,7 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
+        else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
         watchScreenReader(false); ScrollBoost.stop()       // YL2: no helper thread while the app is away
         current?.session?.setActive(false) // stops rendering and throttles the page: saves battery and mobile data
         silenceStraysSoon() // SND1
@@ -3022,6 +3023,7 @@ open class BrowserActivity : Activity(), DockListener {
         override fun restartWaiting() = GeckoPrefs.changedSinceStart(prefs)   // VF2e-1
         override fun restartNow() {   // VF2d-4c: the person's own button; the trampoline kills this process (the keep-ready hold with it), then opens the browser again
             Health.log("life", "restart-now", "asked in Settings (a setting that is read once per process)")
+            endStartMarks("the person restarted Kestrel from Settings")      // VF2h: a restart on purpose, within seconds of the start or not, is not a failed start
             flushCounters(); saveSessionNow()
             current?.takeIf { !it.isPrivateTab }?.session?.let { try { it.flushSessionState(); flushStateWanted = true } catch (e: Throwable) { /* the periodic state is what there is */ } }
             Toast.makeText(this@BrowserActivity, "Restarting Kestrel...", Toast.LENGTH_SHORT).show()
@@ -3482,8 +3484,21 @@ open class BrowserActivity : Activity(), DockListener {
     private fun drawTrialSteadyNow(why: String) {
         drawTrialSteady?.let { Io.main.removeCallbacks(it) }
         drawTrialSteady = null
-        if (prefs.drawTrialStart != 0L) { prefs.drawTrialStart = 0L; Health.log("engine", "draw-trial", "steady: " + app.kestrel.core.gfx.DrawTrial.label(prefs.drawTrial) + " " + why) }
+        if (prefs.drawTrialStart != 0L) { prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L; Health.log("engine", "draw-trial", "steady: " + app.kestrel.core.gfx.DrawTrial.label(prefs.drawTrial) + " " + why) }
         if (prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L; Health.log("engine", "a11y", "steady: the engine ran with its accessibility off and $why") }
+    }
+
+    /**
+     * VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode instead of the graphics chip mode"): the uploads showed the cause. The start marks (the hardware drawing trial's and the
+     * page-accessibility one) were taken away only after a first PAGE picture, so a start that ended in an ordinary way before that (the app left on its Home screen, or restarted from Settings within seconds)
+     * looked like a failed start, and the next start switched the graphics chip off. An ordinary end is not a failure: the process was still alive and answering when the person left. A hard death in front
+     * (a driver or app crash, no onStop) still leaves the marks, and two of those in a row end the trial (core DrawTrial.atStart). The counts are left alone: the next start finds no mark and begins at 0.
+     */
+    internal fun endStartMarks(why: String) {
+        drawTrialSteady?.let { Io.main.removeCallbacks(it) }
+        drawTrialSteady = null
+        if (prefs.drawTrialStart != 0L) { prefs.drawTrialStart = 0L; Health.log("engine", "draw-trial", "not counted as a failed start: $why") }
+        if (prefs.a11yStart != 0L) { prefs.a11yStart = 0L; Health.log("engine", "a11y", "not counted as a failed start: $why") }
     }
 
     internal fun sessionGone(tab: Tab, crashed: Boolean) {
