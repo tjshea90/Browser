@@ -1,6 +1,5 @@
 package app.kestrel.browser.data
 
-import android.content.Context
 import app.kestrel.core.gfx.DrawGuard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +15,8 @@ import org.robolectric.annotation.Config
 class DrawDefaultTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val p get() = Prefs.get(app)
-    private fun raw() = app.getSharedPreferences("kestrel", Context.MODE_PRIVATE)
+    // Prefs is a process-wide singleton that keeps the SharedPreferences of the first application a test run created: the test edits the very object it reads from
+    private fun raw(): android.content.SharedPreferences = Prefs::class.java.getDeclaredField("sp").also { it.isAccessible = true }.get(p) as android.content.SharedPreferences
 
     @Test fun aFreshInstallDrawsWithTheGraphicsChipWithTheFixes() {
         raw().edit().clear().commit()
