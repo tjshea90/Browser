@@ -35,6 +35,8 @@ class PictureSurface(
     private val modeReset: () -> Unit,
     private val log: (String) -> Unit,
 ) {
+    private companion object { val sharedEven = EvenRelease() }
+
     /** the window of the SurfaceView while it has one (main thread); the own renderer draws into it */
     private var window: Surface? = null
     private val windowCallback = object : SurfaceHolder.Callback {
@@ -51,10 +53,12 @@ class PictureSurface(
     /** the own renderer is the film's output now (read on the player's thread by the codec factory) */
     @Volatile var own = false
         private set
-    private var gl: GlPicture? = null
+    /** (main thread; read by the codec factory on the player's thread) */
+    @Volatile private var gl: GlPicture? = null
     private var glBroken = false
     private var player: ExoPlayer? = null
-    private val even = EvenRelease()
+    // (one for the whole process, like YT Lite: it owns a thread that starts only when a fast film is first paced and is never needed twice)
+    private val even get() = sharedEven
 
     private fun make(texture: Boolean): View =
         if (texture) TextureView(parent.context)
