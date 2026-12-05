@@ -977,6 +977,21 @@ class OwnerRulesTest {
         assertTrue("the digest compares page loads with and without the trial", source("tools/diag_digest.py").contains("'draw_trial'") && source("tools/diag_digest.py").contains("hardware trial"))
     }
 
+    /** VF2k (owner 2026-12-05: "it keeps showing i have 1 accessibility service on"): the label of an accessibility service is the owner's own data: on the Settings screen only, never in a log line, an upload or a file. */
+    @Test fun vf2kAccessibilityServiceNamesStayOnTheSettingsScreen() {
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) for ((path, code) in codeUnder(dir)) {
+            if (path.endsWith("A11yState.kt") || path.endsWith("SettingsView.kt")) continue
+            assertFalse("$path asks for the service names: only the Settings screen may", code.contains("A11yState.names(") || code.contains("PageA11y.servicesNote("))
+        }
+        val state = source("app/src/main/kotlin/app/kestrel/browser/diag/A11yState.kt")
+        assertFalse("the diagnostics line and the engine decision never see a name", body(state, "fun logLine(ctx: Context, mode: Int)").contains("cachedNames") || body(state, "fun logLine(ctx: Context, mode: Int)").contains("names("))
+        val core = source("core/src/main/kotlin/app/kestrel/core/a11y/PageA11y.kt")
+        assertFalse("healthText (the diagnostics line) takes no names", body(core, "fun healthText(").contains("names"))
+        val settings = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("the Settings screen shows the sentence and a way to Android's own switch", settings.contains("PageA11y.servicesNote(a11ySnap, app.kestrel.browser.diag.A11yState.names(ctx)") && settings.contains("Settings.ACTION_ACCESSIBILITY_SETTINGS"))
+        assertTrue("a change of the choice is a start-only change: the restart bar knows it", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt").contains("\"Page accessibility\" to p.a11yMode.toString()"))
+    }
+
     /**
      * VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode instead of the graphics chip mode, even though graphics says it is the default mode"): the uploads of that day showed the cause.
      * The start mark of the drawing trial was taken away only after a first PAGE picture, so a start that ended in an ordinary way before that (left on the Home screen, restarted from Settings) read as a failed start
