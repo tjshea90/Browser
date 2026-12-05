@@ -238,3 +238,17 @@ test('PERF17d: a full-page bot check ("Just a moment") is marked ch=1 with the t
   const d = await run('Attention Required! | Cloudflare', '<p>blocked</p>');
   assert.equal(d.ch, 1);
 });
+
+test('VF2i: the report says whether THIS page carries the Lighter motion style that content.js adds (1), or not (0)', async () => {
+  const withStyle = await open(async () => false, { grace: 250, cap: 3000 });
+  await withStyle.page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.setAttribute('data-kestrel', 'lm'); st.textContent = '*{transition-duration:1ms!important}'; document.documentElement.appendChild(st); }); });
+  await withStyle.page.goto('https://site.example/');
+  await until(() => reports(withStyle.got).length === 1, 'the report with the style');
+  assert.equal(reports(withStyle.got)[0].lk, 1, 'the page has the style');
+  await withStyle.context.close();
+  const plain = await open(async () => false, { grace: 250, cap: 3000 });
+  await plain.page.goto('https://site.example/');
+  await until(() => reports(plain.got).length === 1, 'the report without the style');
+  assert.equal(reports(plain.got)[0].lk, 0, 'the page has no style');
+  await plain.context.close();
+});

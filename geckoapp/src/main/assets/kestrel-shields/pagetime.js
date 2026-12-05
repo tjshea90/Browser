@@ -197,6 +197,8 @@
       return -1;
     }
     function count(sel) { try { return document.getElementsByTagName(sel).length; } catch (e) { return 0; } }
+    // VF2i (owner 2026-12-05: how to A/B Lighter motion): content.js puts <style data-kestrel="lm"> into a page only when the Settings switch is on; this says whether THIS page carries it (1/0, -1 = could not look)
+    function lighterMotionApplied() { try { return document.querySelector('style[data-kestrel="lm"]') ? 1 : 0; } catch (e) { return -1; } }
     function navType(n) { var t = n && n.type; return t === 'reload' ? 1 : t === 'back_forward' ? 2 : t === 'prerender' ? 3 : 0; }
 
     function report(partial) {

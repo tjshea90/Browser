@@ -2806,7 +2806,7 @@ open class BrowserActivity : Activity(), DockListener {
                 " cpuP=" + cpuP + " cpuT=" + cpuT + " tabs=" + tabs.count { !it.isPrivateTab } + " live=" + tabs.count { it.session != null && !it.isPrivateTab }
             val fmA = m.optJSONArray("fm")
             val fm = if (fmA != null && fmA.length() == 4) listOf(fmA.optLong(0, 0L), fmA.optLong(1, 0L), fmA.optLong(2, 0L), fmA.optLong(3, 0L)) else null
-            Health.log("page", "timing", app.kestrel.core.livediag.PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt("ch", 0), m.optLong("chs", -1L)))
+            Health.log("page", "timing", app.kestrel.core.livediag.PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt("ch", 0), m.optLong("chs", -1L), m.optInt("lk", -1)))
         }
     }
 
