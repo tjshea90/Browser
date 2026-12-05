@@ -37,11 +37,31 @@ class DrawTrialTest {
         assertFalse(DrawTrial.softwareDrawing(false, 0))
     }
 
-    @Test fun aStartThatNeverSteadiedEndsTheTrial() {
-        assertTrue(DrawTrial.startFailed(1, 1_000L))
-        assertTrue(DrawTrial.startFailed(2, 5L))
-        assertFalse(DrawTrial.startFailed(1, 0L))       // the last start was good (mark taken away)
-        assertFalse(DrawTrial.startFailed(0, 1_000L))   // no trial, nothing to end
+    @Test fun oneStartThatLeftItsMarkNeverEndsTheTrialButTwoInARowDo() {
+        // VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode"): the old rule ended the trial after ONE start that did not settle
+        val first = DrawTrial.atStart(1, markLeft = true, fails = 0)
+        assertFalse("one start that ended early is not a failed driver", first.switchOff)
+        assertEquals(1, first.fails)
+        val second = DrawTrial.atStart(1, markLeft = true, fails = first.fails)
+        assertTrue("two in a row are", second.switchOff)
+        assertEquals("the count starts again once it has acted", 0, second.fails)
+        assertEquals("GIVE_UP_AFTER is the number the rule uses", 2, DrawTrial.GIVE_UP_AFTER)
+    }
+
+    @Test fun aCleanEndingBetweenTwoEarlyEndsResetsTheCount() {
+        var fails = DrawTrial.atStart(1, markLeft = true, fails = 0).fails       // start 1 ended hard
+        fails = DrawTrial.atStart(1, markLeft = false, fails = fails).fails      // start 2 found no mark: start 1 had ended in an ordinary way, or steadied
+        assertEquals(0, fails)
+        val third = DrawTrial.atStart(1, markLeft = true, fails = fails)         // start 3 found the mark of start 2
+        assertFalse("a single hard end after clean ones does not end the trial", third.switchOff)
+        assertEquals(1, third.fails)
+    }
+
+    @Test fun noTrialMeansNothingToEndAndNothingToCount() {
+        val p = DrawTrial.atStart(0, markLeft = true, fails = 5)
+        assertFalse(p.switchOff); assertEquals(0, p.fails)
+        assertFalse(DrawTrial.atStart(1, markLeft = false, fails = 9).switchOff)       // a stale count never ends it without a mark
+        assertEquals(1, DrawTrial.atStart(2, markLeft = true, fails = -7).fails)      // a wild saved count counts as none
     }
 
     @Test fun anEarlyCrashEndsTheTrialButALateOneDoesNot() {
