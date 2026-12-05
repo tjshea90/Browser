@@ -103,6 +103,8 @@ class Prefs private constructor(ctx: Context) {
     /** VF2f-1 (owner 2026-12-05: "Make the graphics card the default"): with nothing saved the graphics chip with the fixes (trial 1) is the mode, not the plain chip that the start used to move away from. An older install that saved the processor choice (lab_soft on) but no trial number keeps the processor. */
     var drawTrial: Int get() = (if (sp.contains("draw_trial")) sp.getInt("draw_trial", 0) else if (sp.getBoolean("lab_soft", false)) 0 else 1).coerceIn(0, 1); set(v) = put("draw_trial", v.coerceIn(0, 1))   // trial 2 was measured on the tablet (3.5x the processor time, WebGL broken) and is gone; a saved 2 reads as 1
     var drawTrialStart: Long get() = sp.getLong("draw_trial_start", 0L); set(v) = put("draw_trial_start", v)
+    /** VF2h: the starts in a row that left [drawTrialStart] (core DrawTrial.atStart: two switch the trial off). Taken to 0 by a steady start, an ordinary leave, a restart and a choice in Settings. */
+    var drawTrialFails: Long get() = sp.getLong("draw_trial_fails", 0L); set(v) = put("draw_trial_fails", v)
     var drawTrialWhy: String get() = sp.getString("draw_trial_why", "") ?: ""; set(v) = put("draw_trial_why", v)
     /** GL2b (core DrawGuard): the sentence Settings shows when Kestrel itself changed how pages are drawn (left the plain graphics-chip mode, fell back to the processor after reports). Empty = nothing changed by itself. */
     var drawNote: String get() = sp.getString("draw_note", "") ?: ""; set(v) = put("draw_note", v)
