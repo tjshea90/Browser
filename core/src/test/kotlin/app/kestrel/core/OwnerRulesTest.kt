@@ -1328,4 +1328,18 @@ class OwnerRulesTest {
         val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
         assertTrue("the switch is in Settings and says it is an experiment", ui.contains("toggle(\"Lighter motion (experiment)\"") && ui.contains("prefs.lightMotion = it"))
     }
+
+    // DX1b (owner 2026-12-06: "see if anything can be improved or made faster"): Google results are 29 % of the page loads; the lighter "Web" view is an OPT-IN experiment, never a silent change to the owner's Google search.
+    @Test fun lighterGoogleResultsAreAnOffByDefaultSwitchThatOnlyTouchesTheGoogleTemplate() {
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("off by default", prefs.contains("var googleLite: Boolean get() = bool(\"google_lite\", false)"))
+        assertTrue("the search template is the ONE place the rule is applied, through the pure core rule", prefs.contains("app.kestrel.core.url.SearchLite.template(it.id, it.template, googleLite)"))
+        assertTrue("the engine list is unchanged: Google stays the first and default engine", prefs.contains("SearchEngine(\"google\", \"Google\", \"https://www.google.com/search?q=%s\")"))
+        val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("the switch is in Settings > Search and says it is an experiment", ui.contains("toggle(\"Lighter Google results (experiment)\"") && ui.contains("prefs.googleLite = it"))
+        val rule = source("core/src/main/kotlin/app/kestrel/core/url/SearchLite.kt")
+        assertTrue("only the Google engine is ever changed", rule.contains("if (!on || engineId != \"google\") return template"))
+        val digest = source("tools/diag_digest.py")
+        assertTrue("the digest A/B watches the switch", digest.contains("'google_lite'"))
+    }
 }
