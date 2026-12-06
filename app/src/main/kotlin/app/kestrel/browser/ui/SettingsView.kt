@@ -114,6 +114,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         titles.clear()
         section("Search") {
             choice("Search engine", Prefs.ENGINES.map { it.name }, Prefs.ENGINES.indexOfFirst { it.id == prefs.searchId }.coerceAtLeast(0)) { prefs.searchId = Prefs.ENGINES[it].id }
+            toggle("Lighter Google results (experiment)", "Off (default): Google's usual results page. On: Google's \"Web\" view (links only: no AI overview, answer boxes or carousels), a much lighter page for this tablet. Only Google, only searches you type here. Try it for a day, then Send now in Live diagnostics: the numbers say if it helps.", prefs.googleLite) { prefs.googleLite = it }
         }
 
         section("Privacy & security (defaults for every site)") {
