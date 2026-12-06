@@ -1,21 +1,22 @@
-# CHECKPOINT 4893 — read me first, then TASKS.md
+# CHECKPOINT 4894 — read me first, then TASKS.md
 
-**Written:** 2026-12-05T16:02:53Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `af28d153` (this checkpoint is the commit after it)
+**Written:** 2026-12-06T19:22:49Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-5f72d186-c5h7wz` · **builds on:** `46a35b7b` (this checkpoint is the commit after it)
 
 ## Just done
-alpha139 released and recorded (run 47537814164 green, tag kestrel-g-v0.3.0-alpha139, APK + sha256 + dm attached); VF2k ticked
+DX1 written into TASKS.md (owner: look at the latest diagnostics, improve / make faster); digest read once (93 uploads, newest 2026-12-06T19:14Z alpha139)
 
 ## Do this next
-1) owner answer sent. 2) WAIT for the owner: alpha139 look at Settings > Page accessibility (which service name), alpha136 restart test, then VF2l Calmer redrawing A/B (4-6 runs, Restart Kestrel now between, Measure scrolling OFF; read with tools/profile_ab.py --setting lab_fps30 <dir>). 3) then VF2j-3 decide whether to delete Lighter motion.
+DX1a: read research/DIAG: claude.ai first paint, lab_bytecode A/B (claude.ai fcp 13.9 s -> 1.7 s on 7 loads), Back place missed 20/31, 61 s cold start in newest file, reload loop; write research/DIAG_2026-12-06.md; then DX1b fix
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  156db016 ckpt 4893: alpha139 released and recorded (run 47537814164 green, tag kestrel-g-v0.3.0-
   a12a3255 ckpt 4892: alpha139 (code 240) shipped to the gates, workflow dispatched ONCE: run 4753
   f20b625b ckpt 4891: gated kestrel-g-v0.3.0-alpha139 (gecko code 240) and pushed it: handoff self
   aacaef24 ckpt 4890: VF2k code written (not yet green): PageA11y.servicesNote + settingsNote word
@@ -25,8 +26,4 @@ alpha139 released and recorded (run 47537814164 green, tag kestrel-g-v0.3.0-alph
   5493c79f ckpt 4886: alpha138 gates green and the workflow DISPATCHED ONCE: run 47501514546 (andr
   2080889d ckpt 4885: gated kestrel-g-v0.3.0-alpha138 (gecko code 239) and pushed it: handoff self
   98733a1e ckpt 4884: alpha138 code done and committed (lk= marker end to end: pagetime.js, backgr
-  60354e07 ckpt 4883: alpha137 SHIPPED and recorded: run 47491586775 green, Release kestrel-g-v0.3
 ```
-
-(1 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)
