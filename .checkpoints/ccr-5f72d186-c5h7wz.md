@@ -1,13 +1,13 @@
-# CHECKPOINT 4894 — read me first, then TASKS.md
+# CHECKPOINT 4895 — read me first, then TASKS.md
 
-**Written:** 2026-12-06T19:22:49Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-5f72d186-c5h7wz` · **builds on:** `46a35b7b` (this checkpoint is the commit after it)
+**Written:** 2026-12-06T19:32:14Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-5f72d186-c5h7wz` · **builds on:** `7d9a90b2` (this checkpoint is the commit after it)
 
 ## Just done
-DX1 written into TASKS.md (owner: look at the latest diagnostics, improve / make faster); digest read once (93 uploads, newest 2026-12-06T19:14Z alpha139)
+DX1a done: research/DIAG_2026-12-06.md written (Google results = 29% of loads, ~10 s page-thread work after a 0.7 s paint, no setting moves it; claude.ai bytecode A/B is a site change; Back 'place missed' on kept pages is a lagging record)
 
 ## Do this next
-DX1a: read research/DIAG: claude.ai first paint, lab_bytecode A/B (claude.ai fcp 13.9 s -> 1.7 s on 7 loads), Back place missed 20/31, 61 s cold start in newest file, reload loop; write research/DIAG_2026-12-06.md; then DX1b fix
+DX1b-1: add core/.../url/SearchLite.kt + SearchLiteTest, Prefs.googleLite (bool google_lite default false) used in Prefs.searchTemplate (Prefs.kt line 24), SettingsView row after the Search engine choice (SettingsView.kt line 116), BackupManager Spec, OwnerRulesTest guard; then DX1b-2 digest, then DX1b-3 ship alpha140
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ DX1a: read research/DIAG: claude.ai first paint, lab_bytecode A/B (claude.ai fcp
 
 ## Last ten checkpoints
 ```
+  a0a349c2 ckpt 4894: DX1 written into TASKS.md (owner: look at the latest diagnostics, improve / 
   156db016 ckpt 4893: alpha139 released and recorded (run 47537814164 green, tag kestrel-g-v0.3.0-
   a12a3255 ckpt 4892: alpha139 (code 240) shipped to the gates, workflow dispatched ONCE: run 4753
   f20b625b ckpt 4891: gated kestrel-g-v0.3.0-alpha139 (gecko code 240) and pushed it: handoff self
@@ -25,5 +26,7 @@ DX1a: read research/DIAG: claude.ai first paint, lab_bytecode A/B (claude.ai fcp
   309a016c ckpt 4887: alpha138 SHIPPED and recorded: run 47501514546 green (check, test-js, test-j
   5493c79f ckpt 4886: alpha138 gates green and the workflow DISPATCHED ONCE: run 47501514546 (andr
   2080889d ckpt 4885: gated kestrel-g-v0.3.0-alpha138 (gecko code 239) and pushed it: handoff self
-  98733a1e ckpt 4884: alpha138 code done and committed (lk= marker end to end: pagetime.js, backgr
 ```
+
+(3 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
