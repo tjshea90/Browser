@@ -1064,7 +1064,7 @@ def tab_analysis(batches):
 
 def setting_ab(batches):
     """PERF14: the uploads carry the owner's changed settings AND the pages' own load timing, so a setting can be judged by the numbers instead of by feel: for each watched setting, per site with at least 2 timed loads on each side, the median first contentful paint and load time with the setting ON against OFF (a setting that was never changed counts as OFF)."""
-    WATCH = ['lab_soft', 'draw_trial', 'lab_fps30', 'lab_draw', 'lab_dither', 'lab_bytecode', 'lab_gcpar', 'hold_false_trims', 'limit_clips', 'lazy_start', 'scroll_feel', 'lab_font', 'tabs_kept', 'instant_back', 'a11y_engine', 'a11y_mode', 'lab_boost']
+    WATCH = ['lab_soft', 'draw_trial', 'lab_fps30', 'lab_draw', 'lab_dither', 'lab_bytecode', 'lab_gcpar', 'hold_false_trims', 'limit_clips', 'lazy_start', 'scroll_feel', 'lab_font', 'tabs_kept', 'instant_back', 'a11y_engine', 'a11y_mode', 'lab_boost', 'google_lite']
     import statistics
     rows = []
     for b in batches:
@@ -1100,10 +1100,13 @@ def setting_ab(batches):
                 def med(side, k):
                     xs = [int(x[k]) for x in d[side] if k in x and int(x[k]) >= 0]
                     return statistics.median(xs) if xs else None
-                lines.append('    %-26s fcp %s -> %s | load %s -> %s  (%d / %d loads)' % (host[:26], med(base, 'fcp'), med(v, 'fcp'), med(base, 'load'), med(v, 'load'), len(d[base]), len(d[v])))
+                rq0, rq1 = med(base, 'rn'), med(v, 'rn')
+                # DX1: a SITE that changed between the two sides (claude.ai went from ~1,100 requests a load to ~250 in one week) looks like a setting effect; the requests per load say so.
+                site = ('  <- the SITE changed (requests %s -> %s a load), not the setting' % (int(rq0), int(rq1))) if rq0 and rq1 and max(rq0, rq1) >= 2 * min(rq0, rq1) and max(rq0, rq1) >= 50 else ''
+                lines.append('    %-26s fcp %s -> %s | load %s -> %s | requests %s -> %s  (%d / %d loads)%s' % (host[:26], med(base, 'fcp'), med(v, 'fcp'), med(base, 'load'), med(v, 'load'), rq0 if rq0 is None else int(rq0), rq1 if rq1 is None else int(rq1), len(d[base]), len(d[v]), site))
             if lines:
                 shown += 1
-                sig = tuple(tuple(sorted(l.split('(')[-1].replace(' loads)', '').split(' / '))) for l in lines)   # (the same loads, either way round)
+                sig = tuple(tuple(sorted(l.split('  <- the SITE')[0].split('(')[-1].replace(' loads)', '').split(' / '))) for l in lines)   # (the same loads, either way round)
                 if sig in seen_split:
                     print('  %s: %s -> %s  (the same loads as %s: these settings were changed together, so the numbers cannot tell them apart)' % (key, base, v, seen_split[sig]))
                     continue
