@@ -130,6 +130,7 @@ object StorageTidy {
             add("stopped downloads", sweepStoppedDownloads())
             add("engine files", pruneEngineFiles(app)) // also while the engine runs: Android itself trims cache folders under a running app, and the engine copes with an entry that has vanished
             add("engine cache", StorageInfo.purgeDoomedCache(app))
+            StorageInfo.readMap(app) // ST1c: where the bytes are now, for Diagnostics and the live diagnostics (after the sweeps, so it shows what is left)
             val total = parts.values.sum()
             val text = (if (after) "after an update, " else "") +
                 (if (parts.isEmpty() && sessions == 0) "nothing to remove" else "freed " + UpdateLogic.formatSize(total) +
