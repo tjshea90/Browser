@@ -227,7 +227,7 @@ object GeckoEngine {
                 done()
             }, { e -> prefReadback2 = "Engine scroll/network prefs: read failed ($e)"; done() })
         } catch (e: Exception) { prefReadback2 = "Engine scroll/network prefs: unavailable ($e)"; done() }
-        val names = listOf("kestrel.config.version", "media.av1.enabled", "dom.ipc.processCount", "ui.prefersReducedMotion", "network.prefetch-next",
+        val names = listOf("kestrel.config.version", "media.av1.enabled", "dom.ipc.processCount", "pdfjs.disabled", "ui.prefersReducedMotion", "network.prefetch-next",
             "image.mem.surfacecache.size_factor", "image.mem.surfacecache.discard_factor", "image.mem.surfacecache.min_expiration_ms", "browser.cache.disk.capacity", "browser.cache.disk.smart_size.enabled", "dom.push.enabled", "security.webauth.webauthn",
             "apz.y_skate_size_multiplier", "apz.y_stationary_size_multiplier", "apz.content_response_timeout", "apz.max_velocity_inches_per_ms",
             "javascript.options.gc_on_memory_pressure", "layers.gpu-process.enabled", "gfx.webrender.software",
@@ -351,6 +351,9 @@ object GeckoEngine {
         triInt("media.preload.default", if (prefs.videoPressToPlay) 1 else null)
         triInt("media.preload.auto", if (prefs.videoPressToPlay) 1 else null)
         tri("media.hevc.enabled", d.hevc)
+        // PDF1: the engine opens a PDF in its own viewer (pdf.js) unless `pdfjs.disabled` is true; then (on Android there is no embed fallback: pdfjs.sys.mjs StreamConverterFactory throws) the response goes to
+        // onExternalResponse and the download manager, which is what Chrome and Brave on Android do. Default = download; the Settings switch clears the pref (the engine's own "viewer on").
+        tri("pdfjs.disabled", if (prefs.pdfInPage) null else true)
         if (prefs.calmPages) {
             pref("ui.prefersReducedMotion") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("ui.prefersReducedMotion", 1, u) }
             pref("image.animation_mode") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("image.animation_mode", "once", u) }

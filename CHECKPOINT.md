@@ -1,29 +1,29 @@
-# CHECKPOINT 4826 — read me first, then TASKS.md
+# CHECKPOINT 4840 — read me first, then TASKS.md
 
-**Written:** 2026-12-04T03:15:45Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-08246583-9xx85y` · **builds on:** `8b84374d2` (this checkpoint is the commit after it)
+**Written:** 2026-12-04T18:47:15Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-64bbd721-9w944a` · **builds on:** `1dbc52aa` (this checkpoint is the commit after it)
 
 ## Just done
-alpha127 RELEASED and RECORDED: android.yml run #329 id 47255678370 green, Release kestrel-g-v0.3.0-alpha127 (APK 100,854,665 B) https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha127, BUILDLOG line written; KH1a/b/c ticked
+alpha130 RELEASED + recorded (https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha130): VF1a/b/d shipped, NOT run on tablet
 
 ## Do this next
-KH1d WAITING ON the owner (tablet): install alpha127, press the Back-to-custom tile with Kestrel open and a page loaded; the notification should be gone a few seconds after; if it still shows, send a tablet report right after the tile. Until then Settings > Appearance > Keep the page ready when I leave > Off. Nothing else Claude-owned here. The launcher session answers Tj (Q1 per app, Q2).
+Owner steps open: (1) PDF1 retry Apex download on alpha128+ then Send now -> python3 -B -I tools/diag_digest.py, look for the 'download handed' line; (2) TV1c compare Picture of Kestrels own player choices on 24/30 fps and 60 fps films (alpha129+), Send now; if 30 fps stutters set core VideoPicture MAX_SHARP_FPS to 25.5; (3) VF1c: owner reproduces the lag on the site and presses Send now, then digest the sensitive-site rows (no profile for sensitive sites); (4) VF1 check on alpha130: embedded players stay in page after pause/play, no unprompted full screen; if a frame box sits off read inline|not-placed and placed lines in the digest. Nothing else queued; no heartbeat exists.
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
-  c2434b499 ckpt 4825: KH1c: alpha127 (gecko code 228) gated by ship.sh (handoff self-test, :core:
-  66ba7dd23 ckpt 4824: gated kestrel-g-v0.3.0-alpha127 (gecko code 228) and pushed it: handoff sel
-  0e4495f0b ckpt 4823: pre-ship: alpha127: the notification that keeps your page ready now goes aw
-  93ec0f42e ckpt 4822: KH1 written in the owner's words (launcher message 2026-12-04: Kestrel's ke
-  6435dacfa ckpt 4821: AX1 done: browser alpha126 shipped and recorded, call overlay v0.2.212 rele
-  e55683ebf ckpt 4820: alpha126 SHIPPED: run 47202017256 green, Release kestrel-g-v0.3.0-alpha126 
-  d711e2446 ckpt 4819: gated kestrel-g-v0.3.0-alpha126 (gecko code 227) and pushed it: handoff sel
-  8dd8609bb ckpt 4818: AX1c coded and tested: PageA11y Automatic keeps the engine off unless a scr
-  0acfd2fcc ckpt 4817: AX1a done: claim table research/A11Y_REVIEWS_2026-12-03.md written and chec
-  33b2cef7e ckpt 4816: AX1 written into TASKS.md in the owner's words (five other-AI reviews of th
+  b092a3ad ckpt 4839: alpha130 gated+pushed; android.yml dispatched ONCE: run 47398497047 - DO NOT
+  ffb07490 ckpt 4838: gated kestrel-g-v0.3.0-alpha130 (gecko code 231) and pushed it: handoff self
+  f2e65a59 ckpt 4837: pre-ship: alpha130: web videos stay inside the website until YOU press full 
+  c1d7c17a ckpt 4836: alpha129 RELEASED+recorded (https://github.com/tjshea90/Browser/releases/tag
+  ca3d4550 ckpt 4835: VF1a/b code done: VideoFlow.start never launches the full-screen own player 
+  fb70a054 ckpt 4834: VF1 recorded in TASKS (owner msg after alpha129 dispatch): pause->play opens
+  3f1ddce6 ckpt 4833: alpha129 (TV1 picture choice) gated+pushed; android.yml dispatched ONCE: run
+  66b20da3 ckpt 4832: gated kestrel-g-v0.3.0-alpha129 (gecko code 230) and pushed it: handoff self
+  7e873640 ckpt 4831: pre-ship: alpha129: Kestrel own video player can now use the sharper picture
+  31aaa342 ckpt 4830: alpha128 gated+pushed; android.yml dispatched ONCE: run 47385728743 (gecko, 
 ```

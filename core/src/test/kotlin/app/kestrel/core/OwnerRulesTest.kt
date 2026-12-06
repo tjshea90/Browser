@@ -505,16 +505,16 @@ class OwnerRulesTest {
         val gate = source(shields + "gate-main.js"); val content = source(shields + "content.js"); val bg = source(shields + "background.js")
         val box = source("core/src/main/kotlin/app/kestrel/core/media/InlineBox.kt")
         assertTrue("the film starts inside the page ONLY through the hand-over, after the person's tap (the press check comes first), never for a playlist that came late or a page that went full screen",
-            flow.indexOf("a.inline.start(") > flow.indexOf("if (!pressed) return decline(") && flow.contains("why != WebHandOver.Why.LATE && why != WebHandOver.Why.FULLSCREEN"))
+            flow.indexOf("a.inline.start(") > flow.indexOf("if (!pressed) return decline(") && flow.contains("if (inlineOnly && why != WebHandOver.Why.LATE) geometry?.let") && flow.contains("val inlineOnly = a.prefs.webInline && why != WebHandOver.Why.FULLSCREEN"))   // VF1: the same rule, now also the only way the inline player is reached
         assertTrue("the person's setting decides: Settings > Play web videos inside the page, on by default, saved with the backup",
             source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("bool(\"web_inline\", true)") && source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("Play web videos inside the page")
-                && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"web_inline\", T.BOOL)") && flow.contains("a.prefs.webInline && geometry != null"))
+                && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"web_inline\", T.BOOL)") && flow.contains("val inlineOnly = a.prefs.webInline && why"))
         assertTrue("the page's box comes from the gate and is checked twice (the content script's ranges, the background page's top-frame flag); a box in a frame, under a fixed or sticky ancestor or in a scroller of its own is never placed",
             gate.contains("function geomOf(el)") && gate.contains("cs.position === 'fixed' || cs.position === 'sticky'") && content.contains("function geo(a)") && bg.contains("tp: sender.frameId === 0 ? 1 : 0") && flow.contains("m.optInt(\"tp\") != 1") && box.contains("!p.follows"))
         assertTrue("the overlay follows the page by the engine's compositor (CompositorScrollDelegate), never by a message of the page's script (a busy page would lag)",
             host.contains("GeckoSession.CompositorScrollDelegate") && host.contains("InlineBox.Track(") && !host.contains("pageScrolled") && !view.contains("runtime.sendMessage"))
         assertTrue("the picture is a media-overlay SurfaceView (above the engine's own surface, below the window's views) and never stretched",
-            view.contains("setZOrderMediaOverlay(true)") && view.contains("InlineBox.letterbox(") && view.contains("a point until the shape of the picture is known"))
+            view.contains("PictureSurface(this, true,") && source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt").contains("setZOrderMediaOverlay(true)") && view.contains("InlineBox.letterbox(") && view.contains("a point until the shape of the picture is known"))
         assertTrue("a drag or a second finger that starts on the picture goes to the page (it scrolls or zooms as if nothing lay over it); a short tap is the controls'",
             view.contains("private fun startPass()") && view.contains("ACTION_POINTER_DOWN -> if (!passing) startPass()") && host.contains("engine.dispatchTouchEvent(c)") && view.contains("model.onTap("))
         for (why in listOf("inline.backPressed()", "inline.stop(\"the app was left\")", "inline.stop(\"the screen turned\")", "inline.stop(\"another page is in front\")", "inline.stop(\"the page changed\")", "inline.stop(\"the tab list opened\")", "inline.stop(\"the page went full screen\")", "inline.stop(\"closing\")"))
@@ -685,7 +685,7 @@ class OwnerRulesTest {
     /** PERF5b (owner 2026-11-22: "with the kestrel player running it there is no video quality selection at all"): a site that gives one list per quality (pornhub) gets a quality list in Kestrel's player, in both screens. */
     @Test fun perf5bKestrelsPlayerOffersTheOtherQualitiesOfTheSameFilm() {
         val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
-        assertTrue("the hand-over, the inline player and the sheet's play all pass the film's other lists", flow.contains("private fun siblingsOf(tab: Tab, url: String)") && flow.contains("a.inline.start(tab, d.url, headers, startMs, geometry, box, alts)") && flow.contains("fromPage = true, alts = alts)") && flow.contains("siblingsOf(tab, target.url)"))
+        assertTrue("the hand-over, the inline player and the sheet's play all pass the film's other lists", flow.contains("private fun siblingsOf(tab: Tab, url: String)") && flow.contains("a.inline.start(tab, d.url, headers, startMs, placed.first, placed.second, alts)") && flow.contains("fromPage = true, alts = alts)") && flow.contains("siblingsOf(tab, target.url)"))
         val pq = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerQuality.kt")
         assertTrue("the quality button shows for several lists, the rows are Automatic + one per quality, a pick swaps the list", pq.contains("return distinct >= 2 || alts.size >= 2") && pq.contains("private fun altRows()") && pq.contains("switchTo?.invoke(a)") && pq.contains("SiblingQualities.startFor(alts, capH)"))
         assertTrue("the full-screen screen and the player inside the page start with the quality that fits the cap and swap the source at the same second", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("quality.setAlts(alts, url)") && source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("q.setAlts(alts, url)") && source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt").contains("val newSource: (String) -> MediaSource"))
@@ -1014,6 +1014,46 @@ class OwnerRulesTest {
     }
 
     /** ND1 / KR1 (owner 2026-11-27: "Use the newest diagnostics and improve the browser as much as possible"; research/DIAG_2026-11-27.md): the page stays ready while the app is away, Settings builds only open sections, a restored preview keeps its page. */
+    /** PDF1 (owner 2026-12-04: a statement from a broker's server "just hung" in Kestrel G and downloaded by itself in Brave): a PDF downloads unless the owner asked for the engine's viewer. */
+    @Test fun pdf1APdfDownloadsLikeBraveUnlessTheOwnerAsksForTheViewerInThePage() {
+        val engine = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the engine's PDF viewer is switched off unless Settings says so (pdfjs.disabled true by default, cleared when pdfInPage is on)", engine.contains("tri(\"pdfjs.disabled\", if (prefs.pdfInPage) null else true)"))
+        assertTrue("it is applied at every start and on every Settings change (applyVideo runs from both)", engine.contains("applyVideo(ctx, prefs)") && engine.contains("fun applyPrefs"))
+        assertTrue("Diagnostics reads the pref back, so a wrong name or type shows", engine.contains("\"pdfjs.disabled\", \"ui.prefersReducedMotion\""))
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("default OFF (download)", prefs.contains("var pdfInPage: Boolean get() = bool(\"pdf_in_page\", false)"))
+        assertTrue("the Settings switch exists only in Kestrel G and is in the Downloads section", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").substringAfter("section(\"Downloads\")").substringBefore("section(\"Phone helper").contains("if (app.kestrel.browser.Flavor.hasPdfViewer) toggle(\"Open PDF files in the page\""))
+        val del = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").substringAfter("override fun onExternalResponse").substringBefore("override fun onSlowScript")
+        assertTrue("the hand-over leaves a log line with the site, type and wait (no address) and none for a private tab", del.contains("if (!tab.isPrivateTab) Health.log(\"download\", \"handed\"") && !del.substringAfter("Health.log(\"download\", \"handed\"").substringBefore("\n").contains("address}"))
+    }
+
+    /** VF1 (owner 2026-12-04: a film that plays in the page at the first press opened Kestrel's FULL-SCREEN player at the second play): Kestrel's player never opens full screen by itself while "Play web videos inside the page" is on. */
+    @Test fun vf1KestrelsPlayerNeverOpensFullScreenByItselfWhenItCannotBePlacedInThePage() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val start = flow.substringAfter("private fun start(tab: Tab, why: WebHandOver.Why").substringBefore("/** A page film went full screen in the page and was not handed over before")
+        assertTrue("with the setting on, only a person's full screen (the page film went full screen, the page is full screen) or the setting off may open the full-screen player", start.contains("val inlineOnly = a.prefs.webInline && why != WebHandOver.Why.FULLSCREEN && !a.isFullscreenOf(tab)"))
+        assertTrue("a film that cannot be placed (frame, no box, late playlist) is declined BEFORE the page's media is paused, so the page's own player goes on in the page",
+            start.contains("if (inlineOnly && placed == null) {") && start.indexOf("if (inlineOnly && placed == null) {") < start.indexOf("tab.gecko.mediaSession?.pause()") && start.contains("return decline(tab, \"the film cannot be placed inside the page"))
+        assertTrue("an inline player that fails to start gives the page its film back and declines (no full-screen launch)", start.contains("tab.gecko.mediaSession?.play()") && start.contains("the inline player did not start: the page's own player plays it there"))
+        val launches = Regex("NativePlayerActivity\\.launch\\(").findAll(start).count()
+        assertTrue("exactly one full-screen launch is left in start(), and it comes after the inline-only decline", launches == 1 && start.indexOf("NativePlayerActivity.launch(") > start.indexOf("if (inlineOnly && placed == null) {"))
+        assertFalse("the old 'not-inline ... full-screen player' fallback is gone", start.contains("\"not-inline\""))
+    }
+
+    @Test fun vf1dAFilmInAFrameIsPlacedByTheExtensionJoiningTheFrameBoxWithTheFramesPlaceInTheTopPage() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val page = flow.substringAfter("private fun pageOf(").substringBefore("private fun decline(")
+        assertTrue("the app takes a box from the top document (tp) or one the extension joined for a frame (fb), nothing else", page.contains("m.optInt(\"tp\") != 1 && m.optInt(\"fb\") != 1"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        assertTrue("the background page asks the TOP frame (frameId 0) where the frame's content box is, and only for a frame", bg.contains("sender.frameId !== 0 && o.g") && bg.contains("{ k: 'fbox', u:") && bg.contains("{ frameId: 0 }"))
+        assertTrue("a failed or empty answer leaves no box and no fb: the page's own player plays", bg.contains("o.g = null; o.fb = 0; return ask();") && bg.contains("o.fb = o.g ? 1 : 0;"))
+        assertTrue("the film must lie inside the frame's box", bg.contains("fg[0] + w > t[2] + 2"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        assertTrue("only a frame the top page holds itself is placed, and a frame that scrolls does not follow the page", content.contains("if (window.parent !== window.top) gg = null;") && content.contains("gg[10] = 1"))
+        assertTrue("only the top frame answers fbox, and it answers nothing for a transformed, hidden or ambiguous frame", content.contains("if (window === window.top) {") && content.contains("k !== 'fbox'") && content.contains("resolve({ b: null })") && content.contains("hits === 1 ? hit"))
+        assertFalse("no web page can ask: the answer goes only through the extension channel, never a DOM event", content.substringAfter("m.k !== 'fbox'").substringBefore("the frame's own part").contains("CustomEvent"))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
@@ -1120,13 +1160,17 @@ class OwnerRulesTest {
             val files = codeUnder(dir)
             assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
             for ((path, code) in files) {
-                for (banned in listOf("TextureView", "BACKEND_TEXTURE_VIEW"))
-                    assertFalse("$path uses $banned: a film must stay on a SurfaceView (research/YTLITE_SAME_TABLET_2026-12-03.md section 2: 17 times the window frames on this GPU)", code.contains(banned))
+                // TV1 (owner 2026-12-04: a TextureView is clearly sharper on his tablet): a TextureView exists in ONE file, PictureSurface, which only core's frame-rate rule or the owner's switch can reach; the whole engine view never moves to one
+                if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
+                assertFalse("$path moves the engine view to a TextureView (BACKEND_TEXTURE_VIEW composites every pixel of the whole page twice; the owner's sharpness finding is about films only)", code.contains("BACKEND_TEXTURE_VIEW"))
                 assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
             }
         }
-        assertTrue("the full-screen player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").contains("p.setVideoSurfaceView(surface)"))
-        assertTrue("the inline player draws on a SurfaceView", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").contains("p.setVideoSurfaceView(surface)"))
+        val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
+        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(mode(), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
+        assertTrue("the full-screen player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
+        assertTrue("the inline player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
+        assertTrue("Automatic never gives a TextureView to a film above 30 fps or of unknown rate, and the owner's choice is a setting that defaults to Automatic", source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt").contains("else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
     }
 
     // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
