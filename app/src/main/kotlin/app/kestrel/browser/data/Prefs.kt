@@ -21,7 +21,9 @@ class Prefs private constructor(ctx: Context) {
     var searchId: String
         get() = sp.getString("search", ENGINES[0].id) ?: ENGINES[0].id
         set(v) = put("search", v)
-    val searchTemplate: String get() = (ENGINES.firstOrNull { it.id == searchId } ?: ENGINES[0]).template
+    val searchTemplate: String get() = (ENGINES.firstOrNull { it.id == searchId } ?: ENGINES[0]).let { app.kestrel.core.url.SearchLite.template(it.id, it.template, googleLite) }
+    /** DX1b (research/DIAG_2026-12-06.md): Google's lighter "Web" results view, OFF by default (an experiment the diagnostics' A/B judges). */
+    var googleLite: Boolean get() = bool("google_lite", false); set(v) = put("google_lite", v)
 
     var httpsMode: HttpsPolicy.Mode
         get() = runCatching { HttpsPolicy.Mode.valueOf(sp.getString("https", "STRICT")!!) }.getOrDefault(HttpsPolicy.Mode.STRICT)
