@@ -48,11 +48,23 @@ object DrawTrial {
     /** The CPU-drawing switch counts only while no trial runs. */
     fun softwareDrawing(labSoft: Boolean, trial: Int): Boolean = labSoft && trial <= OFF
 
+    /** VF2h: how many starts in a row may leave the mark before the trial switches itself off (the same number as the page-accessibility guard, core PageA11y.GIVE_UP_AFTER). */
+    const val GIVE_UP_AFTER = 2
+
+    /** What [atStart] decided: [switchOff] = end the trial now (land on the processor), [fails] = the count to keep for the next start. */
+    class StartPlan(val switchOff: Boolean, val fails: Int)
+
     /**
-     * The previous start of this trial never reached a steady picture (the mark taken at its start was still there when the next start began): the drawing path killed the app or hung it.
-     * The trial then switches itself off, so a driver that cannot do it costs the person one failed start, never a browser that will not open.
+     * The safety net of a trial start: a start puts a mark, the engine's first steady picture takes it away, and the app being LEFT or restarted on purpose takes it away too (VF2h). A mark that is still
+     * there at the next start means the process ended while the app was in front and before it settled (the graphics driver killed it or hung it, or the app crashed): [markLeft]. ONE such start is not enough
+     * to switch the choice off (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode"; the old rule switched it off after a single start that ended early, a start on the Home screen
+     * included); [GIVE_UP_AFTER] in a row are: a driver that cannot do it costs the person two failed starts, never a browser that will not open. A start with a clean ending resets the count. [fails] = the count kept by the previous start.
      */
-    fun startFailed(trial: Int, startMark: Long): Boolean = trial > OFF && startMark > 0L
+    fun atStart(trial: Int, markLeft: Boolean, fails: Int): StartPlan {
+        if (trial <= OFF) return StartPlan(switchOff = false, fails = 0)
+        val f = if (markLeft) fails.coerceAtLeast(0) + 1 else 0
+        return if (f >= GIVE_UP_AFTER) StartPlan(switchOff = true, fails = 0) else StartPlan(switchOff = false, fails = f)
+    }
 
     /** A crash of the page process this soon after the process started, with a trial on, ends the trial too (taking effect at the next start). */
     const val EARLY_CRASH_MS = 3 * 60_000L

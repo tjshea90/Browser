@@ -20,7 +20,7 @@
 // Tested in headless Chromium by web-tests/gate.test.js (the logic is plain DOM and the same in Gecko).
 (function () {
   if (window === window.top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // FL1c: a challenge page (Cloudflare's "Just a moment" answers 403 / 503): none of our page patches runs in the check's own page
-  var CFG_EVENT = '__kst_gate_cfg_v1', OPEN_EVENT = '__kst_gate_v1', REP_EVENT = '__kst_gate_rep_v1', READY_EVENT = '__kst_gate_ready_v1', ASK_EVENT = '__kst_gate_ask_v1', ANS_EVENT = '__kst_gate_ans_v1';
+  var CFG_EVENT = '__kst_gate_cfg_v1', OPEN_EVENT = '__kst_gate_v1', REP_EVENT = '__kst_gate_rep_v1', READY_EVENT = '__kst_gate_ready_v1', ASK_EVENT = '__kst_gate_ask_v1', ANS_EVENT = '__kst_gate_ans_v1', ADQ_EVENT = '__kst_gate_adq_v1', ADQA_EVENT = '__kst_gate_adqa_v1';
   try {
     if (typeof browser !== 'undefined' && browser && browser.runtime) return; // declared as MAIN world; a copy that ever ran in the isolated world (extension API present) must do nothing there
     if (window.__kstGate) return;
@@ -213,6 +213,27 @@
         n = n.parentElement || ((rn && rn !== document && rn.host) ? rn.host : null);
       }
     } catch (e) { /* ignore */ }
+    return overlaysFilm(el);
+  }
+  // VF2a: a pre-roll that no player class names (a site's own player: a muted AUTOPLAY video laid exactly over the film's video until the ad ends or fails). The page asked for the autoplay (the gate kept it), the
+  // element is muted and player-sized, and another player-sized video of the page sits in the very same box (within 12 px): the one on top is an ad over the film, never the film. The app then leaves it to the
+  // page (its ad code has to see it end), the same as for a named ad state.
+  function overlaysFilm(el) {
+    try {
+      var r = peek(el);
+      if (!r || !r.autoplay || !el.muted) return false;
+      var a = el.getBoundingClientRect();
+      if (a.width < 150 || a.height < 80) return false;
+      var vs = document.getElementsByTagName('video');
+      if (vs.length < 2 || vs.length > 40) return false;
+      for (var i = 0; i < vs.length; i++) {
+        var o = vs[i];
+        if (o === el) continue;
+        var b = o.getBoundingClientRect();
+        if (b.width < 150 || b.height < 80) continue;
+        if (Math.abs(a.left - b.left) <= 12 && Math.abs(a.top - b.top) <= 12 && Math.abs(a.width - b.width) <= 12 && Math.abs(a.height - b.height) <= 12) return true;
+      }
+    } catch (e) { /* ignore */ }
     return false;
   }
   function factsOf(el, why) {
@@ -339,6 +360,54 @@
     }, true);
   } catch (e) { /* ignore */ }
 
+  // VF2a (owner 2026-12-04: "Sometimes only an advertisement loads and i can't skip to the regular video"): a site's pre-roll is a muted AUTOPLAY video over the film; the page's ad code waits for that video to end or to
+  // fail (or for a skip button that only counts down while it plays). Held closed by this gate it does neither, so the overlay stays for ever. When the block lists would cancel the file anyway, holding it back saves
+  // no data and only hides the failure from the page: the app's filter engine (via the content script and the background page: 'adq') is asked about the address, and on a yes the element is let LOAD at once. The
+  // engine's own request is cancelled by Shields, the page sees an ordinary media error, which every ad player has to handle, and goes on to the film, with no tap on the ad (a tap would also fire its click-through).
+  // Only an element the page meant to start by itself (autoplay held back) and only an http(s) address; a document gets 40 questions; nothing is opened on a "no" or no answer.
+  var adqs = Object.create(null), adqSeq = 0, adqLeft = 40;
+  function addrOf(el) {
+    try {
+      var a = oGetAttr.call(el, 'src');
+      if (!a) { var so = el.querySelector ? el.querySelector('source[src]') : null; if (so) a = oGetAttr.call(so, 'src'); }
+      if (!a) return '';
+      var u = new URL(String(a), document.baseURI).href;
+      return (/^https?:\/\//i.test(u) && u.length <= 4000) ? u : '';
+    } catch (e) { return ''; }
+  }
+  function askListed(el) {
+    try {
+      var r = rec(el);
+      if (!on || r.open || !r.hasAutoplay || adqLeft <= 0) return;
+      var u = addrOf(el);
+      if (!u || u === r.adq) return;
+      r.adq = u; adqLeft--;
+      var id = ++adqSeq; adqs[id] = el;
+      document.dispatchEvent(new CustomEvent(ADQ_EVENT, { detail: jstr({ i: id, u: u }) }));
+    } catch (e) { /* ignore */ }
+  }
+  function queueListed(el) {                                                           // (the markup is finished a moment after the first touch: React sets the attributes one by one and then inserts the element)
+    try {
+      var r = rec(el);
+      if (!on || r.open || r.adqT || adqLeft <= 0) return;
+      r.adqT = 1;
+      later.call(window, function () { r.adqT = 0; askListed(el); }, 80);
+    } catch (e) { /* ignore */ }
+  }
+  try {
+    document.addEventListener(ADQA_EVENT, function (e) {
+      try {
+        var d = String(e && e.detail).split('|'), id = +d[0], el = adqs[id];
+        if (!el) return;
+        delete adqs[id];
+        if (d[1] !== '1' || !on) return;
+        var r = rec(el);
+        if (r.open) return;
+        openEl(el, 'listed'); giveAutoplay(el, r);
+      } catch (x) { /* ignore */ }
+    }, true);
+  } catch (e) { /* ignore */ }
+
   // ---------------------------------------------------------------- the replacements
   try {
     defMethod(URL, 'createObjectURL', function (orig) {                              // the addresses of MediaSources are the only blob: sources that are held
@@ -359,6 +428,7 @@
             if (!r.open && !r.adopted) adopt(this);
             if (!r.open && isBlob(v)) { r.src = String(v); r.hasSrc = true; N.deferred++; track(this); touch(); return; }
             if (r.hasSrc && !isBlob(v)) { r.hasSrc = false; r.src = null; }
+            if (!r.open && r.hasAutoplay && !isBlob(v)) { var selfS = this; later.call(window, function () { queueListed(selfS); }, 0); }   // VF2a
           }
         } catch (e) { /* the engine decides */ }
         return s.call(this, v);
@@ -405,7 +475,8 @@
             if (r.open) return orig.apply(this, arguments);                                          // VP2: adopt() -> track() may have opened it (a frame the person's tap started)
             if (n === 'src' && isBlob(value)) { r.src = String(value); r.hasSrc = true; N.deferred++; track(this); touch(); return; }
             if (n === 'preload') { r.preload = String(value); r.hasPreload = true; track(this); if (r.open) { r.hasPreload = false; return orig.apply(this, arguments); } return orig.call(this, 'preload', 'none'); }
-            if (n === 'autoplay') { r.autoplay = true; r.hasAutoplay = true; track(this); if (r.open) { r.hasAutoplay = false; return orig.apply(this, arguments); } return; }
+            if (n === 'autoplay') { r.autoplay = true; r.hasAutoplay = true; track(this); if (r.open) { r.hasAutoplay = false; return orig.apply(this, arguments); } queueListed(this); return; }                      // VF2a
+            if (n === 'src' && r.hasAutoplay) { var selfA = this; later.call(window, function () { queueListed(selfA); }, 0); }                                   // VF2a: the address comes after the autoplay
           }
         }
       } catch (e) { /* the engine decides */ }
@@ -468,6 +539,7 @@
       if (oHasAttr.call(el, 'autoplay')) { r.autoplay = true; r.hasAutoplay = true; oRemoveAttr.call(el, 'autoplay'); changed = true; }
     } catch (e) { /* ignore */ }
     if (changed) { N.held++; touch(); }
+    if (r.hasAutoplay) queueListed(el);                                                              // VF2a
   }
   function scan(node) {
     try {

@@ -45,6 +45,14 @@ class ProfileRuleTest {
         assertTrue("no wildcard thread filter: only the named threads are sampled", ProfileRule.THREADS.none { it.contains("*") } && "GeckoMain" in ProfileRule.THREADS)
     }
 
+    @Test fun aScrollRecordingAlsoSamplesTheDrawingThreadsAndALoadRecordingKeepsOneThread() {
+        // VF2d: the page's main thread was 67 % idle while it scrolled and waited for paint 384 times in 15 s: only the drawing threads can say what it waits for
+        assertEquals("a load recording keeps the single thread that let the page process survive", listOf("GeckoMain"), ProfileRule.threads(true).toList())
+        assertTrue("a scroll recording has the main thread plus the renderer and compositor", ProfileRule.threads(false).toList().containsAll(listOf("GeckoMain", "Renderer", "Compositor")))
+        assertTrue("WebRender's own threads are named too", ProfileRule.NOW_THREADS.any { it.startsWith("WRRenderBackend") } && ProfileRule.NOW_THREADS.any { it.startsWith("WRSceneBuilder") })
+        assertTrue("no wildcard and no duplicates", ProfileRule.NOW_THREADS.none { it.contains("*") } && ProfileRule.NOW_THREADS.toSet().size == ProfileRule.NOW_THREADS.size)
+    }
+
     private fun gz(text: String): ByteArray = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(text.toByteArray(Charsets.US_ASCII)) } }.toByteArray()
 
     @Test fun aRecordingThatSaysTheChildProcessFailedIsRecognisedWhereverTheSentenceSits() {

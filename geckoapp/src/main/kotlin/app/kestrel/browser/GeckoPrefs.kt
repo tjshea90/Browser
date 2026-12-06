@@ -123,6 +123,36 @@ object GeckoPrefs {
     @Volatile private var trialGuarded = false
 
     /**
+     * VF2d-4c: the drawing mode the engine of THIS process was started with (null until [GeckoEngine] creates the runtime). The engine reads the config once per process, so this stays true until the process ends,
+     * whatever Settings says later; Settings compares it with the saved choice ([app.kestrel.core.gfx.DrawGuard.waitingForRestart]).
+     */
+    @Volatile var startedMode: app.kestrel.core.gfx.DrawGuard.Mode? = null
+        private set
+
+    /**
+     * VF2e-1: the Settings switches the engine reads only when its process starts, name -> a text of their value (a change of the text = a change of the switch). The names are the ones the person sees in Settings.
+     * Not in here: the Network lab switches that GeckoEngine.applyLab (and the video ones of applyVideo) also set live, they apply at once.
+     */
+    internal fun startOnly(p: app.kestrel.browser.data.Prefs): Map<String, String> = linkedMapOf(
+        "How pages are drawn" to (drawLines(p) + app.kestrel.core.gfx.DrawTrial.overrides(p.drawTrial).joinToString(",")),
+        "Calmer redrawing" to p.labFps30.toString(),
+        "Cheaper gradients" to p.labDither.toString(),
+        "Compile scripts on first load" to p.labBytecode.toString(),
+        "Parallel script clean-up" to p.labGcPar.toString(),
+        "Auto-tune settings" to p.optPrefs,
+    )
+
+    @Volatile private var startedOnly: Map<String, String>? = null
+
+    /** The names of the start-only switches changed since this process started its engine (empty before it started). Cheap: a few string builds, no file or engine call. */
+    fun changedSinceStart(p: app.kestrel.browser.data.Prefs): List<String> = app.kestrel.core.gfx.StartOnly.changed(startedOnly, startOnly(p))
+
+    /** Called once, right before the first GeckoRuntime.create of the process, after the config file was written from [p]. */
+    internal fun noteEngineStarted(p: app.kestrel.browser.data.Prefs) {
+        if (startedMode == null) { startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial); startedOnly = startOnly(p) }
+    }
+
+    /**
      * PERF25: once per process, BEFORE the config file is written. A trial start leaves a mark ([app.kestrel.browser.data.Prefs.drawTrialStart]) that the engine's first steady picture takes away; a mark that is still
      * there means the last start with the trial never steadied (the graphics driver killed the app or hung it): the trial switches itself off now, so the person never meets a browser that will not open.
      */
@@ -136,12 +166,16 @@ object GeckoPrefs {
             app.kestrel.browser.diag.Health.log("engine", "draw-guard", "left plain mode: " + app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE)
         }
         val trial = p.drawTrial
-        if (trial == 0) { if (p.drawTrialStart != 0L) p.drawTrialStart = 0L; return }
-        if (app.kestrel.core.gfx.DrawTrial.startFailed(trial, p.drawTrialStart)) {
-            trialSwitchedOff(ctx, p, "the last start with '" + app.kestrel.core.gfx.DrawTrial.label(trial) + "' never steadied, so it was switched off")
+        if (trial == 0) { if (p.drawTrialStart != 0L) p.drawTrialStart = 0L; p.drawTrialFails = 0L; return }
+        // VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode"): ONE start that left its mark is not a failed driver (leaving the app or restarting it takes the mark away now,
+        // see BrowserActivity.endStartMarks); two in a row are. The count rides in the saved settings so a kill between the two cannot lose it.
+        val plan = app.kestrel.core.gfx.DrawTrial.atStart(trial, markLeft = p.drawTrialStart != 0L, fails = p.drawTrialFails.toInt())
+        p.drawTrialFails = plan.fails.toLong()
+        if (plan.switchOff) {
+            trialSwitchedOff(ctx, p, "two starts in a row with '" + app.kestrel.core.gfx.DrawTrial.label(trial) + "' ended while the app was in front, before the engine had drawn for 15 seconds, so it was switched off")
         } else {
             p.drawTrialStart = System.currentTimeMillis()
-            app.kestrel.browser.diag.Health.log("engine", "draw-trial", "start: " + app.kestrel.core.gfx.DrawTrial.label(trial))
+            app.kestrel.browser.diag.Health.log("engine", "draw-trial", "start: " + app.kestrel.core.gfx.DrawTrial.label(trial) + (if (plan.fails > 0) " (the last start ended early: " + plan.fails + " in a row)" else ""))
         }
     }
 
@@ -155,7 +189,7 @@ object GeckoPrefs {
      */
     internal fun trialSwitchedOff(ctx: Context, p: app.kestrel.browser.data.Prefs, why: String) {
         p.drawTrialWhy = why
-        p.drawTrial = 0; p.drawTrialStart = 0L
+        p.drawTrial = 0; p.drawTrialStart = 0L; p.drawTrialFails = 0L
         if (!autoTuneActive(ctx)) {
             p.labSoft = app.kestrel.core.gfx.DrawGuard.TRIAL_FALLBACK_SOFT
             p.drawNote = "the graphics chip stopped drawing steadily ($why); Kestrel draws with the processor until you choose the graphics chip again in Settings"

@@ -1,29 +1,29 @@
-# CHECKPOINT 4840 — read me first, then TASKS.md
+# CHECKPOINT 4883 — read me first, then TASKS.md
 
-**Written:** 2026-12-04T18:47:15Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-64bbd721-9w944a` · **builds on:** `1dbc52aa` (this checkpoint is the commit after it)
+**Written:** 2026-12-05T07:17:03Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-04ab5493-nrajp3` · **builds on:** `9af5e6f28` (this checkpoint is the commit after it)
 
 ## Just done
-alpha130 RELEASED + recorded (https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha130): VF1a/b/d shipped, NOT run on tablet
+alpha137 SHIPPED and recorded: run 47491586775 green, Release kestrel-g-v0.3.0-alpha137 (apk 100,887,373 B, sha256, dm); YL3 ticked in TASKS.md
 
 ## Do this next
-Owner steps open: (1) PDF1 retry Apex download on alpha128+ then Send now -> python3 -B -I tools/diag_digest.py, look for the 'download handed' line; (2) TV1c compare Picture of Kestrels own player choices on 24/30 fps and 60 fps films (alpha129+), Send now; if 30 fps stutters set core VideoPicture MAX_SHARP_FPS to 25.5; (3) VF1c: owner reproduces the lag on the site and presses Send now, then digest the sensitive-site rows (no profile for sensitive sites); (4) VF1 check on alpha130: embedded players stay in page after pause/play, no unprompted full screen; if a frame box sits off read inline|not-placed and placed lines in the digest. Nothing else queued; no heartbeat exists.
+the owner picks the fourth choice in Settings > Picture of Kestrel's own player on a 60 fps film and reports; read the log lines 'picture: own renderer ...' from the next upload (python3 -B -I tools/diag_digest.py); nothing else open from YL3
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
-  b092a3ad ckpt 4839: alpha130 gated+pushed; android.yml dispatched ONCE: run 47398497047 - DO NOT
-  ffb07490 ckpt 4838: gated kestrel-g-v0.3.0-alpha130 (gecko code 231) and pushed it: handoff self
-  f2e65a59 ckpt 4837: pre-ship: alpha130: web videos stay inside the website until YOU press full 
-  c1d7c17a ckpt 4836: alpha129 RELEASED+recorded (https://github.com/tjshea90/Browser/releases/tag
-  ca3d4550 ckpt 4835: VF1a/b code done: VideoFlow.start never launches the full-screen own player 
-  fb70a054 ckpt 4834: VF1 recorded in TASKS (owner msg after alpha129 dispatch): pause->play opens
-  3f1ddce6 ckpt 4833: alpha129 (TV1 picture choice) gated+pushed; android.yml dispatched ONCE: run
-  66b20da3 ckpt 4832: gated kestrel-g-v0.3.0-alpha129 (gecko code 230) and pushed it: handoff self
-  7e873640 ckpt 4831: pre-ship: alpha129: Kestrel own video player can now use the sharper picture
-  31aaa342 ckpt 4830: alpha128 gated+pushed; android.yml dispatched ONCE: run 47385728743 (gecko, 
+  bfbb99aa4 ckpt 4882: alpha137 gates green, workflow DISPATCHED ONCE: run 47491586775 (android.ym
+  135fb61e9 ckpt 4881: gated kestrel-g-v0.3.0-alpha137 (gecko code 238) and pushed it: handoff sel
+  4ad1f685d ckpt 4880: pre-ship: alpha137: a new, optional picture for Kestrel's own video player,
+  e1799749f ckpt 4880: alpha136 SHIPPED: run 47488538151 green (check, test-js, test-jvm, build-ge
+  836e31977 ckpt 4878: YL3-2 coded: own renderer ported (GlPicture, GlStats, EvenRelease with a co
+  769c4d23f ckpt 4879: alpha136 gates green (ship136.log exit=0) and the workflow DISPATCHED ONCE 
+  da10fb79c ckpt 4878: gated kestrel-g-v0.3.0-alpha136 (gecko code 237) and pushed it: handoff sel
+  b54305ba6 ckpt 4877: YL2 written to TASKS in the owner's words (YT Lite findings for Kestrel's o
+  693f10d57 ckpt 4877: VF2h code written (not yet tested): core DrawTrial.atStart (two in a row) r
+  40c298406 ckpt 4876: VF2h written to TASKS in the owner's words: Lighter motion = not proven; ev
 ```

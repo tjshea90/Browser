@@ -45,7 +45,7 @@ object PageProfiler {
         val ctx = a.applicationContext
         try {
             if (ProfilerController.isProfilerActive()) { a.toast("A recording is already running."); return }
-            ProfilerController.startProfiler(ProfileRule.THREADS, ProfileRule.FEATURES)
+            ProfilerController.startProfiler(ProfileRule.threads(load), ProfileRule.FEATURES)
         } catch (e: Throwable) {
             Health.log("life", "profile", "refused ${e.javaClass.simpleName}"); a.toast("This engine could not start a recording."); return
         }
@@ -119,7 +119,7 @@ object PageProfiler {
         put("mode", if (r.load) "load" else "now"); put("window_ms", if (r.load) ProfileRule.LOAD_MAX_MS else ProfileRule.NOW_MS); put("ended", why); put("site", r.site); put("kb", kb); put("ms", SystemClock.uptimeMillis() - r.startedAt)
         put("page_process", if (pageMissing) "missing" else "present"); if (r.releasedAtMs >= 0) put("release_at_ms", r.releasedAtMs)
         put("settings", JSONObject(LiveDiag.settingsMap()))
-        put("features", ProfileRule.FEATURES.joinToString(",")); put("threads", ProfileRule.THREADS.joinToString(","))
+        put("features", ProfileRule.FEATURES.joinToString(",")); put("threads", ProfileRule.threads(r.load).joinToString(","))
     }.toString()
 
     private fun say(ctx: Context, msg: String) = Io.ui { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }

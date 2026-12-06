@@ -13,6 +13,13 @@ object VideoPicture {
     const val AUTO = 0
     const val SHARP = 1
     const val SMOOTH = 2
+    /**
+     * YL3 (the YT Lite app on the same tablet, research/YTLITE_SAME_TABLET_2026-12-03.md section 13): the film is decoded into a SurfaceTexture of ours and the GPU draws every picture, bilinear
+     * as a TextureView does, onto an ordinary SurfaceView: the sharp look without the window being redrawn per picture (YT Lite: pixel-identical to the TextureView, 58 of 59 pictures a second of
+     * a 60 fps film). EXPERIMENTAL, only by this choice, never by Automatic; not run in Kestrel yet. Where it cannot be used ([ownPossible] false) the choice behaves like Automatic.
+     */
+    const val OWN = 3
+    const val LAST = OWN
 
     /** The highest frame rate Automatic still gives the sharp picture (a 29.97 or 30 fps film; 25 and 24 below it). Above it a TextureView cannot keep up on this GPU. */
     const val MAX_SHARP_FPS = 30.5f
@@ -23,6 +30,15 @@ object VideoPicture {
         SMOOTH -> false
         else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS
     }
+
+    /** Whether the own renderer is the picture: only for the choice [OWN], and only where it can be used (Android 13 or older: YT Lite never ran it on newer; a device without a place for its marker file: no). */
+    fun useOwn(mode: Int, ownPossible: Boolean): Boolean = mode == OWN && ownPossible
+
+    /** The rule for the plain views when the own renderer is not the picture: the choice [OWN] then follows Automatic. */
+    fun plainMode(mode: Int): Int = if (mode == OWN) AUTO else mode
+
+    /** For the Settings row and the log: the own renderer's use needs Android 13 or older (SDK 33). */
+    const val OWN_MAX_SDK = 33
 
     fun name(texture: Boolean) = if (texture) "sharp (TextureView)" else "smooth (SurfaceView)"
 }

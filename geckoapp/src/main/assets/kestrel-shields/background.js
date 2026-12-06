@@ -352,10 +352,10 @@ function vhAllow(key, max) {
   if (vhSent.size > 200) vhSent.delete(vhSent.keys().next().value);
   return true;
 }
-var vgt = { reports: 0, held: 0, opened: 0, play: 0, press: 0, kestrel: 0, deferred: 0, refused: 0, inherit: 0 };
+var vgt = { reports: 0, held: 0, opened: 0, play: 0, press: 0, kestrel: 0, deferred: 0, refused: 0, inherit: 0, listed: 0 };
 function vgtText() {
-  if (!vgt.reports && !vgt.inherit) return '';
-  return 'held back ' + vgt.held + ' (preload / autoplay of the markup), ' + vgt.deferred + ' script players kept from starting to fetch, refused ' + vgt.refused + ' plays that nobody pressed; opened by the person: ' + vgt.opened + ' (play button ' + vgt.play + ', a tap on the picture ' + vgt.press + ', Kestrel\'s controls ' + vgt.kestrel + ')' + (vgt.inherit ? '; player frames started by the person\'s tap on the page around them (a server or play button): ' + vgt.inherit : '');
+  if (!vgt.reports && !vgt.inherit && !vgt.listed) return '';
+  return 'held back ' + vgt.held + ' (preload / autoplay of the markup), ' + vgt.deferred + ' script players kept from starting to fetch, refused ' + vgt.refused + ' plays that nobody pressed; opened by the person: ' + vgt.opened + ' (play button ' + vgt.play + ', a tap on the picture ' + vgt.press + ', Kestrel\'s controls ' + vgt.kestrel + ')' + (vgt.inherit ? '; player frames started by the person\'s tap on the page around them (a server or play button): ' + vgt.inherit : '') + (vgt.listed ? '; held videos whose file the block lists cancel (an ad that waits for its video to fail) let go: ' + vgt.listed : '');
 }
 // ANS52h: what the picture size cap did to the HLS master playlists the pages asked for (shown in Diagnostics: "Picture size cap")
 var hls = { seen: 0, cut: 0, rungs: 0, media: 0, within: 0, notText: 0, big: 0, err: 0, last: '' };
@@ -370,7 +370,7 @@ function vcxText() {
 function trimMap(m, max) { while (m.size > max) m.delete(m.keys().next().value); }
 function guardAnswer(host, topHost) { // on: the pop-up guard applies; skip (RX3-Y2): the ad skipper may run (flag 8: the Settings row and the site's Shields switch); seek (YS1): a tap on a player's bar may move the video (flag 16: the Settings row "Tap the video bar to jump" only)
   // gt (ANS53, flag 1024: videos start only when pressed): an app that did not answer (not ready, a bridge error) leaves the gate CLOSED: the person's rule is the default (review of the gate, finding 6: that used to open everything)
-  function answer(f, told) { return { on: (f & 1) !== 0, top: topHost || host, skip: (f & 8) !== 0, seek: (f & 16) !== 0, sg: (f & 32) !== 0, vb: (f & 64) !== 0, vba: (f & 128) !== 0, lab: (f & 256) !== 0, kp: (f & 512) !== 0, gt: !told || (f & 1024) !== 0, ho: told && (f & 2048) !== 0, dc: told && (f & 4096) !== 0, cx: codecCfg }; } // vb / vba (VC1): Kestrel's own video bar (Automatic or Always / Always only; the Settings row, not a Shields feature)
+  function answer(f, told) { return { on: (f & 1) !== 0, top: topHost || host, skip: (f & 8) !== 0, seek: (f & 16) !== 0, sg: (f & 32) !== 0, vb: (f & 64) !== 0, vba: (f & 128) !== 0, lab: (f & 256) !== 0, kp: (f & 512) !== 0, gt: !told || (f & 1024) !== 0, ho: told && (f & 2048) !== 0, dc: told && (f & 4096) !== 0, lm: told && (f & 8192) !== 0, cx: codecCfg }; } // vb / vba (VC1): Kestrel's own video bar (Automatic or Always / Always only; the Settings row, not a Shields feature)
   var f = cfgFlags.get(host);
   if (f !== undefined) return Promise.resolve(answer(f, true));
   return askCfg(host).then(function () { var g = cfgFlags.get(host); return answer(g || 0, g !== undefined); });
@@ -1358,6 +1358,23 @@ onMsg(function (m, sender) {
     }, function () { o.g = null; o.fb = 0; return ask(); });
   }
   return ask();
+});
+// VF2a: the page gate holds a muted autoplay video closed (owner: no video starts by itself). A site's pre-roll ad is such a video, and its page waits for the video to end or fail: held closed it does neither and the
+// ad overlay covers the film for ever. content.js relays the gate's question "would the lists cancel this file?"; the answer is exactly what the request judge would say for a media request of this page (Shields up, the
+// lists loaded, the site's mode ON). Only {b: 1} lets the gate open the element, and then the engine's request is cancelled like any other blocked ad file (no data), and the page sees the error and goes on.
+onMsg(function (m, sender) {
+  if (!m || m.k !== 'adq' || !sender || !sender.tab) return undefined;
+  var url = (typeof m.u === 'string' && /^https?:\/\//i.test(m.u) && m.u.length <= 4000) ? m.u : '';
+  var tabId = sender.tab.id, page = (tabId >= 0 && tabTop.get(tabId)) || (sender.frameId === 0 ? docOf(sender.url) : '');
+  var host = (url && page) ? pageHost(page) : '';
+  if (!host) return Promise.resolve({ b: 0 });
+  function judge(mode) {
+    if (mode !== MODE_ON || engine === null || engineOff) return { b: 0 };
+    try { var v = engine.check(url, host, E.typeMask('media')); if ((v & 1) !== 0) { vgt.listed++; markStats(); return { b: 1 }; } } catch (e) { /* fail closed: the element stays held */ }
+    return { b: 0 };
+  }
+  var mode = cfgMode.get(host);
+  return mode === undefined ? askCfg(host).then(judge, function () { return { b: 0 }; }) : Promise.resolve(judge(mode));
 });
 // VF1d: the film's box inside the frame (fg: the gate's eleven numbers, relative to the frame's viewport) and the frame's content box in the top page (tb: the same eleven numbers) make the film's box in the top
 // page: its place plus the frame's, the page's viewport numbers from the top page, a box that does not follow the page's scroll if either does. null when something does not add up.

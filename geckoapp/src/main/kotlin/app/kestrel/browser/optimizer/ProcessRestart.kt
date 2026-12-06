@@ -12,8 +12,11 @@ import android.os.Process
 object ProcessRestart {
     private const val CHANNEL = "optimizer"; const val NOTE_ID = 7301
 
-    fun restartInto(ctx: Context, target: Intent, closing: Activity? = null) {
-        postFallback(ctx, target)
+    /** [who] names what asked for the restart in the notification that is the way back if the automatic start fails (Auto-tune, or the person's own Restart button in Settings). */
+    fun restartInto(ctx: Context, target: Intent, closing: Activity? = null, who: String = "Auto-tune") {
+        // VF2h: a restart on purpose (the person's button or an Auto-tune step) is never a failed start of the drawing trial or of the page-accessibility choice
+        try { val p = app.kestrel.browser.data.Prefs.get(ctx); p.drawTrialStart = 0L; p.a11yStart = 0L } catch (e: Exception) { /* the restart itself matters more */ }
+        postFallback(ctx, target, who)
         val i = Intent(ctx, RestartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra("target", target).putExtra("pid", Process.myPid())
         ctx.startActivity(i)
         // the trampoline is on its way: now end every screen of this task, so the system has no old browser screen to bring back in the new process (the emulator lab saw one come back and end the run)
@@ -23,12 +26,12 @@ object ProcessRestart {
 
     fun clearFallback(ctx: Context) { try { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTE_ID) } catch (e: Exception) { /* none */ } }
 
-    private fun postFallback(ctx: Context, target: Intent) {
+    private fun postFallback(ctx: Context, target: Intent, who: String) {
         try {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Auto-tune", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Restarts", NotificationManager.IMPORTANCE_LOW))
             val pi = PendingIntent.getActivity(ctx, 1, Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val n = android.app.Notification.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Auto-tune is restarting Kestrel").setContentText("If it does not come back by itself, tap here.").setContentIntent(pi).setAutoCancel(true).build()
+            val n = android.app.Notification.Builder(ctx, CHANNEL).setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("$who is restarting Kestrel").setContentText("If it does not come back by itself, tap here.").setContentIntent(pi).setAutoCancel(true).build()
             nm.notify(NOTE_ID, n)
         } catch (e: Exception) { /* the automatic start is the main way */ }
     }

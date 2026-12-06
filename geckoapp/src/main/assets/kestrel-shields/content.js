@@ -609,6 +609,21 @@
         }, function () { try { document.dispatchEvent(new CustomEvent(NEV, { detail: id + '|0' })); } catch (x) { /* ignore */ } });
       } catch (x) { /* ignore */ }
     }, true);
+    // VF2a: a video the gate holds closed (autoplay held back) names a file: is it one the block lists cancel anyway? The background page asks the filter engine (same rule as any request of this page: Shields up, ads
+    // blocked, site not allow-listed) and answers {b: 1} only for a listed file; then the gate lets that element load, so the page sees the cancelled request as an ordinary media error and its ad player goes on
+    // to the film. Any page script can dispatch the same event: the address is checked, a document gets 40 questions, and the answer carries nothing but the number the gate itself gave.
+    var QEV = '__kst_gate_adq_v1', QAEV = '__kst_gate_adqa_v1', adqAsked = 0;
+    document.addEventListener(QEV, function (e) {
+      try {
+        if (adqAsked >= 40 || typeof e.detail !== 'string' || e.detail.length > 4300) return;
+        var q = JSON.parse(e.detail), id = q.i | 0;
+        if (!(id > 0 && id < 100000) || typeof q.u !== 'string' || !/^https?:\/\//i.test(q.u) || q.u.length > 4000) return;
+        adqAsked++;
+        browser.runtime.sendMessage({ k: 'adq', u: q.u }).then(function (r) {
+          try { if (r && r.b === 1) document.dispatchEvent(new CustomEvent(QAEV, { detail: id + '|1' })); } catch (x) { /* ignore */ }
+        }, function () { /* no answer: the element stays closed */ });
+      } catch (x) { /* ignore */ }
+    }, true);
     var CCFG = '__kst_codec_cfg_v1', CREP = '__kst_codec_rep_v1', CREADY = '__kst_codec_ready_v1', cx = null, cReports = 0;
     function pushCodec() { if (cx !== null) { try { document.dispatchEvent(new CustomEvent(CCFG, { detail: cx })); } catch (e) { /* ignore */ } } }
     document.addEventListener(CREADY, pushCodec, true);
@@ -764,7 +779,20 @@
       } catch (e) { /* ignore */ }
       return undefined;
     });
-    browser.runtime.sendMessage({ k: 'guard', h: location.hostname }).then(function (r) { wanted = !(r && r.on === false); topHost = (r && r.top) ? String(r.top) : ''; push(); cx = (r && typeof r.cx === 'string') ? r.cx.slice(0, 160) : ''; pushCodec(); gt = !(r && r.gt === false); ho = !!(r && r.ho === true); pp = !!(r && r.pp === true); pushGate(); if (r && r.lab === true && window.KestrelVF) window.KestrelVF.probe(); }, function () {});
+    // VF2g (owner 2026-12-05: the film site lags while scrolling even with no film started; its recordings show a page that animates all the time: 30 CSS transitions and 73 compositor animations in 15 s of scrolling,
+    // a re-drawn picture cache on 9 of 10 frames). The Settings switch "Lighter motion (experiment)" (flag 8192, `lm` of the guard answer): every transition and animation of the page ends within a millisecond
+    // (the usual reduced-motion rule: the end state comes at once and transitionend / animationend still fire, so a page that waits for them keeps working). CSS only; the page's own scripts are untouched.
+    function lighten() {
+      try {
+        var st = document.createElement('style');
+        st.setAttribute('data-kestrel', 'lm');
+        st.textContent = '*,*::before,*::after{transition-duration:1ms!important;transition-delay:0s!important;animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;scroll-behavior:auto!important}';
+        var into = document.documentElement || document.head;
+        if (into) into.appendChild(st);
+        else document.addEventListener('DOMContentLoaded', function () { try { (document.documentElement || document.head).appendChild(st); } catch (e1) { /* ignore */ } }, { once: true });
+      } catch (e) { /* ignore */ }
+    }
+    browser.runtime.sendMessage({ k: 'guard', h: location.hostname }).then(function (r) { if (r && r.lm === true) lighten(); wanted = !(r && r.on === false); topHost = (r && r.top) ? String(r.top) : ''; push(); cx = (r && typeof r.cx === 'string') ? r.cx.slice(0, 160) : ''; pushCodec(); gt = !(r && r.gt === false); ho = !!(r && r.ho === true); pp = !!(r && r.pp === true); pushGate(); if (r && r.lab === true && window.KestrelVF) window.KestrelVF.probe(); }, function () {});
   } catch (e) { /* never break the page */ }
 })();
 

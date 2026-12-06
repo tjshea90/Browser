@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.MediaSource
@@ -44,7 +45,8 @@ object PlayerFactory {
     /** Is this address a HLS playlist? (the same test for both players) */
     fun isHls(url: String): Boolean = url.substringBefore('?').lowercase().endsWith(".m3u8") || url.contains(".m3u8?", true) || url.contains("/hls/", true)
 
-    fun create(ctx: Context, url: String, headerLines: List<String>): Built {
+    /** [pic]: the picture surface of the film; when its choice is the own renderer (YL3) the codec factory is wrapped (see [PictureSurface.pacing]), otherwise nothing is different from before. */
+    fun create(ctx: Context, url: String, headerLines: List<String>, pic: PictureSurface? = null): Built {
         val headers = HashMap<String, String>()
         for (l in headerLines) { val c = l.indexOf(':'); if (c > 0) headers[l.substring(0, c).trim()] = l.substring(c + 1).trim() }
         // ANS60d: a connection that goes quiet on the carrier-routed hotspot is given up after 10 s (it was 20) and the player asks again: the wait before a stalled segment is tried again halves
@@ -62,7 +64,11 @@ object PlayerFactory {
         val source: MediaSource = sourceOf(url)
         // hardware decoders first (a software one only when nothing else decodes the format); no extension decoders (software FFmpeg / AV1 on four A53 cores is not a plan)
         val selector = MediaCodecSelector { mime, secure, tunneling -> MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.hardwareAccelerated && !it.softwareOnly) 0 else 1 } }
-        val renderers = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setMediaCodecSelector(selector)
+        // YL3: Media3 1.11 has no setter for the codec factory, only the protected getter: a film that may be shown by the own renderer gets the stock factory wrapped (PictureSurface.pacing), every other film the stock renderers factory untouched
+        val base: DefaultRenderersFactory = if (pic == null) DefaultRenderersFactory(ctx) else object : DefaultRenderersFactory(ctx) {
+            override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory { val stock = super.getCodecAdapterFactory(); return pic.pacing(stock) ?: stock }
+        }
+        val renderers = base.setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF).setMediaCodecSelector(selector)
         // buffers: ExoPlayer's defaults allow 50 s on the Java heap; this app's heap class is 128 MB and the tablet has 2 GB: 15 to 30 s, 16 MiB at most
         // ANS60d: ten seconds that were already played stay in memory (from the keyframe before them), so the 10 s back button, a double tap on the left and a drag to the left (the precise seek) land at once instead of
         // fetching the same seconds again over the 5 Mbit/s hotspot (about 3 MB at 2.5 Mbit/s: it fits in the same 16 MiB)

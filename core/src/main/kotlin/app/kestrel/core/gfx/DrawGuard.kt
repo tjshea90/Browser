@@ -37,6 +37,27 @@ object DrawGuard {
     /** The two saved values for a Settings choice: (labSoft, trial). */
     fun valuesOf(choice: Int): Pair<Boolean, Int> = if (choice == 0) true to DrawTrial.OFF else false to DrawTrial.FIXES
 
+    /** The Settings choice (0 processor, 1 graphics chip) that a running [Mode] stands for; the plain mode reads as the graphics chip, like [choiceOf]. */
+    fun choiceOfMode(mode: Mode): Int = if (mode == Mode.PROCESSOR) 0 else 1
+
+    /**
+     * VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the engine reads the drawing setting ONCE per process, and the keep-ready service (KR1) keeps
+     * the process alive for up to an hour after the person leaves, so closing the app did not start a new one: the alpha131 recordings made "with the graphics chip" were still drawn by the processor. [running] is
+     * the mode the engine was started with in THIS process (null before it started); true = the saved choice differs from it and only a new process applies it.
+     */
+    fun waitingForRestart(running: Mode?, labSoft: Boolean, trial: Int): Boolean = running != null && choiceOfMode(running) != choiceOf(labSoft, trial)
+
+    private fun chosenName(choice: Int) = if (choice == 0) "the processor" else "the graphics chip, with fixes"
+
+    /** The "Drawing right now" line of Settings. Null before the engine has started (nothing is drawing yet). */
+    fun runningNote(running: Mode?, labSoft: Boolean, trial: Int): String? {
+        if (running == null) return null
+        val now = chosenName(choiceOfMode(running))
+        if (!waitingForRestart(running, labSoft, trial)) return "This run of Kestrel draws pages with $now."
+        return "This run of Kestrel is still drawing with $now. Your choice (${chosenName(choiceOf(labSoft, trial))}) is only used after Kestrel restarts. Closing it is not always enough: " +
+            "while Kestrel keeps pages ready in memory (Settings > Appearance) the app stays alive and does not start again. The Restart Kestrel now bar at the bottom of Settings restarts it for real: your tabs come back, private tabs close."
+    }
+
     /** A hardware trial that switches itself off (a start that never steadied, an early crash of the page process) lands on the processor, never on the plain graphics chip. */
     const val TRIAL_FALLBACK_SOFT = true
 }
