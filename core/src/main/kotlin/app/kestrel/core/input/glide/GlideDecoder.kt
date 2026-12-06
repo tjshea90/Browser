@@ -126,6 +126,19 @@ class GlideParams(
      * 0 = no price (the earlier decoder).
      */
     val letterW: Float = 0f,
+    /**
+     * Owner R42 (2026-12-01: "i just typed the word in and it typed iv"). The strict pass drops every word whose path fit is worse than [maxPerLetter], and the relaxed pass above only ran when the strict one found NOTHING. A
+     * real glide that ended a little far from "n" (on "v") left the strict pass with only "iv", "inc", "pub": "in" was gone for good although the language would have preferred it by 9 nats, and the relaxed pass never ran.
+     * When the strict answer is itself a rare word (its prior is below [rescueBelow]) the relaxed pass now runs as well and its answer, which holds every word the strict pass found and the common words it dropped, is used:
+     * the language and [CommonGuard] then decide between them. [rescueBelow] below -50 = off (the earlier decoder).
+     */
+    val rescueBelow: Float = -100f,
+    /**
+     * R42-5: with the language model, the "rare word" price is judged on the word's plain frequency (its share and what the person wrote), not on the contextual prior, which the model makes sharp: a word that is
+     * rare but expected here is then still priced as rare (the language weight pays the context back). False = the earlier rule (the contextual prior). Measured on 12 703 real swipes with the model
+     * (research/R42-glide-prediction-research.md 9.2): first choice 93.46 -> 93.66 %, top three 96.83 -> 96.94 %, wrong rare answers 66 -> 60; [forPitchDp] turns it on (it does nothing without the model).
+     */
+    val rareByUnigram: Boolean = false,
 ) {
     companion object {
         /** R29: the price per extra letter that [forPitchDp] gives the decoder (see [letterW]); measured in FocusWordsLabTest / GlideLengthEvalTest. */
@@ -156,11 +169,17 @@ class GlideParams(
         /** The halving of the learned reach is complete this many dp above [SMALL_PITCH_DP] (the owner's tablet in portrait is at 55 dp, 10 above). */
         const val REACH_RAMP_DP = 10f
 
-        fun forPitchDp(pitchDp: Float, touchField: Boolean = true, letterW: Float = DEFAULT_LETTER_W): GlideParams {
+        /**
+         * R42: a strict answer below this ln prior (-11: about rank 20 000 of 140 000) starts the relaxed pass as well (see [rescueBelow]); -100 = off. On 12 703 real swipes (two slices of the FUTO corpus, research/R42-glide-prediction-research.md):
+         * 58 glides change, 22 mended and 3 spoiled; first choice 92.99 -> 93.14 %, top three 96.63 -> 96.79 %; a trigger of -12.5 mends 6 / spoils 1, -9.5 mends 29 / spoils 7.
+         */
+        const val DEFAULT_RESCUE_BELOW = -11f
+
+        fun forPitchDp(pitchDp: Float, touchField: Boolean = true, letterW: Float = DEFAULT_LETTER_W, rescueBelow: Float = DEFAULT_RESCUE_BELOW, rareByUnigram: Boolean = true, lmMin: Float = 0.45f, lmMax: Float = 1.2f, rareW: Float = 1.0f, rareFloor: Float = Rarity.FLOOR): GlideParams {
             val t = ((pitchDp - SMALL_PITCH_DP) / (LARGE_PITCH_DP - SMALL_PITCH_DP)).coerceIn(0f, 1f)
             val d = GlideParams()
             val g = learnedReach(pitchDp)
-            return GlideParams(shapeW = 1.0f + t, visitCap = 5.0f - 2.0f * t, lmMin = 0.45f, touchField = touchField, letterW = letterW, patMaxGap = d.patMaxGap * g, confMaxGap = d.confMaxGap * g)      // (lmMin: the language keeps at least this weight on a CLEAN glide, where look-alike words fit equally well; +0.1 / +0.2 points first choice on both slices, fewer short-for-long slips)
+            return GlideParams(shapeW = 1.0f + t, visitCap = 5.0f - 2.0f * t, lmMin = lmMin, lmMax = lmMax, rareW = rareW, rareFloor = rareFloor, rareByUnigram = rareByUnigram, touchField = touchField, letterW = letterW, patMaxGap = d.patMaxGap * g, confMaxGap = d.confMaxGap * g, rescueBelow = rescueBelow)      // (lmMin: the language keeps at least this weight on a CLEAN glide, where look-alike words fit equally well; +0.1 / +0.2 points first choice on both slices, fewer short-for-long slips)
         }
     }
 }
@@ -232,13 +251,21 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
      * is false or [GlideParams.alwaysAnswer] is off, when nothing fits (R19d: otherwise the closest word is answered anyway).
      */
     fun decode(xs: FloatArray, ys: FloatArray, count: Int, lexicons: List<GlideLexicon>, prev: String?, max: Int = 3, prev2: String? = null, relax: Boolean = true): List<GlideCandidate> {
+        lastRescued = false
         val strict = decodePass(xs, ys, count, lexicons, prev, max, prev2, relaxed = false)
-        if (strict.isNotEmpty() || !relax || !p.alwaysAnswer) return strict
-        return decodePass(xs, ys, count, lexicons, prev, max, prev2, relaxed = true)       // R19d: nothing fits by the strict rules: the closest word anyway
+        if (!relax || !p.alwaysAnswer) return strict
+        if (strict.isEmpty()) return decodePass(xs, ys, count, lexicons, prev, max, prev2, relaxed = true)       // R19d: nothing fits by the strict rules: the closest word anyway
+        if (strict[0].prior < p.rescueBelow) {                                                 // R42: the strict answer is a rare word: a commoner one the strict fit limit dropped may be what was meant
+            val wide = decodePass(xs, ys, count, lexicons, prev, max, prev2, relaxed = true)
+            if (wide.isNotEmpty()) { lastRescued = wide[0].text != strict[0].text; return wide }
+        }
+        return strict
     }
 
     /** True when the last [decode] had to relax its limits to find any word (Diagnostics / tests). */
     var lastRelaxed = false; private set
+    /** R42: the last [decode] ran the relaxed pass because the strict answer was a rare word ([GlideParams.rescueBelow]) and it gave another first word (Diagnostics / tests). */
+    var lastRescued = false; private set
     /** The squared distance (pitches) a letter may be from the whole path before the word is dropped: [GlideParams.missLimit2], or no limit in the relaxed pass. */
     private var missLimit2 = 0f
 
@@ -279,13 +306,15 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
 
         // ---- careful pass
         val ids = prevIds(lexicons, prev)
-        val costs = FloatArray(heapN); val priors = FloatArray(heapN); val rare = FloatArray(heapN)
+        val ids2 = prevIds(lexicons, prev2)                                                  // R42-5: the word two back, for the language model
+        val costs = FloatArray(heapN); val priors = FloatArray(heapN); val rare = FloatArray(heapN); val rarity = FloatArray(heapN)
         var bestPer = Float.MAX_VALUE
         for (h in 0 until heapN) {
             val lex = lexicons[heapLex[h]]; val id = heapId[h]
             costs[h] = careful(lex, id)
-            priors[h] = prior(lex, id, ids[heapLex[h]], prev, prev2)
-            rare[h] = if (p.rareW > 0f) p.rareW * Rarity.below(priors[h], p.rareFloor, p.rareCap) else 0f
+            priors[h] = prior(lex, id, ids[heapLex[h]], prev, prev2, ids2[heapLex[h]])
+            rarity[h] = if (p.rareByUnigram && lex.context != null && !prev.isNullOrEmpty()) unigramPrior(lex, id) else priors[h]
+            rare[h] = if (p.rareW > 0f) p.rareW * Rarity.below(rarity[h], p.rareFloor, p.rareCap) else 0f
             val per = costs[h] / distinctLetters(lex, id)
             if (per < bestPer) bestPer = per
         }
@@ -311,7 +340,7 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
             if (costs[h] >= Float.MAX_VALUE / 8) continue                                    // the word cannot be laid on the path at all
             if (!relaxed && per > p.maxPerLetter) continue
             if (!relaxed && rare[h] > 0f && p.rareW > 0f) { // a rare word needs a path that really fits it
-                val d = Math.min(1f, Rarity.below(priors[h], p.rareFloor, p.rareCap) / p.rareFitSpan)
+                val d = Math.min(1f, Rarity.below(rarity[h], p.rareFloor, p.rareCap) / p.rareFitSpan)
                 if (per > p.maxPerLetter - (p.maxPerLetter - p.rareMaxPerLetter) * d) continue
             }
             out.add(GlideCandidate(lex.text(id), -costs[h] + lm * priors[h] - rare[h], costs[h], priors[h], letters))
@@ -610,7 +639,7 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
     fun nextLnProb(lexicons: List<GlideLexicon>, cand: String, next: String, candPrev: String? = null): Float {
         for (lx in lexicons) {
             val nid = lx.idOf(next); if (nid < 0) continue
-            return prior(lx, nid, lx.idOf(cand), cand, candPrev)
+            return prior(lx, nid, lx.idOf(cand), cand, candPrev, if (candPrev.isNullOrEmpty()) -1 else lx.idOf(candPrev))
         }
         return Float.NaN
     }
@@ -619,18 +648,27 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
      * ln P(word | the word before): the word's own share (plus what the person's own use adds), mixed with the pair's share when the pair is known (the shipped list's, and the person's own pairs
      * weighted by how often the person wrote something after that word).
      */
-    private fun prior(lex: GlideLexicon, id: Int, prevId: Int, prevText: String?, prev2Text: String? = null): Float {
+    private fun prior(lex: GlideLexicon, id: Int, prevId: Int, prevText: String?, prev2Text: String? = null, prev2Id: Int = -1): Float {
         val pm = personal?.takeIf { !it.isEmpty }
         var pu = Math.exp(lex.logProb(id).toDouble())
         var text: String? = null
-        if (pm != null) { text = lex.text(id); pu += pm.unigramMass(text, lex.totalCount()) + pm.recentMass(text, lex.totalCount()) }
+        var puPersonal = 0.0
+        if (pm != null) { text = lex.text(id); puPersonal = pm.unigramMass(text, lex.totalCount()) + pm.recentMass(text, lex.totalCount()) }
         var pb = 0.0
         var known = false
-        if (prevId >= 0) {
+        val lm = lex.context
+        if (lm != null && !prevText.isNullOrEmpty() && lm.known(id)) {
+            // R42-5: the language model over the list's ids (two words of context, back-off) replaces what the shipped list says (the word's share and its pair); what the person wrote stays on top, so with nothing learned
+            // the prior is exactly the model's
+            val c1 = if (prevId >= 0 && lm.known(prevId)) prevId else -1
+            val c2 = if (prev2Text.isNullOrEmpty()) lm.start else if (prev2Id >= 0 && lm.known(prev2Id)) prev2Id else -1
+            pu = Math.exp(lm.lnProb(c2, c1, id).toDouble()); pb = pu; known = true
+        } else if (prevId >= 0) {
             val b = lex.bigramLogProb(prevId, id); known = true
             if (!b.isNaN()) pb = Math.exp(b.toDouble())
-            else { val cm = classModel; if (cm != null && cm.size == lex.size) pb = cm.prob(prevId, id, pu) }    // R27b: the exact pair is not in the list: the word CLASSES still say how well this word follows that one
+            else { val cm = classModel; if (cm != null && cm.size == lex.size) pb = cm.prob(prevId, id, pu + puPersonal) }    // R27b: the exact pair is not in the list: the word CLASSES still say how well this word follows that one
         }
+        pu += puPersonal
         if (pm != null && prevText != null) {
             val lam = pm.pairWeight(prevText)
             if (lam > 0f) { val w = text ?: lex.text(id); pb = (1.0 - lam) * pb + lam * pm.pairProb(prevText, w); known = true }
@@ -641,6 +679,14 @@ class GlideDecoder(private val keys: GlideKeys, private val p: GlideParams = Gli
         }
         if (!known) return Math.log(pu).toFloat()
         return Math.log((1.0 - p.bigramMix) * pu + p.bigramMix * pb).toFloat()
+    }
+
+    /** R42-5: ln of the word's plain frequency in [lex] plus what the person wrote of it, no context: what "rare" is judged on when [GlideParams.rareByUnigram] is set. */
+    private fun unigramPrior(lex: GlideLexicon, id: Int): Float {
+        var pu = Math.exp(lex.logProb(id).toDouble())
+        val pm = personal?.takeIf { !it.isEmpty }
+        if (pm != null) { val t = lex.text(id); pu += pm.unigramMass(t, lex.totalCount()) + pm.recentMass(t, lex.totalCount()) }
+        return Math.log(pu).toFloat()
     }
 
     /**

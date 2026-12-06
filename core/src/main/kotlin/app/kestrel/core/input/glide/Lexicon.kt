@@ -25,6 +25,8 @@ interface GlideLexicon {
     fun bigramLogProb(prevId: Int, id: Int): Float
     /** The scale of [logProb]: what all the counts of the list add up to (the person's own counts are put on the same scale). */
     fun totalCount(): Double
+    /** R42-5: the language model over THIS list's word ids (two words of context, back-off), or null (a list of the person's own words, the tests, a copy without the model file). */
+    val context: ContextModel? get() = null
 }
 
 object GlideLetters {
@@ -170,6 +172,9 @@ class BinaryLexicon internal constructor(
     }
 
     override fun totalCount() = totalCount
+
+    /** R42-5: set once after the list is loaded (the engine's thread); read by the decoder and the strip. */
+    @Volatile override var context: ContextModel? = null
 
     val bigramCount: Int get() = biId.size
 
