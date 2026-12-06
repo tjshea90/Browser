@@ -139,6 +139,7 @@ object GeckoPrefs {
         "Cheaper gradients" to p.labDither.toString(),
         "Compile scripts on first load" to p.labBytecode.toString(),
         "Parallel script clean-up" to p.labGcPar.toString(),
+        "Page accessibility" to p.a11yMode.toString(),      // VF2k: read once per process (a11yEngineStarting), so a change waits for a real restart
         "Auto-tune settings" to p.optPrefs,
     )
 

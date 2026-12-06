@@ -122,6 +122,20 @@ class PageA11yTest {
         assertTrue(reader, reader.contains("Takes effect"))
     }
 
+    /** VF2k (owner 2026-12-05: "it keeps showing i have 1 accessibility service on"): the Settings sentence names the service (on the screen only), says it is not Kestrel's and what it costs. */
+    @Test fun settingsNamesTheServiceSaysItIsNotKestrelsAndWhatItCosts() {
+        assertEquals("no service, no sentence", null, PageA11y.servicesNote(snap(anyOn = false, services = 0), emptyList(), true))
+        val off = PageA11y.servicesNote(snap(services = 1), listOf("  Helper Button "), runningOff = true)!!
+        assertTrue(off, off.contains("1 accessibility service switched on: Helper Button.") && off.contains("not part of Kestrel") && off.contains("cannot switch it off") && off.contains("costs the pages nothing"))
+        val on = PageA11y.servicesNote(snap(services = 1), listOf("Helper Button"), runningOff = false)!!
+        assertTrue(on, on.contains("costs processor time") && on.contains("Always off"))
+        val many = PageA11y.servicesNote(snap(services = 7), listOf("A", "B", " ", "C", "D", "E", "F"), runningOff = true)!!
+        assertTrue(many, many.contains("7 accessibility services switched on: A, B, C, D and 3 more."))
+        val unnamed = PageA11y.servicesNote(snap(services = 2), emptyList(), runningOff = true)!!
+        assertTrue("a service Android gave no label is counted, not named: $unnamed", unnamed.contains("2 accessibility services switched on. It is not part of Kestrel"))
+        assertTrue("a long label is cut", PageA11y.servicesNote(snap(services = 1), listOf("x".repeat(200)), true)!!.contains("x".repeat(48) + "."))
+    }
+
     @Test fun theSettingsTextAdmitsWhoLosesAndWhoKeeps() {
         assertTrue(PageA11y.ABOUT.contains("screen reader") && PageA11y.ABOUT.contains("Voice Access") && PageA11y.ABOUT.contains("Kestrel G only"))
         assertTrue("the faster choices say what they cost", PageA11y.CHOICES[PageA11y.OFF].contains("no screen reader can read pages"))

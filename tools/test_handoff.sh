@@ -465,6 +465,7 @@ check "digest VIDEO PROBLEMS says plainly when there are no video lines yet" 'py
 
 # ---- ND1d: the profile reader (tools/profile_digest.py) reads synthetic Gecko profiles in both layouts the format has had; the digest has the SELF-CHECKS / KILLS sections and the newest-build advice
 check "profile_digest reads synthetic profiles (schema rows and columns, gzip and plain, nested processes) and says where the time went (ND1d)" 'python3 -B -I "$D/tools/test_profile_digest.py"'
+check "profile_ab decides Lighter motion style A/B runs by the written rule: gain beyond the noise in both primary numbers and in the neighbouring pairs, else not proven (VF2i-3)" 'python3 -B -I "$D/tools/test_profile_ab.py"'
 check "digest SELF-CHECKS fails on a line that says must be 0 with a number above 0, and KILLS separates away from in front (ND1)" 'mkdir -p "$T/nd1/diag/2026-11-27" && python3 -I - "$T/nd1/diag/2026-11-27/051742-aaaaaaaaaaaa.json" <<PYEOF
 import json, sys
 open(sys.argv[1], "w").write(json.dumps({"v": 3, "install": "aaaaaaaaaaaa", "app": "0.3.0-alpha109", "code": 210, "android": 29, "model": "x", "at": "2026-11-27T05:17:42Z", "dropped": 0, "thinned": 0,
