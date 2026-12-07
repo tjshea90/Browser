@@ -1156,6 +1156,46 @@ def back_analysis(batches):
             print('      -> the engine said it KEPT the page when it was left, yet Back loaded it again: the cache was flushed in between (a memory trim of 15 / 80 reaches the engine) or the tab was put to sleep')
 
 
+def downloads_analysis(batches):
+    """DY1c: `download handed host= status= type= len= attachment= waited=` (the page gave the engine a file) and `download failed <reason> http= host= done= total=` (a row ended FAILED), plus the
+    refused / asked lines. Before alpha141 the layer was not on the whitelist, so no upload ever held one (the owner's Gemini images: 'The server answered 0')."""
+    handed, failed, other = [], [], Counter()
+    for b in batches:
+        for e in b.get('events', []):
+            if not isinstance(e, str):
+                continue
+            m = re.search(r' download (handed|failed|auto-refused|auto-asked)\b ?(.*)$', e)
+            if not m:
+                continue
+            if m.group(1) == 'handed':
+                handed.append(dict(re.findall(r'(\w+)=(\S+)', m.group(2))))
+            elif m.group(1) == 'failed':
+                parts = m.group(2).split(' ', 1)
+                kv = dict(re.findall(r'(\w+)=(\S+)', parts[1] if len(parts) > 1 else ''))
+                kv['reason'] = parts[0]
+                failed.append(kv)
+            else:
+                other[m.group(1) + ' ' + (m.group(2).split(' ')[0] or '?')] += 1
+    print('\n== DOWNLOADS (DY1c: files pages handed over, and rows that failed; %d handed, %d failed) ==' % (len(handed), len(failed)))
+    if not handed and not failed and not other:
+        print('  (no download lines yet: needs alpha141 or newer and one download; older builds never uploaded them)')
+        return
+    if handed:
+        st = Counter(h.get('status', '?') for h in handed)
+        ty = Counter(h.get('type', '?') for h in handed)
+        print('  handed over: status ' + ', '.join('%s x%d' % kv for kv in st.most_common()) + '; types ' + ', '.join('%s x%d' % kv for kv in ty.most_common(5)))
+        if st.get('0'):
+            print('      -> status 0 = no web status (a blob: file the page made itself): saved from the engine\'s stream since alpha141; before it every such row said "The server answered 0"')
+    if failed:
+        why = Counter('%s http=%s %s' % (f.get('reason', '?'), f.get('http', '?'), f.get('host', '')) for f in failed)
+        for k, c in why.most_common(8):
+            print('  failed x%d: %s' % (c, k))
+        if any(f.get('reason') == 'http' and f.get('http') == '0' for f in failed):
+            print('      -> "http 0" = the engine gave no web status: alpha140 and older refused such files (DY1a); on alpha141+ this line must not appear')
+    for k, c in other.most_common():
+        print('  %s x%d' % (k, c))
+
+
 def filepick_analysis(batches):
     """IMG1: what the files picked for a page looked like to Android (`filepick picked type= kb= size=WxH decodes= ext= freeMb=`): says whether a file or the page is to blame for a refused upload."""
     rows = []
@@ -1366,6 +1406,7 @@ def main(argv):
     load_analysis(batches, r)
     video_analysis(batches)
     filepick_analysis(batches)
+    downloads_analysis(batches)
     back_analysis(batches)
     setting_ab(batches)
     tab_analysis(batches)
