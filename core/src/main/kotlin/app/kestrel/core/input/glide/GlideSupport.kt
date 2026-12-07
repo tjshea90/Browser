@@ -6,6 +6,8 @@ import java.util.concurrent.Executor
 class GlideStats {
     private var glides = 0; private var noMatch = 0; private var kept = 0; private var picked = 0; private var undone = 0; private var revised = 0
     private var commonFirst = 0; private var reviseRefused = 0
+    private var rareFirst = 0; private var rareFirstLearned = 0; private var rescued = 0
+    private var ctxMs = -1L; private var ctxBi = 0; private var ctxTri = 0; private var ctxSkippedMb = -1L
     private var rareKept = 0; private var stripReplaced = 0; private var stripFix = 0; private var stripRescued = 0; private var stripAdded = 0
     private var guarded = 0; private var shadowDiffer = 0; private var shadowLearnedKept = 0; private var shadowPlainPicked = 0; private var planeDp = -1f
     private var ms = 0L; private var msMax = 0L
@@ -41,6 +43,10 @@ class GlideStats {
     @Synchronized fun onStripAdded() { stripAdded++ }
     /** R33: a kept glide of a rare word was learned only lightly. */
     @Synchronized fun onRareKept() { rareKept++ }
+    /** R42: the word a glide put in was rare in the shipped list ([learnedLifted]: the person's own use of it had lifted it out of the rare class). So "it typed a strange word" can be told apart: the decoder's path reading or what was learned. */
+    @Synchronized fun onRareFirst(learnedLifted: Boolean) { rareFirst++; if (learnedLifted) rareFirstLearned++ }
+    /** R42: the strict answer was a rare word and the second look ([GlideParams.rescueBelow]) found another, better-supported word. */
+    @Synchronized fun onRescued() { rescued++ }
     /** R32e: the common-word guard put a much commoner guess in front of a rare first guess. */
     @Synchronized fun onCommonFirst() { commonFirst++ }
     /** ... and the person picked, in the strip, the word the plain decoder had given first. */
@@ -52,6 +58,10 @@ class GlideStats {
     /** R40: the next word asked for a change of the word before that the weight rule ([CorrectionGuard]) refused: the other reading was far rarer. */
     @Synchronized fun onReviseRefused() { reviseRefused++ }
     @Synchronized fun onLoaded(millis: Long, words: Int) { loadMs = millis; loadWords = words }
+    /** R42-5: the language model was read ([millis]) and hung on the list. */
+    @Synchronized fun onContext(millis: Long, bigrams: Int, trigrams: Int) { ctxMs = millis; ctxBi = bigrams; ctxTri = trigrams }
+    /** R42-5: the model was NOT read because only [freeMb] MB of the app's heap were free. */
+    @Synchronized fun onContextSkipped(freeMb: Long) { ctxSkippedMb = freeMb }
     @Synchronized fun onWarm(millis: Long) { warmMs = millis }
     @Synchronized fun onHabit(xDp: Float, yDp: Float) { habitX = xDp; habitY = yDp }
     @Synchronized fun onOwnWords(n: Int) { own = n }
@@ -94,6 +104,8 @@ class GlideStats {
             if (stripReplaced > 0 || stripAdded > 0) sb.append(", strip taps after a glide: replaced the glided word $stripReplaced times ($stripFix of them because the tapped word looked like it and was far likelier, $stripRescued after the keyboard lost the glide), added a next word $stripAdded times")
             if (rareKept > 0) sb.append(", kept glides of rare words learned only lightly $rareKept times")
             if (commonFirst > 0) sb.append(", a much commoner word put before a rare first guess $commonFirst times")
+            if (rescued > 0) sb.append(", a rare answer replaced by a commoner word the first look had dropped $rescued times")
+            if (rareFirst > 0) sb.append(", a rare word came first $rareFirst times (your own use had lifted $rareFirstLearned of them)")
             if (guarded > 0) sb.append(", kept glides learned lightly because only learning put a rarer word first $guarded times")
             if (noMatch > 0) sb.append(", no word fitted $noMatch")
             sb.append("; decode avg ${ms / glides} ms, worst $msMax ms")
@@ -102,6 +114,8 @@ class GlideStats {
         if (shown > 0) sb.append("; word shown ${shownMs / shown} ms after the lift (worst $shownMax ms)")
         if (previews > 0) sb.append("; live preview $previews times, avg ${previewMs / previews} ms")
         if (loadMs >= 0) sb.append("; word list $loadWords words ready after $loadMs ms")
+        if (ctxSkippedMb >= 0) sb.append(", language model NOT loaded: only $ctxSkippedMb MB of memory were free")
+        if (ctxMs >= 0) sb.append(", language model with ${ctxBi / 1000} thousand word pairs and ${ctxTri / 1000} thousand word triples ready after $ctxMs ms")
         if (warmMs >= 0) sb.append(", first decode (warm-up) $warmMs ms")
         sb.append("; thumb habit x %.1f y %.1f dp".format(habitX, habitY))
         if (planeDp >= 0f) sb.append(", touch plane up to %.1f dp".format(planeDp))
@@ -215,6 +229,12 @@ class GlideTyping(
     private val saveDictionary: (String) -> Unit = {},
     /** R30: the bytes of the trained shape network ([ShapeNet] weights file), read on the executor's thread when first needed; null = not shipped. */
     private val loadShape: () -> ByteArray? = { null },
+    /** R42-5: the language model file ([ContextModelFile], "en.klm") as a stream, opened on the executor's thread right after the word list; null = not shipped (the Browser's copy, the tests): the earlier scoring. */
+    private val loadContext: (() -> java.io.InputStream?)? = null,
+    /** R42-5: the model is read only when at least this many bytes of heap are still free (it holds about 41 MB; the app must keep room to work). Tests pass [Long.MAX_VALUE] to see the refusal. */
+    private val contextMinFree: Long = 72L * 1024 * 1024,
+    /** R42-5: one short line when the model was read or why it was not (the app passes its debug-build-only trace for the emulator smoke test; numbers only). */
+    private val note: (String) -> Unit = {},
 ) {
     /** R30: ask the trained shape network about glides (Settings > Typing). Read on the executor's thread; the network loads the first time it is needed, never on the UI thread. */
     @Volatile var shapeModel = false
@@ -258,7 +278,7 @@ class GlideTyping(
     /** Loads the shipped word list if no keyboard has done it yet (the settings screen can search the dictionary before the keyboard was ever opened). [done] runs on the engine thread. */
     fun ensureListLoaded(done: () -> Unit = {}) {
         executor.execute {
-            try { if (main == null && !loading) { loading = true; val t0 = System.nanoTime(); val b = loadMain(); if (b != null) { main = LexiconFile.read(b); stats.onLoaded((System.nanoTime() - t0) / 1_000_000, main!!.size) }; loading = false } } catch (e: Exception) { loading = false }
+            try { if (main == null && !loading) { loading = true; val t0 = System.nanoTime(); val b = loadMain(); if (b != null) { main = LexiconFile.read(b); stats.onLoaded((System.nanoTime() - t0) / 1_000_000, main!!.size); attachContext() }; loading = false } } catch (e: Exception) { loading = false }
             ensureDictionary(); done()
         }
     }
@@ -277,7 +297,7 @@ class GlideTyping(
     @Volatile private var main: BinaryLexicon? = null
     @Volatile private var userLex: ArrayLexicon? = null
     @Volatile private var decoder: GlideDecoder? = null
-    @Volatile private var previewDecoder: GlideDecoder? = null // its own scratch space: the real decoder's state (the path of the last glide) is never touched by a preview
+    @Volatile private var previewDecoder: GlideDecoder? = null // (R42: no second look for a rare answer here: a preview is a guess while the finger moves, and the second pass scans the whole list) its own scratch space: the real decoder's state (the path of the last glide) is never touched by a preview
     private val previewBusy = java.util.concurrent.atomic.AtomicBoolean(false)
     private var keys: GlideKeys? = null
     private var bx = 0f; private var by = 0f
@@ -325,14 +345,14 @@ class GlideTyping(
                     loading = true
                     val t0 = System.nanoTime()
                     val bytes = loadMain()
-                    if (bytes != null) { main = LexiconFile.read(bytes); stats.onLoaded((System.nanoTime() - t0) / 1_000_000, main!!.size) }
+                    if (bytes != null) { main = LexiconFile.read(bytes); stats.onLoaded((System.nanoTime() - t0) / 1_000_000, main!!.size); attachContext() }
                     loading = false
                 }
                 ensurePersonal()
                 keys = k
                 decoder = GlideDecoder(k, GlideParams.forPitchDp(k.pitchDp)).also { it.biasX = bx; it.biasY = by; it.personal = personal; touchSaved?.let { a -> it.field.fromArray(a) } }
                 plainDecoder = GlideDecoder(k, GlideParams.forPitchDp(k.pitchDp, touchField = false))
-                previewDecoder = GlideDecoder(k, GlideParams.forPitchDp(k.pitchDp)).also { it.biasX = bx; it.biasY = by; it.personal = personal; touchSaved?.let { a -> it.field.fromArray(a) } }
+                previewDecoder = GlideDecoder(k, GlideParams.forPitchDp(k.pitchDp, rescueBelow = -100f)).also { it.biasX = bx; it.biasY = by; it.personal = personal; touchSaved?.let { a -> it.field.fromArray(a) } }
                 ensureDictionary()
                 if (own != null) { ownRef = own; setOwn(own) } else rebuildUserLexicon()
                 ready = main != null
@@ -365,6 +385,27 @@ class GlideTyping(
         d.biasX = bx; d.biasY = by
         stats.onWarm((System.nanoTime() - t0) / 2 / 1_000_000)
     }
+
+    /** R42-5: read the language model (streamed straight into its arrays) and hang it on the list. A missing, damaged or foreign file is no model: nothing else changes. Executor thread. */
+    private fun attachContext() {
+        val m = main ?: return
+        val loader = loadContext ?: return                  // no loader (the Browser's copy, most tests): nothing is queued anywhere
+        if (m.context != null || contextRequested) return
+        contextRequested = true
+        // on the preview thread (idle at start-up): the first glides after the keyboard starts are not held up for the second or two the model takes to read
+        previewExecutor.execute {
+            try {
+                val rt = Runtime.getRuntime()
+                val free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory())
+                if (free < contextMinFree) { stats.onContextSkipped(free / (1024 * 1024)); note("context model NOT loaded: only ${free / (1024 * 1024)} MB of heap free"); return@execute }
+                val t0 = System.nanoTime()
+                val model = loader()?.use { ContextModelFile.read(it, m.size) }
+                if (model != null) { m.context = model; val ms = (System.nanoTime() - t0) / 1_000_000; stats.onContext(ms, model.bigramCount, model.trigramCount); note("context model loaded in $ms ms: ${model.bigramCount} pairs, ${model.trigramCount} triples") }
+                else note("context model NOT loaded: file missing or damaged")
+            } catch (e: Throwable) { note("context model NOT loaded: ${e.javaClass.simpleName}") /* out of memory or a damaged file: the shipped scoring stays */ }
+        }
+    }
+    private var contextRequested = false
 
     /** The person's own words changed. */
     fun ownWords(own: UserWords) { executor.execute { setOwn(own) } }
@@ -401,7 +442,9 @@ class GlideTyping(
             } catch (e: Exception) { emptyList() }
             val ordered = CommonGuard.apply(five)                                                        // R32e: a rare first guess gives way to a much commoner one that fits almost as well
             if (ordered !== five) stats.onCommonFirst()
+            if (d.lastRescued) stats.onRescued()
             val r = ordered.take(3)
+            if (r.isNotEmpty()) { val rid = m.idOf(r[0].text.lowercase()); if (rid >= 0 && m.logProb(rid) < Rarity.FLOOR) stats.onRareFirst(personal.weightOf(r[0].text) > 0f) }       // R42: counted for Diagnostics (a number, never the word)
             val lm = d.lastLm
             val ms = (System.nanoTime() - t0) / 1_000_000
             stats.onDecoded(ms, r.isNotEmpty())

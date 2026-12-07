@@ -189,12 +189,20 @@ open class BrowserActivity : Activity(), DockListener {
         /**
          * The Swoop keyboard (a separate app, docs/KEYBOARD-LINK.md), owner request 17: Kestrel ALWAYS types through it when it is installed. The panel's bar opens IT, floating over the page, for the page's focused
          * text field or else the address bar; what is typed goes through Android's own input path, so it is learned in Swoop's one memory. Installed but not the chosen keyboard: Android's keyboard choice opens
-         * (an app cannot switch keyboards silently). Not installed, or switched off in Settings: false, and the panel's own small keyboard opens as the fallback.
+         * (an app cannot switch keyboards silently). Not installed: a message and Swoop's download page (R44-6: there is no second keyboard).
          */
         override fun navSwoop(open: Boolean): Boolean {
-            if (!prefs.swoopKeyboard) return false
-            val imm = getSystemService(InputMethodManager::class.java) ?: return false
-            if (!app.kestrel.browser.SwoopLink.isInstalled(this@BrowserActivity)) return false
+            // R44-6 (owner 2026-12-02: "There shouldn't be two different keyboards at all. The browser always uses swoop"): this always answers true, so the panel's own keyboard never opens. No switch, no fallback.
+            val imm = getSystemService(InputMethodManager::class.java) ?: return true
+            if (!app.kestrel.browser.SwoopLink.isInstalled(this@BrowserActivity)) {
+                // Swoop is not on this device: say so in plain words and open its download page in a new tab (an app cannot install another app silently)
+                if (open) {
+                    Toast.makeText(this@BrowserActivity, "Kestrel types with the Swoop keyboard. Install Swoop, then tap the keyboard button again.", Toast.LENGTH_LONG).show()
+                    val t = newTabInternal(null, false); show(t); navigate(t, "https://github.com/tjshea90/Keyboard/releases/latest")
+                    Io.main.post { if (::miniNav.isInitialized) miniNav.swoopNotUp() }
+                }
+                return true
+            }
             if (!open) { hideKeyboard(); return true }
             if (!app.kestrel.browser.SwoopLink.isChosen(this@BrowserActivity)) { app.kestrel.browser.SwoopLink.offerChoice(this@BrowserActivity, imm); Io.main.post { if (::miniNav.isInitialized) miniNav.swoopNotUp() }; return true }       // (the bar must not claim Swoop is up while the person is still choosing it)
             val target: android.view.View
