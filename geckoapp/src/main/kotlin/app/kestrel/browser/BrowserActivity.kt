@@ -1627,7 +1627,11 @@ open class BrowserActivity : Activity(), DockListener {
         val i = st.currentIndex
         val uri = if (i in 0 until st.size) st[i].uri else null
         if (uri == null || withoutUserinfo(uri).substringBefore('#') != withoutUserinfo(tab.url).substringBefore('#')) {
-            Health.count("tabstate.mismatch"); Health.log("tabs", "state-mismatch", "tab=${tab.id}")
+            // DY1e: it happened at most starts of the newest uploads and the line could not say why: where the tab's address sits among the engine's saved pages (-1 = nowhere), and whether the site is the same. No address.
+            val want = withoutUserinfo(tab.url).substringBefore('#')
+            val at = (0 until st.size).firstOrNull { withoutUserinfo(st[it].uri ?: "").substringBefore('#') == want } ?: -1
+            val sameHost = uri != null && UrlParts.hostOf(uri) == UrlParts.hostOf(tab.url)
+            Health.count("tabstate.mismatch"); Health.log("tabs", "state-mismatch", "tab=${tab.id} index=$i of ${st.size} tabAddressAt=$at sameSite=$sameHost")
             return null
         }
         Health.count("tabstate.restored"); Health.log("tabs", "state-restored", "tab=${tab.id} entries=${st.size} index=$i")
