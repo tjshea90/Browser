@@ -121,7 +121,7 @@ Do this next; stand down if another session's real work is under 60 minutes old"
 - Never run two gradle commands at once; foreground sleep over 55 s blocked, use Monitor or run_in_background; FLK1 flake PhoneBackendTest then rerun failed jobs once
 - Repo is PUBLIC: no secrets, no owner photos; private INBOX/OUTBOX in tjshea90/Kestrel-Private; private tabs save and send nothing
 - Always say what was NOT run on the tablet; answer every owner message in plain words and re-list open items
-- Stack: :app kotlin-stdlib only, :geckoapp GeckoView 160, :core pure Kotlin JVM, no native code, injected JS conservative ES5, minSdk 29; avoid editing Flavor.kt and Prefs.kt where possible (unresolved SYNC CONFLICT with claude/keen-mendel-eq59zt)
+- Stack: :app kotlin-stdlib only, :geckoapp GeckoView 160, :core pure Kotlin JVM, no native code, injected JS conservative ES5, minSdk 29; Flavor.kt and Prefs.kt are safe to edit (the old SYNC CONFLICT with claude/keen-mendel-eq59zt was a shallow-clone false alarm, fixed 2026-12-07: tools/sync.sh now fetches the full history, that branch is already merged)
 - Start-only engine settings only apply after a real process restart (Settings restart bar); KeepReadyService holds process up to 1 hour
 
 ### Key Decisions
