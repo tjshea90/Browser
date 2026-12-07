@@ -395,7 +395,7 @@ class OwnerRulesTest {
         val player = source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt")
         val factory = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt")   // ANS55f: the ExoPlayer is built in ONE place now, for the full-screen screen and the player inside the page
         val playerAndFactory = player + factory
-        assertTrue("hardware decoders first, no software extension decoders", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt").let { it.contains("it.hardwareAccelerated && !it.softwareOnly") && it.contains("EXTENSION_RENDERER_MODE_OFF") } && player.contains("PlayerFactory.create(this, url, headerLines)"))
+        assertTrue("hardware decoders first, no software extension decoders", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt").let { it.contains("it.hardwareAccelerated && !it.softwareOnly") && it.contains("EXTENSION_RENDERER_MODE_OFF") } && player.contains("PlayerFactory.create(this, url, headerLines"))
         assertTrue("small buffers: 15 to 30 s, 16 MiB at most (the app heap class is 128 MB)", playerAndFactory.contains("setBufferDurationsMs(15_000, 30_000, 1_500, 3_000)") && playerAndFactory.contains("setTargetBufferBytes(16 * 1024 * 1024)"))
         assertTrue("sound off when the screen is left, audio focus and headphones handled", player.contains("override fun onPause() {") && player.contains("player?.pause()") && playerAndFactory.contains("AudioAttributes.DEFAULT, true") && playerAndFactory.contains("setHandleAudioBecomingNoisy(true)"))
         assertTrue("a private tab's film is not counted or logged", player.contains("private fun say(event: String, text: String) { if (!priv) Health.log") && player.contains("if (!priv) { NativePlayerStats.plays++"))
@@ -963,18 +963,38 @@ class OwnerRulesTest {
     }
 
     /** PERF25 (owner 2026-11-24: "When i go to the parlayapi site in brave browser, it is smooth"; research/BRAVE_SMOOTH.md): a hardware drawing TRIAL that can never trap the person in a browser that will not start. */
-    @Test fun perf25TheHardwareDrawingTrialIsOffByDefaultExcludesCpuDrawingAndSwitchesItselfOff() {
+    @Test fun perf25TheHardwareDrawingTrialIsTheDefaultSinceVF2fExcludesCpuDrawingAndSwitchesItselfOff() {
         val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
-        assertTrue("the trial is OFF by default and limited to 0..1 (trial 2 was measured on the tablet in the first Auto-tune run: 3.5x the processor time and WebGL broken, so it is gone; a saved 2 reads as 1)", prefs.contains("var drawTrial: Int get() = sp.getInt(\"draw_trial\", 0).coerceIn(0, 1); set(v) = put(\"draw_trial\", v.coerceIn(0, 1))"))
+        assertTrue("VF2f-1 (owner 2026-12-05: Make the graphics card the default): with nothing saved the trial is ON (the graphics chip with the fixes), an older install that saved only the processor choice keeps the processor, and it stays limited to 0..1 (trial 2 was measured on the tablet in the first Auto-tune run: 3.5x the processor time and WebGL broken, so it is gone; a saved 2 reads as 1)", prefs.contains("var drawTrial: Int get() = (if (sp.contains(\"draw_trial\")) sp.getInt(\"draw_trial\", 0) else if (sp.getBoolean(\"lab_soft\", false)) 0 else 1).coerceIn(0, 1); set(v) = put(\"draw_trial\", v.coerceIn(0, 1))") && prefs.contains("var labSoft: Boolean get() = bool(\"lab_soft\", false)"))
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("its engine prefs come from the pure rule, and CPU drawing is not written while a trial runs", gp.contains("DrawTrial.lines(p.drawTrial)") && gp.contains("DrawTrial.overrides(p.drawTrial)") && gp.contains("DrawTrial.softwareDrawing(p.labSoft, p.drawTrial)"))
-        assertTrue("the start guard runs before the config is written, once per process", gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep") && gp.contains("if (trialGuarded) return") && gp.contains("DrawTrial.startFailed(trial, p.drawTrialStart)"))
+        assertTrue("the start guard runs before the config is written, once per process", gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") in 1 until gp.indexOf("var yaml = yaml(text, sweep") && gp.contains("if (trialGuarded) return") && gp.contains("DrawTrial.atStart(trial, markLeft = p.drawTrialStart != 0L, fails = p.drawTrialFails.toInt())") && !gp.contains("startFailed"))
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertTrue("a steady start takes the mark away (after the steady time, or when the app is left after its first picture) and an early page-process crash ends the trial", act.contains("DrawTrial.STABLE_MS") && act.contains("drawTrialSteadyNow(\"left after its first picture\")") && act.contains("DrawTrial.crashEndsTrial(prefs.drawTrial"))
         assertTrue("the first picture of the engine starts the steady timer", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").contains("a.drawTrialComposited()"))
         assertTrue("it is in Settings (GL2b: as the second answer of the one drawing choice) and in a backup", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("DrawGuard.valuesOf(it)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"draw_trial\", T.INT, 0, 2)"))
         assertTrue("the Diagnostics read-back names the trial's prefs", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.use-optimized-shaders") && source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.draw-calls-for-texture-copy"))
         assertTrue("the digest compares page loads with and without the trial", source("tools/diag_digest.py").contains("'draw_trial'") && source("tools/diag_digest.py").contains("hardware trial"))
+    }
+
+    /**
+     * VF2h (owner 2026-12-05: "every time i restart kestrel, it goes back to processor mode instead of the graphics chip mode, even though graphics says it is the default mode"): the uploads of that day showed the cause.
+     * The start mark of the drawing trial was taken away only after a first PAGE picture, so a start that ended in an ordinary way before that (left on the Home screen, restarted from Settings) read as a failed start
+     * at the next start and wrote the processor. An ordinary end must never count; a hard death in front still can, and only twice in a row.
+     */
+    @Test fun vf2hAnOrdinaryLeaveOrRestartIsNeverAFailedStartOfTheDrawingTrial() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val stop = body(act, "override fun onStop()")
+        assertTrue("leaving the app takes BOTH start marks away even when no page picture was ever drawn (the Home screen has none)",
+            stop.contains("if (drawTrialSteady != null) drawTrialSteadyNow(\"left after its first picture\")") && stop.contains("else endStartMarks("))
+        val ends = body(act, "internal fun endStartMarks(why: String)")
+        assertTrue("it clears the trial's mark and the page-accessibility mark and the pending steady timer", ends.contains("prefs.drawTrialStart = 0L") && ends.contains("prefs.a11yStart = 0L") && ends.contains("removeCallbacks(it)"))
+        assertTrue("the person's Restart Kestrel now button takes the marks away before the process is ended", body(act, "override fun restartNow()").contains("endStartMarks("))
+        assertTrue("every deliberate restart (Auto-tune too) clears them inside the trampoline call", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("p.drawTrialStart = 0L; p.a11yStart = 0L"))
+        assertTrue("a steady start and a choice in Settings reset the count of starts in a row",
+            act.contains("prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L") && source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L"))
+        assertTrue("the count is a saved number, so a kill between two starts cannot lose it", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var drawTrialFails: Long get() = sp.getLong(\"draw_trial_fails\", 0L)"))
+        assertEquals("two starts in a row, the same number as the page-accessibility guard", app.kestrel.core.a11y.PageA11y.GIVE_UP_AFTER, app.kestrel.core.gfx.DrawTrial.GIVE_UP_AFTER)
     }
 
     /** OPT1 (owner 2026-11-24: "an automated system ... that tries all different experiments and settings ... finds the best speed"; research/OPTIMIZER.md): the wiring that makes Auto-tune safe. */
@@ -1054,6 +1074,24 @@ class OwnerRulesTest {
         assertFalse("no web page can ask: the answer goes only through the extension channel, never a DOM event", content.substringAfter("m.k !== 'fbox'").substringBefore("the frame's own part").contains("CustomEvent"))
     }
 
+    @Test fun vf2aAnAdFileTheBlockListsNameIsNeverHandedToKestrelsPlayerAndAHeldAutoplayAdIsLetGoSoThePageSeesItFail() {
+        val flow = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt")
+        val start = flow.substringAfter("private fun start(").substringBefore("lastRefused = null\n        if (a.inline.active && a.inline.url == d.url)")
+        assertTrue("the hand-over declines a file Shields would cancel for the page", start.contains("listedFile(tab, d.url) ->") && start.contains("return decline(tab, adWhy)"))
+        val fn = flow.substringAfter("private fun listedFile(").substringBefore("private fun start(")
+        assertTrue("same engine and same conditions as a request of the page: Shields up, ads blocked, site not allow-listed, a media request", fn.contains("s.shieldsUp && s.blockAds && !fs.isPageAllowed(pageHost)") && fn.contains("RequestType.MEDIA") && fn.contains("Verdict.isBlocked"))
+        assertTrue("a failing check never blocks a film", fn.contains("catch (e: Exception) { false }"))
+        val gate = source("geckoapp/src/main/assets/kestrel-shields/gate-main.js")
+        assertTrue("only a video the page meant to start by itself (autoplay held back), an http(s) address, 40 questions a document", gate.contains("!r.hasAutoplay || adqLeft <= 0") && gate.contains("/^https?:\\/\\//i.test(u)") && gate.contains("adqLeft = 40"))
+        assertTrue("a yes opens the element and gives the page's autoplay back; nothing opens on a no or on an unknown number", gate.contains("if (d[1] !== '1' || !on) return;") && gate.contains("openEl(el, 'listed'); giveAutoplay(el, r);") && gate.contains("if (!el) return;"))
+        assertTrue("a muted autoplay video laid exactly over another player-sized video of the page counts as an advertisement for the hand-over (a site's own pre-roll that no class names)", gate.contains("function overlaysFilm(el)") && gate.contains("return overlaysFilm(el);") && gate.contains("!r.autoplay || !el.muted"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        assertTrue("the content script checks the address and rations the questions; the answer carries only the gate's own number", content.contains("adqAsked >= 40") && content.contains("browser.runtime.sendMessage({ k: 'adq', u: q.u })") && content.contains("detail: id + '|1'"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        val adq = bg.substringAfter("m.k !== 'adq'").substringBefore("VF1d: the film's box inside the frame")
+        assertTrue("the background page answers {b: 1} only when the engine is on for the site and the lists cancel a MEDIA request of that page; any failure is {b: 0}", adq.contains("mode !== MODE_ON || engine === null || engineOff") && adq.contains("engine.check(url, host, E.typeMask('media'))") && adq.contains("(v & 1) !== 0") && adq.contains("fail closed"))
+    }
+
     @Test fun nd1KeepReadyIsQuietEndsWhenTheAppReturnsAndNeverKeepsAClosedAppAlive() {
         val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
         assertTrue("one quiet foreground service, answered with startForeground, never restarted by Android", svc.contains("startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(ID, n)") && svc.contains("return START_NOT_STICKY") && svc.contains("NotificationManager.IMPORTANCE_MIN"))
@@ -1121,7 +1159,7 @@ class OwnerRulesTest {
     @Test fun nd1dTheProfileRecorderStartsOnlyFromTheTwoSettingsButtonsAndAsksTheRuleFirst() {
         val pp = source("geckoapp/src/main/kotlin/app/kestrel/browser/PageProfiler.kt")
         assertTrue("the rule is asked before the engine's profiler is started, and with the private-tab facts", pp.indexOf("ProfileRule.whyNot(") in 0 until pp.indexOf("ProfilerController.startProfiler(") && pp.contains("tab?.isPrivateTab == true, PrivateGuard.active()"))
-        assertTrue("it samples only the rule's threads and features (no native stack walking), never a wildcard", pp.contains("startProfiler(ProfileRule.THREADS, ProfileRule.FEATURES)") && !pp.contains("stackwalk"))
+        assertTrue("it samples only the rule's threads and features (no native stack walking), never a wildcard", pp.contains("startProfiler(ProfileRule.threads(load), ProfileRule.FEATURES)") && !pp.contains("stackwalk"))
         assertTrue("a private tab that appeared while it recorded throws the recording away BEFORE anything is written or sent", pp.indexOf("if (PrivateGuard.active()) { Health.count(\"profile.discarded\")") in 0 until pp.indexOf("profile-last.json.gz") && pp.indexOf("profile.discarded") in 0 until pp.indexOf("LiveDiag.sendProfile("))
         assertTrue("the recording goes only through the live-diagnostics channel (switch, token, private repository, no private tab)", pp.contains("LiveDiag.sendProfile(") && !pp.contains("HttpURLConnection") && !pp.contains("api.github.com"))
         val callers = listOf("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt", "geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt", "geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").map { source(it) }
@@ -1161,16 +1199,39 @@ class OwnerRulesTest {
             assertTrue("$dir has Kotlin files to read", files.isNotEmpty())
             for ((path, code) in files) {
                 // TV1 (owner 2026-12-04: a TextureView is clearly sharper on his tablet): a TextureView exists in ONE file, PictureSurface, which only core's frame-rate rule or the owner's switch can reach; the whole engine view never moves to one
-                if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
+                // YL3: the own renderer's two files only TALK about it in their comments (they draw on a SurfaceView's surface through EGL); they may not make or bind one
+                if (path.endsWith("GlPicture.kt") || path.endsWith("EvenRelease.kt")) assertFalse("$path makes or binds a TextureView", code.contains("TextureView(") || code.contains("setVideoTextureView"))
+                else if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
                 assertFalse("$path moves the engine view to a TextureView (BACKEND_TEXTURE_VIEW composites every pixel of the whole page twice; the owner's sharpness finding is about films only)", code.contains("BACKEND_TEXTURE_VIEW"))
                 assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
             }
         }
         val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
-        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(mode(), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
+        assertTrue("a film starts on a SurfaceView and is swapped only by the core rule", ps.contains("var view: View = make(false)") && ps.contains("VideoPicture.useTexture(VideoPicture.plainMode(mode()), fps)") && ps.contains("val fps = p.videoFormat?.frameRate ?: return"))
         assertTrue("the full-screen player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
         assertTrue("the inline player draws through PictureSurface and asks again when the frame rate is known", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("pic.bind(p)") && it.contains("pic.choose(p)") && !it.contains("setVideoSurfaceView") })
         assertTrue("Automatic never gives a TextureView to a film above 30 fps or of unknown rate, and the owner's choice is a setting that defaults to Automatic", source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt").contains("else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
+    }
+
+    // YL3 (owner 2026-12-05, TASKS.md YL3): the own renderer (ported from YT Lite 1.15.0, never run in Kestrel) is an OPT-IN fourth picture choice. It must never become what Automatic does, must be reachable only through PictureSurface,
+    // must put the choice back to Automatic after an app stop inside it, and the film's stock renderers factory must stay untouched when it is not wanted.
+    @Test fun yl3TheOwnRendererIsOnlyEverTheOwnersChoice() {
+        val vp = source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt")
+        assertTrue("only the choice OWN, and only where it can be used, gives the own renderer", vp.contains("fun useOwn(mode: Int, ownPossible: Boolean): Boolean = mode == OWN && ownPossible"))
+        assertTrue("the pref default stays Automatic", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
+        val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
+        assertTrue("PictureSurface starts it only through the core rule, behind the marker check, and puts the choice back to Automatic", ps.contains("VideoPicture.useOwn(mode(),") && ps.contains("GlPicture.crashedBefore(d)") && ps.contains("modeReset()") && ps.contains("VideoPicture.OWN_MAX_SDK"))
+        assertTrue("a failure puts the film on the plain SurfaceView", ps.contains("private fun glFailed") && ps.contains("setVideoSurfaceView(sv)"))
+        for ((path, code) in codeUnder("app/src/main") + codeUnder("geckoapp/src/main")) {
+            if (path.endsWith("GlPicture.kt") || path.endsWith("PictureSurface.kt")) continue
+            assertFalse("$path makes the own renderer: only web/PictureSurface may", code.contains("GlPicture("))
+        }
+        val pf = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PlayerFactory.kt")
+        assertTrue("without a PictureSurface (or when it says no) the codec factory is the stock one", pf.contains("if (pic == null) DefaultRenderersFactory(ctx)") && pf.contains("pic.pacing(stock) ?: stock"))
+        assertTrue("both players give PlayerFactory their picture surface and let the renderer go before the player", source("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt").let { it.contains("PlayerFactory.create(this, url, headerLines, pic)") && it.contains("pic.release()") } &&
+            source("geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt").let { it.contains("PlayerFactory.create(context, url, headerLines, pic)") && it.contains("pic.release()") })
+        val gl = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/GlPicture.kt")
+        assertTrue("the renderer keeps its marker file around the risky moments and its failure counter", gl.contains("glpicture.trying") && gl.contains("FAILS_MAX = 3") && gl.contains("fun crashedBefore"))
     }
 
     // YL2 (owner request 2026-12-03: "if anything has been learned since the last kestrel browser update which can improve the browser in any way, implement it"; research/YTLITE_SAME_TABLET_2026-12-03.md sections 8 to 12).
@@ -1214,5 +1275,42 @@ class OwnerRulesTest {
         assertTrue("it is stopped when the app leaves the screen, and the finger lifting is told to it", act.contains("ScrollBoost.stop()") && act.contains("ScrollBoost.fingerUp()"))
         assertTrue("nothing is recorded while a private tab is in front", act.contains("ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true)") && sb.contains("if (!privateTab) ScrollClocks.scrollStarted(experiment, now)"))
         assertTrue("the readings are rate-limited and bounded", sb.contains("MIN_GAP_MS = 4_000L") && sb.contains("MAX_SAMPLES = 80"))
+    }
+
+    /** VF2d-4c (owner 2026-12-04: "I think the notification which keeps pages alive in memory kept kestrel from restarting"): the drawing choice is read once per process, so Settings says what runs and restarts for real. */
+    @Test fun theDrawingChoiceHasARealRestartButton() {
+        val engine = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the mode is noted once, after the config was written and right before the runtime is created", engine.indexOf("GeckoPrefs.writeConfig(ctx)") in 1 until engine.indexOf("GeckoPrefs.noteEngineStarted(prefs)") && engine.indexOf("GeckoPrefs.noteEngineStarted(prefs)") in 1 until engine.indexOf("GeckoRuntime.create(EngineTrimGate.install(ctx), settings)"))
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("only the first start of a process sets it (a later create cannot move what the engine really read)", gp.contains("if (startedMode == null) { startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial); startedOnly = startOnly(p) }"))
+        val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("Settings shows the running drawing mode", ui.contains("DrawGuard.runningNote(drawRunning, prefs.labSoft, prefs.drawTrial)"))
+        assertTrue("one restart bar under the list (not inside it), shown only while a start-only switch has changed, refreshed after every rebuild and every switch (VF2e-1)", ui.contains("addView(restartBar,") && ui.contains("val names = l.restartWaiting()") && ui.contains("label(ctx, \"Restart Kestrel now\"") && ui.contains("row.setOnClickListener { l.restartNow() }") && ui.contains("fun rebuild() {\n        refreshRestartBar()") && ui.contains("l.prefsChanged(); refreshRestartBar()"))
+        assertTrue("no start-only subtitle still sends the person to the recent-apps list", !ui.contains("close it from the recent-apps list"))
+        val gp2 = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        val startOnly = gp2.substringAfter("internal fun startOnly(").substringBefore("@Volatile private var startedOnly")
+        assertTrue("the start-only list holds the draw choice and the experiments the engine reads once, not the ones that also apply live", listOf("How pages are drawn", "p.labFps30", "p.labDither", "p.labBytecode", "p.labGcPar", "p.optPrefs").all { startOnly.contains(it) } && !startOnly.contains("labBuffer") && !startOnly.contains("labFontDelay") && !startOnly.contains("labSpec") && !startOnly.contains("labDnsPrefetch"))
+        assertTrue("the snapshot is taken once, with the mode", gp2.contains("startedOnly = startOnly(p)") && source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt").contains("override fun restartWaiting() = GeckoPrefs.changedSinceStart(prefs)"))
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val fn = act.substringAfter("override fun restartNow()").substringBefore("override fun closeSettings()")
+        assertTrue("the tabs are saved first, the keep-ready hold is ended and the whole process restarts into the browser", fn.indexOf("saveSessionNow()") in 1 until fn.indexOf("ProcessRestart.restartInto(") && fn.contains("KeepReadyService.stop(") && fn.contains("MainActivity::class.java"))
+        assertTrue("a private tab's state is never asked for", fn.contains("current?.takeIf { !it.isPrivateTab }"))
+        assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"\$who is restarting Kestrel\")"))
+    }
+
+    /** VF2g (owner 2026-12-05: the film site lags with no film started, an ordinary page does not): the "Lighter motion (experiment)" switch reaches the page and nothing else, and is off by default. */
+    @Test fun lighterMotionIsAnOffByDefaultCssSwitchOnly() {
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("off by default", prefs.contains("var lightMotion: Boolean get() = bool(\"light_motion\", false)"))
+        val bridge = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/ShieldsBridge.kt")
+        assertTrue("flag 8192 follows only that switch", bridge.contains("(if (prefs().lightMotion) 8192 else 0)"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        assertTrue("the guard answer carries it, closed until the app has answered", bg.contains("lm: told && (f & 8192) !== 0"))
+        val content = source("geckoapp/src/main/assets/kestrel-shields/content.js")
+        val fn = content.substringAfter("function lighten() {").substringBefore("browser.runtime.sendMessage({ k: 'guard'")
+        assertTrue("it is a style rule only: durations of one millisecond so transitionend and animationend still fire, no display, visibility or opacity rule, no script", fn.contains("transition-duration:1ms!important") && fn.contains("animation-duration:1ms!important") && !fn.contains("display:") && !fn.contains("visibility:") && !fn.contains("opacity:") && !fn.contains("Element.prototype"))
+        assertTrue("and runs only when the answer says so", content.contains("if (r && r.lm === true) lighten();"))
+        val ui = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("the switch is in Settings and says it is an experiment", ui.contains("toggle(\"Lighter motion (experiment)\"") && ui.contains("prefs.lightMotion = it"))
     }
 }

@@ -100,8 +100,11 @@ class Prefs private constructor(ctx: Context) {
      * with the Mali fixes (core DrawTrial), 2 = the same without the renderer's helper process. Applies at the next start. [drawTrialStart] is the time a trial start began and is taken away once the engine has drawn
      * for 15 seconds (or the app is left after its first picture): if it is still there at the next start, that start never steadied and the trial switches itself off ([drawTrialWhy] keeps the reason for the Diagnostics).
      */
-    var drawTrial: Int get() = sp.getInt("draw_trial", 0).coerceIn(0, 1); set(v) = put("draw_trial", v.coerceIn(0, 1))   // trial 2 was measured on the tablet (3.5x the processor time, WebGL broken) and is gone; a saved 2 reads as 1
+    /** VF2f-1 (owner 2026-12-05: "Make the graphics card the default"): with nothing saved the graphics chip with the fixes (trial 1) is the mode, not the plain chip that the start used to move away from. An older install that saved the processor choice (lab_soft on) but no trial number keeps the processor. */
+    var drawTrial: Int get() = (if (sp.contains("draw_trial")) sp.getInt("draw_trial", 0) else if (sp.getBoolean("lab_soft", false)) 0 else 1).coerceIn(0, 1); set(v) = put("draw_trial", v.coerceIn(0, 1))   // trial 2 was measured on the tablet (3.5x the processor time, WebGL broken) and is gone; a saved 2 reads as 1
     var drawTrialStart: Long get() = sp.getLong("draw_trial_start", 0L); set(v) = put("draw_trial_start", v)
+    /** VF2h: the starts in a row that left [drawTrialStart] (core DrawTrial.atStart: two switch the trial off). Taken to 0 by a steady start, an ordinary leave, a restart and a choice in Settings. */
+    var drawTrialFails: Long get() = sp.getLong("draw_trial_fails", 0L); set(v) = put("draw_trial_fails", v)
     var drawTrialWhy: String get() = sp.getString("draw_trial_why", "") ?: ""; set(v) = put("draw_trial_why", v)
     /** GL2b (core DrawGuard): the sentence Settings shows when Kestrel itself changed how pages are drawn (left the plain graphics-chip mode, fell back to the processor after reports). Empty = nothing changed by itself. */
     var drawNote: String get() = sp.getString("draw_note", "") ?: ""; set(v) = put("draw_note", v)
@@ -185,8 +188,8 @@ class Prefs private constructor(ctx: Context) {
     var fullscreenBars: Int get() = sp.getInt("fs_bars", 0).coerceIn(0, 1); set(v) = put("fs_bars", v.coerceIn(0, 1))
     /** VP1 (owner message 49): 0 = Kestrel's own controls over a full-screen video (the default), 1 = the page's own controls. */
     var fsControls: Int get() = sp.getInt("fs_controls", 0).coerceIn(0, 1); set(v) = put("fs_controls", v.coerceIn(0, 1))
-    /** TV1 (owner 2026-12-04: TextureView is "significantly sharper" than SurfaceView on his tablet): the picture of Kestrel's own player. 0 = Automatic (sharp up to 30 frames a second, the smooth layer above), 1 = always sharp, 2 = always smooth. core/media/VideoPicture. */
-    var videoPicture: Int get() = sp.getInt("vid_picture", 0).coerceIn(0, 2); set(v) = put("vid_picture", v.coerceIn(0, 2))
+    /** TV1 (owner 2026-12-04: TextureView is "significantly sharper" than SurfaceView on his tablet): the picture of Kestrel's own player. 0 = Automatic (sharp up to 30 frames a second, the smooth layer above), 1 = always sharp, 2 = always smooth, 3 = YL3 the own renderer (sharp without redrawing the window, experimental). core/media/VideoPicture. */
+    var videoPicture: Int get() = sp.getInt("vid_picture", 0).coerceIn(0, app.kestrel.core.media.VideoPicture.LAST); set(v) = put("vid_picture", v.coerceIn(0, app.kestrel.core.media.VideoPicture.LAST))
     /** PDF1 (owner 2026-12-04: a statement from api.apexclearing.com "just hung" in Kestrel G and "automatically downloads" in Brave): OFF (default) = a PDF is downloaded like in Brave and Chrome on Android; ON = the engine's own PDF viewer (pdf.js) shows it in the page, which is heavy for this tablet. Kestrel G only (the system WebView has no viewer and always downloads). */
     var pdfInPage: Boolean get() = bool("pdf_in_page", false); set(v) = put("pdf_in_page", v)
     /** Calm pages: sites see "reduce motion" and GIFs play once (the owner's "have no animations", now for pages too). OFF since alpha27: a site that hides its loading symbol from an animation, or whose reduce-motion style leaves one frozen, kept it on screen. */
@@ -213,6 +216,8 @@ class Prefs private constructor(ctx: Context) {
     var keepReady: Int get() = app.kestrel.core.mem.KeepReady.valid(sp.getInt("keep_ready", app.kestrel.core.mem.KeepReady.DEFAULT)); set(v) = put("keep_ready", app.kestrel.core.mem.KeepReady.valid(v))
     /** PERF21: a page's decorative clips (silent, looping, no controls) play only while on screen and at most two at a time (decoclips.js); off = the page plays them as it wants. */
     var limitClips: Boolean get() = bool("limit_clips", true); set(v) = put("limit_clips", v)
+    /** VF2g: "Lighter motion (experiment)": the page's CSS transitions and animations end within a millisecond (content.js `lighten`, flag 8192 of the page answer). Off by default; applies to the next page. */
+    var lightMotion: Boolean get() = bool("light_motion", false); set(v) = put("light_motion", v)
     /** PERF20: hold Android's "critical memory" signals while plenty of memory is free, so the engine keeps its warm caches and compiled script code (core TrimGate); off = every signal reaches the engine, as before. */
     var holdFalseTrims: Boolean get() = bool("hold_false_trims", true); set(v) = put("hold_false_trims", v)
     /** PERF20: when the page engine was last killed or crashed (wall clock, ms; 0 = never): for 6 hours after it every memory signal is passed on. */

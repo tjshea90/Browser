@@ -50,7 +50,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
     var host: Listener? = null
     private val main = Handler(Looper.getMainLooper())
     private val recovery = PlayerRecovery(main) { e, t -> say(e, t) }     // RVW3 PB1: a link that drops in the middle of a film is tried again, the film does not end
-    private val pic = PictureSurface(this, true, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture }) { say("picture", it) }   // TV1: a SurfaceView above the engine's own surface, or a TextureView for a film that can afford the sharper picture
+    private val pic = PictureSurface(this, true, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture }, ctx.applicationContext.filesDir, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture = 0 }) { say("picture", it) }   // TV1: a SurfaceView above the engine's own surface, or a TextureView for a film that can afford the sharper picture
     private val controls = PlayerControlsView(ctx).apply { inline = true }
     private var player: ExoPlayer? = null
     private var quality: PlayerQuality? = null            // ANS60c: the quality list (the same rules as the full-screen player's)
@@ -150,7 +150,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
         shrinkSurface()                                                            // FL1b: the last film's picture size must not be what the next film's first frame is drawn into
         var p: ExoPlayer? = null
         try {
-            val built = PlayerFactory.create(context, url, headerLines)
+            val built = PlayerFactory.create(context, url, headerLines, pic)
             this.built = built
             p = built.player
             val prefs = app.kestrel.browser.data.Prefs.get(context.applicationContext)
@@ -205,6 +205,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
             p.playWhenReady = true
         } catch (e: Throwable) {
             say("failed", "the player could not start: ${e.javaClass.simpleName}")
+            try { pic.release() } catch (x: Throwable) { /* gone */ }
             try { p?.release() } catch (x: Throwable) { /* gone */ }
             return false
         }
@@ -238,6 +239,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
             if (priv) { NativePlayerActivity.lastUrl = ""; NativePlayerActivity.lastAlts = emptyList() } else { NativePlayerActivity.lastUrl = url; NativePlayerActivity.lastAlts = altsPlaying.map { it.url }; NativePlayerActivity.lastDurationMs = p.duration.let { d -> if (d == C.TIME_UNSET || d < 0L) 0L else d }; NativePlayerActivity.lastStoppedAt = SystemClock.uptimeMillis() }
             if (!priv) NativePlayerStats.last = "ended inside the page after ${(SystemClock.uptimeMillis() - startedAt) / 1000} s"
         } catch (e: Throwable) { /* gone */ }
+        try { pic.release() } catch (e: Throwable) { /* gone */ }                // YL3: the own renderer (if it was the picture) is let go before the player is
         try { p.clearVideoSurface() } catch (e: Throwable) { /* gone */ }          // FL1b: nothing of this film stays on the surface for the next one
         try { p.release() } catch (e: Throwable) { /* gone */ }
         shrinkSurface()

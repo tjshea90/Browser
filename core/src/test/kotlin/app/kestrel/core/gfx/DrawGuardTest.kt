@@ -91,4 +91,25 @@ class DrawGuardTest {
         val line = PaintReports.logLine(DrawGuard.Mode.FIXES, PaintReports.add("", t0), t0)
         assertEquals("mode=graphics-chip-with-fixes n=1 window=3d fallback=false", line)
     }
+
+    @Test fun aChoiceThatDiffersFromTheRunningModeWaitsForARestart() {
+        // VF2d-4c: the engine reads the setting once per process; the person's choice only counts after a new process
+        assertFalse(DrawGuard.waitingForRestart(null, labSoft = false, trial = 1))   // the engine has not started yet: nothing is running
+        assertFalse(DrawGuard.waitingForRestart(DrawGuard.Mode.PROCESSOR, labSoft = true, trial = 0))
+        assertFalse(DrawGuard.waitingForRestart(DrawGuard.Mode.FIXES, labSoft = false, trial = 1))
+        assertTrue(DrawGuard.waitingForRestart(DrawGuard.Mode.PROCESSOR, labSoft = false, trial = 1))
+        assertTrue(DrawGuard.waitingForRestart(DrawGuard.Mode.FIXES, labSoft = true, trial = 0))
+        // the plain mode reads as the graphics chip on both sides, so it never asks for a restart against the fixes
+        assertFalse(DrawGuard.waitingForRestart(DrawGuard.Mode.PLAIN, labSoft = false, trial = 1))
+    }
+
+    @Test fun theDrawingNoteSaysWhatRunsAndWhatWaits() {
+        assertNull(DrawGuard.runningNote(null, labSoft = true, trial = 0))
+        val same = DrawGuard.runningNote(DrawGuard.Mode.PROCESSOR, labSoft = true, trial = 0)!!
+        assertTrue(same, same.contains("processor") && !same.contains("restart"))
+        val waiting = DrawGuard.runningNote(DrawGuard.Mode.PROCESSOR, labSoft = false, trial = 1)!!
+        assertTrue(waiting, waiting.contains("still drawing with the processor") && waiting.contains("graphics chip") && waiting.contains("restart"))
+        val back = DrawGuard.runningNote(DrawGuard.Mode.FIXES, labSoft = true, trial = 0)!!
+        assertTrue(back, back.contains("still drawing with the graphics chip") && back.contains("the processor"))
+    }
 }

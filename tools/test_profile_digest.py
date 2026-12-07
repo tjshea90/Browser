@@ -68,6 +68,15 @@ for layout in ('schema', 'cols'):
     check(layout + ': --shape names the layout', ('stringTable' if layout == 'schema' else 'stringArray') in pd.report(prof, only_shape=True))
 nested = {'meta': {'product': 'GeckoView', 'categories': make('schema')['meta']['categories']}, 'threads': [], 'processes': [make('schema')]}
 check('child-process profiles nested under processes are read', 'Content Process' in pd.report(nested))
+# VF2d: a scroll recording also holds the drawing threads (Renderer, Compositor, WR...): they get their own section with their busy share and their label frames
+rp = make('schema')
+rth = dict(rp['threads'][0])
+rth.update({'name': 'Renderer', 'isMainThread': False, 'processType': 'gpu', 'processName': 'GPU Process', 'pid': '456', 'tid': 456})
+rp['threads'].append(rth)
+rrep = pd.report(rp)
+check('a Renderer thread is listed in its own drawing section with its busy share', 'THE DRAWING AND HELPER THREADS' in rrep and re.search(r'-- Renderer of GPU Process: 4000 samples, busy in 75% of them', rrep) is not None)
+check('the drawing section names the label frames the renderer spent its samples in', 'PresShell::DoReflow' in rrep.split('THE DRAWING AND HELPER THREADS')[1].split('== THE BUSIEST')[0])
+check('a recording with only main threads has no drawing section', 'THE DRAWING AND HELPER THREADS' not in pd.report(make('schema')))
 check('plain (not gzipped) JSON is read', pd.read_profile(json.dumps(make('cols')).encode())['meta']['version'] == 30)
 check('a script frame is told apart from a label frame', pd.script_of('foo (https://h.example/a/b.js:1:2)') == ('h.example/b.js', 'foo') and pd.script_of('PresShell::DoReflow') is None)
 # the processed layout stores gaps between samples (timeDeltas) and states the unit of the CPU column
