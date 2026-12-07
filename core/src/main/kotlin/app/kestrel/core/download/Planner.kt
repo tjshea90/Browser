@@ -171,8 +171,11 @@ object Format {
         else -> ""
     }
 
-    fun failure(v: DownloadView): String = when (v.reason) {
-        Reason.HTTP -> "The server answered ${v.detail}"
+    /** DY1b: a page-made file (the engine's own stream) cannot be asked for again, so every reason it failed for ends with where to go; the page-file text already says it. */
+    fun failure(v: DownloadView): String = failureCore(v) + if (v.oneShot && v.reason != Reason.PAGE_FILE) " The page made this file itself, so Retry cannot work: go back to the page and download it again." else ""
+
+    private fun failureCore(v: DownloadView): String = when (v.reason) {
+        Reason.HTTP -> if (v.detail <= 0) "The page's file could not be read." else "The server answered ${v.detail}" // status 0 = no web status at all (a blob: file); never print a 0 as if a server said it
         Reason.LINK_EXPIRED -> "The link expired. Open the page again."
         Reason.NO_SPACE -> "Not enough free space on this tablet"
         Reason.STORAGE -> "Could not write the file"

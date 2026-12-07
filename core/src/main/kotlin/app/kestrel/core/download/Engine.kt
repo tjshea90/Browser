@@ -931,11 +931,11 @@ class Engine(
             DlState.WAITING_NETWORK -> if (r.canContinue(readable(job))) listOf(Action.PAUSE, Action.CANCEL) else listOf(Action.CANCEL)
             DlState.NEEDS_DECISION -> listOf(Action.RESTART, Action.CANCEL)
             DlState.VERIFYING -> emptyList()
-            DlState.FAILED -> if (r.reason == Reason.PAGE_FILE) listOf(Action.DELETE) else listOf(Action.RETRY, Action.DELETE) // a page-made file is made again by the page: Retry could only fail again
+            DlState.FAILED -> if (r.reason == Reason.PAGE_FILE || r.fetcher == FETCHER_ONE_SHOT) listOf(Action.DELETE) else listOf(Action.RETRY, Action.DELETE) // a page-made file is made again by the page: Retry could only fail again (DY1b: whatever the reason said, the engine's stream is used up)
             DlState.COMPLETED -> listOf(Action.OPEN, Action.SHARE, Action.DELETE)
             DlState.CANCELED -> emptyList()
         }
         val host = try { java.net.URI(r.url.removePrefix("blob:")).host } catch (e: Exception) { null } // a blob: address names its page's site after the scheme
-        return DownloadView(r.id, r.state, r.reason, r.detail, r.name, r.mime, host, r.total, r.done, speed, eta, job.alive, r.priv, r.destUri, r.created, r.updated, actions, r.destKind, queuePos = queuePos, queueSize = queueSize)
+        return DownloadView(r.id, r.state, r.reason, r.detail, r.name, r.mime, host, r.total, r.done, speed, eta, job.alive, r.priv, r.destUri, r.created, r.updated, actions, r.destKind, queuePos = queuePos, queueSize = queueSize, oneShot = r.fetcher == FETCHER_ONE_SHOT)
     }
 }

@@ -164,6 +164,8 @@ class DownloadView(
     /** Place in the waiting line (0 = next to start), -1 when this download is not waiting in the line; [queueSize] = how many wait. */
     val queuePos: Int = -1,
     val queueSize: Int = 0,
+    /** DY1b: the engine's own stream of a page-made file (blob:, service worker) is the ONLY source: once it is gone nothing can be asked again, so a failed row offers Delete only. */
+    val oneShot: Boolean = false,
 ) {
     val fraction: Float get() = if (total > 0) (done.toDouble() / total).coerceIn(0.0, 1.0).toFloat() else 0f
 }
