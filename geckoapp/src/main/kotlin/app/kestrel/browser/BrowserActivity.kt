@@ -2872,6 +2872,7 @@ open class BrowserActivity : Activity(), DockListener {
         out.add(GeckoEngine.prefReadback2)
         out.add(GeckoEngine.videoPolicyText)
         out.add(app.kestrel.browser.diag.StorageInfo.text)
+        out.add(app.kestrel.browser.diag.StorageInfo.mapText(showSites = tabs.none { it.isPrivateTab })) // ST1c: no site name while a private tab exists
         out.add(app.kestrel.browser.diag.StorageTidy.line(applicationContext))
         out.add(app.kestrel.browser.diag.CpuMeter.line())
         if (::miniNav.isInitialized) { out.add(miniNav.glideLine()); out.add(miniNav.fieldLine()) }
@@ -2890,7 +2891,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun showDiagnostics() {
         if (::inline.isInitialized) inline.stop("a screen opened over the page")      // ANS55f: nothing plays under Settings, the lists or Downloads
         GeckoEngine.readBackPrefs { diagView?.refresh() }
-        Io.exec { if (DeviceVideo.read(applicationContext, force = true)) GeckoEngine.applyVideo(applicationContext, prefs); app.kestrel.browser.diag.StorageInfo.read(this); Io.ui { diagView?.refresh() } }
+        Io.exec { if (DeviceVideo.read(applicationContext, force = true)) GeckoEngine.applyVideo(applicationContext, prefs); app.kestrel.browser.diag.StorageInfo.read(this); app.kestrel.browser.diag.StorageInfo.readMap(this); Io.ui { diagView?.refresh() } }
         val v = diagView ?: DiagnosticsView(this, pal, ::engineFacts, { refreshScreen("diagnostics") }, { closeDiagnostics() }).also { diagView = it }
         if (v.parent == null) root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) else v.refresh()
     }
