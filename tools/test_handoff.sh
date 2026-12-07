@@ -236,23 +236,23 @@ check "a COLD clone with no context is told the exact next step" 'COUT="$(cd "$T
 
 # ---------------------------------------------------------------- shallow clones (2026-12-07: a branch merged long ago showed as a SYNC CONFLICT, 6 files, at every start)
 # Every fresh cloud container is a shallow clone. Work that is already merged then looks like commits this branch lacks. A branch that really is merged (sess4: merged above with -s ours,
-# its a.txt differs from sess1's on purpose) must NOT be reported as a conflict, must not make a merge commit, and the clone must be deepened.
+# its a.txt differs from sess1's on purpose) must NOT be reported as a conflict, must NOT make a merge commit (HEAD does not move), and the clone must be deepened.
 git clone -q --depth 1 -b sess1 "file://$T/remote.git" "$T/shallow" 2>/dev/null
-SHBEFORE="$(cd "$T/shallow" && git rev-list --count HEAD 2>/dev/null)"
+SHHEAD="$(cd "$T/shallow" && git rev-parse HEAD 2>/dev/null)"
 SHOUT="$(cd "$T/shallow" && bash tools/sync.sh 2>&1)"
-check "a SHALLOW clone: an already-merged branch is no SYNC CONFLICT, no phantom merge, the clone is deepened" '
-  [ "$(cd "$T/shallow" && git rev-parse --is-shallow-repository)" = false ] &&
-  ! printf "%s" "$SHOUT" | grep -q "SYNC CONFLICT" &&
-  ! printf "%s" "$SHOUT" | grep -q "MERGED" &&
-  [ -z "$(cd "$T/shallow" && git log --format=%s | grep "^sync: merge")" ] &&
-  [ -z "$(cd "$T/shallow" && git status --porcelain)" ] &&
-  [ "$(cd "$T/shallow" && git rev-list --count HEAD)" -ge "$SHBEFORE" ]'
-# the remote may refuse the full history (some proxies do): then a branch whose common ancestor is ON the cut is skipped with an honest line, never merged blind
+check "a SHALLOW clone: an already-merged branch is no SYNC CONFLICT, no phantom merge (HEAD stays), the clone is deepened" '
+  [ -n "$SHHEAD" ] && [ "$(cd "$T/shallow" && git rev-parse --is-shallow-repository)" = false ] &&
+  ! printf "%s" "$SHOUT" | grep -q "SYNC CONFLICT" && ! printf "%s" "$SHOUT" | grep -q "MERGED" &&
+  [ "$(cd "$T/shallow" && git rev-parse HEAD)" = "$SHHEAD" ] && [ -z "$(cd "$T/shallow" && git status --porcelain)" ]'
+# the remote may refuse the full history (some proxies do): the clone stays shallow, an unsure branch is skipped with an honest line, never merged blind
 git clone -q --depth 1 -b sess1 "file://$T/remote.git" "$T/shallow2" 2>/dev/null
-printf '#!/bin/sh\nexit 1\n' > "$T/refuse-unshallow"; chmod +x "$T/refuse-unshallow"
-check "a shallow clone whose remote REFUSES the full history skips unsure branches with a plain line instead of a false conflict" '
-  OUT2="$(cd "$T/shallow2" && GIT_EXEC_PATH_UNSHALLOW=refuse bash -c "git() { if [ \"\$1\" = fetch ] && printf \"%s \" \"\$@\" | grep -q -- --unshallow; then return 1; fi; command git \"\$@\"; }; export -f git; bash tools/sync.sh" 2>&1)";
-  ! printf "%s" "$OUT2" | grep -q "SYNC CONFLICT" && [ -z "$(cd "$T/shallow2" && git status --porcelain)" ] && [ -z "$(cd "$T/shallow2" && git log --format=%s | grep "^sync: merge")" ]'
+mkdir -p "$T/fakebin"; REALGIT="$(command -v git)"
+printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = "--unshallow" ] && exit 1; done\nexec %s "$@"\n' "$REALGIT" > "$T/fakebin/git"; chmod +x "$T/fakebin/git"
+SH2HEAD="$(cd "$T/shallow2" && git rev-parse HEAD 2>/dev/null)"
+SH2OUT="$(cd "$T/shallow2" && PATH="$T/fakebin:$PATH" bash tools/sync.sh 2>&1)"
+check "a shallow clone whose remote REFUSES the full history: no false SYNC CONFLICT, no blind merge (HEAD stays), still shallow" '
+  [ -n "$SH2HEAD" ] && [ "$(cd "$T/shallow2" && git rev-parse --is-shallow-repository)" = true ] &&
+  ! printf "%s" "$SH2OUT" | grep -q "SYNC CONFLICT" && [ "$(cd "$T/shallow2" && git rev-parse HEAD)" = "$SH2HEAD" ] && [ -z "$(cd "$T/shallow2" && git status --porcelain)" ]'
 
 # ---------------------------------------------------------------- inbox capture
 printf '{"prompt":"please build X, my key is ghp_%s ok"}' "$(printf 'c%.0s' $(seq 1 36))" | bash tools/capture_inbox.sh
