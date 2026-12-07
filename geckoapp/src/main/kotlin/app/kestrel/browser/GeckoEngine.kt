@@ -119,6 +119,7 @@ object GeckoEngine {
             .queryParameterStrippingPrivateBrowsingEnabled(true)
             .bounceTrackingProtectionMode(ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED)
             .build()
+        GeckoPrefs.a11yEngineStarting(ctx, prefs)     // YL2 (core PageA11y): whether the engine's own accessibility is switched off for this run, decided at the real engine start, before the config below is written
         val settings = GeckoRuntimeSettings.Builder()
             // The engine preferences (assets/gecko-prefs.txt: AV1 off, memory/cache budget, no animations, security pins) are applied before Gecko starts.
             .configFilePath(GeckoPrefs.writeConfig(ctx))
@@ -253,7 +254,9 @@ object GeckoEngine {
             // FS1: the engine accepts screen.orientation.lock() only with this on; RX4-X3: is the engine's own Safe Browsing (phishing / malware pages and downloads) switched on here
             "dom.screenorientation.allow-lock", "browser.safebrowsing.malware.enabled", "browser.safebrowsing.phishing.enabled", "browser.safebrowsing.downloads.enabled", "urlclassifier.malwareTable", "urlclassifier.phishTable",
             // LAB5: Mozilla's captcha-frame actor (telemetry only) and the login / form-history machinery are off (config v10)
-            "captchadetection.actor.enabled", "signon.rememberSignons", "browser.formfill.enable")
+            "captchadetection.actor.enabled", "signon.rememberSignons", "browser.formfill.enable",
+            // YL2: the engine's own accessibility (1 = never started, written by GeckoPrefs.a11yLines); a name this engine does not hold for a user is simply left out of the line
+            "accessibility.force_disabled")
         try {
             org.mozilla.geckoview.GeckoPreferenceController.getGeckoPrefs(names).accept({ list ->
                 prefReadback = "Engine prefs: " + (list?.joinToString(", ") { "${shortPref(it.pref)}=${it.value.toString().take(if (it.pref.startsWith("urlclassifier")) 220 else 40)}(${when (it.type) { org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_BOOL -> "b"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_INT -> "i"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_STRING -> "s"; else -> "?" }})" } ?: "none")

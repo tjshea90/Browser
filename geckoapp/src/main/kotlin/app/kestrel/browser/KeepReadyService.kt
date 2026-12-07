@@ -23,8 +23,15 @@ import app.kestrel.core.mem.KeepReady
  * the engine's content process killed 7 times in 17 hours, always while the app was away, and a 25 to 30 second reload of claude.ai after each).
  *
  * It does nothing else: no network, no timers except the one that ends it, no wake lock. It ends when the app comes back to the front ([stop], called from onStart), after the time the person chose
- * (Settings > Appearance > Keep the page ready when I leave), when the task is swiped away (the manifest keeps the default `stopWithTask`: Android stops the service, then [onDestroy] lets the process
- * go), or by the notification's "Let go" button. The notification is silent, has no status-bar icon (importance MIN), says nothing about any page and is hidden on the lock screen.
+ * (Settings > Appearance > Keep the page ready when I leave), when the task is removed (swiped away, or cleared from Recents, for example by the Launcher's Back to custom launcher tidy), or by the
+ * notification's "Let go" button. The notification is silent, has no status-bar icon (importance MIN), says nothing about any page and is hidden on the lock screen (not in the shade of an unlocked tablet).
+ *
+ * KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is
+ * `stopWithTask=false`, so a removed task did NOT stop it (the system only calls onTaskRemoved, which this class does not implement) and the manifest comment that said the default was true was wrong.
+ * The manifest entry now sets `android:stopWithTask="true"` on this one service: when the task is removed, Android stops it ([onDestroy] runs with why "removed"), and [onDestroy] lets the process go.
+ * Proof that a service stops with its task only with that attribute: the Launcher repo's emulator section td, D1 (no attribute: the service survives a Recents clear) against D2 (attribute: it ends), with a test service.
+ * Known limit: that stop comes from the system, so a task removed in the few milliseconds between startForegroundService() and the startForeground() in [onCreate] hits the Android 8 to 11 crash described at [stop];
+ * the other route (implement onTaskRemoved and stop from inside, which only runs after onCreate) has no such window, but nothing here proved that it fires, so the proven manifest route was taken.
  */
 @SuppressLint("NotificationPermission")
 class KeepReadyService : Service() {

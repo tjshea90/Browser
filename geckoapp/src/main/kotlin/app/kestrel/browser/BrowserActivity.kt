@@ -580,7 +580,8 @@ open class BrowserActivity : Activity(), DockListener {
                 val burst4 = SystemClock.uptimeMillis()
                 Health.log("engine", "burst", "runtime+orientation=${burst1 - burst0}ms executor=${burst2 - burst1}ms warmUp=${burst3 - burst2}ms shields-install=${burst4 - burst3}ms")
                 Health.log("engine", "runtime-ready"); StartTimeline.mark("runtime")
-                Io.main.postDelayed({ if (!isFinishing && !isDestroyed) GeckoEngine.logDrawPrefs() }, 20_000)   // PERF8c: what the engine really has for the graphics prefs of Safe drawing (one line in the live diagnostics)
+                if (ProcessLife.uiVisible) watchScreenReader(true)      // AX1c: a cold start decides the engine's accessibility HERE, after onStart ran, so the screen reader / service watch (onStart) had nothing to watch yet; alpha125 only began at the next onStart
+                Io.main.postDelayed({ if (!isFinishing && !isDestroyed) { GeckoEngine.logDrawPrefs(); app.kestrel.browser.diag.A11yState.logLine(applicationContext, prefs.a11yMode) } }, 20_000)   // PERF8c: what the engine really has for the graphics prefs of Safe drawing (one line in the live diagnostics). YL2: and whether its accessibility is off, with the counts of services behind that
                 Io.main.postDelayed({ if (!isFinishing && !isDestroyed) setRecentsLook() }, 1500) // AO3: the icon and colour of this app's card in the Recents list. LAB5: no longer inside the first-frame callback (a 192 px bitmap and a binder call, 5-15 ms before the first picture); nobody opens Recents in the first second and a half
             }
         }
@@ -631,6 +632,33 @@ open class BrowserActivity : Activity(), DockListener {
         val appCtx = applicationContext
         Io.fast { NetworkMonitor.start(appCtx) } // binder calls and the first preferences read: not on the UI thread (start and stop share this lane, so they stay in order)
         Neon.foreground(true)
+        watchScreenReader(true)
+    }
+
+    // YL2 (core PageA11y): this run's engine accessibility is OFF because no screen reader was on at the start. A screen reader switched on NOW cannot read pages before the next start: the person is told once.
+    private val screenReaderWatch = android.view.accessibility.AccessibilityManager.TouchExplorationStateChangeListener { on ->
+        if (on && app.kestrel.browser.diag.A11yState.runningOff == true) {
+            Health.log("engine", "a11y", "a screen reader was switched on while the engine's accessibility is off; it reads pages after the next start")
+            toast("A screen reader is on: close Kestrel from the recent-apps list and open it again, so the screen reader can read pages")
+        }
+    }
+    private var screenReaderWatching = false
+    // AX1c (research/A11Y_REVIEWS_2026-12-03.md row B5): how often a helper service is switched on or off while the browser is in front (a count in the live diagnostics, never a name). GeckoView follows the same Android state live;
+    // with the preference in force since the start a service switched on LATER must not start the page accessibility, and this line is what the owner's A/B reads next to the engine's own word. At most 6 lines per run.
+    private var a11yFlips = 0
+    private val a11yStateWatch = android.view.accessibility.AccessibilityManager.AccessibilityStateChangeListener { on ->
+        if (++a11yFlips <= 6) Health.log("engine", "a11y", "a service switched ${if (on) "on" else "off"} while the browser runs; engine accessibility ${if (app.kestrel.browser.diag.A11yState.runningOff == true) "stays off (the preference was in force at the start)" else "is left to the engine"}")
+    }
+    private var a11yStateWatching = false
+    private fun watchScreenReader(on: Boolean) {
+        try {
+            val am = getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager ?: return
+            val decided = app.kestrel.browser.diag.A11yState.runningOff       // null until GeckoEngine.runtime decided the start (a cold start decides it AFTER onStart: see the call in the first-frame block)
+            if (on && !screenReaderWatching && decided == true) { am.addTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = true }
+            else if (!on && screenReaderWatching) { am.removeTouchExplorationStateChangeListener(screenReaderWatch); screenReaderWatching = false }
+            if (on && !a11yStateWatching && decided != null) { am.addAccessibilityStateChangeListener(a11yStateWatch); a11yStateWatching = true }
+            else if (!on && a11yStateWatching) { am.removeAccessibilityStateChangeListener(a11yStateWatch); a11yStateWatching = false }
+        } catch (e: Throwable) { /* only a hint to the person */ }
     }
 
     override fun onResume() {
@@ -743,6 +771,7 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
+        watchScreenReader(false); ScrollBoost.stop()       // YL2: no helper thread while the app is away
         current?.session?.setActive(false) // stops rendering and throttles the page: saves battery and mobile data
         silenceStraysSoon() // SND1
         Io.fast { NetworkMonitor.stop() }
@@ -876,10 +905,11 @@ open class BrowserActivity : Activity(), DockListener {
             }
             android.view.MotionEvent.ACTION_POINTER_DOWN -> dragged = true // a pinch is a gesture too
             android.view.MotionEvent.ACTION_MOVE -> {
-                if (!dragged && (Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop)) dragged = true
+                if (!dragged && (Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop)) { dragged = true; scrollStarted() }      // YL2: the clock readings at the start of a scroll, and the experiment (off by default)
                 if (!pressMovedFar && (Math.abs(ev.x - pressX) > touchSlop * 3 || Math.abs(ev.y - pressY) > touchSlop * 3)) pressMovedFar = true
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                ScrollBoost.fingerUp()      // YL2: the glide after the finger is still covered for a moment
                 pressActive = false; if (!pressOnPanel) pressEndAt = SystemClock.uptimeMillis()
                 lastTouchAt = SystemClock.uptimeMillis()
                 if (ev.actionMasked == android.view.MotionEvent.ACTION_UP && !dragged && ev.eventTime - ev.downTime <= 700L && tapInPage(ev)) lastPressAt = SystemClock.uptimeMillis()   // a tap on the page: Kestrel's player may take a film over now
@@ -895,6 +925,11 @@ open class BrowserActivity : Activity(), DockListener {
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** YL2 (core perf/ScrollBoost.kt): a finger began to drag. Never breaks a touch; the experiment runs only while its switch is on, and nothing is recorded while a private tab is in front. */
+    private fun scrollStarted() {
+        try { ScrollBoost.dragStarted(applicationContext, prefs.labBoost, current?.isPrivateTab == true) } catch (e: Throwable) { /* only a helper */ }
     }
 
     /** FS1: the screen turned (the tablet, the rotate button, a page's lock): the engine is told so `screen.orientation` and a full-screen video's layout follow. The activity handles the change itself (manifest configChanges). */
@@ -2819,6 +2854,7 @@ open class BrowserActivity : Activity(), DockListener {
         // LD4: the numbers behind the Diagnostics screen's long text lines, as numbers: the extension's cost, the CPU, the memory of every process, the start-up marks, the slow-frame counter
         try { ShieldsBridge.stats?.let { st -> m.putAll(app.kestrel.core.livediag.ExtCost.numbers(st.listeners, st.checks, st.totalUs, st.maxUs, st.slow)); m["extLoadMs"] = st.loadMs } } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.CpuMeter.numbers()) } catch (e: Exception) { /* optional */ }
+        try { m.putAll(ScrollClocks.numbers()); m.putAll(ScrollBoost.numbers()) } catch (e: Exception) { /* optional: YL2, the clock at scroll starts and what the experiment cost */ }
         try { m.putAll(app.kestrel.browser.diag.LastRun.memoryNumbers(applicationContext)) } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.StartTimeline.numbers()) } catch (e: Exception) { /* optional */ }
         m["jankFrames"] = Health.counter("frames.jank").toLong()
@@ -3424,8 +3460,9 @@ open class BrowserActivity : Activity(), DockListener {
      */
     // PERF25 (core DrawTrial): a hardware drawing trial start is "steady" after the engine has drawn for DrawTrial.STABLE_MS, or when the app is left after its first picture; then its start mark is taken away.
     private var drawTrialSteady: Runnable? = null
+    // YL2 (core PageA11y) uses the same steady moment: a start with the engine's accessibility switched off leaves prefs.a11yStart, taken away here (PageA11y.STABLE_MS = DrawTrial.STABLE_MS).
     internal fun drawTrialComposited() {
-        if (prefs.drawTrialStart == 0L || drawTrialSteady != null) return
+        if ((prefs.drawTrialStart == 0L && prefs.a11yStart == 0L) || drawTrialSteady != null) return
         val r = Runnable { drawTrialSteadyNow("drew for ${app.kestrel.core.gfx.DrawTrial.STABLE_MS / 1000} s") }
         drawTrialSteady = r
         Io.main.postDelayed(r, app.kestrel.core.gfx.DrawTrial.STABLE_MS)
@@ -3434,6 +3471,7 @@ open class BrowserActivity : Activity(), DockListener {
         drawTrialSteady?.let { Io.main.removeCallbacks(it) }
         drawTrialSteady = null
         if (prefs.drawTrialStart != 0L) { prefs.drawTrialStart = 0L; Health.log("engine", "draw-trial", "steady: " + app.kestrel.core.gfx.DrawTrial.label(prefs.drawTrial) + " " + why) }
+        if (prefs.a11yStart != 0L) { prefs.a11yStart = 0L; prefs.a11yFails = 0L; Health.log("engine", "a11y", "steady: the engine ran with its accessibility off and $why") }
     }
 
     internal fun sessionGone(tab: Tab, crashed: Boolean) {

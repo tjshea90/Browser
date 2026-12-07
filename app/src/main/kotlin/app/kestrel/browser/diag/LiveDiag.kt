@@ -449,6 +449,8 @@ object LiveDiag {
             if (!KEY.matches(k) || SKIP.any { k.startsWith(it) }) continue
             when (v) { is Boolean -> out[k] = v.toString(); is Int -> out[k] = v.toString(); is String -> if ((k == "search" || k == "https" || k == "data_saver") && WORD.matches(v)) out[k] = v }
         }
+        // YL2: what the engine's accessibility really did in this run ("off" = Kestrel switched it off, "on" = a service is on and the engine reads pages for it, "none"); the digest splits page timing by it. Words only, no service names.
+        try { appCtx?.let { A11yState.engineWord(it) }?.let { out["a11y_engine"] = it } } catch (e: Throwable) { /* only a label */ }
         return out
     }
 
