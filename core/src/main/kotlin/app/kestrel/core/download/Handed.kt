@@ -75,7 +75,9 @@ class HandedStreams(private val clock: Clock = Clock.System, private val maxHeld
  * is a cut (never "the connection ended early, try again").
  */
 class HandedResponse(private val e: HandedStreams.Entry) : FetchResponse {
-    override val status: Int = if (e.status in 200..299) 200 else e.status
+    // DY1a (owner, 2026-12-07: Gemini images "The server answered 0"): a blob: or data: file has NO http status at all, the engine reports 0 for it. The engine decided to hand this over as a
+    // download, so 0 means "no status to judge", not an error: it counts as 200. A real error status the engine reports (a 404 with an attachment header) stays a failure.
+    override val status: Int = if (e.status in 200..299 || e.status == 0) 200 else e.status
     override val finalUrl: String get() = e.url
     override val oneShot: Boolean get() = true
     /** What the engine sent, except what would make the download engine believe it can ask for more: ranges, validators. */
