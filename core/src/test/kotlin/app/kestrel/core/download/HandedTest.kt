@@ -158,6 +158,47 @@ class HandedTest {
         assertEquals("drive.test", v.host)
     }
 
+    /** DY1a (owner, 2026-12-07): Gemini's "download image" is a blob: file; the engine has no http status for it and reports 0, which the manager took for "the server answered 0". */
+    @Test(timeout = 60_000) fun aBlobFileTheEngineReportsWithStatusZeroIsSavedNotRefused() {
+        val data = testBytes(MiB / 2, 31)
+        val server = FakeServer(page)
+        val h = H(server)
+        val u = "blob:https://gemini.test/0b6e-41"
+        h.handed.offer(u, 0, swHeaders(data.size.toLong(), "Gemini_Generated_Image_x.jpg"), Tracked(data))
+        val v = h.completed(h.engine.enqueue(Source(u, nameHint = "Gemini_Generated_Image_x.jpg", fetcher = FETCHER_ONE_SHOT)))
+        assertArrayEquals(data, h.sink(v).bytes)
+        assertEquals("never asked for", 0, server.seen.size)
+    }
+
+    @Test(timeout = 60_000) fun aMadeUpResponseWithStatusZeroAndNoLengthIsAlsoSaved() {
+        val data = testBytes(300_000, 32)
+        val h = H(FakeServer(page).also { it.contentType = "text/html" })
+        h.handed.offer(swUrl, 0, swHeaders(null), Tracked(data))
+        val v = h.completed(h.engine.enqueue(Source(swUrl, nameHint = "photo.jpg", fetcher = FETCHER_ONE_SHOT)))
+        assertArrayEquals(data, h.sink(v).bytes)
+    }
+
+    @Test(timeout = 60_000) fun aRealErrorStatusFromTheEngineIsStillAFailureAndOffersDeleteOnly() {
+        val h = H(FakeServer(page))
+        val u = "blob:https://gemini.test/err"
+        h.handed.offer(u, 404, swHeaders(10L), Tracked(ByteArray(10)))
+        val f = h.failed(h.engine.enqueue(Source(u, nameHint = "x.jpg", fetcher = FETCHER_ONE_SHOT)))
+        assertEquals(Reason.HTTP, f.reason)
+        assertEquals(404, f.detail)
+        assertEquals("DY1b: the engine's stream is used up: Retry could only fail again", listOf(Action.DELETE), f.actions)
+        assertTrue(f.oneShot)
+        assertTrue("says where to go", Format.failure(f).contains("go back to the page and download it again"))
+    }
+
+    @Test fun anOldRowThatSaidServerAnswered0IsWordedForWhatItWas() {
+        fun view(reason: Reason, detail: Int, oneShot: Boolean) = DownloadView(1, DlState.FAILED, reason, detail, "x.jpg", null, "gemini.test", 0, 0, 0, -1, 0, false, null, 0, 0, emptyList(), oneShot = oneShot)
+        val old = Format.failure(view(Reason.HTTP, 0, true))
+        assertFalse("never prints a 0 as if a server said it: $old", old.contains("answered 0"))
+        assertTrue(old, old.contains("go back to the page"))
+        assertEquals("an ordinary download keeps its words", "The server answered 503", Format.failure(view(Reason.HTTP, 503, false)))
+        assertEquals("the page-file text is not doubled", Format.failure(view(Reason.PAGE_FILE, 0, true)), Format.failure(view(Reason.PAGE_FILE, 0, false)))
+    }
+
     @Test(timeout = 60_000) fun aBlobAddressWithoutAnEngineStreamIsRefusedAndSaysWhy() {
         val h = H(FakeServer(page))
         val f = h.failed(h.engine.enqueue(Source("blob:https://drive.test/gone", nameHint = "x.zip", fetcher = FETCHER_ONE_SHOT)))
