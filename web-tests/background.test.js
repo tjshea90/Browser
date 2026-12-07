@@ -82,7 +82,7 @@ function harness(app, opts) {
           return Promise.resolve(r);
         },
       } : undefined,
-      tabs: { sendMessage: (tabId, m, o) => { tabMsgs.push({ tabId, m, o }); return Promise.resolve(); } }, // what the background page tells a tab's frames (RX3-G3)
+      tabs: { sendMessage: (tabId, m, o) => { tabMsgs.push({ tabId, m, o }); return opts.tabReply ? opts.tabReply(tabId, m, o) : Promise.resolve(); } }, // what the background page tells a tab's frames (RX3-G3); opts.tabReply: what a frame answers (VF1d)
       webRequest: {
         onBeforeRequest: { addListener: (f) => { listeners.before = f; } },
         onBeforeSendHeaders: { addListener: (f) => { listeners.sendHeaders = f; } },
@@ -2160,4 +2160,46 @@ test('PERF3c: how long typed characters waited is passed on as clamped numbers, 
   await tick(10);
   assert.ok(h.of('typ').length <= 6, 'rationed: ' + h.of('typ').length);
   assert.equal(h.message({ k: 'typ', n: 1, a: 1, m: 1, o: 0 }, -1), undefined);
+});
+
+// VF1d: a film in a frame. The frame sends the film's box relative to itself; the top page says where the frame's content box is (`fbox`); the app gets ONE box, the page's, with fb = 1.
+const FRAME_URL = 'https://player.example/embed?id=7#t=1';
+const filmInFrame = (g) => ({ k: 'vhand', y: 'press', s: 'https://cdn.example/a.mp4', b: 0, m: 'video/mp4', l: 0, w: 320, h: 180, t: 0, d: 60, g, a: 0 });
+async function vhandWith(topAnswer, g, frameId) {
+  const h = harness(standardApp({ req: () => '0' }), { tabReply: topAnswer });
+  await h.message({ k: 'guard', h: 'x' }, 1, PAGE, 0);
+  const r = await h.message(filmInFrame(g), 1, FRAME_URL, frameId === undefined ? 3 : frameId);
+  await tick(20);
+  return { h, r, vh: h.of('vh') };
+}
+test('VF1d: a film in a frame is placed in the top page: its box plus the frame content box, the page numbers from the top, one box with fb = 1', async () => {
+  // the film sits at 10,20 in a 320x180 box inside a frame whose content box is at 40,300 in a 400x300 area of the page
+  const { h, vh } = await vhandWith(() => Promise.resolve({ b: [40, 300, 400, 300, 1, 0, 0, 600, 0, 120, 0] }), [10, 20, 320, 180, 1, 0, 0, 400, 0, 0, 0]);
+  assert.equal(vh.length, 1);
+  eq(h.tabMsgs[0], { tabId: 1, m: { k: 'fbox', u: FRAME_URL }, o: { frameId: 0 } });
+  eq(vh[0].g, [50, 320, 320, 180, 1, 0, 0, 600, 0, 120, 0]);
+  assert.equal(vh[0].fb, 1); assert.equal(vh[0].tp, 0);
+});
+test('VF1d: a frame that scrolls, or sits in a box that does not follow the page, gives a box that does not follow (fx 1 from either side)', async () => {
+  let r = await vhandWith(() => Promise.resolve({ b: [40, 300, 400, 300, 1, 0, 0, 600, 0, 120, 0] }), [10, 20, 320, 180, 1, 0, 0, 400, 0, 0, 1]);
+  assert.equal(r.vh[0].g[10], 1);
+  r = await vhandWith(() => Promise.resolve({ b: [40, 300, 400, 300, 1, 0, 0, 600, 0, 120, 1] }), [10, 20, 320, 180, 1, 0, 0, 400, 0, 0, 0]);
+  assert.equal(r.vh[0].g[10], 1);
+});
+test('VF1d: no box when the top page cannot say (no answer, null, an error, junk numbers), when the film is cut off by its frame, or when the film is in the top page already', async () => {
+  const g = [10, 20, 320, 180, 1, 0, 0, 400, 0, 0, 0];
+  for (const answer of [() => Promise.resolve(undefined), () => Promise.resolve({ b: null }), () => Promise.reject(new Error('no receiver')), () => Promise.resolve({ b: [1, 2, 3] }),
+    () => Promise.resolve({ b: [40, 300, 'x', 300, 1, 0, 0, 600, 0, 120, 0] }), () => Promise.resolve({ b: [40, 300, 0, 0, 1, 0, 0, 600, 0, 120, 0] })]) {
+    const { vh } = await vhandWith(answer, g);
+    assert.equal(vh.length, 1); assert.equal(vh[0].g, null); assert.equal(vh[0].fb, 0);
+  }
+  // frame content box 300 wide: the film (10 + 320) sticks out
+  let r = await vhandWith(() => Promise.resolve({ b: [40, 300, 300, 300, 1, 0, 0, 600, 0, 120, 0] }), g);
+  assert.equal(r.vh[0].g, null);
+  // the film scrolled up out of the frame
+  r = await vhandWith(() => Promise.resolve({ b: [40, 300, 400, 300, 1, 0, 0, 600, 0, 120, 0] }), [10, -90, 320, 180, 1, 0, 0, 400, 0, 0, 0]);
+  assert.equal(r.vh[0].g, null);
+  // the top document: no question to the top page, numbers go through as they are
+  r = await vhandWith(() => { throw new Error('the top page is never asked about its own film'); }, g, 0);
+  eq(r.vh[0].g, g); assert.equal(r.vh[0].tp, 1); assert.equal(r.vh[0].fb, undefined);
 });

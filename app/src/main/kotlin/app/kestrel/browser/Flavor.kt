@@ -41,6 +41,8 @@ object Flavor {
     @JvmField var hasLiveDiag = false
     /** Kestrel G (FS1): the screen turns with the tablet while a video is full screen, and a small rotate button shows there: Settings shows the "Turn the screen for full-screen video" choice. */
     @JvmField var hasFullscreenTurn = false
+    /** Kestrel G (PDF1): the engine has its own PDF viewer, so Settings > Downloads offers "Open PDF files in the page" (the system WebView has none and always downloads). */
+    @JvmField var hasPdfViewer = false
     /** Kestrel G (VC1): a video that has no controls of its own gets Kestrel's bar (videobar.js): Settings shows the "Video controls" choice. */
     @JvmField var hasVideoBar = false
 

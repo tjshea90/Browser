@@ -594,8 +594,17 @@
         var src = (typeof q.s === 'string' && /^https?:\/\//i.test(q.s) && q.s.length <= 2000) ? q.s : '';
         var why = (q.y === 'play' || q.y === 'press' || q.y === 'kestrel') ? q.y : 'play';
         asked++;
+        var gg = geo(q.g);
+        // VF1d: a film in a frame. Only a frame the top page holds itself (a frame in a frame is never placed), and a frame whose own document scrolls or could scroll counts as a box that does not follow the page
+        // (the compositor follows the page's scroll, never the frame's). The background page joins the frame's numbers with the frame's place in the top page (the `fbox` answer below).
+        if (gg && window !== window.top) {
+          try {
+            if (window.parent !== window.top) gg = null;
+            else { var se = document.scrollingElement || document.documentElement; if (se.scrollHeight > innerHeight + 1 || se.scrollWidth > innerWidth + 1) gg[10] = 1; }
+          } catch (x) { gg = null; }
+        }
         browser.runtime.sendMessage({ k: 'vhand', y: why, s: src, b: q.b === 1 ? 1 : 0, m: String(q.m || '').replace(/[^A-Za-z0-9\/.+;=, -]/g, '').slice(0, 60), l: q.l === 1 ? 1 : 0,
-          w: Math.round(num(q.w, 20000)), h: Math.round(num(q.h, 20000)), t: num(q.t, 1e7), d: num(q.d, 1e7), g: geo(q.g), a: q.a === 1 ? 1 : 0 }).then(function (r) {
+          w: Math.round(num(q.w, 20000)), h: Math.round(num(q.h, 20000)), t: num(q.t, 1e7), d: num(q.d, 1e7), g: gg, a: q.a === 1 ? 1 : 0 }).then(function (r) {
           try { document.dispatchEvent(new CustomEvent(NEV, { detail: id + '|' + ((r && r.h === 1) ? '1' : '0') })); } catch (x) { /* ignore */ }
         }, function () { try { document.dispatchEvent(new CustomEvent(NEV, { detail: id + '|0' })); } catch (x) { /* ignore */ } });
       } catch (x) { /* ignore */ }
@@ -666,6 +675,42 @@
         browser.runtime.sendMessage({ k: 'assist', x: Math.round(down.x - rr.left), y: Math.round(down.y - rr.top), s: String(f.src || '').slice(0, 600) }).catch(function () {});
       } catch (x) { /* ignore */ }
     }, true);
+
+    // VF1d: the top page says where a frame's content box sits (the background page asks, only it can: tabs.sendMessage is a channel a web page cannot reach). The frame is found by its address (the one frame whose
+    // `src` is the frame document's address, hash left out) or, when no address matches, as the only frame of a size a player has. Several candidates, a frame drawn with a transform, a hidden one: no answer
+    // ({b: null}) and the film keeps playing in the page's own player. The answer is the same eleven numbers the gate sends for a film in the top page (gate-main.js geomOf), for the frame's CONTENT box.
+    if (window === window.top) {
+      browser.runtime.onMessage.addListener(function (m) {
+        if (!m || m.k !== 'fbox') return undefined;
+        return new Promise(function (resolve) {
+          try {
+            if (typeof m.u !== 'string' || m.u.length > 2000) { resolve({ b: null }); return; }
+            function bare(u) { return String(u || '').split('#')[0]; }
+            function r2(v) { return Math.round(v * 100) / 100; }
+            var want = bare(m.u), list = document.getElementsByTagName('iframe'), hit = null, hits = 0, big = null, bigs = 0, i;
+            for (i = 0; i < list.length; i++) {
+              var rr = list[i].getBoundingClientRect();
+              if (rr.width < 120 || rr.height < 80) continue;
+              bigs++; big = list[i];
+              if (bare(list[i].src) === want) { hits++; hit = list[i]; }
+            }
+            var el = hits === 1 ? hit : (hits === 0 && bigs === 1 ? big : null);
+            if (!el) { resolve({ b: null }); return; }
+            var rc = el.getBoundingClientRect(), cs = getComputedStyle(el), pl = parseFloat(cs.paddingLeft) || 0, pt = parseFloat(cs.paddingTop) || 0, pr = parseFloat(cs.paddingRight) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+            if (cs.visibility === 'hidden' || Math.abs(rc.width - el.offsetWidth) > 1.5 || Math.abs(rc.height - el.offsetHeight) > 1.5) { resolve({ b: null }); return; }   // a transform (scale, rotate) changes the size
+            var vv = window.visualViewport, se = document.scrollingElement || document.documentElement, fx = 0, n = el, k = 0;
+            for (; n && n !== document.documentElement && k < 40; k++, n = n.parentElement) {
+              var cn = getComputedStyle(n);
+              if (cn.position === 'fixed' || cn.position === 'sticky') { fx = 1; break; }
+              if (n !== se && ((/(auto|scroll|overlay)/.test(cn.overflowY) && n.scrollHeight > n.clientHeight + 1) || (/(auto|scroll|overlay)/.test(cn.overflowX) && n.scrollWidth > n.clientWidth + 1))) { fx = 1; break; }
+            }
+            if (n && n !== document.documentElement && k >= 40) fx = 1;
+            resolve({ b: [r2(rc.left + el.clientLeft + pl), r2(rc.top + el.clientTop + pt), r2(el.clientWidth - pl - pr), r2(el.clientHeight - pt - pb), r2(vv ? vv.scale : 1), r2(vv ? vv.offsetLeft : 0),
+              r2(vv ? vv.offsetTop : 0), r2(vv ? vv.width : (window.innerWidth || 0)), r2(vv ? vv.pageLeft : (window.pageXOffset || 0)), r2(vv ? vv.pageTop : (window.pageYOffset || 0)), fx] });
+          } catch (e) { resolve({ b: null }); }
+        });
+      });
+    }
 
     // the frame's own part: the extension asks (only the background page can) to play the frame's video, or to press at a place when the player has no video yet. Never on a link or a form control.
     function playingNow() {
