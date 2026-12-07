@@ -34,6 +34,8 @@ object A11yState {
 
     @Volatile private var cached: PageA11y.Snapshot? = null
     @Volatile private var cachedAt = 0L
+    /** VF2k: the labels of the enabled services, kept next to [cached] (same 10 s). For the Settings screen ONLY: never log them, never send them (source guard in OwnerRulesTest). */
+    @Volatile private var cachedNames: List<String> = emptyList()
 
     /**
      * The detail for Diagnostics and Settings, as counts: how many services are on, how many may read a window's content, listen to every kind of event, or speak / write braille. One question to the system
@@ -47,17 +49,23 @@ object A11yState {
             if (am == null) PageA11y.Snapshot(false, 0, false) else {
                 val list = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK) ?: emptyList()
                 var content = 0; var events = 0; var readers = 0
+                val labels = ArrayList<String>()
                 for (s in list) {
+                    try { s.resolveInfo?.loadLabel(ctx.packageManager)?.toString()?.let { labels.add(it) } } catch (e: Throwable) { /* a service without a label is counted, not named */ }
                     if (s.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT != 0) content++
                     if (s.eventTypes == AccessibilityEvent.TYPES_ALL_MASK) events++
                     if (s.feedbackType and (AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE) != 0) readers++
                 }
+                cachedNames = labels
                 PageA11y.Snapshot(am.isEnabled, list.size, am.isTouchExplorationEnabled, content, events, readers)
             }
         } catch (e: Throwable) { PageA11y.Snapshot(false, 0, false) }
         cached = snap; cachedAt = now
         return snap
     }
+
+    /** VF2k: the labels of the services that are on, for the Settings screen only (see [cachedNames]). Call [read] first or let this do it. */
+    fun names(ctx: Context): List<String> { read(ctx); return cachedNames }
 
     /** The word for the upload and the digest ("off", "on" or "none"); null where this process makes no such decision. */
     fun engineWord(ctx: Context): String? {

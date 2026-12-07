@@ -137,6 +137,19 @@ class LoadAnalysisTest {
         assertEquals("claude.ai", s.site); assertEquals(1, s.timed); assertEquals(14000L, s.avgFcpMs); assertEquals(1044, s.avgReqs); assertEquals("11000 ms late of a 28000 ms load", 39, s.lagPct)
     }
 
+    /** VF2i (owner 2026-12-05: how to A/B Lighter motion): lk says whether the page carried the Lighter motion style; absent when the page could not look, and the old keys keep their order. */
+    @Test fun pageTimingSaysWhetherTheLighterMotionStyleWasInThePage() {
+        val v = mapOf("nt" to 0L, "fcp" to 1800L, "load" to 4000L, "at" to 7000L)
+        val none = PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), emptyList(), "shields=up")
+        assertFalse(none, none.contains(" lk="))
+        assertFalse("a page that could not look says nothing", PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), emptyList(), "shields=up", null, 0, -1L, -1).contains(" lk="))
+        val on = PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), emptyList(), "shields=up", listOf(60L, 7L, 2L, 240L), 1, 14000L, 1)
+        assertTrue(on, on.contains(" at=7000 fm=60/7/2/240 ch=1 chs=14000 lk=1 | shields=up"))
+        val off = PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), listOf(PageTimingLine.Slow("a.example.com", "js", 900)), "", null, 0, -1L, 0)
+        assertTrue(off, off.contains(" at=7000 lk=0 slow=a.example.com:js:900"))
+        assertTrue("short enough for one journal line", on.length <= DiagScrub.MAX_LINE)
+    }
+
     /** PERF17c / PERF17d: frame cadence and the bot-check marker are optional tokens: absent unless measured, and the old keys keep their order. */
     @Test fun pageTimingCarriesFrameCadenceAndTheBotCheckMarkerOnlyWhenMeasured() {
         val v = mapOf("nt" to 0L, "fcp" to 1800L, "load" to 4000L, "at" to 7000L)

@@ -103,8 +103,21 @@ object PageA11y {
     fun settingsNote(mode: Int, snap: Snapshot, runningOff: Boolean): String {
         val would = forceOff(mode, snap.screenReader)
         val now = if (runningOff) "The engine started with its accessibility off." else if (snap.anyOn) "The engine started with its accessibility on." else "The engine started without the switch (no service is on right now)."
-        val next = if (would != runningOff) " Takes effect the next time Kestrel starts (close it from the recent-apps list and open it again)." else ""
+        val next = if (would != runningOff) " Takes effect the next time Kestrel starts: the Restart Kestrel now bar at the bottom of Settings does it (closing the app is not enough while Kestrel keeps pages ready)." else ""
         return "Right now: ${snap.text()}. $now$next"
+    }
+
+    /**
+     * VF2k (owner 2026-12-05: "it keeps showing i have 1 accessibility service on"): which service it is and what it costs, in plain words, for the Settings screen ONLY. [names] are the labels Android gives the enabled services; they are
+     * shown on the tablet and never logged, never uploaded and never written to a file (the live diagnostics carry counts, see [healthText]). Null when no service is on.
+     */
+    fun servicesNote(snap: Snapshot, names: List<String>, runningOff: Boolean): String? {
+        if (!snap.anyOn || snap.services <= 0) return null
+        val shown = names.map { it.trim().take(48) }.filter { it.isNotEmpty() }.take(4)
+        val which = if (shown.isEmpty()) "" else ": " + shown.joinToString(", ") + (if (snap.services > shown.size) " and " + (snap.services - shown.size) + " more" else "")
+        val cost = if (runningOff) "Kestrel's page engine ignores it (it started with its accessibility off), so it costs the pages nothing."
+            else "Kestrel's page engine is reading every page for it right now, which costs processor time; Always off above stops that."
+        return "Android reports ${snap.services} accessibility service${if (snap.services == 1) "" else "s"} switched on$which. It is not part of Kestrel, and Kestrel cannot switch it off. $cost To remove it altogether, switch it off in Android's own accessibility settings (the button below)."
     }
 
     /** Settings text under the choice: why it exists, in plain words. */

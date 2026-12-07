@@ -1,29 +1,32 @@
-# CHECKPOINT 4883 — read me first, then TASKS.md
+# CHECKPOINT 4893 — read me first, then TASKS.md
 
-**Written:** 2026-12-05T07:17:03Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-04ab5493-nrajp3` · **builds on:** `9af5e6f28` (this checkpoint is the commit after it)
+**Written:** 2026-12-05T16:02:53Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-208433ad-2km9s0` · **builds on:** `af28d153` (this checkpoint is the commit after it)
 
 ## Just done
-alpha137 SHIPPED and recorded: run 47491586775 green, Release kestrel-g-v0.3.0-alpha137 (apk 100,887,373 B, sha256, dm); YL3 ticked in TASKS.md
+alpha139 released and recorded (run 47537814164 green, tag kestrel-g-v0.3.0-alpha139, APK + sha256 + dm attached); VF2k ticked
 
 ## Do this next
-the owner picks the fourth choice in Settings > Picture of Kestrel's own player on a 60 fps film and reports; read the log lines 'picture: own renderer ...' from the next upload (python3 -B -I tools/diag_digest.py); nothing else open from YL3
+1) owner answer sent. 2) WAIT for the owner: alpha139 look at Settings > Page accessibility (which service name), alpha136 restart test, then VF2l Calmer redrawing A/B (4-6 runs, Restart Kestrel now between, Measure scrolling OFF; read with tools/profile_ab.py --setting lab_fps30 <dir>). 3) then VF2j-3 decide whether to delete Lighter motion.
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
-  bfbb99aa4 ckpt 4882: alpha137 gates green, workflow DISPATCHED ONCE: run 47491586775 (android.ym
-  135fb61e9 ckpt 4881: gated kestrel-g-v0.3.0-alpha137 (gecko code 238) and pushed it: handoff sel
-  4ad1f685d ckpt 4880: pre-ship: alpha137: a new, optional picture for Kestrel's own video player,
-  e1799749f ckpt 4880: alpha136 SHIPPED: run 47488538151 green (check, test-js, test-jvm, build-ge
-  836e31977 ckpt 4878: YL3-2 coded: own renderer ported (GlPicture, GlStats, EvenRelease with a co
-  769c4d23f ckpt 4879: alpha136 gates green (ship136.log exit=0) and the workflow DISPATCHED ONCE 
-  da10fb79c ckpt 4878: gated kestrel-g-v0.3.0-alpha136 (gecko code 237) and pushed it: handoff sel
-  b54305ba6 ckpt 4877: YL2 written to TASKS in the owner's words (YT Lite findings for Kestrel's o
-  693f10d57 ckpt 4877: VF2h code written (not yet tested): core DrawTrial.atStart (two in a row) r
-  40c298406 ckpt 4876: VF2h written to TASKS in the owner's words: Lighter motion = not proven; ev
+  a12a3255 ckpt 4892: alpha139 (code 240) shipped to the gates, workflow dispatched ONCE: run 4753
+  f20b625b ckpt 4891: gated kestrel-g-v0.3.0-alpha139 (gecko code 240) and pushed it: handoff self
+  aacaef24 ckpt 4890: VF2k code written (not yet green): PageA11y.servicesNote + settingsNote word
+  b4d71b4b ckpt 4889: VF2j read: Lighter motion ACTED (CSS transitions 17.8 s -> 29 ms inside the 
+  bbfd5d12 ckpt 4888: VF2j (diagnostics for the Lighter motion experiment sent) and VF2k (keeps sh
+  309a016c ckpt 4887: alpha138 SHIPPED and recorded: run 47501514546 green (check, test-js, test-j
+  5493c79f ckpt 4886: alpha138 gates green and the workflow DISPATCHED ONCE: run 47501514546 (andr
+  2080889d ckpt 4885: gated kestrel-g-v0.3.0-alpha138 (gecko code 239) and pushed it: handoff self
+  98733a1e ckpt 4884: alpha138 code done and committed (lk= marker end to end: pagetime.js, backgr
+  60354e07 ckpt 4883: alpha137 SHIPPED and recorded: run 47491586775 green, Release kestrel-g-v0.3
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)

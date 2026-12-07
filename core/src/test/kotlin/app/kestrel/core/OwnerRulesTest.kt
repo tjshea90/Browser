@@ -906,7 +906,7 @@ class OwnerRulesTest {
         val pt = source("geckoapp/src/main/assets/kestrel-shields/pagetime.js")
         assertTrue("the frame window is one 2.5 s sample after the load and skipped for a hidden page", pt.contains("document.hidden) return;") && pt.contains(">= 2500") && pt.contains("setTimeout(cadence, 100)"))
         assertTrue("the bot-check marker looks at the title and the check's own elements, never at the jsd script every protected site loads", pt.contains("just a moment|attention required") && pt.contains("challenge-stage") && !pt.contains("script[src*=\"/cdn-cgi/challenge-platform"))
-        assertTrue("the numbers reach the live diagnostics line", act.contains("PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt(\"ch\", 0), m.optLong(\"chs\", -1L))") && source("core/src/main/kotlin/app/kestrel/core/livediag/PageTimingLine.kt").contains("\" fm=\""))
+        assertTrue("the numbers reach the live diagnostics line", act.contains("PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt(\"ch\", 0), m.optLong(\"chs\", -1L), m.optInt(\"lk\", -1))") && source("core/src/main/kotlin/app/kestrel/core/livediag/PageTimingLine.kt").contains("\" fm=\""))
     }
 
     /** PERF20 (owner 2026-11-24: "as fast as possible utilizing as much ram as possible for speed within reason for a low ram tablet"). */
@@ -975,6 +975,21 @@ class OwnerRulesTest {
         assertTrue("it is in Settings (GL2b: as the second answer of the one drawing choice) and in a backup", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("DrawGuard.valuesOf(it)") && source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"draw_trial\", T.INT, 0, 2)"))
         assertTrue("the Diagnostics read-back names the trial's prefs", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.use-optimized-shaders") && source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("gfx.webrender.draw-calls-for-texture-copy"))
         assertTrue("the digest compares page loads with and without the trial", source("tools/diag_digest.py").contains("'draw_trial'") && source("tools/diag_digest.py").contains("hardware trial"))
+    }
+
+    /** VF2k (owner 2026-12-05: "it keeps showing i have 1 accessibility service on"): the label of an accessibility service is the owner's own data: on the Settings screen only, never in a log line, an upload or a file. */
+    @Test fun vf2kAccessibilityServiceNamesStayOnTheSettingsScreen() {
+        for (dir in listOf("app/src/main", "app/src/webview", "geckoapp/src/main")) for ((path, code) in codeUnder(dir)) {
+            if (path.endsWith("A11yState.kt") || path.endsWith("SettingsView.kt")) continue
+            assertFalse("$path asks for the service names: only the Settings screen may", code.contains("A11yState.names(") || code.contains("PageA11y.servicesNote("))
+        }
+        val state = source("app/src/main/kotlin/app/kestrel/browser/diag/A11yState.kt")
+        assertFalse("the diagnostics line and the engine decision never see a name", body(state, "fun logLine(ctx: Context, mode: Int)").contains("cachedNames") || body(state, "fun logLine(ctx: Context, mode: Int)").contains("names("))
+        val core = source("core/src/main/kotlin/app/kestrel/core/a11y/PageA11y.kt")
+        assertFalse("healthText (the diagnostics line) takes no names", body(core, "fun healthText(").contains("names"))
+        val settings = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("the Settings screen shows the sentence and a way to Android's own switch", settings.contains("PageA11y.servicesNote(a11ySnap, app.kestrel.browser.diag.A11yState.names(ctx)") && settings.contains("Settings.ACTION_ACCESSIBILITY_SETTINGS"))
+        assertTrue("a change of the choice is a start-only change: the restart bar knows it", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt").contains("\"Page accessibility\" to p.a11yMode.toString()"))
     }
 
     /**
