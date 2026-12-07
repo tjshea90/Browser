@@ -30,19 +30,31 @@ if [ -e "$GD/MERGE_HEAD" ] || [ -d "$GD/rebase-merge" ] || [ -d "$GD/rebase-appl
 fi
 timeout 30 git fetch -q origin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1 || { [ "$QUIET" -eq 1 ] || say "  sync: could not reach GitHub - not merging"; exit 0; }
 
+# SHALLOW CLONES (every fresh cloud container starts as one). Commits beyond the cut look like "commits this branch lacks", and the merge then runs against a WRONG common ancestor: on 2026-12-07 a branch
+# that had been merged long ago (claude/keen-mendel-eq59zt, 1,766 phantom commits) reported a SYNC CONFLICT in 6 files at every session start and every ckpt. With the full history its tip was simply an ancestor
+# of this branch and there was nothing to merge. So: take the full history once (about 75 MB, well under the 120 s SessionStart limit; an interrupted fetch changes nothing); if the remote refuses, the
+# loop below skips every branch whose common ancestor lies ON the cut instead of guessing.
+SHALLOW=false
+if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+  timeout 75 git fetch -q --unshallow origin '+refs/heads/*:refs/remotes/origin/*' >/dev/null 2>&1
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then SHALLOW=true
+  elif [ "$QUIET" -eq 0 ]; then say "  sync: this clone was shallow - fetched the full history, so branches that are already merged are recognised"; fi
+fi
+
 # a merge needs a clean tree: save what is on disk first (autosave never fails and never loses anything)
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then bash tools/autosave.sh --text </dev/null >/dev/null 2>&1 || true; fi
 if [ -n "$(git status --porcelain 2>/dev/null)" ]; then say "  sync skipped: uncommitted files remain (see tools/secretscan.sh)"; exit 0; fi
 
-NOW="$(date +%s)"; MERGED=0; ISSUES=0
+NOW="$(date +%s)"; MERGED=0; ISSUES=0; UNSURE=0
 for RB in $(git for-each-ref --sort=committerdate --format='%(refname:short)' refs/remotes/origin 2>/dev/null | grep -v -e '^origin$' -e '^origin/HEAD$' -e "^origin/${BR}\$"); do
   case "$RB" in origin/dependabot/*) continue ;; esac
   N="$(git rev-list --count "HEAD..$RB" 2>/dev/null || echo 0)"; [ "${N:-0}" -gt 0 ] || continue
-  if ! git merge-base HEAD "$RB" >/dev/null 2>&1; then
-    # a shallow clone may lack the common ancestor: deepen that one branch (bounded; some proxies refuse --unshallow)
-    [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ] && timeout 60 git fetch -q --depth=1000 origin "${RB#origin/}" >/dev/null 2>&1
-    git merge-base HEAD "$RB" >/dev/null 2>&1 || continue          # unrelated history (an old re-rooted branch): not session work
+  if [ "$SHALLOW" = true ]; then
+    # still shallow (the remote refused the full history): a common ancestor that sits ON the cut, or none at all, cannot tell new work from work that is already merged
+    MB="$(git merge-base HEAD "$RB" 2>/dev/null || true)"
+    if [ -z "$MB" ] || grep -q "^$MB" "$(git rev-parse --git-dir)/shallow" 2>/dev/null; then UNSURE=$((UNSURE+1)); continue; fi
   fi
+  git merge-base HEAD "$RB" >/dev/null 2>&1 || continue          # unrelated history (an old re-rooted branch): not session work
   AGE=$(( NOW - $(git log -1 --format=%ct "$RB" 2>/dev/null || echo "$NOW") )); MIN=$(( AGE / 60 ))
   TARGET="$RB"
   if [ "$AGE" -lt 1200 ]; then
@@ -62,5 +74,6 @@ for RB in $(git for-each-ref --sort=committerdate --format='%(refname:short)' re
 done
 
 [ "$MERGED" -gt 0 ] && { bash tools/push.sh || say "  WARN could not push the merge: git push origin HEAD"; }
-if [ "$QUIET" -eq 0 ] && [ "$MERGED" -eq 0 ] && [ "$ISSUES" -eq 0 ]; then say "  sync: no other session has work this branch lacks"; fi
+[ "$UNSURE" -gt 0 ] && say "  sync: $UNSURE other branch(es) NOT checked: this clone is shallow and GitHub refused the full history, so merged and unmerged work cannot be told apart. Try: git fetch --unshallow origin"
+if [ "$QUIET" -eq 0 ] && [ "$MERGED" -eq 0 ] && [ "$ISSUES" -eq 0 ] && [ "$UNSURE" -eq 0 ]; then say "  sync: no other session has work this branch lacks"; fi
 exit 0
