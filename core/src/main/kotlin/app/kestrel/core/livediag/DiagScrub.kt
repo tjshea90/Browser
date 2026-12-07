@@ -129,5 +129,12 @@ object DiagPolicy {
     /** layer + event pairs that carry titles, show names or the like: never kept. */
     private val NEVER = setOf("media name-clues", "media name", "video name", "page title", "tabs title")
 
-    fun allows(layer: String, event: String): Boolean = layer in LAYERS && "$layer $event" !in NEVER && !event.startsWith("title") && !event.contains("name-")
+    /**
+     * DY1c (owner, 2026-12-07: Gemini images failed and 102 uploads held no download line): the `download` LAYER stays closed (the owner's first rule: nothing is read from a download), but these
+     * four lines are let through, one by one. They carry the site's NAME, the reason, a status number, sizes and a content type: never an address, never a file name (apk-verdict and
+     * lookalike-refused name a file or a package: they stay out). A private tab never writes them (the callers skip it) and Health.log masks site names while one exists.
+     */
+    private val EVENTS = setOf("download failed", "download handed", "download auto-refused", "download auto-asked")
+
+    fun allows(layer: String, event: String): Boolean = (layer in LAYERS || "$layer $event" in EVENTS) && "$layer $event" !in NEVER && !event.startsWith("title") && !event.contains("name-")
 }

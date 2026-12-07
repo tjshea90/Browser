@@ -97,6 +97,17 @@ class DiagScrubTest {
         for (u in open) assertEquals(u, DiagScrub.hostOf(u), DiagScrub.site(u))
     }
 
+    /** DY1c: the download LAYER is closed (assert above), four failure/hand-over lines are open one by one; the ones that name a file or a package stay shut. */
+    @Test fun onlyTheFourDownloadLinesThatNameNoFileAreJournalled() {
+        for (e in listOf("failed", "handed", "auto-refused", "auto-asked")) assertTrue(e, DiagPolicy.allows("download", e))
+        for (e in listOf("apk-verdict", "lookalike-refused", "name", "started", "x")) assertFalse(e, DiagPolicy.allows("download", e))
+        // what the four lines look like goes through the scrub: the host stays, an address in the text does not
+        val kept = DiagScrub.line("+12.345s download failed page_file http=0 host=gemini.google.com done=0 total=204800")
+        assertTrue(kept, kept != null && kept.contains("gemini.google.com") && kept.contains("http=0"))
+        val sneaky = DiagScrub.line("+12.345s download handed host=x.test status=0 type=image/jpeg len=1 attachment=true waited=5ms https://x.test/secret/path?token=abc")
+        assertTrue(sneaky, sneaky != null && !sneaky.contains("secret") && !sneaky.contains("token=abc"))
+    }
+
     @Test fun onlyWhitelistedLayersAreJournalledAndTitlesNeverAre() {
         assertTrue(DiagPolicy.allows("page", "loaded")); assertTrue(DiagPolicy.allows("gecko", "onKill")); assertTrue(DiagPolicy.allows("video", "stall")); assertTrue(DiagPolicy.allows("mem", "trim"))
         for (l in listOf("user", "key", "field", "address", "dialog", "download", "downloads", "panel", "look", "pull", "probe", "lab")) assertFalse(l, DiagPolicy.allows(l, "x"))
