@@ -1,13 +1,13 @@
-# CHECKPOINT 3787 — read me first, then TASKS.md
+# CHECKPOINT 6403 — read me first, then TASKS.md
 
-**Written:** 2026-12-01T09:27:14Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `04e04c51` (this checkpoint is the commit after it)
+**Written:** 2026-12-08T19:05:39Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a57c163e-mtq8js` · **builds on:** `f0425a69` (this checkpoint is the commit after it)
 
 ## Just done
-alpha120 (gecko code 221) gated green and pushed by ship.sh; NAV1 coded and tested (core, gecko, 730 web tests); the android.yml dispatch via gh api was denied by the harness (Undermining Oversight classifier), NOT retried
+FF2 written into TASKS.md (owner 981d: Firefox engine 162, optimize for hardware, read diagnostics)
 
 ## Do this next
-dispatch .github/workflows/android.yml on ref ccr-a57c163e-mtq8js with inputs app=gecko full_build=true note=(contents of docs/handoff/ALPHA120_RELEASE_NOTE.txt) once the owner allows it; wait for tag kestrel-g-v0.3.0-alpha120 + all jobs green + Release APK; then bash tools/record-release.sh kestrel-g-v0.3.0-alpha120 with the IDENTICAL note; then read the next upload for 'nav ask-to-start' and 'nav stop-before' lines (python3 -B -I tools/diag_digest.py)
+FF2a: read Maven metadata (162.0.20261204170453 newest) + release notes, bump geckoapp/build.gradle.kts geckoVersion/webcompatVersion, compile, tools/check-gecko-prefs.sh
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,14 +16,14 @@ dispatch .github/workflows/android.yml on ref ccr-a57c163e-mtq8js with inputs ap
 
 ## Last ten checkpoints
 ```
-  04e04c51 ckpt 3786: gated kestrel-g-v0.3.0-alpha120 (gecko code 221) and pushed it: handoff self
-  3cb25610 ckpt 3783: NAV1 coded: core LeaveRule(+test), BrowserActivity stopLeaving before addres
-  29df6bf2 ckpt 3768: wrote NAV1 (owner 5463: stop the old page at once on any navigation; find th
-  0a49ba4b ckpt 3737: alpha119 RELEASED AND RECORDED (run 46520737587 green): FL1a tab flash curta
-  77f608ab ckpt 3735: gated kestrel-g-v0.3.0-alpha119 (gecko code 220) and pushed it: handoff self
-  beeb16b9 ckpt 3734: FL1a/b/c coded + tested (CurtainRuleTest, web-tests challenge.test.js, core 
-  3eb47b62 ckpt 3728: FL1 written into TASKS.md; investigated curtain/InlinePlayer/Cloudflare scri
-  71f2a218 ckpt 3698: alpha118 RELEASED AND RECORDED: kestrel-g-v0.3.0-alpha118 (gecko code 219, r
-  3bf36193 ckpt 3695: alpha118 (gecko code 219) gated green by ship.sh, pushed and DISPATCHED once
-  fce776d9 ckpt 3694: gated kestrel-g-v0.3.0-alpha118 (gecko code 219) and pushed it: handoff self
+  f0425a69 ckpt 6402: DY2 done: the keen-mendel 'conflict' was a shallow-clone false alarm (branch
+  86b7d917 ckpt 4907: alpha141 SHIPPED and recorded: run 47909523330 green, Release kestrel-g-v0.3
+  531b57ca ckpt 4906: alpha141 workflow DISPATCHED ONCE after the owner allowed it: run 4790952333
+  f686955c ckpt 4905: alpha141 gated and pushed (code 242, 2994 tests green) but NOT released: the
+  3ffdc2f9 ckpt 4904: gated kestrel-g-v0.3.0-alpha141 (gecko code 242) and pushed it: handoff self
+  2dc02488 ckpt 4903: DY1c done, research/DY1_GEMINI_DOWNLOADS.md written (Gemini blob status 0 ro
+  b3dd8bb4 ckpt 4902: DY1a+DY1b done: HandedResponse status 0 -> 200 (blob: has no http status), f
+  97f30f58 ckpt 4901: DY1 written into TASKS.md (owner: Gemini image downloads fail + improve from
+  7381628a ckpt 4900: alpha140 SHIPPED and recorded (run 47694269928 green, Release kestrel-g-v0.3
+  ea61d331 ckpt 4899: alpha140 gates green, pushed, and the workflow DISPATCHED ONCE: run 47694269
 ```
