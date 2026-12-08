@@ -1491,8 +1491,8 @@ Owner, verbatim: "1) review the diagnostics and auto tune diagnostics i sent and
 
 ## Owner message 2026-12-08 (981d): Firefox engine 162 {ccr-a57c163e-mtq8js 2026-12-08}
 - [ ] FF2 (owner, verbatim) "A new version of Firefox engine is out. Implement it into kestrel, make sure it is optimized for my hardware, keep it lightweight, and look at the diagnostics i sent to github for any improvements that can be made" (+ hardware_.txt: Alps 711 / MT8168B, Mali-G52 MC2, Android 10 Go, 128 MB class, low RAM, 600x973 @170 dpi: same device as docs/HARDWARE.md)
-  - [ ] FF2a find the newest GeckoView with armeabi-v7a (Maven: 162.0.20261204170453) and what changed since 161; research/FIREFOX_UPGRADE_162.md
-  - [ ] FF2b bump geckoVersion + webcompatVersion, clean compile, tools/check-gecko-prefs.sh against the new libxul (names gone / new), core + gecko tests
-  - [ ] FF2c hardware review of the new engine's prefs and size (keep it light: APK size vs 161), change only what is proven or safe
-  - [ ] FF2d read the newest diagnostics (python3 -B -I tools/diag_digest.py --days 7), change only what the numbers support
+  - [x] FF2a DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) find the newest GeckoView with armeabi-v7a (Maven: 162.0.20261204170453) and what changed since 161; research/FIREFOX_UPGRADE_162.md
+  - [x] FF2b DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) bump geckoVersion + webcompatVersion, clean compile, tools/check-gecko-prefs.sh against the new libxul (names gone / new), core + gecko tests
+  - [x] FF2c DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) hardware review of the new engine's prefs and size (keep it light: APK size vs 161), change only what is proven or safe
+  - [x] FF2d DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) read the newest diagnostics (python3 -B -I tools/diag_digest.py --days 7), change only what the numbers support
   - [ ] FF2e ship alpha142 (code 243) per REL-STANDING, answer in plain words, say what was NOT run on the tablet
