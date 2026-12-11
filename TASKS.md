@@ -1614,3 +1614,10 @@ Same fault as ND4a (still open: alpha114's step-out-of-the-way did NOT cure it).
 - [x] UPD1a read the tablet's own uploads since alpha114 (tools/diag_digest.py FIRST START AFTER AN INSTALL) and say why, in plain words - DONE: 22 first starts alpha107-146 end 12-41 s after the install, each opened 7-13 s after it while this app's own session was still committed at 90 % (Android still installing); Android force-stops every process of the package when the install is announced (research/UPD1_CLOSE_AFTER_UPDATE.md)
 - [x] UPD1b fix what the evidence supports (DONE for alpha148: core InstallWait + InstallWaitTest 4/4; UpdateWait/UpdateWaitActivity "Finishing the update" screen, nothing started; "installed, tap to open" notice via InstallResultReceiver + new UpdatedReceiver, InstalledNoticeTest 3/3; LastRun expected-end head, LastRunTest 18/18; OwnerRulesTest upd1 84/84; digest [waited]; :geckoapp:compileDebugKotlin green) (cannot stop Android's own end-of-install stop; can stop the app from starting the engine while Android is still finishing its install, and bring it back cleanly), tests, research note
 - [ ] UPD1c ship it and answer the owner (what was NOT run on the tablet)
+
+## Owner message 2026-12-11 (while alpha148 was gated; branch claude/eloquent-tesla-o4mds2; verbatim, written down BEFORE any code) {AOT2}
+Owner: "Can you make it so that every new update fully compiles the app on Android so that it runs as fast as possible"
+Related: LAB6 (the update carries the start-up profile `.dm`, Android 10 compiles it during the install) and LAB7 (since alpha67 the profile marks the WHOLE app, `HL**;->**(**)**`).
+- [ ] AOT2a read the tablet's uploads: did every recent in-app update attach the `.dm`, did Android accept it, what does `start art` / `start oat` say was compiled
+- [ ] AOT2b close every gap the evidence shows (updates without the `.dm`: low storage path, the retry without it, a hand install; anything Android undoes later), tests
+- [ ] AOT2c ship it and answer the owner (what was NOT run on the tablet)
