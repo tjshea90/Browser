@@ -124,6 +124,24 @@ class FilterUpdaterTest {
     }
 
     @Test
+    fun aud6ARefusedSetIsNotCompiledAgainFromTheSameSourcesUntilOneChangesOrThePersonAsks() {
+        val f = fresh()
+        assertTrue(run(f) is FilterUpdater.Result.Updated)
+        f.bodies["https://lists.example/big.txt"] = listText("adhost", 5) + "! padding\n".repeat(400)
+        val first = run(f, manual = false, metered = false)
+        assertTrue(first.message, first is FilterUpdater.Result.Failed && first.message.contains("incomplete"))
+        f.notModified.addAll(sources.map { it.url })                                    // nothing new upstream: every list answers 304
+        val again = run(f, manual = false, metered = false)
+        assertTrue("the same refused sources are not compiled again by an automatic look: " + again.message, again is FilterUpdater.Result.Failed && again.message.contains("refused") && !again.message.contains("incomplete"))
+        val asked = run(f, manual = true)
+        assertTrue("Update now compiles (and checks) again: " + asked.message, asked is FilterUpdater.Result.Failed && asked.message.contains("incomplete"))
+        f.notModified.clear(); f.bodies["https://lists.example/big.txt"] = listText("adhost", 25_000) + "||fixed.example^\n"
+        val fixed = run(f, manual = false, metered = false)
+        assertTrue("a changed list is tried at once: " + fixed.message, fixed is FilterUpdater.Result.Updated)
+        assertFalse(File(ctx.filesDir, "filters/src/rejected").exists())
+    }
+
+    @Test
     fun respectsOfflineAndTheUnmeteredOnlySetting() {
         assertTrue(run(fresh(), online = false) is FilterUpdater.Result.Skipped)
         Prefs.get(ctx).updateUnmeteredOnly = true
