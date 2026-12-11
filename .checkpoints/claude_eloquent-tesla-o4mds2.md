@@ -1,21 +1,24 @@
-# CHECKPOINT 6526 — read me first, then TASKS.md
+# CHECKPOINT 6528 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T06:30:12Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `5d8902bf` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T06:46:19Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `89368c7f` (this checkpoint is the commit after it)
 
 ## Just done
-AUD6 verified and fixed: verdicts in research/AUD6_VERIFICATION_2026-12-11.md; OwnerRulesTest 83/83 (new aud6 + 2 source-text assertions updated to the new equivalent text), gecko compiles, web tests gate/background/cosmetichid/fakelayer/guard/assist green, FilterUpdaterTest 15/15; TASKS AUD6a-p ticked
+gated kestrel-g-v0.3.0-alpha147 (gecko code 248) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
 
 ## Do this next
-Ship: bump geckoapp versionCode 248 / versionName 0.3.0-alpha147, bash tools/sync-ext-version.sh, bash ship.sh gecko NOTE, dispatch android.yml (app gecko, full_build true), wait, record-release; answer owner with verdict per claim
+TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref claude/eloquent-tesla-o4mds2, inputs {"app":"gecko","full_build":"true","note":"alpha147: the two audits of alpha146 checked claim by claim, only the proven parts fixed. WHAT YOU ASKED: review the attached audits, do not assume they are correct, build and implement the good claims. WHAT CHANGED: (1) VIDEO FINDER: a video found inside the settings answer of a player (Vimeo-like players) now keeps the Referer and Origin the browser sent, so the app own player and downloader are no longer refused by servers that check them (before, they were always lost). (2) LIGHTER PAGES: the press-to-play guard no longer searches every new part of a page that has no video at all, and stops watching when the rule is off; the hidden-element count for the page report waits for quiet moments of the page; the fake-layer check no longer reads the styles of frames that can never be fake layers. (3) START-UP: the engine settings file is no longer written twice at every cold start (once without and once with the accessibility line). (4) NOTHING WHILE AWAY: a scroll picture that was still waiting is dropped when you leave the app. (5) QUIETER: a set of ad-block lists that failed the safety check is not rebuilt every 30 minutes any more (it waits 6 hours or until a list changes; Update now still tries at once); the daily release check lets its background process end after a slow look on the hotspot. (6) PRIVATE TABS: the redirect-guard log line of a private tab names no site (the safety net already hid it). (7) EVIDENCE: new Diagnostics counters say whether leaving the app early skipped a look or a tidy that was really due. CHECKED AND LEFT ALONE, WITH REASONS (research/AUD6_VERIFICATION_2026-12-11.md): the check of what player lies under a tap (it must be taken before the page reacts), the frame-rate measure after a load (it feeds your page report), the scriptlet wait before a page (your tablet shows about 20 ms, never 250), the double start-up message, the update download cap, and three feature ideas (a per-site third-party scripts switch, a reader view, a paste and go button) that wait for your choice. NOT RUN ON THE TABLET: all of it was tested in a desktop browser engine, unit tests and a compile only; please watch that videos still wait for your press, that video downloads from embedded players work, and send Diagnostics."}.
+When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha147), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha147 "alpha147: the two audits of alpha146 checked claim by claim, only the proven parts fixed. WHAT YOU ASKED: review the attached audits, do not assume they are correct, build and implement the good claims. WHAT CHANGED: (1) VIDEO FINDER: a video found inside the settings answer of a player (Vimeo-like players) now keeps the Referer and Origin the browser sent, so the app own player and downloader are no longer refused by servers that check them (before, they were always lost). (2) LIGHTER PAGES: the press-to-play guard no longer searches every new part of a page that has no video at all, and stops watching when the rule is off; the hidden-element count for the page report waits for quiet moments of the page; the fake-layer check no longer reads the styles of frames that can never be fake layers. (3) START-UP: the engine settings file is no longer written twice at every cold start (once without and once with the accessibility line). (4) NOTHING WHILE AWAY: a scroll picture that was still waiting is dropped when you leave the app. (5) QUIETER: a set of ad-block lists that failed the safety check is not rebuilt every 30 minutes any more (it waits 6 hours or until a list changes; Update now still tries at once); the daily release check lets its background process end after a slow look on the hotspot. (6) PRIVATE TABS: the redirect-guard log line of a private tab names no site (the safety net already hid it). (7) EVIDENCE: new Diagnostics counters say whether leaving the app early skipped a look or a tidy that was really due. CHECKED AND LEFT ALONE, WITH REASONS (research/AUD6_VERIFICATION_2026-12-11.md): the check of what player lies under a tap (it must be taken before the page reacts), the frame-rate measure after a load (it feeds your page report), the scriptlet wait before a page (your tablet shows about 20 ms, never 250), the double start-up message, the update download cap, and three feature ideas (a per-site third-party scripts switch, a reader view, a paste and go button) that wait for your choice. NOT RUN ON THE TABLET: all of it was tested in a desktop browser engine, unit tests and a compile only; please watch that videos still wait for your press, that video downloads from embedded players work, and send Diagnostics."
+NEVER ship kestrel-g-v0.3.0-alpha147 twice (check BUILDLOG.md and the Releases first).
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
+  e6245536 ckpt 6526: AUD6 verified and fixed: verdicts in research/AUD6_VERIFICATION_2026-12-11.m
   3d4ed185 ckpt 6520: AUD6: Z8 fixed (refused list set not recompiled from unchanged sources for 6
   d4a4cae4 ckpt 6515: AUD6: JS claims F1 (gate observer: no walk on a page without video, stops wh
   86523656 ckpt 6509: AUD6 progress: verified + fixed Gemini F2 (JSON sniffer keeps Referer/Origin
@@ -25,8 +28,7 @@ Ship: bump geckoapp versionCode 248 / versionName 0.3.0-alpha147, bash tools/syn
   4bb6dc2f ckpt 6496: gated kestrel-g-v0.3.0-alpha146 (gecko code 247) and pushed it: handoff self
   d7dbe4b6 ckpt 6495: pre-ship: alpha146: the two follow-up audits of alpha145 checked claim by cl
   3c32c564 ckpt 6492: AUD5: both follow-up audits checked (research/AUD5_FOLLOWUP_VERIFICATION_202
-  a3c63bf7 ckpt 6486: AUD5: owner's two follow-up audits (Muse + Gemini on alpha145) saved verbati
 ```
 
-(5 automatic checkpoint(s) since the last deliberate one — the
+(1 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
