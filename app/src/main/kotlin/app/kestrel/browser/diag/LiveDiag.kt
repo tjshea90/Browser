@@ -58,7 +58,8 @@ object LiveDiag {
     private var dir: File? = null
     private val stats = DiagStats()
     @Volatile private var extraFacts: (() -> Map<String, Long>)? = null
-    @Volatile private var snapshotSupplier: (() -> String)? = null
+    /** AUD8 F9: called on the UI thread for what only the screen knows; it returns the builder of the (slower) text, which runs on the worker thread. */
+    @Volatile private var snapshotSupplier: Snapshot? = null
     private val journal = DiagJournal(MAX_JOURNAL)          // LD3: exact bookkeeping of what is waiting, what was sent, what was left out (core DiagJournal)
     private val roll = DiagStats()                          // LD3: the rolling week the advisor reads (every send folds the table of that upload into it)
     private var rollSince = 0L
@@ -138,7 +139,7 @@ object LiveDiag {
     // ---- sending
 
     /** The app is in front: if the schedule allows, a send follows 2 minutes later (one pending at a time). */
-    fun onFront(snapshotOnMain: () -> String) {
+    fun onFront(snapshotOnMain: Snapshot) {
         if (!enabled || !hasToken) return
         inFront = true
         snapshotSupplier = snapshotOnMain   // AUD7 P1-1: always the screen in front now, also when a send is already waiting
@@ -151,7 +152,7 @@ object LiveDiag {
      * AUD7 P1-1: a screen is being destroyed. LiveDiag lives as long as the process, so it lets go of that screen's two suppliers (only if they are still that screen's: a new screen may
      * already have handed over its own). A send that was waiting on the old screen's snapshot is cancelled; the next onFront sets it again.
      */
-    fun letGo(facts: () -> Map<String, Long>, snap: () -> String) {
+    fun letGo(facts: () -> Map<String, Long>, snap: Snapshot) {
         if (extraFacts === facts) extraFacts = null
         if (snapshotSupplier === snap) { snapshotSupplier = null; Io.main.removeCallbacks(sendTask); sendQueued = false }
     }
@@ -166,7 +167,7 @@ object LiveDiag {
     }
 
     /** A check refused only because of TIME is asked again later while the app is in front (at most every 30 minutes; the wait is re-computed each time). */
-    private fun rearm(waitMs: Long, sup: () -> String) {
+    private fun rearm(waitMs: Long, sup: Snapshot) {
         if (!enabled || !hasToken || !inFront || waitMs < 0L || sendQueued) return
         snapshotSupplier = sup
         sendQueued = true
@@ -174,9 +175,9 @@ object LiveDiag {
     }
 
     /** "Send now": ignores the 6-hour gap, never the switch or the token. [done] gets one plain sentence. Does not use up the automatic day. */
-    fun sendNow(snapshotOnMain: () -> String, done: (String) -> Unit) = request(true, snapshotOnMain, done)
+    fun sendNow(snapshotOnMain: Snapshot, done: (String) -> Unit) = request(true, snapshotOnMain, done)
 
-    private fun request(manual: Boolean, snapshotOnMain: () -> String, done: ((String) -> Unit)?) {
+    private fun request(manual: Boolean, snapshotOnMain: Snapshot, done: ((String) -> Unit)?) {
         val p = sp ?: return
         if (!enabled) { done?.invoke("Live diagnostics is off: nothing is sent."); return }
         if (!hasToken) { done?.invoke("No token yet."); return }
@@ -196,11 +197,19 @@ object LiveDiag {
         }
         if (!uploading.compareAndSet(false, true)) { done?.invoke("A send is already running. Wait a moment."); return }
         try {
-            val text = try { snapshotOnMain() } catch (e: Throwable) { "" }       // built on the UI thread by the caller
-            val extras = Extras(settingsMap(), facts() + ("manualSend" to (if (manual) 1L else 0L)), stats.kindCounts(), stats.sites())
-            val week = weekView()
-            val advice = Advisor.advise(extras.settings, week.kindCounts(), week.sites(), extras.device).mapNotNull { DiagScrub.line(it.text()) }
-            Io.exec { try { upload(text, extras, advice, now, manual, done) } finally { uploading.set(false) } }
+            // AUD8 F9: only what the screen alone knows is read here, on the UI thread (the engine's lines, the activity's numbers); the report text (it reads files), the settings, the week's
+            // tables and the advisor are built on the worker thread, so a send never costs the screen a frame.
+            val build: () -> String = try { snapshotOnMain() } catch (e: Throwable) { { "" } }
+            val screenFacts = try { extraFacts?.invoke() } catch (e: Throwable) { null }
+            Io.exec {
+                try {
+                    val text = try { build() } catch (e: Throwable) { "" }
+                    val extras = Extras(settingsMap(), factsWith(screenFacts) + ("manualSend" to (if (manual) 1L else 0L)), stats.kindCounts(), stats.sites())
+                    val week = weekView()
+                    val advice = Advisor.advise(extras.settings, week.kindCounts(), week.sites(), extras.device).mapNotNull { DiagScrub.line(it.text()) }
+                    upload(text, extras, advice, now, manual, done)
+                } catch (e: Throwable) { done?.invoke("Could not build the send.") } finally { uploading.set(false) }
+            }
         } catch (e: Throwable) { uploading.set(false); done?.invoke("Could not start the send.") }
     }
 
@@ -422,7 +431,10 @@ object LiveDiag {
     // ---- LD2: what the tablet knows about itself, and what it would change
 
     /** Plain numbers about the device and the session (no text): memory, storage, heat, the link, and what BrowserActivity adds. Empty while the switch is off. */
-    fun facts(): Map<String, Long> {
+    fun facts(): Map<String, Long> = if (!enabled) emptyMap() else factsWith(try { extraFacts?.invoke() } catch (e: Throwable) { null })
+
+    /** AUD8 F9: [facts] with the activity's numbers already read (on the UI thread); everything else here is safe on the worker thread. */
+    private fun factsWith(screen: Map<String, Long>?): Map<String, Long> {
         if (!enabled) return emptyMap()
         val c = appCtx ?: return emptyMap()
         val m = LinkedHashMap<String, Long>()
@@ -442,7 +454,7 @@ object LiveDiag {
         try { m["uptimeS"] = maxOf(SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime(), 0L) / 1000L } catch (e: Throwable) { /* missing */ }
         m["liveFailsInRow"] = (sp?.getInt("fails", 0) ?: 0).toLong()
         m["prevRunEndedBadly"] = if (LastRun.previousEndedBadly()) 1L else 0L
-        try { extraFacts?.invoke()?.let { m.putAll(it) } } catch (e: Throwable) { /* the activity's numbers are optional */ }
+        screen?.let { m.putAll(it) }                          // the activity's numbers are optional
         return m
     }
 
