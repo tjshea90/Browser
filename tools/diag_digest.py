@@ -1480,4 +1480,11 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:]))
+    # A reader that stops early (`| grep -q`, `| head`) closes the pipe: that is not a failure of the digest (the self-test runs with pipefail; AOT2 made the output pass Python's 8 KB pipe buffer)
+    try:
+        rc = main(sys.argv[1:])
+        sys.stdout.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        rc = 0
+    sys.exit(rc)
