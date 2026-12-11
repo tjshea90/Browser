@@ -21,7 +21,7 @@ dom.ipc.processCount = 1
 # --- instant Back: the bfcache keeps the last 6 pages alive across all live tabs (was 2, then 4; the engine's own value for this much RAM would be 5), for up to an hour (the engine's default is 6 minutes). The owner allows liberal RAM for speed; a low-memory event still drops them all.
 browser.sessionhistory.max_total_viewers = 6
 browser.sessionhistory.contentViewerTimeout = 3600
-# --- RAM-liberal caches (the owner usually has 800 MB to 1 GB free): 64 MB of page resources kept in memory for repeat loads, decoded images kept 3 minutes instead of 1, bigger decode steps
+# --- RAM-liberal caches (the owner usually has 800 MB to 1 GB free): up to 64 MB for the memory-only cache (what is never written to disk: private tabs and no-store answers; ordinary repeat loads come from the disk cache; a ceiling, not reserved; HWA1d Muse R3), decoded images kept 3 minutes instead of 1, bigger decode steps
 browser.cache.memory.capacity = 65536
 image.mem.surfacecache.min_expiration_ms = 180000
 image.mem.decode_bytes_at_a_time = 65536

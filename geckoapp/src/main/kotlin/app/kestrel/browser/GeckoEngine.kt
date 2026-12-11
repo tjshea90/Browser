@@ -133,7 +133,10 @@ object GeckoEngine {
             .loginAutofillEnabled(false)
             .extensionsProcessEnabled(false) // one process less on a 1.9 GB tablet
             .fissionEnabled(false)           // no per-site process isolation: too much RAM for this device
-            .lowMemoryDetection(true)
+            // HWA1d-2 (research/HWA1_VERIFICATION_2026-12-11.md, read in the GeckoView 162 bytecode): `true` makes GeckoThread register a SECOND memory handler on the real Application, past the gate below, so
+            // every signal the gate held still reached the engine. `false` removes only that one: the runtime's own handler is still registered (through EngineTrimGate) and passes every real shortage on.
+            // The child processes never get this switch (the engine keeps only its crash flag for them): GeckoApp gates theirs (mem/ChildTrimGate).
+            .lowMemoryDetection(false)
             // Encrypted DNS on a carrier hotspot (carriers can read and rewrite plain DNS). MODE_FIRST = try DoH, fall back to the system resolver.
             .trustedRecursiveResolverMode(if (prefs.dohOn) GeckoRuntimeSettings.TRR_MODE_FIRST else GeckoRuntimeSettings.TRR_MODE_DISABLED)
             .trustedRecursiveResolverUri("https://mozilla.cloudflare-dns.com/dns-query")
