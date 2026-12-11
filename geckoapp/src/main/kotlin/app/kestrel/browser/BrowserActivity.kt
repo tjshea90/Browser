@@ -555,6 +555,7 @@ open class BrowserActivity : Activity(), DockListener {
         Health.log("start", "heap", "java heap limit ${Runtime.getRuntime().maxMemory() shr 20} MB, memory class ${getSystemService(ActivityManager::class.java)?.memoryClass ?: -1} MB") // (a lab run died of a 16 MB heap limit: the limit is on record now)
         window.setBackgroundDrawableResource(R.color.window_bg) // the cold-start window showed the shield; from here on it is plain black behind every page and panel
         ProcessLife.uiAlive = true; ProcessLife.cancel()
+        KeepReadyService.holdListener = keepReadyHold      // HWA1d-1: a keep-ready hold also holds the page process (holdPagePriority)
         debugTouch = app.kestrel.browser.web.DebugTouch.attach(this)                // DEBUG builds only: the emulator lab plays a finger path through a broadcast (web/DebugTouch)
         prefs = Prefs.get(this)
         coldStartClear()
