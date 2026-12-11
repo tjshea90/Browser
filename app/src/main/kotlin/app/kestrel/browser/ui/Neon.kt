@@ -249,9 +249,23 @@ class HomeBackdrop(ctx: Context, private var accent: Int, private var deep: Int,
 
     fun setColors(accent: Int, deep: Int, hi: Int) { this.accent = accent; this.deep = deep; this.hi = hi; wispShader = null; arcShader = null; invalidate() }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (wisps == null) Thread({ val m = Wisps.mask(); post { wisps = m; invalidate() } }, "kestrel-wisps").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
+    private var maskAsked = false
+
+    /**
+     * SPD1c (REVIEW_2026-11-21_SPEED SP4): the mask is built the first time Home is really SHOWN, not when the (GONE) Home view is attached. Attachment happens at every cold
+     * start, also one that opens a page, and the mask (15 plumes x 2 blurred draws + a 40,000-pixel loop with pow) then competed with the engine start for the A53 cores.
+     * The finished mask is kept for the process (Wisps.cached), so a re-created activity does not build it again.
+     */
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) ensureMask()
+    }
+
+    private fun ensureMask() {
+        if (wisps != null || maskAsked) return
+        Wisps.cached?.let { wisps = it; invalidate(); return }
+        maskAsked = true
+        Thread({ val m = Wisps.mask(); Wisps.cached = m; post { wisps = m; invalidate() } }, "kestrel-wisps").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -288,6 +302,9 @@ class HomeBackdrop(ctx: Context, private var accent: Int, private var deep: Int,
  * x = 0 is the outer screen edge; the caller mirrors the mask for the other side and tints it with a gradient.
  */
 object Wisps {
+    /** SPD1c: the one mask of this process (40 KB, ALPHA_8), built on the first Home show. */
+    @Volatile var cached: Bitmap? = null
+
     fun mask(size: Int = 200): Bitmap {
         val s = size.toFloat()
         val bm = Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8)

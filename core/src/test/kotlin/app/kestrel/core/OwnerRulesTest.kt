@@ -1368,4 +1368,13 @@ class OwnerRulesTest {
         val upd = source("app/src/main/kotlin/app/kestrel/browser/shield/FilterUpdater.kt")
         assertTrue("a compile in a job-only process loads the active set first (sanity check needs its counts)", upd.contains("Engine.peek() ?: Engine.awaitLoaded(ctx,"))
     }
+
+    @Test fun spd1cTheHomeBackdropMaskIsBuiltOnlyWhenHomeIsShown() {
+        // SPD1c (research/REVIEW_2026-11-21_SPEED.md SP4): attaching the GONE Home view at every cold start must not start the mask thread
+        val neon = source("app/src/main/kotlin/app/kestrel/browser/ui/Neon.kt")
+        val backdrop = neon.substring(neon.indexOf("class HomeBackdrop("), neon.indexOf("object Wisps"))
+        assertFalse("no work at attach time", backdrop.contains("override fun onAttachedToWindow()"))
+        assertTrue("the mask starts when the view is really visible", body(backdrop, "override fun onVisibilityAggregated(isVisible: Boolean)").contains("if (isVisible) ensureMask()"))
+        assertTrue("the mask is kept for the process", neon.contains("Wisps.cached = m"))
+    }
 }

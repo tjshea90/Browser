@@ -131,17 +131,36 @@ var KestrelEngine = (function () {
   }
 
   // ---------------------------------------------------------------- the engine over one image
-  /** @param buf ArrayBuffer holding a complete KEX1 image. Throws (and the caller keeps the old engine) when it is damaged. */
-  function create(buf) {
+  /**
+   * SPD1d (REVIEW_2026-11-21_SPEED SP7): a cheap fingerprint of an image that was ALREADY fully verified: every 64th word plus every word of the last 4 KB. Stored next to the saved copy, so the
+   * cold-start load of that copy needs no full 700,000-word sum (about 80 ms on the A53 when interpreter-bound). A truncated, zero-filled or swapped copy still fails it (and the layout checks).
+   */
+  function sampledSum(all) {
+    var sum = 0, n = all.length - 1, tail = n > 1024 ? n - 1024 : 0;
+    for (var i = 0; i < tail; i += 64) sum = (sum + all[i]) | 0;
+    for (var j = tail; j < n; j++) sum = (sum + all[j]) | 0;
+    return (sum ^ n) | 0;
+  }
+
+  /**
+   * @param buf ArrayBuffer holding a complete KEX1 image. Throws (and the caller keeps the old engine) when it is damaged.
+   * @param opts optional. {sample: n} = the image is the saved copy of one verified earlier ([sampledSum] was stored with it): check that instead of the full sum.
+   *             {warmRounds: n} = rounds of the JIT warm-up (default 8 x 8 checks; the saved copy at cold start uses 3: SPD1d, about 30 ms less at tablet speed).
+   */
+  function create(buf, opts) {
     // (toString, not instanceof: a buffer from another realm - a worker, a structured clone - must load too)
     if (Object.prototype.toString.call(buf) !== '[object ArrayBuffer]' || buf.byteLength < 16 + SECTIONS * 8 + 4 || (buf.byteLength & 3) !== 0) throw new Error('image size');
     var all = new Int32Array(buf);
     if (all[0] !== MAGIC) throw new Error('image magic');
     if (all[1] !== VERSION) throw new Error('image version');
     if (all[3] !== SECTIONS) throw new Error('image sections');
-    var sum = 0, lastWord = all.length - 1;
-    for (var wi = 0; wi < lastWord; wi++) sum = (sum + all[wi]) | 0;
-    if (sum !== all[lastWord]) throw new Error('image checksum');
+    if (opts && typeof opts.sample === 'number') {
+      if (sampledSum(all) !== opts.sample) throw new Error('image checksum (saved copy)');
+    } else {
+      var sum = 0, lastWord = all.length - 1;
+      for (var wi = 0; wi < lastWord; wi++) sum = (sum + all[wi]) | 0;
+      if (sum !== all[lastWord]) throw new Error('image checksum');
+    }
     var end = 16 + SECTIONS * 8, bytes = buf.byteLength - 4;
     function span(id) {
       var off = all[4 + id * 2], cnt = all[5 + id * 2];
@@ -538,7 +557,8 @@ var KestrelEngine = (function () {
       var urls = ['https://ads.example.com/banner/1.gif', 'https://cdn.example.org/a/b/c/d.js?x=1&y=2', 'https://www.google-analytics.com/collect?v=1&tid=UA-1', 'https://static.site.co.uk/img/logo.png',
         'wss://sock.example/s', 'http://127.0.0.1:8080/x', 'https://a.b.c.d.example.com/' + 'seg/'.repeat(30) + 'file.js', 'https://user@host.example:8443/p/q.html#f'];
       var types = [T.SCRIPT, T.IMAGE, T.XHR, T.STYLESHEET, T.SUBDOCUMENT, T.OTHER];
-      for (var r = 0; r < 8; r++) for (var u = 0; u < urls.length; u++) check(urls[u], (r & 1) ? 'news.site.co.uk' : 'example.com', types[(r + u) % types.length]);
+      var rounds = (opts && opts.warmRounds > 0) ? opts.warmRounds : 8;
+      for (var r = 0; r < rounds; r++) for (var u = 0; u < urls.length; u++) check(urls[u], (r & 1) ? 'news.site.co.uk' : 'example.com', types[(r + u) % types.length]);
     }
     warm();
 
@@ -549,6 +569,6 @@ var KestrelEngine = (function () {
     };
   }
 
-  return { create: create, hostOf: hostOf, typeMask: typeMask, h64: function (s) { h64(s, 0, s.length); return [hHi, hLo]; }, MAGIC: MAGIC, T: T };
+  return { create: create, sample: function (buf) { return sampledSum(new Int32Array(buf)); }, hostOf: hostOf, typeMask: typeMask, h64: function (s) { h64(s, 0, s.length); return [hHi, hLo]; }, MAGIC: MAGIC, T: T };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = KestrelEngine;

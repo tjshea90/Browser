@@ -67,6 +67,25 @@ test('verdicts: every request in the corpus gets the Kotlin verdict (block, cate
   assert.ok(Object.keys(counts).length >= 6, 'the corpus must exercise several verdict kinds: ' + JSON.stringify(counts));
 });
 
+test('SPD1d: the saved copy loads by its fingerprint with the same verdicts; a changed, zeroed or cut copy is refused', () => {
+  const good = imageBytes();
+  const sample = E.sample(good);
+  const full = E.create(good), saved = E.create(good, { sample, warmRounds: 3 });
+  for (const u of ['https://ads.example.com/banner/1.gif', 'https://www.google-analytics.com/collect?v=1', 'https://cdn.example.org/a.js'])
+    for (const t of [E.T.SCRIPT, E.T.IMAGE, E.T.XHR]) assert.equal(saved.check(u, 'example.com', t), full.check(u, 'example.com', t));
+  assert.throws(() => E.create(good, { sample: sample ^ 1 }), /saved copy/);
+  const words = new Int32Array(good);
+  // a zero-filled 4 KB page in the middle (what a torn write leaves) must change the fingerprint whenever a sampled word in it was not zero
+  const mid = ((words.length >> 1) >> 6) << 6, zeroed = good.slice(0); new Int32Array(zeroed).fill(0, mid, mid + 1024);
+  const sampledNonZero = (() => { for (let i = mid; i < mid + 1024 && i < words.length - 1; i += 64) if (words[i] !== 0) return true; return false; })();
+  if (sampledNonZero) assert.throws(() => E.create(zeroed, { sample }), /checksum|layout|tables|index/);
+  assert.throws(() => E.create(good.slice(0, good.byteLength - 8), { sample }), /checksum|layout|overrun|trailer/);
+  const tail = good.slice(0); new Uint8Array(tail)[tail.byteLength - 100] ^= 0x55;   // the last 4 KB is summed word by word
+  assert.throws(() => E.create(tail, { sample }), /checksum|layout|overrun|trailer/);
+  // a copy saved before SPD1d (no fingerprint) still takes the full check
+  assert.doesNotThrow(() => E.create(good, null));
+});
+
 test('a damaged or truncated image is refused, never half-loaded', () => {
   const good = imageBytes();
   assert.doesNotThrow(() => E.create(good));

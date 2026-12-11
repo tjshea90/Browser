@@ -81,7 +81,8 @@ var cacheLoaded = (function () {
   var t0 = performance.now();
   return idbDo('readonly', function (st) { return st.get('current'); }).then(function (rec) {
     if (!rec || !rec.buf || !rec.id) return;
-    var e = E.create(rec.buf); // throws when damaged
+    // throws when damaged. SPD1d: a copy saved with its fingerprint was fully verified when it came from the app: check the fingerprint, warm up 3 rounds (was the full sum + 8)
+    var e = E.create(rec.buf, typeof rec.sample === 'number' ? { sample: rec.sample, warmRounds: 3 } : null);
     if (engine === null) { engine = e; engineId = rec.id; engineGen = -1; stats.loadMs = Math.round(performance.now() - t0); stats.last = 'saved copy ' + rec.id; }
   }).catch(function (e) {
     stats.last = 'saved copy unusable: ' + (e && e.message);
@@ -121,7 +122,7 @@ function wantImage2(gen, id) {
       engine = E.create(buf.buffer); engineGen = gen; engineId = newId; pullFailures = 0; stats.pulls++;
       stats.loadMs = Math.round(performance.now() - t0);
       stats.last = 'image ' + gen + ' from the app: ' + i + ' chunks, waiting for the app ' + Math.round(tFetch) + ' ms (its encode ' + encMs + ' ms), base64 decode ' + Math.round(tDecode) + ' ms, verify+warm-up ' + Math.round(performance.now() - tc) + ' ms';
-      idbDo('readwrite', function (st) { return st.put({ id: newId, buf: buf.buffer }, 'current'); }).catch(noop); // keep it for the next launch
+      idbDo('readwrite', function (st) { return st.put({ id: newId, buf: buf.buffer, sample: E.sample(buf.buffer) }, 'current'); }).catch(noop); // keep it for the next launch
     });
   }
   next().catch(function (e) {
