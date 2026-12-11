@@ -18,6 +18,12 @@ class Prefs private constructor(ctx: Context) {
     private fun put(k: String, v: Long) = sp.edit().putLong(k, v).apply()
     private fun put(k: String, v: Int) = sp.edit().putInt(k, v).apply()
 
+    init {
+        // AUD4 (ONE time, owner 2026-12-11: "updates ... must update automatically in the background at app launch"): the newest tablet upload had "Look for updates by itself" saved as OFF, which also keeps the
+        // launch-time look for a new release (the engine and Mozilla's site fixes ride in the release) from ever running. Turn it on once; the marker means a later OFF by the owner is respected for good.
+        if (!sp.getBoolean("aud4_looks_on", false)) sp.edit().putBoolean("aud4_looks_on", true).putBoolean("app_upd_auto", true).apply()
+    }
+
     var searchId: String
         get() = sp.getString("search", ENGINES[0].id) ?: ENGINES[0].id
         set(v) = put("search", v)
