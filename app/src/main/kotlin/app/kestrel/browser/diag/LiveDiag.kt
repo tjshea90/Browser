@@ -438,7 +438,10 @@ object LiveDiag {
     // ---- LD2: what the tablet knows about itself, and what it would change
 
     /** Plain numbers about the device and the session (no text): memory, storage, heat, the link, and what BrowserActivity adds. Empty while the switch is off. */
-    fun facts(): Map<String, Long> = if (!enabled) emptyMap() else factsWith(try { extraFacts?.invoke() } catch (e: Throwable) { null })
+    fun facts(): Map<String, Long> {
+        if (!enabled) return emptyMap()
+        return factsWith(try { extraFacts?.invoke() } catch (e: Throwable) { null })
+    }
 
     /** AUD8 F9: [facts] with the activity's numbers already read (on the UI thread); everything else here is safe on the worker thread. */
     private fun factsWith(screen: Map<String, Long>?): Map<String, Long> {

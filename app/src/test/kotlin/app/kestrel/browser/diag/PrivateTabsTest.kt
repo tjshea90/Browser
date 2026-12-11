@@ -136,7 +136,7 @@ class PrivateTabsTest {
         assertTrue(b.contains("if (privateTab) PrivateGuard.setOpen(true)"))
         assertTrue(b.substringAfter("private fun syncPrivateAnchor()").substringBefore("if (need && privateAnchor == null)").contains("PrivateGuard.setOpen(need)"))
         assertTrue("every place that removes tabs asks the anchor (and with it the window) again", b.substringAfter("private fun doCloseTab(").substringBefore("if (tab === restoringTab)").contains("syncPrivateAnchor()"))
-        assertTrue(b.substringAfter("private fun liveDiagSnapshot()").substringBefore("val inPrivate").contains("if (PrivateGuard.active()) return \"\""))
+        assertTrue(b.substringAfter("private fun liveDiagSnapshot()").substringBefore("val inPrivate").contains("if (PrivateGuard.active()) return { \"\" }"))   // AUD8 F9: the builder it hands over builds nothing either
     }
 
     @Test fun noDiagnosticLineNamesTheFrontPrivatePageOrCountsPrivateTabs() {
