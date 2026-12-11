@@ -100,9 +100,10 @@ class PhoneBackendTest {
      * folder the restarted phone resumes from: two writers on one file, which a real kill (every thread of the process gone at once) never produces. The restarted phone gets
      * the folder as it was at the kill instead: the records first, then the data, so the data is never older than what a record says (as on a real disk after a kill).
      */
+    private val RECORD = Regex("""\.(json|m3u8)(\.bak|\.tmp)?$""")
     private fun whatAKillLeaves(dir: File): File {
         val to = java.nio.file.Files.createTempDirectory(root.toPath(), "after-kill").toFile()
-        val files = dir.walkTopDown().filter { it.isFile }.sortedBy { if (it.name.endsWith(".json")) 0 else 1 }.toList()
+        val files = dir.walkTopDown().filter { it.isFile }.sortedBy { if (RECORD.containsMatchIn(it.name)) 0 else 1 }.toList()
         for (f in files) try { f.copyTo(File(to, f.relativeTo(dir).path), overwrite = true) } catch (e: IOException) { /* removed by the running threads in the meantime: the kill came after that */ }
         return to
     }
