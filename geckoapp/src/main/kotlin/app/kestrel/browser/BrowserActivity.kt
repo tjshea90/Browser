@@ -2873,10 +2873,10 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     /** AUD9 C4: the stand-ins [engineFacts] leaves for what lives on disk, filled in off the UI thread. */
-    private fun fillDiskFacts(app: android.content.Context, facts: List<String>): List<String> = facts.map { f ->
+    private fun fillDiskFacts(ctx: android.content.Context, facts: List<String>): List<String> = facts.map { f ->
         when {
-            f.contains(DISK_LOOKS) -> f.replace(DISK_LOOKS, LastLook.count(app).toString())
-            f == DISK_SCRIPTLETS -> app.kestrel.browser.shield.ScriptletSummary.read(app).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" }
+            f.contains(DISK_LOOKS) -> f.replace(DISK_LOOKS, LastLook.count(ctx).toString())
+            f == DISK_SCRIPTLETS -> app.kestrel.browser.shield.ScriptletSummary.read(ctx).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" }
             else -> f
         }
     }
