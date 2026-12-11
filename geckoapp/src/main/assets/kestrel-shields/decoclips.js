@@ -97,7 +97,7 @@
       reschedule();
     }
     function reschedule() { if (active.length || parked.length) timer = setTimeout(tick, T.tick); }
-    function soon() { if (!timer) timer = setTimeout(tick, 0); }
+    function soon() { if (!timer && (active.length || parked.length)) timer = setTimeout(tick, 0); } // AUD7 (P2-6): a scroll on a page with no governed clip costs nothing (tick has nothing to do then)
 
     // a decorative clip started playing (by the page, an attribute or us): it is governed
     window.addEventListener('playing', function (ev) {

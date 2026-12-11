@@ -2238,3 +2238,65 @@ test('VF2a: a page the app says is off (Shields down) gets {b: 0}: the held vide
   await until(() => h.of('img').length >= 3, 'the image transfer');
   eq(await h.message({ k: 'adq', u: 'https://ads.example.com/preroll/850x480.mp4' }, 1, PAGE, 0), { b: 0 });
 });
+
+test('AUD7 P1-2: a page that loads again while its answer is being asked again gets the NEW flags (a Shields switch changed), not the old ones kept from before', async () => {
+  let flags = 1, release = null;
+  const app = (m) => {
+    if (m.k !== 'cfg') return standardApp()(m);
+    const reply = `1:1:${ID}:${flags}`;
+    if (!release) return reply;
+    return new Promise((r) => { const go = release; release = null; go(() => r(reply)); });
+  };
+  const h = await onPage(app);
+  assert.equal((await h.message({ k: 'guard', h: 'example.com' })).on, true, 'first visit: the guard applies');
+  flags = 0;                                        // the person switched the guard off for this site and the page reloads
+  let answer = null;
+  release = (send) => { answer = send; };           // the app's answer is slow this time (a busy UI thread)
+  h.mainFrame(PAGE);
+  await tick(5);
+  let got = null;
+  h.message({ k: 'guard', h: 'example.com' }).then((a) => { got = a; });
+  await tick(10);
+  assert.equal(got, null, 'the guard question waits for the answer that is on its way');
+  answer();
+  await until(() => got !== null, 'guard answer');
+  assert.equal(got.on, false, 'and gets the new flags');
+});
+
+test('AUD7 P1-2: procedural cosmetic rules are asked again after a reload of the site and after a new list generation', async () => {
+  let gen = 1;
+  const h = harness((m) => (m.k === 'cfg' ? `1:${gen}:${ID}:1` : m.k === 'proc' ? 'rule-' + gen : standardApp()(m)));
+  h.mainFrame(PAGE);
+  await until(() => h.of('cfg').length >= 1, 'cfg');
+  await tick(10);
+  assert.equal(await h.message({ k: 'proc', h: 'example.com' }), 'rule-1');
+  assert.equal(await h.message({ k: 'proc', h: 'example.com' }), 'rule-1');
+  assert.equal(h.of('proc').length, 1, 'frames of one page share one question');
+  h.mainFrame(PAGE);                                 // a reload (a Shields switch may have changed)
+  await tick(10);
+  await h.message({ k: 'proc', h: 'example.com' });
+  assert.equal(h.of('proc').length, 2, 'the reload asks again');
+  gen = 2;
+  h.mainFrame('https://other.example/');             // any answer with a new generation: the old procedural rules go
+  await tick(10);
+  assert.equal(await h.message({ k: 'proc', h: 'example.com' }), 'rule-2');
+});
+
+test('AUD7 P2-4: a JSON answer is kept only as far as it is searched (JSON_SCAN_MAX), an answer over JSON_MAX is still dropped, and media inside the first part are found', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { requestId: '1' });
+  h.listeners.jsonHeaders(jsonReq('big'));
+  const fl = h.filters[h.filters.length - 1];
+  const body = '{"mp4":"http://x.example/a.mp4","pad":"' + 'x'.repeat(200000) + '","late":"http://x.example/late.mp4"}';
+  feed(fl, body, 16384);
+  assert.equal(fl.body().length, body.length, 'the page still gets every byte');
+  await tick(10);
+  assert.deepEqual(h.of('media').map((x) => x.u), ['http://x.example/a.mp4'], 'what lies past the searched part was never searched before either');
+  const h2 = harness(standardApp());
+  h2.mainFrame(PAGE, { requestId: '1' });
+  h2.listeners.jsonHeaders(jsonReq('huge'));
+  const f2 = h2.filters[h2.filters.length - 1];
+  feed(f2, '{"mp4":"http://x.example/a.mp4","pad":"' + 'x'.repeat(300000) + '"}', 16384);
+  await tick(10);
+  assert.equal(h2.of('media').length, 0, 'an answer over JSON_MAX is dropped as before');
+});
