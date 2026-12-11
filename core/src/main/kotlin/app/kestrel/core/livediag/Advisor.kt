@@ -104,7 +104,7 @@ object Advisor {
         // (score -29.8 % and -13.7 %, animations 53 % less smooth, research/VF3_LAG_AFTER_ALPHA131.md section 10) and typing waited 43 % longer (research/OPT4_ACTIONS.md); page loads with it on and off were mixed.
         // The evidence is the tablet's own earlier measurement, so the rule speaks as soon as the switch is on. Low severity: it is a lab switch the owner chose.
         if (b("lab_fps30", false)) out.add(Advice("calm-redraw-on", 1, "Network lab (for slow pages)", "Calmer redrawing (experimental)", "on", "off", "lab_fps30", false,
-            "it holds the screen to 30 pictures a second instead of 60; on this tablet Auto-tune measured it twice as a loss (scores 30 % and 14 % lower, animations 53 % less smooth) and typing waited 43 % longer, while page loads were no clearly faster; takes effect after Restart Kestrel now"))
+            "it holds the screen to 30 pictures a second instead of 60; on this tablet Auto-tune measured it twice as a loss (scores 30 % and 14 % lower, animations 53 % less smooth) and typing waited 43 % longer, while page loads were not clearly faster; takes effect after Restart Kestrel now"))
 
         // video
         val shown = v("framesShown"); val dropped = v("framesDropped")
