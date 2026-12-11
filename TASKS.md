@@ -1496,3 +1496,20 @@ Owner, verbatim: "1) review the diagnostics and auto tune diagnostics i sent and
   - [x] FF2c DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) hardware review of the new engine's prefs and size (keep it light: APK size vs 161), change only what is proven or safe
   - [x] FF2d DONE (research/FIREFOX_UPGRADE_162.md; compile clean, 85 pref names 0 missing, gecko tests green) read the newest diagnostics (python3 -B -I tools/diag_digest.py --days 7), change only what the numbers support
   - [x] FF2e DONE alpha142 SHIPPED https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha142 (run 48141129965 green) ship alpha142 (code 243) per REL-STANDING, answer in plain words, say what was NOT run on the tablet
+
+## Owner message 2026-12-11 (branch claude/app-audit-performance-r9wt3n; verbatim, written down BEFORE any code) {AUD1}
+"Review the attached file and the kestrel diagnostics sent to github.
+1) do a full audit of this app for improvements in code, ui, speed, and efficiency of ram cpu and battery use.
+2) make sure kestrel properly sleeps when it is not in use and does not waste cpu ram or battery when not in use.
+3) when a site popup is blocked, a small icon appears on the bottom center of the screen to override and open the page. Make the icon slightly larger and make it stay available twice as long.
+4) do deep research on how Firefox, chrome, and brave browsers optimize their code and features for speed, page caching, page loading and drawing, pre loading pages, etc. Especially for low ram Android 10, considering the hardware i have. Implement the best techniques and code and methods available for fastest page loading and drawing.
+5) make any updates available for the engine and ad blocking and compatibility already in the app automatically update in the background when the app launches.
+The highest priority of this app is speed, functionality, and page compatibility, then battery ram and cpu efficiency."
+(attached: Kestrel.txt = the Diagnostics screen of alpha142 on the tablet, 2026-12-10 23:53Z; research/AUD1_AUDIT_2026-12-11.md holds the findings)
+- [ ] AUD1a READ the attached Diagnostics + newest uploads (digest). FOUND in the attachment: EARLIER CRASH 2026-12-10 17:52Z `RemoteServiceException: Context.startForegroundService() did not then call Service.startForeground()` for KeepReadyService (app closed itself on the way out). FIX FIRST (every path of the service must call startForeground at once; a stop that races the start must not crash), test, then the rest.
+- [ ] AUD1b (request 1) full audit: code, UI, speed, RAM / CPU / battery; findings in research/AUD1_AUDIT_2026-12-11.md; fix what is proven, smallest safe change, a test each.
+- [ ] AUD1c (request 2) sleep audit: with the app away / screen off, list every timer, thread, wake lock, network call, service, receiver and engine job still alive; stop what is not needed; keep-ready (KR1, owner choice 1 hour) stays but must be quiet and crash-free; test + Diagnostics line.
+- [ ] AUD1d (request 3) blocked-popup button (bottom centre): slightly larger, shown TWICE as long as today; test.
+- [ ] AUD1e (request 4) deep research: how Firefox / Chrome / Brave speed up loading, caching, preloading, drawing, especially low-RAM Android 10 on the MT8168B; write research/AUD1_SPEED_RESEARCH.md; implement the best techniques that fit and are safe (test each, say what only the tablet can prove).
+- [ ] AUD1f (request 5) at app launch update in the background: ad-block lists, site fixes (compatibility) and the engine (as far as an app without a store can: download the new app/engine in the background, ready to install in one tap; silent where Android allows); Diagnostics line; test.
+- [ ] AUD1g ship (bump version, ship.sh gecko, ONE dispatch, record-release) and answer in plain words incl. what was NOT run on the tablet.
