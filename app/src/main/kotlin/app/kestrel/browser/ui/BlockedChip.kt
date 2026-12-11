@@ -57,6 +57,8 @@ class BlockedChip(ctx: Context) : FrameLayout(ctx) {
         handler.postDelayed(hideLater, lifetimeMs)
     }
 
+    override fun onDetachedFromWindow() { handler.removeCallbacks(hideLater); super.onDetachedFromWindow() } // AUD3 (Gemini F6c): no timer holding a view that left the screen
+
     fun hide() {
         handler.removeCallbacks(hideLater)
         visibility = GONE

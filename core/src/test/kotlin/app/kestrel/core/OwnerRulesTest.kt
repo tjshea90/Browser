@@ -1159,6 +1159,26 @@ class OwnerRulesTest {
         assertTrue("an ask that never ran is counted for the Diagnostics line", svc.contains("Health.count(\"keepready.cancelled\")"))
     }
 
+    @Test fun aud3WhatTheFrontOfTheAppSchedulesIsTakenBackWhenItIsLeftAndTheLooksWaitForThePage() {
+        // Gemini's report (research/AUD3_GEMINI_VERIFICATION_2026-12-11.md), the parts the code proved: F3a, F4a, F4b, F6a, F6c
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val resume = act.substringAfter("override fun onResume()").substringBefore("    private fun noteArtStatus()")
+        assertFalse("the release look no longer starts at 0 ms with the first page", Regex("UpdateManager\\.maybeAutoCheck").findAll(resume).any())
+        assertTrue("one named runnable starts the lists look and the release look after the delay", resume.contains("Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS)"))
+        val looks = act.substringAfter("private fun launchLooks()").substringBefore("private fun maybeRefreshLists()")
+        assertTrue("nothing starts while the app is not in front", looks.contains("!ProcessLife.uiVisible"))
+        assertTrue("the looks wait while the page in front is loading", looks.contains("current?.loading == true") && looks.contains("launchLooksDeferred < 8"))
+        assertTrue("both looks are made there", looks.contains("UpdateManager.maybeAutoCheck(") && looks.contains("maybeRefreshLists()"))
+        val stop = act.substringAfter("override fun onStop()").substringBefore("override fun onDestroy()")
+        for (r in listOf("updateNoticeRunnable", "decodersWarmRunnable", "artNoteRunnable", "launchLooksRunnable", "tidyRunnable")) assertTrue("onStop takes $r back", stop.contains(r))
+        assertTrue("the blocked-popup icon goes with the screen", stop.contains("blockedChip.hide()"))
+        val show = act.substringAfter("    private fun show(tab: Tab) {").substringBefore("applySkin()")
+        assertTrue("another tab in front hides the icon", show.contains("blockedChip.hide()"))
+        assertFalse("page navigation must NOT hide it (a popup is blocked while its page navigates)", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").contains("blockedChip.hide()"))
+        assertTrue("the icon's own timer ends with its view", source("app/src/main/kotlin/app/kestrel/browser/ui/BlockedChip.kt").contains("override fun onDetachedFromWindow() { handler.removeCallbacks(hideLater)"))
+        assertTrue("the daily list job leaves with its process like the release job", source("app/src/main/kotlin/app/kestrel/browser/shield/UpdateJob.kt").contains("ProcessLife.maybeExit(3000)"))
+    }
+
     @Test fun nd4TheAppStepsOutOfTheWayBeforeTheInstallerScreenSoNothingIsRestartedBehindItAndKilledAgain() {
         // owner 2026-11-27 "The app still crashes after update": the first start after an update died 13 to 34 s after the install in 27 of 27 updates (research/DG1_FIRST_RUN_AFTER_INSTALL.md section 4)
         val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")

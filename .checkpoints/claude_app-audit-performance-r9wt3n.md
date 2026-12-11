@@ -1,13 +1,13 @@
-# CHECKPOINT 6443 — read me first, then TASKS.md
+# CHECKPOINT 6459 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T00:57:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `a7af5f20` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T01:34:48Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `1ed723c5` (this checkpoint is the commit after it)
 
 ## Just done
-AUD1g: alpha143 shipped and recorded (run 48683510376 green; Release https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha143)
+AUD3: Gemini report checked claim by claim (research/AUD3_GEMINI_VERIFICATION_2026-12-11.md); fixed F3a launchLooks (release look + lists look 20 s after front, wait while page loads, not while away), F4a cancel 5 onResume jobs in onStop, F4b UpdateJob maybeExit, F6 chip hide on tab switch/stop + detach, F7 ledger wording; OwnerRulesTest 80/80, geckoapp compiles
 
 ## Do this next
-Owner installs alpha143 and sends Diagnostics: read first uploads with python3 -B -I tools/diag_digest.py: awayCpuMs/awayNetKb/awayBusy, 'storage engine-temp' Health line + cache/gecko_temp size, keepready.cancelled, 'Updates by themselves' line, no crash on swipe-away. AUD2b: when the owner pastes a Gemini/Muse report, verify each claim against code (path:line) before any change; write into research/EXTERNAL_AUDIT_<model>_<date>.md + TASKS boxes first. Open candidate (owner's call): Lighter Google results default for the tablet.
+AUD3j: git fetch, read BUILDLOG.md tail + .checkpoints for claude_speed-review-k7q2mx (has SPD1g/alpha144 shipped?); then full gate (one gradle: :core:test :app:testDebugUnitTest :geckoapp:compileDebugKotlin; cd web-tests && npm test if background.js/engine.js changed by SPD1), bump to the next free alpha (geckoapp/build.gradle.kts + tools/sync-ext-version.sh), docs/handoff/ALPHA14x_RELEASE_NOTE.txt (ASCII, no quotes/backslashes), bash ship.sh gecko, ONE dispatch, verify, tools/record-release.sh, answer owner with a verdict per Gemini claim + what was NOT run on the tablet
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,14 +16,17 @@ Owner installs alpha143 and sends Diagnostics: read first uploads with python3 -
 
 ## Last ten checkpoints
 ```
+  14a06988 ckpt 6447: AUD3: owner request written; Gemini report saved to research/EXTERNAL_AUDIT_
+  461cb42b ckpt 6448: SPD1 tests: core filter + OwnerRulesTest green in sidecar (TokenIndexParityT
+  a528a37f ckpt 6447: SPD1f coded: CosmeticIndex token index built from selector bytes with hashed
+  e47d4ee5 ckpt 6446: SPD1c coded (HomeBackdrop mask on first visible, Wisps.cached; OwnerRulesTes
+  a9503f45 ckpt 6445: SPD1b coded: Engine.start + prewarmConfig moved from GeckoApp.onCreate to th
+  bb019a15 ckpt 6444: SPD1: owner request written into TASKS.md; map of already-reviewed speed wor
+  8715ffab ckpt 6443: AUD1g: alpha143 shipped and recorded (run 48683510376 green; Release https:/
   cb0a80a0 ckpt 6441: AUD2a: docs/EXTERNAL_AUDIT_PROMPT.md (paste-able second-opinion audit prompt
   897f1d83 ckpt 6439: gated kestrel-g-v0.3.0-alpha143 (gecko code 244) and pushed it: handoff self
   3cf62609 ckpt 6436: AUD1b/AUD1c/AUD1e research written (research/AUD1_AUDIT_2026-12-11.md, resea
-  bedec60f ckpt 6429: AUD1b-1: cache/gecko_temp 561 MB = GeckoView TMPDIR; StorageTidy.pruneEngine
-  c8a205de ckpt 6424: AUD1c-1 (AwayLedger: measures cpu+network while away, Diagnostics line + liv
-  91dc11f2 ckpt 6421: AUD1d DONE: blocked-popup icon 36 dp / 52 dp touch, 2 s (was 28/44, 1 s); Bl
-  78cd4964 ckpt 6419: AUD1a DONE (code+tests, not on tablet): KeepReadyService crash root cause = 
-  edb891ee ckpt 6413: AUD1: owner request 2026-12-11 (5 points + attached Diagnostics) written int
-  76dc5461 ckpt 6412: alpha142 SHIPPED and recorded: run 48141129965 green, Release kestrel-g-v0.3
-  9201318a ckpt 6410: alpha142 (gecko code 243, Firefox engine 162.0.20261204170453 + webcompat 16
 ```
+
+(8 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
