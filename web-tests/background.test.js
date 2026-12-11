@@ -2300,3 +2300,82 @@ test('AUD7 P2-4: a JSON answer is kept only as far as it is searched (JSON_SCAN_
   await tick(10);
   assert.equal(h2.of('media').length, 0, 'an answer over JSON_MAX is dropped as before');
 });
+
+// ---- AUD8 (research/AUD8_VERIFICATION_2026-12-11.md): A1 private tabs leave nothing for the page report and no redirect behind; A4 an answer on its way while the cache was emptied is not cached; A13 multibyte JSON
+test('AUD8 A1: a private tab gets no page report (its address and blocked files never leave the extension for Diagnostics); a normal tab still does', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { tabId: 2, incognito: true });
+  h.mainFrame(PAGE);
+  await ready(h);
+  const priv = { type: 'script', url: AD, tabId: 2, frameId: 0, requestId: 'p1', documentUrl: PAGE, frameAncestors: [{ url: PAGE, frameId: 0 }], incognito: true };
+  await h.listeners.before(priv);
+  h.listeners.error({ tabId: 2, requestId: 'p2', type: 'script', url: 'https://cdn.example.net/private-lib.js', error: 'NS_ERROR_NET_RESET', incognito: true });
+  h.listeners.before({ type: 'script', url: AD, tabId: 3, frameId: 0, requestId: 'p3', documentUrl: 'https://late.example/', frameAncestors: [{ url: 'https://late.example/', frameId: 0 }], incognito: true });   // a private page this script saw no main_frame for
+  await h.listeners.before({ type: 'script', url: AD, tabId: 1, frameId: 0, requestId: 'n1', documentUrl: PAGE, frameAncestors: [{ url: PAGE, frameId: 0 }] });
+  await h.flushTimers();
+  const r = h.of('rep');
+  assert.equal(r.length, 1, 'only the normal tab: ' + JSON.stringify(r));
+  assert.equal(JSON.stringify(r).indexOf('private-lib'), -1);
+  h.mainFrame('https://next.example/', { tabId: 2, incognito: true });                               // leaving the private page: no `pend` line either
+  assert.equal(h.of('pend').filter((m) => m.p.indexOf('late.example') >= 0).length, 0);
+});
+
+test('AUD8 A1: a redirect seen in one tab (or any private tab) is never attached to another tab\'s media report', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { requestId: '1' });
+  const A = 'https://site.example/play?id=1', C = 'https://cdn.example/signed/movie.mp4?sig=abc';
+  h.listeners.redirect({ type: 'media', url: A, redirectUrl: C, tabId: 2, incognito: true });
+  h.listeners.redirect({ type: 'media', url: 'https://other.example/x', redirectUrl: C, tabId: 3 });
+  h.listeners.headers(hdr(C, 'video/mp4', 9_000_000));
+  await tick(10);
+  const m = h.of('media');
+  assert.equal(m.length, 1);
+  assert.equal('ru' in m[0], false, 'no other tab\'s first address: ' + JSON.stringify(m[0]));
+});
+
+test('AUD8 A4: a css answer that was on its way when the site loaded again (a Shields switch) is not kept: new frames ask afresh and the cache holds the new answer', async () => {
+  const gen = { v: 1 };
+  let hold = null, n = 0;
+  const h = harness(cssApp(gen, { css: () => { n++; if (n === 1) return new Promise((r) => { hold = r; }); return '.new{display:none!important}'; } }));
+  h.mainFrame(PAGE); await until(() => h.of('cfg').length > 0, 'cfg'); await tick(10);
+  const first = h.message({ k: 'css', h: 'example.com', top: true });
+  await until(() => hold, 'the first question');
+  h.mainFrame(PAGE);                                                                      // the page loads again (a Shields switch reloads it)
+  const second = h.message({ k: 'css', h: 'example.com', top: true });
+  hold('.old{display:none!important}');
+  assert.equal(await first, '.old{display:none!important}', 'the old page gets its own answer');
+  assert.equal(await second, '.new{display:none!important}', 'the new page does not wait for the old answer');
+  assert.equal(await h.message({ k: 'css', h: 'example.com', top: true }), '.new{display:none!important}', 'the cache holds the new answer');
+  assert.equal(h.of('css').length, 2);
+});
+
+test('AUD8 A4: procedural rules on their way while the lists changed are not cached', async () => {
+  const gen = { v: 1 };
+  let hold = null, n = 0;
+  const base = cssApp(gen);
+  const h = harness((m) => { if (m.k === 'proc') { n++; if (n === 1) return new Promise((r) => { hold = r; }); return 'NEW'; } return base(m); });
+  h.mainFrame(PAGE); await until(() => h.of('cfg').length > 0, 'cfg'); await tick(10);
+  const first = h.message({ k: 'proc', h: 'example.com' });
+  await until(() => hold, 'the first question');
+  gen.v = 2; h.mainFrame('https://other.example/'); await until(() => h.of('cfg').length > 1, 'the second answer'); await tick(10);   // a new list generation arrives with another page's answer
+  hold('OLD');
+  assert.equal(await first, 'OLD');
+  assert.equal(await h.message({ k: 'proc', h: 'example.com' }), 'NEW', 'asked again: the old rules were not kept');
+});
+
+test('AUD8 A4: the guard answer never rejects, also when the page answer failed', async () => {
+  const h = harness((m) => (m.k === 'cfg' ? Promise.reject(new Error('bridge gone')) : standardApp()(m)));
+  const g = await h.message({ k: 'guard', h: 'example.com' });
+  assert.equal(g.gt, true, 'no answer from the app: the press-to-play gate stays closed');
+});
+
+test('AUD8 A13: a media address after many multibyte characters is still found (the kept BYTES are not cut at JSON_SCAN_MAX)', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { requestId: '1' });
+  h.listeners.jsonHeaders(jsonReq('cyr'));
+  const fl = h.filters[h.filters.length - 1];
+  const body = '{"title":"' + 'Ж'.repeat(70000) + '","hls":"http://x.example/film.m3u8"}';   // ~140 KB of bytes, ~70,000 characters before the address
+  feed(fl, body, 16384);
+  await tick(10);
+  assert.deepEqual(h.of('media').map((x) => x.u), ['http://x.example/film.m3u8']);
+});
