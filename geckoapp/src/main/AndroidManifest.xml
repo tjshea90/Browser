@@ -128,6 +128,22 @@
             android:name=".update.InstallResultReceiver"
             android:exported="false" />
 
+        <!-- UPD1 (research/UPD1_CLOSE_AFTER_UPDATE.md): the browser opened while Android is still finishing the install of this very build waits here (no engine, no tabs) -->
+        <activity
+            android:name=".update.UpdateWaitActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- UPD1: Android's own "this app was replaced" (sent to this app alone, after the install): the second messenger for the one "installed, tap to open" notice -->
+        <receiver
+            android:name=".update.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".shield.UpdateJob"
             android:exported="false"
