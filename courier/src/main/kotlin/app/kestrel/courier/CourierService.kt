@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 
 /** The foreground service that keeps the phone listening for the tablet (and downloading for it). One ongoing notification, a partial wake lock only while a download moves. */
 class CourierService : Service() {
@@ -37,6 +38,8 @@ class CourierService : Service() {
         return START_STICKY
     }
 
+    private var wakeRenewedAt = 0L                                       // when the 15-minute wake lock was last taken (AUD9 R3-06)
+
     private val refresh = object : Runnable {
         override fun run() {
             val t = text()
@@ -45,8 +48,9 @@ class CourierService : Service() {
             if (busy && wake?.isHeld != true) {
                 // AUD8 F5: NOT reference-counted (as the tablet's DownloadService): renewed every 2 s below, a counted lock kept every renewal and the one release() at the end left it held up to 15 more minutes
                 wake = (getSystemService(PowerManager::class.java)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kestrelcourier:downloading").also { it.setReferenceCounted(false); it.acquire(15 * 60_000L) }
+                wakeRenewedAt = SystemClock.elapsedRealtime()
             } else if (!busy) { wake?.let { if (it.isHeld) it.release() }; wake = null }
-            else if (busy) { wake?.acquire(15 * 60_000L) }                 // renewed while the download goes on
+            else if (busy && SystemClock.elapsedRealtime() - wakeRenewedAt >= 60_000L) { wake?.acquire(15 * 60_000L); wakeRenewedAt = SystemClock.elapsedRealtime() }   // renewed while the download goes on (AUD9 R3-06: once a minute, not every 2 s)
             ui.postDelayed(this, 2000)
         }
     }

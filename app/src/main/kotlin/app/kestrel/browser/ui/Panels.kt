@@ -122,7 +122,7 @@ class ListPanel(ctx: Context, private val pal: Pal, private val l: Listener) : L
             override fun getCount() = items.size
             override fun getItem(i: Int) = items[i]
             override fun getItemId(i: Int) = i.toLong()
-            override fun getView(i: Int, convert: View?, parent: ViewGroup): View = row(items[i])
+            override fun getView(i: Int, convert: View?, parent: ViewGroup): View = row(items[i], convert)   // AUD9 R3-10: a row that scrolled off is filled again, not built again
         }
         addView(empty, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
@@ -138,21 +138,30 @@ class ListPanel(ctx: Context, private val pal: Pal, private val l: Listener) : L
         (list.adapter as BaseAdapter).notifyDataSetChanged()
     }
 
-    private fun row(e: Entry): View {
+    /** The parts of one row that change from entry to entry, and the address the row's buttons act on. */
+    private class RowViews(val title: TextView, val url: TextView) { var target = "" }
+
+    private fun row(e: Entry, convert: View?): View {
         val ctx = context
+        val old = convert?.tag as? RowViews
+        if (old != null) { old.target = e.url; old.title.text = e.title.ifBlank { e.url }; old.url.text = e.url; return convert }
+        val title = label(ctx, e.title.ifBlank { e.url }, 15f, pal.fg).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true }
+        val url = label(ctx, e.url, 12f, pal.muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true }
+        val h = RowViews(title, url).also { it.target = e.url }
         val r = LinearLayout(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.dp(16), ctx.dp(6), ctx.dp(4), ctx.dp(6))
             background = ripple(pal.fg, null, 0f)
             isClickable = true
-            setOnClickListener { l.open(e.url) }
+            setOnClickListener { l.open(h.target) }
+            tag = h
         }
         val col = LinearLayout(ctx).apply { orientation = VERTICAL }
-        col.addView(label(ctx, e.title.ifBlank { e.url }, 15f, pal.fg).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })
-        col.addView(label(ctx, e.url, 12f, pal.muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })
+        col.addView(title)
+        col.addView(url)
         r.addView(col, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        r.addView(iconButton(ctx, R.drawable.ic_delete, "Delete", pal.muted) { l.delete(e.url) })
+        r.addView(iconButton(ctx, R.drawable.ic_delete, "Delete", pal.muted) { l.delete(h.target) })
         return r
     }
 }
@@ -204,6 +213,7 @@ class FindBar(ctx: Context, private val pal: Pal, private val l: Listener) : Lin
 /** Omnibox dropdown: 56 dp rows (icon, title, address). In the bottom dock the best match sits nearest the address bar, so that list is reversed. */
 class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Boolean = false, private val onPick: (String) -> Unit) : ListView(ctx) {
     private class Row(val primary: String, val secondary: String, val value: String, val first: Boolean)
+    private class SugViews(val pal: Pal, val icon: ImageView, val primary: TextView, val secondary: TextView)
 
     private var rows: List<Row> = emptyList()
     private val rowPx = ctx.dp(56)
@@ -219,6 +229,14 @@ class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Bo
             override fun getItemId(i: Int) = i.toLong()
             override fun getView(i: Int, convert: View?, parent: ViewGroup): View {
                 val r = rows[i]
+                // AUD9 R3-10: a row that scrolled off (or the list filled again as the person types) is filled again, not built again; a new colour set builds fresh rows
+                (convert?.tag as? SugViews)?.takeIf { it.pal === pal }?.let { h ->
+                    h.icon.setImageResource(if (r.first) R.drawable.ic_search else R.drawable.ic_history)
+                    h.icon.setColorFilter(if (r.first) pal.accent else pal.muted)
+                    h.primary.text = r.primary
+                    h.secondary.text = r.secondary; h.secondary.visibility = if (r.secondary.isNotEmpty()) View.VISIBLE else View.GONE
+                    return convert
+                }
                 val v = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -232,9 +250,11 @@ class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Bo
                     setColorFilter(if (r.first) pal.accent else pal.muted)
                 }, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)).apply { marginEnd = ctx.dp(14) })
                 val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                col.addView(label(ctx, r.primary, 16f, pal.fg).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })
-                if (r.secondary.isNotEmpty()) col.addView(label(ctx, r.secondary, 12f, pal.muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })
+                val primary = label(ctx, r.primary, 16f, pal.fg).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true }
+                val secondary = label(ctx, r.secondary, 12f, pal.muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true; visibility = if (r.secondary.isNotEmpty()) View.VISIBLE else View.GONE }
+                col.addView(primary); col.addView(secondary)
                 v.addView(col, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                v.tag = SugViews(pal, v.getChildAt(0) as ImageView, primary, secondary)
                 return v
             }
         }

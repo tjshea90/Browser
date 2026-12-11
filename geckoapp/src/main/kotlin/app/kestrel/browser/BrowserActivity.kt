@@ -2866,9 +2866,19 @@ open class BrowserActivity : Activity(), DockListener {
     private fun liveDiagSnapshot(): () -> String {
         if (PrivateGuard.active()) return { "" }                                  // PV1: nothing is built for the live diagnostics while a private tab exists (LiveDiag does not ask either)
         val inPrivate = current?.isPrivateTab == true
-        val facts = engineFacts().filter { !(inPrivate && (it.startsWith("Firefox's own tracking protection, this page") || it.contains("this page"))) }
+        val facts = engineFacts(deferDisk = true).filter { !(inPrivate && (it.startsWith("Firefox's own tracking protection, this page") || it.contains("this page"))) }
         val app = applicationContext
-        return { try { Health.report(app, facts, 0) } catch (e: Throwable) { "" } }
+        // AUD9 C4: the two facts that read the disk are filled in on the worker, and a private tab opened meanwhile still stops the build
+        return { if (PrivateGuard.active()) "" else try { Health.report(app, fillDiskFacts(app, facts), 0) } catch (e: Throwable) { "" } }
+    }
+
+    /** AUD9 C4: the stand-ins [engineFacts] leaves for what lives on disk, filled in off the UI thread. */
+    private fun fillDiskFacts(app: android.content.Context, facts: List<String>): List<String> = facts.map { f ->
+        when {
+            f.contains(DISK_LOOKS) -> f.replace(DISK_LOOKS, LastLook.count(app).toString())
+            f == DISK_SCRIPTLETS -> app.kestrel.browser.shield.ScriptletSummary.read(app).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" }
+            else -> f
+        }
     }
 
     /** LD2: numbers only this activity and the player know (screen-update counts, the player's counters, tab counts). No text. Read on the UI thread, only while the live-diagnostics switch is on. */
@@ -2955,11 +2965,11 @@ open class BrowserActivity : Activity(), DockListener {
         return m
     }
 
-    private fun engineFacts(): List<String> {
+    private fun engineFacts(deferDisk: Boolean = false): List<String> {
         val out = ArrayList<String>()
         val ver = try { Class.forName("org.mozilla.geckoview.BuildConfig").getField("MOZ_APP_VERSION").get(null) } catch (e: Exception) { "?" }
         out.addAll(StartTimeline.lines())
-        out.add("Last look (the saved picture of the page, EY-1): " + (if (prefs.lastLook) "on" else "off") + ", ${LastLook.count(applicationContext)} stored, shown at start ${Health.counter("look.start")}, shown after a revive ${Health.counter("look.revive")}, taken ${Health.counter("look.saved")}, hidden ${Health.counter("look.hide")}")
+        out.add("Last look (the saved picture of the page, EY-1): " + (if (prefs.lastLook) "on" else "off") + ", ${if (deferDisk) DISK_LOOKS else LastLook.count(applicationContext).toString()} stored, shown at start ${Health.counter("look.start")}, shown after a revive ${Health.counter("look.revive")}, taken ${Health.counter("look.saved")}, hidden ${Health.counter("look.hide")}")
         out.add(EngineTrimGate.line(prefs))
         out.add("Decorative page clips (PERF21): " + (if (prefs.limitClips) "limited to 1 playing, on screen only, none while scrolling" else "off: the page plays them as it wants") + "; no bar on a tapped clip ${Health.counter("videoclips.deco.bar")}, parked for being too many ${Health.counter("videoclips.deco.cap")}, parked out of sight ${Health.counter("videoclips.deco.off")}, played again ${Health.counter("videoclips.deco.back")}")
         out.add(KeepReadyService.line(applicationContext, prefs.keepReady))
@@ -3005,7 +3015,7 @@ open class BrowserActivity : Activity(), DockListener {
         out.add(app.kestrel.browser.web.VideoBySite.line())   // VD1: which site had its videos held back, refused or failed
         out.add(app.kestrel.browser.web.VideoFormats.gateLine(prefs))   // ANS53a / ANS53b: videos start only when the person presses play   // ANS52: hardware first, with the sizes and frame rates the vendor claims and measured
         out.add(scrollGaps.line(prefs.measureScroll))
-        out.add(app.kestrel.browser.shield.ScriptletSummary.read(applicationContext).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" })
+        out.add(if (deferDisk) DISK_SCRIPTLETS else app.kestrel.browser.shield.ScriptletSummary.read(applicationContext).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" })
         Engine.peek()?.let { fs -> out.add("YouTube scriptlet calls loaded: www.youtube.com " + fs.scriptletsFor("www.youtube.com").size + ", m.youtube.com " + fs.scriptletsFor("m.youtube.com").size) }
         out.add("Engine: GeckoView $ver; live sessions ${tabs.count { it.session != null && !it.isPrivateTab }} of ${tabs.count { !it.isPrivateTab }} tabs (private tabs are not counted or named here; the memory budget keeps up to ${liveBudget()} ready, MemAvailable ${Health.memAvailableMb()} MB, setting ${listOf("automatic", "few", "many")[prefs.tabsKept]}); current ${if (current?.isPrivateTab == true) "a private tab" else (current?.url?.take(60) ?: "-")}")   // PV1: this line goes into the live diagnostics too
         out.add("Network: ${GeckoEngine.networkProfile} (VPN active: ${NetworkMonitor.vpn}, LinkMeter tunnel recognised: ${NetworkMonitor.fastTunnel}, downloads yield to a loading page at ${DownloadController.pageYieldKBps} KB/s)")
@@ -4565,6 +4575,9 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     companion object {
+        /** AUD9 C4: stand-ins in the live-diagnostics facts for what is read from disk on the worker. */
+        private const val DISK_LOOKS = "\u0001looks\u0001"
+        private const val DISK_SCRIPTLETS = "\u0001scriptlets\u0001"
         private const val REQ_FILE = 1001
         private const val MAX_PICKS = 30   // PERF14: files copied for one attach
         @Volatile private var picksWiped = false   // PERF14: the copies of picked files are removed once per process start (an Activity re-created by a turn of the screen must not take away a file the page is about to upload)

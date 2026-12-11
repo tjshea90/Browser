@@ -57,7 +57,10 @@ class Remuxer(
             }
             if (video == 0) { note("mp4", "check failed", "no picture track"); return "no picture track" }
             ex.selectTrack(0)
-            val buf = ByteBuffer.allocate(4 shl 20)
+            // AUD9 R3-07: the buffer is as big as track 0 says its largest sample is (+64 KB, between 256 KB and 4 MB); 4 MB when the format does not say
+            val f0 = ex.getTrackFormat(0)
+            val want = if (f0.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) (f0.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).toLong() + (64 shl 10)).coerceIn(256L shl 10, 4L shl 20).toInt() else (4 shl 20)
+            val buf = ByteBuffer.allocate(want)
             val first = ex.readSampleData(buf, 0)
             if (durationUs > 2_000_000) ex.seekTo(durationUs / 2, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val mid = ex.sampleTime

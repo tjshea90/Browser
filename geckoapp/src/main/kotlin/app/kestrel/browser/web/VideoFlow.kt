@@ -219,7 +219,8 @@ class VideoFlow(private val a: BrowserActivity) {
         if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) return@ui   // AUD8 A3: like the early look (AUD7 N9): a closed tab or an app in the background asks nothing over the network
         val frame = m.optString("f").takeIf { it != page } ?: ""
         if (maybeAsked.size > 500) maybeAsked.clear()
-        if (!maybeAsked.add(t.id.toString() + "|" + frame + "|" + MediaCandidate.keyOf(url))) return@ui
+        val askedKey = t.id.toString() + "|" + frame + "|" + MediaCandidate.keyOf(url)
+        if (!maybeAsked.add(askedKey)) return@ui
         val seed = MediaCandidate(url, MediaKind.FILE, "", m.optLong("l", -1L), page, frame, System.currentTimeMillis())
         seed.referer = MediaHeaders.refererOf(m.optString("rf")); seed.origin = MediaHeaders.originOf(m.optString("og"))
         seed.frameChain = MediaNames.frameChainOf(m.optString("fa"))
@@ -231,7 +232,11 @@ class VideoFlow(private val a: BrowserActivity) {
         if (!MediaHeaders.replayable(method)) { Health.log("media", "maybe-skipped", "$host the page asked with $method: an API call, not a stream"); return@ui }
         fun attempt(i: Int, last: Int, notFound: Int) {
             if (i >= sets.size) { Health.log("media", "maybe-refused", "$host http=$last sets=${sets.size}"); return }
-            if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) { Health.log("media", "maybe-stopped", "the tab closed or the app went to the background after ${i} of ${sets.size} tries"); return }   // AUD8 A3: each try asks again
+            if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) {
+                Health.log("media", "maybe-stopped", "the tab closed or the app went to the background after ${i} of ${sets.size} tries")   // AUD8 A3: each try asks again
+                Io.ui { maybeAsked.remove(askedKey) }                                                  // AUD9 C1: not finished, so the address may be looked at again when the page asks once more
+                return
+            }
             var status = -1
             DownloadController.fetchBytes(a, url, 0L, 4095L, sets[i], 1, t.isPrivateTab, onStatus = { status = it }) { bytes ->
                 if (bytes == null) {

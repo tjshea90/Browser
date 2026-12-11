@@ -52,6 +52,7 @@ class TabPreviewTest {
         ThumbStore.save(ctx, 7, bmp(), ThumbRule.pageOf(a))
         val webp = File(File(ctx.cacheDir, "thumbs"), "7.webp"); val rec = File(File(ctx.cacheDir, "thumbs"), "7.page")
         assertTrue(webp.isFile && rec.isFile)
+        assertFalse("AUD9 R3-11: nothing is left beside them", File(webp.path + ".tmp").exists() || File(rec.path + ".tmp").exists())
         ThumbStore.load(ctx, 7, a)                                  // the right page: the files stay
         assertTrue("kept for the right page", webp.isFile && rec.isFile)
         assertNull("the tab is on another page now", ThumbStore.load(ctx, 7, b))

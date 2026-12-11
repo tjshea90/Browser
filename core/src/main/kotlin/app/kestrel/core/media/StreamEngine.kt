@@ -509,6 +509,9 @@ class StreamEngine(
 
     fun views(): List<DownloadView> = synchronized(lock) { jobs.values.filter { it.rec.parentId == 0L }.map { view(it) } }
     fun view(id: Long): DownloadView? = synchronized(lock) { jobs[id]?.let { view(it) } }
+    /** AUD9 R3-05: threads still working for a stream (supervisors, fetch workers, a "Make MP4"). A restart of the phone app waits for 0 before the next run opens the same files. */
+    fun threadsAlive(): Int = synchronized(lock) { jobs.values.sumOf { it.alive + (if (it.running) 1 else 0) + (if (it.converting) 1 else 0) } }
+
     fun needsService(): Boolean = synchronized(lock) { jobs.values.any { val s = it.rec.state; s == DlState.QUEUED || s.active || s == DlState.WAITING_NETWORK || it.converting } }
     fun counts(): IntArray = synchronized(lock) {
         var running = 0; var queued = 0; var paused = 0

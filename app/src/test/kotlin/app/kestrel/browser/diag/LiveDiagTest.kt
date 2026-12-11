@@ -205,7 +205,21 @@ class LiveDiagTest {
         assertTrue(s.substringAfter("private fun put(path: String, bytes").substringBefore("// ---- what is stored").contains("finally { c.disconnect() }"))
         val b = java.io.File("../geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt").readText()
         val snap = b.substringAfter("private fun liveDiagSnapshot(): () -> String {").substringBefore("\n    }\n")
-        assertTrue("the activity hands over a builder; the report (it reads files) is not built on the UI thread", snap.contains("return { try { Health.report(app, facts, 0) }"))
+        assertTrue("the activity hands over a builder; the report (it reads files) is not built on the UI thread", snap.contains("return { if (PrivateGuard.active()) \"\" else try { Health.report(app, fillDiskFacts(app, facts), 0) }"))
+        assertTrue("AUD9 C4: the facts that read the disk are filled in by the builder", snap.contains("engineFacts(deferDisk = true)"))
+    }
+
+    @Test fun aud9R303TheSendsWaitForGitHubOnTheNetworkLaneAndTheFilesAreTouchedOnTheIoLane() {
+        val s = src("diag/LiveDiag.kt")
+        val req = s.substringAfter("private fun request(").substringBefore("\n    fun sendFile(")
+        assertTrue("the upload runs on the network lane and frees the lock there", req.contains("Io.net { try { upload(") && req.substringAfter("Io.net {").contains("finally { uploading.set(false) }"))
+        assertTrue("the build frees the lock itself only when it did not hand over", req.contains("finally { if (!handedOff) uploading.set(false) }"))
+        for (f in listOf("fun sendFile(", "fun sendProfile(")) assertTrue(f, s.substringAfter(f).substringAfter("{\n").trimStart().startsWith("Io.net {"))
+        val ok = s.substringAfter("private fun upload(").substringAfter("if (code in 200..299) {").trimStart()
+        assertTrue("journal, week table and files are written on the IO lane", ok.startsWith("Io.exec {") && ok.substringBefore("}").let { it.contains("journal.commit(cut)") && it.contains("foldIntoWeek()") && it.contains("save()") })
+        val name = java.util.concurrent.atomic.AtomicReference<String>()
+        val l = CountDownLatch(1); Io.net { name.set(Thread.currentThread().name); l.countDown() }
+        assertTrue(l.await(10, TimeUnit.SECONDS)); assertEquals("kestrel-net", name.get())
     }
 
     @Test fun sleepingAndTheLastCheckBeforeTheSendArePinnedInTheSource() {

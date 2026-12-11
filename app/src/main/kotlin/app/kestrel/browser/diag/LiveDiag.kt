@@ -205,13 +205,16 @@ object LiveDiag {
             val build: () -> String = try { snapshotOnMain() } catch (e: Throwable) { { "" } }
             val screenFacts = try { extraFacts?.invoke() } catch (e: Throwable) { null }
             Io.exec {
+                var handedOff = false
                 try {
                     val text = try { build() } catch (e: Throwable) { "" }
                     val extras = Extras(settingsMap(), factsWith(screenFacts) + ("manualSend" to (if (manual) 1L else 0L)), stats.kindCounts(), stats.sites())
                     val week = weekView()
                     val advice = Advisor.advise(extras.settings, week.kindCounts(), week.sites(), extras.device).mapNotNull { DiagScrub.line(it.text()) }
-                    upload(text, extras, advice, now, manual, done)
-                } catch (e: Throwable) { done?.invoke("Could not build the send.") } finally { uploading.set(false) }
+                    // AUD9 R3-03: the send itself waits on GitHub on the network lane; the one-send lock goes with it and is freed when the send ends
+                    Io.net { try { upload(text, extras, advice, now, manual, done) } catch (e: Throwable) { done?.invoke("Could not send.") } finally { uploading.set(false) } }
+                    handedOff = true
+                } catch (e: Throwable) { done?.invoke("Could not build the send.") } finally { if (!handedOff) uploading.set(false) }
             }
         } catch (e: Throwable) { uploading.set(false); done?.invoke("Could not start the send.") }
     }
@@ -221,17 +224,17 @@ object LiveDiag {
      * set, the repository private, and nothing while a private tab exists. [done] gets a sentence for the person.
      */
     fun sendFile(path: String, json: String, done: (String) -> Unit) {
-        Io.exec {
+        Io.net {                                                                       // AUD9 R3-03: waits on GitHub, so not on the IO lane
             val p = sp
             val token = p?.getString("token", "") ?: ""
-            if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Diagnostics)."); return@exec }
-            if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@exec }
+            if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Diagnostics)."); return@net }
+            if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@net }
             try {
                 when (repoState(token)) {
                     RepoState.PRIVATE -> {}
-                    RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@exec }
-                    RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@exec }
-                    RepoState.ERROR -> { done("Could not reach GitHub: the results stay on this tablet, tap Send again later."); return@exec }
+                    RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@net }
+                    RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@net }
+                    RepoState.ERROR -> { done("Could not reach GitHub: the results stay on this tablet, tap Send again later."); return@net }
                 }
                 var code: Int; var attempt = 0
                 while (true) {
@@ -250,19 +253,19 @@ object LiveDiag {
      * the owner's switch on, the token set, the repository private, nothing while a private tab exists (asked again right before the bytes go). [done] gets a sentence for the person.
      */
     fun sendProfile(now: Long, bytes: ByteArray, meta: String, done: (String) -> Unit) {
-        Io.exec {
+        Io.net {                                                                       // AUD9 R3-03: waits on GitHub, so not on the IO lane
             val p = sp
             val token = p?.getString("token", "") ?: ""
-            if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Live diagnostics)."); return@exec }
-            if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@exec }
+            if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Live diagnostics)."); return@net }
+            if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@net }
             try {
                 when (repoState(token)) {
                     RepoState.PRIVATE -> {}
-                    RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@exec }
-                    RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@exec }
-                    RepoState.ERROR -> { done("Could not reach GitHub: the recording stays on this tablet."); return@exec }
+                    RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@net }
+                    RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@net }
+                    RepoState.ERROR -> { done("Could not reach GitHub: the recording stays on this tablet."); return@net }
                 }
-                if (!enabled || PrivateGuard.active()) { done("Nothing was sent."); return@exec }                  // the last look before the bytes go
+                if (!enabled || PrivateGuard.active()) { done("Nothing was sent."); return@net }                  // the last look before the bytes go
                 var attempt = 0; var code: Int; var path: String
                 while (true) {
                     path = app.kestrel.core.livediag.ProfileRule.path(utc(now), installId(p), attempt)
@@ -312,9 +315,11 @@ object LiveDiag {
                 break
             }
             if (code in 200..299) {
-                journal.commit(cut)                                                    // exactly what was sent (and what was counted as left out) is gone; newer lines stay
-                foldIntoWeek()                                                         // the table of this upload joins the rolling week; the file carried only what was new
-                save()
+                Io.exec {                                                              // AUD9 R3-03: the files and the week's tables are touched on the IO lane, as before
+                    journal.commit(cut)                                                // exactly what was sent (and what was counted as left out) is gone; newer lines stay
+                    foldIntoWeek()                                                     // the table of this upload joins the rolling week; the file carried only what was new
+                    save()
+                }
                 val day = dayOf(now)
                 val e = p.edit().putLong("lastSentAt", now).putInt("fails", 0).putInt("lastLines", lines.size + events.size)
                 if (!manual) e.putString("day", day).putInt("today", (if (p.getString("day", "") == day) p.getInt("today", 0) else 0) + 1)   // the owner's own button does not use up the automatic day

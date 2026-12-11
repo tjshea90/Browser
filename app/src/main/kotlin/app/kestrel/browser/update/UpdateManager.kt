@@ -482,7 +482,7 @@ object UpdateManager {
     /** The engine wrote the whole file: check it against the checksum published with the release (off the UI thread: hashing 92 MB takes a few seconds). */
     private fun finishDownload(app: Context, offer: UpdateOffer, id: Long) {
         if (!verifying.compareAndSet(false, true)) return
-        val worker = Thread({
+        val worker = try { Thread({                                                  // AUD9 C3: made inside the try that gives the flag back (a thread that cannot be made held it for good)
             var ready = false
             try {
                 val f = File(dir(app), offer.apkName)
@@ -497,8 +497,9 @@ object UpdateManager {
                 sp(app).edit().putString("verified", offer.tag).apply()
                 set(app, Phase.READY, offer, f.length(), f.length())
                 ready = true
-                UpdateNotifier.ready(app, offer)
-                Thread({ ensureDm(app, offer) }, "kestrel-update-dm").apply { isDaemon = true }.start() // LAB6: the 7 KB start-up profile of this release, fetched while the network works (best effort)
+                // AUD9 C7: the notice, the profile fetch and the install by itself each go on when another one fails (a failed notice used to skip the other two)
+                try { UpdateNotifier.ready(app, offer) } catch (e: Exception) { Health.log("update", "after-ready-failed", "notice " + e.javaClass.simpleName) }
+                try { Thread({ ensureDm(app, offer) }, "kestrel-update-dm").apply { isDaemon = true }.start() } catch (t: Throwable) { Health.log("update", "after-ready-failed", "dm " + t.javaClass.simpleName) } // LAB6: the 7 KB start-up profile of this release, fetched while the network works (best effort)
                 maybeInstallByItself(app)
             } catch (e: Exception) {   // AUD7 N5: a read error while hashing used to end this thread silently and leave the update stuck at "downloading"
                 if (ready) Health.log("update", "after-ready-failed", e.javaClass.simpleName)   // AUD8 A7: the file IS checked and ready; a notice that failed must not turn it into an error
@@ -507,7 +508,7 @@ object UpdateManager {
                     fail(app, "The downloaded file could not be checked. Tap Try again.")
                 }
             } finally { verifying.set(false) }
-        }, "kestrel-update-verify").apply { isDaemon = true }
+        }, "kestrel-update-verify").apply { isDaemon = true } } catch (t: Throwable) { verifying.set(false); Health.log("update", "verify-not-started", t.javaClass.simpleName); return }
         try { worker.start() } catch (t: Throwable) {   // AUD8 A7: no thread, no check: give the flag back so the next finished download is checked
             verifying.set(false)
             Health.log("update", "verify-not-started", t.javaClass.simpleName)
@@ -591,7 +592,7 @@ object UpdateManager {
         return try {
             val f = File(dir(app), name)
             if (f.isFile) {
-                if (dmOk(f.readBytes(), offer)) return f
+                if (f.length() <= DexMetadata.MAX_BYTES && dmOk(f.readBytes(), offer)) return f     // AUD9 C7: the length first, so a damaged big file is never read whole
                 f.delete()
             }
             if (offer.dmSize > DexMetadata.MAX_BYTES) return null
@@ -704,7 +705,7 @@ object UpdateManager {
         if (!apk.isFile) { fail(app, "The downloaded file is gone. Download it again."); return }
         if (!app.packageManager.canRequestPackageInstalls()) { set(app, Phase.NEEDS_PERMISSION, offer, offer.size, offer.size); return }
         if (!installRunning.compareAndSet(false, true)) return   // AUD7 N5: a second tap while the first install is still being handed over starts nothing (it used to abandon the first session)
-        val worker = Thread({
+        val worker = try { Thread({                                                  // AUD9 C3: made inside the try that gives the flag back
             var id = -1
             val pi = app.packageManager.packageInstaller
             try {
@@ -753,7 +754,11 @@ object UpdateManager {
                 val noRoom = e is IOException && (e.message?.contains("space", true) == true || e.message?.contains("ENOSPC", true) == true)
                 if (noRoom) installNeedsSpace(app) else fail(app, "Could not start the installer (${e.javaClass.simpleName}: ${e.message?.take(80)}).")
             } finally { installRunning.set(false) }
-        }, "kestrel-update-install").apply { isDaemon = true }
+        }, "kestrel-update-install").apply { isDaemon = true } } catch (t: Throwable) {
+            installRunning.set(false)
+            try { fail(app, "Could not start the installer (${t.javaClass.simpleName}). Tap Install again.") } catch (e: Throwable) { /* nothing more to do */ }
+            return
+        }
         try { set(app, Phase.INSTALLING, offer, offer.size, offer.size); worker.start() } catch (t: Throwable) {   // AUD8 A7: the install never started: the button must work again (the flag used to stay held for good)
             installRunning.set(false)
             try { fail(app, "Could not start the installer (${t.javaClass.simpleName}). Tap Install again.") } catch (e: Throwable) { /* nothing more to do */ }

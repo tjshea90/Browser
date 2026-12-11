@@ -8,6 +8,8 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
 import android.os.StatFs
 import android.util.Log
 import app.kestrel.core.courier.ConnectProxy
@@ -66,8 +68,11 @@ object CourierRuntime {
     /** What the page-load proxy has done since this run started; null = no proxy (not running, or its port was busy). */
     fun proxyStats(): ConnectProxy.Stats? = running?.proxy?.stats()
 
+    /** AUD9 R3-05: true while [restart] waits for the old run's threads; a start asked meanwhile is left to the restart (two runs would write the same files). */
+    @Volatile private var restarting = false
+
     @Synchronized fun start(ctx: Context): Boolean {
-        if (running != null) return true
+        if (running != null || restarting) return true
         val app = ctx.applicationContext
         val prefs = CourierPrefs(app)
         val debug = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -151,16 +156,40 @@ object CourierRuntime {
     }
 
     @Synchronized fun stop(ctx: Context) {
-        val r = running ?: return
+        val r = halt(ctx) ?: return
+        r.handler.postDelayed({ r.control.quitSafely() }, 1500)
+    }
+
+    /** Stops answering and pauses every download (they checkpoint on their own threads); the old control thread is left running for them. */
+    @Synchronized private fun halt(ctx: Context): Running? {
+        val r = running ?: return null
         running = null
         try { ctx.applicationContext.getSystemService(ConnectivityManager::class.java)?.let { cm -> r.netCallback?.let { cm.unregisterNetworkCallback(it) } } } catch (e: Exception) { /* already gone */ }
         r.server.stop(); r.proxy?.stop()
         r.engine.pauseAllSystem(); r.streams.pauseAllSystem()               // checkpoints every running download; they carry on at the next start
-        r.handler.postDelayed({ r.control.quitSafely() }, 1500)
+        return r
     }
 
-    /** A new pairing code: stop answering the old tablet at once. */
-    fun restart(ctx: Context) { if (running != null) { stop(ctx); start(ctx) } }
+    /**
+     * A new pairing code: stop answering the old tablet at once. AUD9 R3-05: the new run starts only once the old run's download threads have stopped (5 s at most), so the old and the new
+     * engines never write the same download list and staging files at the same moment.
+     */
+    fun restart(ctx: Context) {
+        val app = ctx.applicationContext
+        val r = synchronized(this) { val h = halt(app) ?: return; restarting = true; h }
+        val until = SystemClock.uptimeMillis() + 5000L
+        val look = object : Runnable {
+            override fun run() {
+                val busy = try { r.engine.threadsAlive() + r.streams.threadsAlive() } catch (e: Exception) { 0 }
+                if (busy > 0 && SystemClock.uptimeMillis() < until) { r.handler.postDelayed(this, 100L); return }
+                r.handler.post {                                                     // one more turn: a checkpoint the last thread posted on its way out runs first
+                    r.control.quitSafely()
+                    Handler(Looper.getMainLooper()).post { restarting = false; start(app) }
+                }
+            }
+        }
+        if (!r.handler.post(look)) { restarting = false; start(app) }
+    }
 
     private fun freeBytes(dir: File): Long = try { StatFs(dir.path).availableBytes } catch (e: Exception) { 0L }
 

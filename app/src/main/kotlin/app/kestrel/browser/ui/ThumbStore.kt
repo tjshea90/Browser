@@ -3,6 +3,9 @@ package app.kestrel.browser.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Build
 import app.kestrel.browser.web.Tab
 import java.io.File
@@ -21,9 +24,9 @@ object ThumbStore {
     private fun scaleTo(src: Bitmap, width: Int): Bitmap? = try {
         if (src.width <= 0 || src.height <= 0) null else {
             val h = (src.height.toLong() * width / src.width).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(src, width, h, true)
-            val out = scaled.copy(Bitmap.Config.RGB_565, false) ?: scaled
-            if (out !== scaled) scaled.recycle()
+            // AUD9 R3-11: drawn straight into the RGB_565 bitmap with the same smoothing (it was a full-colour scaled copy first, then a second copy)
+            val out = Bitmap.createBitmap(width, h, Bitmap.Config.RGB_565)
+            Canvas(out).drawBitmap(src, null, Rect(0, 0, width, h), Paint(Paint.FILTER_BITMAP_FLAG))
             out
         }
     } catch (e: Throwable) { null }
@@ -45,10 +48,15 @@ object ThumbStore {
         if (page.isEmpty()) return
         try {
             val d = dir(ctx); d.mkdirs()
-            File(d, "$id.webp").outputStream().use {
+            // AUD9 R3-11: both files are written beside the real ones and moved in place; the old page record goes first, so a crash half way leaves a preview without its record,
+            // which load() never shows (it was: a new picture beside the old page's record)
+            val webTmp = File(d, "$id.webp.tmp"); val pageTmp = File(d, "$id.page.tmp")
+            webTmp.outputStream().use {
                 bmp.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 60, it)
             }
-            File(d, "$id.page").writeText(page)
+            pageTmp.writeText(page)
+            File(d, "$id.page").delete()
+            if (!webTmp.renameTo(File(d, "$id.webp")) || !pageTmp.renameTo(File(d, "$id.page"))) { webTmp.delete(); pageTmp.delete() }
         } catch (e: Exception) { /* a missing preview is harmless */ }
     }
 
@@ -78,7 +86,9 @@ object ThumbStore {
     /** Keep at most [MAX_IN_MEMORY] previews in RAM: the oldest ones (except [keep]) are dropped; they reload from disk when the grid needs them. */
     fun trim(tabs: List<Tab>, keep: Tab?) {
         val have = tabs.filter { it.thumb != null && it !== keep }
-        if (have.size + (if (keep?.thumb != null) 1 else 0) <= MAX_IN_MEMORY) return
-        for (t in have.sortedBy { it.thumbAt }.take(have.size + 1 - MAX_IN_MEMORY)) t.thumb = null
+        val kept = if (keep?.thumb != null) 1 else 0
+        if (have.size + kept <= MAX_IN_MEMORY) return
+        // AUD9 R3-11: exactly down to the limit (it dropped one more than needed when the kept tab had no preview)
+        for (t in have.sortedBy { it.thumbAt }.take(have.size + kept - MAX_IN_MEMORY)) t.thumb = null
     }
 }

@@ -40,6 +40,20 @@ object Io {
         }
     }
 
+    // AUD9 R3-03: a send to GitHub waits on the network for up to its timeouts; on [exec] that wait held up every SQLite write, file and thumbnail behind it. Network waits get their own lane
+    // (low priority, no thread kept when idle), so the IO lane keeps moving.
+    private val netPool = ThreadPoolExecutor(
+        1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        ThreadFactory { r -> Thread(r, "kestrel-net").apply { priority = Thread.NORM_PRIORITY - 2; isDaemon = true } },
+    ).also { it.allowCoreThreadTimeOut(true) }
+
+    /** Run [block] on the network lane: an upload or another request that mostly waits for a server. Bookkeeping it does afterwards that touches files belongs back on [exec]. */
+    fun net(block: () -> Unit) {
+        netPool.execute {
+            try { block() } catch (t: Throwable) { Log.w(TAG, "net task failed", t) }
+        }
+    }
+
     /** Run [block] on the main thread (immediately if already there). */
     fun ui(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)

@@ -80,7 +80,8 @@ object Neon {
         val p = Pulser(v, lo, hi, periodMs)
         pulsers.add(p)
         v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(view: View) { apply(p, view.isShown) }
+            // AUD9 R3-01: a view taken off and put back (a rotation, a panel shown again) is put back on the list, or its glow never breathes again
+            override fun onViewAttachedToWindow(view: View) { if (!pulsers.contains(p)) pulsers.add(p); apply(p, view.isShown) }
             override fun onViewDetachedFromWindow(view: View) { stop(p); pulsers.remove(p) }
         })
         if (v.isAttachedToWindow) apply(p, v.isShown)

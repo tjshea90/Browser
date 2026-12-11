@@ -230,6 +230,9 @@ class Engine(
     fun handedRunning(): Boolean = synchronized(lock) { jobs.values.any { it.rec.fetcher == FETCHER_ONE_SHOT && (it.rec.state.active || it.rec.state == DlState.QUEUED) } }
 
     /** The service must stay alive while anything is queued, moving bytes or waiting for the network. */
+    /** AUD9 R3-05: fetch threads still working for a download. A restart of the phone app waits for 0 before the next run opens the same files. */
+    fun threadsAlive(): Int = synchronized(lock) { jobs.values.sumOf { it.alive } }
+
     fun needsService(): Boolean = synchronized(lock) { jobs.values.any { val s = it.rec.state; s == DlState.QUEUED || s.active || s == DlState.WAITING_NETWORK } }
 
     fun counts(): IntArray = synchronized(lock) {

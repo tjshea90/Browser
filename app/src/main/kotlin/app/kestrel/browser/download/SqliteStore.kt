@@ -53,8 +53,10 @@ class SqliteStore(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "down
                 out.add(r)
             }
         }
-        for (r in out) db.rawQuery("SELECT idx,s_start,s_end,s_cursor FROM segments WHERE dl=? ORDER BY idx", arrayOf(r.id.toString())).use { c ->
-            while (c.moveToNext()) r.segs.add(Seg(c.getInt(0), c.getLong(1), c.getLong(2), c.getLong(3)))
+        // AUD9 R3-09: one query for the segments of every download (it was one query per download), grouped here
+        val byId = HashMap<Long, Rec>(out.size * 2); for (r in out) byId[r.id] = r
+        db.rawQuery("SELECT dl,idx,s_start,s_end,s_cursor FROM segments ORDER BY dl,idx", null).use { c ->
+            while (c.moveToNext()) byId[c.getLong(0)]?.segs?.add(Seg(c.getInt(1), c.getLong(2), c.getLong(3), c.getLong(4)))
         }
         return out
     }
