@@ -1586,4 +1586,24 @@ The highest priority of this app is speed, functionality, and page compatibility
 ## Owner message 2026-12-11 (Gemini review prompt) {GRP1}
 Owner (verbatim): "Make a prompt that i can copy and paste into Gemini to review the latest Kestrel browser thoroughly and where to get it and my hardware specs for the tablet and review it for all possible speed and features and page loading and drawing improvements"
 - [x] GRP1a DONE 2026-12-11 research/GEMINI_REVIEW_PROMPT_alpha146.md: one paste-able prompt pinned to tag kestrel-g-v0.3.0-alpha146 (commit 4bb6dc2), release and APK links, stale default branch warning, tablet and phone specs, architecture map with key files, hard rules, everything already done or rejected (AUD1-AUD5, SPD1, DIAG_2026-12-06 and older reviews), areas start-up / loading / drawing / RAM / CPU-battery / bugs / features, evidence rules and a fixed downloadable report template. No app code changed.
-- [ ] GRP1b WHEN the owner uploads Gemini's report: save it word for word as research/EXTERNAL_AUDIT_gemini_<date>_r3.md, check every claim against the code (AUD3 / AUD5 method), write the verdicts in a new AUD file, fix only what is proven.
+- [~] GRP1b (being done as AUD6) WHEN the owner uploads Gemini's report: save it word for word as research/EXTERNAL_AUDIT_gemini_<date>_r3.md, check every claim against the code (AUD3 / AUD5 method), write the verdicts in a new AUD file, fix only what is proven.
+
+## Owner message 2026-12-11 (fifth request of the AUD lane; branch claude/eloquent-tesla-o4mds2; verbatim, written down BEFORE any code) {AUD6}
+"Review the attached audits. Do not assume they are correct. Review the claims and build and implement any good claims" (two reports on alpha146: Gemini review r3 (F1-F11) and Muse audit 3 (X/Y/Z ids), saved word for word in research/EXTERNAL_AUDIT_gemini_2026-12-11_r3.md and research/EXTERNAL_AUDIT_muse_2026-12-11_r3.md; verdicts with the code lines read go into research/AUD6_VERIFICATION_2026-12-11.md; same rule as AUD3-AUD5: act only where the code PROVES the claim and the change cannot make anything worse; "not run on the tablet" said plainly). This also closes GRP1b.
+- [ ] AUD6a Gemini F1: gate-main.js MutationObserver querySelectorAll('video') on every insertion, never disconnected when off
+- [ ] AUD6b Gemini F2: background.js reqHdr deleted by first onHeadersReceived before the JSON sniffer onstop reads Referer/Origin
+- [ ] AUD6c Gemini F3: judgeJump logs to=host for private tabs
+- [ ] AUD6d Gemini F4: content.js startHidCount runs twice in every frame on every page
+- [ ] AUD6e Gemini F5: guard-main.js playerAt on every tap; getComputedStyle on same-site iframes in hasSuspectFrame
+- [ ] AUD6f Gemini F6: pagetime.js cadence rAF loop 2.5 s after every load; checkKind querySelector poll
+- [ ] AUD6g Gemini F7: slBefore 250 ms main_frame wait on unchanged Shields; duplicate bkm/guard IPCs
+- [ ] AUD6h Gemini F8: prewarmConfig writes gecko-config.yaml before a11yEngineStarting (double write every cold start)
+- [ ] AUD6i Gemini F9-F11 features: per-site block third-party scripts, reader mode, paste & go
+- [ ] AUD6j Muse Z1/X4: lookScrollTimer settled capture not guarded while away, not cancelled in onStop
+- [ ] AUD6k Muse Z2/Y2: cancelledByLeave counters overcount (not-due, no denominator, in-memory)
+- [ ] AUD6l Muse Z3/X6: retry stamps apply(), jobs/manual unstamped, backwards clock, stamp on Skipped, maybeRefreshLists foreground check
+- [ ] AUD6m Muse Y7/X9: KeepReady startedAt not reset on re-start (held= overstates)
+- [ ] AUD6n Muse Z4: chip-show log suppressed while away (AUD5 claim wrong)
+- [ ] AUD6o Muse Z5/Z6/Y6: Engine.start failure leaves started=true; ReleaseCheckJob anonymous 15 s handler
+- [ ] AUD6p Muse Z7: private hosts in shields in-memory memos; Z8 compile-failure recompile backoff; X7/X8/X10/X11/X13/Y3/Y4/Y5 rechecks
+- [ ] AUD6q ship the verified fixes together (next free alpha after alpha146: alpha147 / code 248 unless another session took it) and answer the owner with a verdict per claim
