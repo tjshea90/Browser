@@ -1017,7 +1017,7 @@ open class BrowserActivity : Activity(), DockListener {
     private var orientationDelegate: OrientationController.OrientationDelegate? = null
     private var shieldsBridge: ShieldsBridge? = null
     private val diagFacts: () -> Map<String, Long> = { liveDiagExtraFacts() }
-    private val diagSnap: () -> String = { liveDiagSnapshot() }
+    private val diagSnap: app.kestrel.browser.diag.Snapshot = { liveDiagSnapshot() }
 
     override fun onDestroy() {
         if (waitedForInstall) { super.onDestroy(); return }      // UPD1: nothing was built
@@ -2860,13 +2860,15 @@ open class BrowserActivity : Activity(), DockListener {
 
     /**
      * LD1: the text the live diagnostics send along with the journal: the Diagnostics facts WITHOUT the event ring (the journal already holds the whitelisted events). Built on the UI thread; LiveDiag scrubs every
-     * line. Lines that name the page in front are left out while a private tab is in front.
+     * line. Lines that name the page in front are left out while a private tab is in front. AUD8 F9: only the engine's lines are read here; the report itself (it reads the last run's files) is built by the
+     * returned function on LiveDiag's worker thread.
      */
-    private fun liveDiagSnapshot(): String {
-        if (PrivateGuard.active()) return ""                                      // PV1: nothing is built for the live diagnostics while a private tab exists (LiveDiag does not ask either)
+    private fun liveDiagSnapshot(): () -> String {
+        if (PrivateGuard.active()) return { "" }                                  // PV1: nothing is built for the live diagnostics while a private tab exists (LiveDiag does not ask either)
         val inPrivate = current?.isPrivateTab == true
         val facts = engineFacts().filter { !(inPrivate && (it.startsWith("Firefox's own tracking protection, this page") || it.contains("this page"))) }
-        return try { Health.report(this, facts, 0) } catch (e: Throwable) { "" }
+        val app = applicationContext
+        return { try { Health.report(app, facts, 0) } catch (e: Throwable) { "" } }
     }
 
     /** LD2: numbers only this activity and the player know (screen-update counts, the player's counters, tab counts). No text. Read on the UI thread, only while the live-diagnostics switch is on. */
@@ -3150,7 +3152,7 @@ open class BrowserActivity : Activity(), DockListener {
             Io.exec { UpdateJob.schedule(applicationContext) } // the update schedule may have changed
         }
         override fun clearBrowsingData() { this@BrowserActivity.showClearData() }
-        override fun liveDiagSnapshot(): String = this@BrowserActivity.liveDiagSnapshot()
+        override fun liveDiagSnapshot(): () -> String = this@BrowserActivity.liveDiagSnapshot()
         override fun lastLookOff() { val c = applicationContext; if (lookTab != null) hideRestoring("look-off"); Io.exec { LastLook.clearAll(c) } }
         override fun tidyStorage() { runStorageTidy(true) }
         override fun forgetGlide() {

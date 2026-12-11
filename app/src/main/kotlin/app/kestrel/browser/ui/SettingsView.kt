@@ -54,7 +54,7 @@ interface SettingsListener {
     fun backupNow() {}
     fun restoreFromFile() {}
     /** Settings > Live diagnostics > Send now (LD1): the Diagnostics text as it is now (called on the UI thread); the caller scrubs every line before anything is stored or sent. */
-    fun liveDiagSnapshot(): String = ""
+    fun liveDiagSnapshot(): () -> String = { "" }   // AUD8 F9: called on the UI thread, the returned builder runs on the worker
 }
 
 /** Settings: plain scrolling rows, no AndroidX preference library. */
