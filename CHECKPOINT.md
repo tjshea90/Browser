@@ -1,13 +1,13 @@
-# CHECKPOINT 6609 — read me first, then TASKS.md
+# CHECKPOINT 6614 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T21:17:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `2b3064e4` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T21:19:57Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `0255f0dd` (this checkpoint is the commit after it)
 
 ## Just done
-AUD8c: F1 (videoprobe test handle KestrelVProbe, player test with videoprobe first), F3 (decoclips urgent soon + no timer while hidden), F10 (procedural waits while hidden, hidcount full selector) done with web tests that fail on alpha150
+AUD8c: background.js A1 (no page log for incognito, redirFrom per tab and never private), A4 (host epoch + generation captured, in-flight css/proc not cached; guardAnswer failure branch), A13 (JSON bytes kept to JSON_MAX, text cut at JSON_SCAN_MAX); background.test.js 151/151, 5 new tests fail on alpha150
 
 ## Do this next
-AUD8c next: background.js A1 (incognito page log + redirFrom by tab), A4c (css/proc epoch), A13 (JSON keep bytes to JSON_MAX); then Kotlin F2 F4 F5 F6 F7 F8 F9 A3 A5 A7 A8 A11 A13-4712 + BRIEF
+AUD8c Kotlin: F2 ShieldsBridge process-wide lanes, A5 burst guard, F8 frameThread, F6/A3 VideoFlow, F5 CourierService, F7 CourierRuntime, F4 FilterSetCodec.writeTo + FilterUpdater, F9 LiveDiag two-phase, A7/A8/A11 update, 4712->4715, BRIEF; then gradle
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ AUD8c next: background.js A1 (incognito page log + redirFrom by tab), A4c (css/p
 
 ## Last ten checkpoints
 ```
+  e7f87cee ckpt 6609: AUD8c: F1 (videoprobe test handle KestrelVProbe, player test with videoprobe
   e8404b37 ckpt 6602: AUD8a/b: every claim verified against the code, verdicts in research/AUD8_VE
   3df29c1d ckpt 6600: AUD8: owner request written into TASKS.md; both alpha150 audits saved word f
   73fe0ead ckpt 6596: alpha150 released + recorded (AUD7 done: 13 claims fixed, 4 rejected, 9 defe
@@ -25,8 +26,7 @@ AUD8c next: background.js A1 (incognito page log + redirFrom by tab), A4c (css/p
   124fe25c ckpt 6581: alpha149 released + recorded (AOT2c); UPD1 + AOT2 + FLK1d done
   b67ad94c ckpt 6579: alpha148 released + recorded (UPD1c); alpha149 dispatched once: run 48743576
   22c68337 ckpt 6577: FLK1d: PhoneBackendTest kill-restart flake root cause (zombie stream threads
-  a64d238b ckpt 6574: gated kestrel-g-v0.3.0-alpha149 (gecko code 250) and pushed it: handoff self
 ```
 
-(6 automatic checkpoint(s) since the last deliberate one — the
+(4 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
