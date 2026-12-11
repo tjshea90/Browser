@@ -461,7 +461,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     // ---- ANS52 (research/VIDEO_ACCEL_DEVICE.md section C: which phase of the first frames after a turn is slow, and does the window manager's 2 s freeze timeout fire): FrameMetrics of this window, only from the start of a turn
     // for 8 s, from a helper thread; a line for the first draw of the window and for every frame of 100 ms and over (at most 12 lines per turn), and the worst values for Diagnostics.
-    private val frameThread by lazy { android.os.HandlerThread("kestrel-frames").also { it.start() } }
+    private var frameThread: android.os.HandlerThread? = null   // AUD8 F8: started at the first turn of this screen, ended in onDestroy (it used to live as long as the process: one thread per screen that turned)
     private var frameWatchOn = false
     private var frameWatchLogged = 0
     @Volatile private var slowFrames = 0
@@ -490,7 +490,7 @@ open class BrowserActivity : Activity(), DockListener {
     private val frameWatchStop = Runnable { stopFrameWatch() }
     private fun startFrameWatch() {
         if (!frameWatchOn) {
-            try { window.addOnFrameMetricsAvailableListener(frameListener, android.os.Handler(frameThread.looper)); frameWatchOn = true; frameWatchLogged = 0 } catch (e: Throwable) { Health.log("fullscreen", "frame-watch-failed", e.toString().take(80)); return }
+            try { val ft = frameThread ?: android.os.HandlerThread("kestrel-frames").also { it.start(); frameThread = it }; window.addOnFrameMetricsAvailableListener(frameListener, android.os.Handler(ft.looper)); frameWatchOn = true; frameWatchLogged = 0 } catch (e: Throwable) { Health.log("fullscreen", "frame-watch-failed", e.toString().take(80)); return }
         }
         Io.main.removeCallbacks(frameWatchStop); Io.main.postDelayed(frameWatchStop, 8000L)
     }
@@ -584,6 +584,7 @@ open class BrowserActivity : Activity(), DockListener {
         android.view.Choreographer.getInstance().postFrameCallback {
             StartTimeline.mark("frame")
             Io.main.post {
+                if (isFinishing || isDestroyed) return@post   // AUD8 A5: a screen closed before its first frame (an instant Back) must not hand the engine and the extension callbacks of a dead screen AFTER onDestroy took them back; the next screen starts the engine itself (ensureSession)
                 Health.log("engine", "runtime-create")
                 val burst0 = SystemClock.uptimeMillis() // LAB4b: what each call of this start-up burst costs on the UI thread (the lab and the tablet show a block of about 0.9 s at start)
                 val od = object : OrientationController.OrientationDelegate { // FS1: screen.orientation.lock() from a full-screen player
@@ -1030,7 +1031,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }
         if (::player.isInitialized) player.fullscreen(false)
-        turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
+        turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); frameThread?.quitSafely(); frameThread = null; Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
         if (::downloadPopup.isInitialized) downloadPopup.detach()
         UpdateManager.removeListener(updateListener)
         kbProbe.detach()
