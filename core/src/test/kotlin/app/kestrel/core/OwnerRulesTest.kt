@@ -1179,6 +1179,22 @@ class OwnerRulesTest {
         assertTrue("the daily list job leaves with its process like the release job", source("app/src/main/kotlin/app/kestrel/browser/shield/UpdateJob.kt").contains("ProcessLife.maybeExit(3000)"))
     }
 
+    @Test fun aud4TheUpdateNoticeNeverRepostsItselfWhereOnStopCannotReachItAndTheLooksAreOnForTheOwner() {
+        // Muse's report (research/AUD4_MUSE_VERIFICATION_2026-12-11.md), the parts the code proved: X4, X6, X10, X11, and the saved OFF found in the newest upload
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val notice = act.substringAfter("    private fun maybeShowUpdateNotice() {").substringBefore("val notice = ")
+        assertTrue("nothing is shown or asked for again while the app is away", notice.contains("!ProcessLife.uiVisible"))
+        assertTrue("the wait while typing / a sheet / the grid / full screen reposts the NAMED runnable (onStop takes that back)", notice.contains("Io.main.postDelayed(updateNoticeRunnable, 20_000)") && notice.contains("Io.main.removeCallbacks(updateNoticeRunnable)"))
+        assertFalse("no anonymous repost that onStop cannot cancel", act.contains("postDelayed({ maybeShowUpdateNotice() }"))
+        assertTrue("the flag the worker thread writes and the main thread reads is volatile", act.contains("@Volatile private var listRefreshRunning"))
+        assertTrue("the icon announces itself to a screen reader once", source("app/src/main/kotlin/app/kestrel/browser/ui/BlockedChip.kt").contains("ACCESSIBILITY_LIVE_REGION_POLITE"))
+        val tidy = source("app/src/main/kotlin/app/kestrel/browser/diag/StorageTidy.kt")
+        assertTrue("a clock set back never stalls the tidy", tidy.contains("since < 0L"))
+        assertTrue("the scratch-folder prune never follows a link and holds its cap inside a folder", tidy.contains("Files.isSymbolicLink") && tidy.contains("++seen > 20_000"))
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("the saved OFF of 'Look for updates by itself' is turned on ONCE (a marker keeps a later OFF)", prefs.contains("aud4_looks_on") && prefs.contains("putBoolean(\"app_upd_auto\", true)"))
+    }
+
     @Test fun nd4TheAppStepsOutOfTheWayBeforeTheInstallerScreenSoNothingIsRestartedBehindItAndKilledAgain() {
         // owner 2026-11-27 "The app still crashes after update": the first start after an update died 13 to 34 s after the install in 27 of 27 updates (research/DG1_FIRST_RUN_AFTER_INSTALL.md section 4)
         val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")

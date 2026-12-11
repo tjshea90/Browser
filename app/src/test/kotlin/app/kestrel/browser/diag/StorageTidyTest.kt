@@ -97,6 +97,24 @@ class StorageTidyTest {
         assertTrue("the endings are", said.contains(".part") && said.contains(".tmp"))
     }
 
+    @Test fun aLinkInTheScratchFolderIsNeverFollowed() {   // AUD4 (Muse X11)
+        val tmp = File(ctx.cacheDir, StorageTidy.TEMP_DIR).apply { mkdirs() }
+        val outside = File(ctx.cacheDir, "outside-the-scratch-folder").apply { mkdirs() }
+        val keep = plant(outside, "not-ours", 400, 3)
+        java.nio.file.Files.createSymbolicLink(File(tmp, "link").toPath(), outside.toPath())
+        val old = plant(tmp, "old", 100, 3)
+        assertEquals("only the real old file goes", 100L, StorageTidy.pruneEngineTemp(ctx, System.currentTimeMillis()))
+        assertFalse(old.exists())
+        assertTrue("what a link points at is left alone", keep.isFile)
+    }
+
+    @Test fun aClockSetBackDoesNotStallTheTidy() {   // AUD4 (Muse X11)
+        StorageTidy.runIfDue(ctx, emptySet())
+        assertFalse("just run", StorageTidy.due(ctx))
+        ctx.getSharedPreferences("kestrel_tidy", 0).edit().putLong("last", System.currentTimeMillis() + 5 * 24 * 3600 * 1000L).commit()   // the stored time is in the future: the clock went back
+        assertTrue(StorageTidy.due(ctx))
+    }
+
     @Test fun noScratchFolderIsNotAnError() {
         assertEquals(0L, StorageTidy.pruneEngineTemp(ctx, System.currentTimeMillis()))
         File(ctx.cacheDir, StorageTidy.TEMP_DIR).mkdirs()

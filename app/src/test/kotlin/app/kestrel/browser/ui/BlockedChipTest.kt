@@ -76,4 +76,9 @@ class BlockedChipTest {
         val d = ctx.resources.displayMetrics.density
         assertEquals((BlockedChip.ICON_DP * d).toInt(), (bubble.layoutParams as android.widget.FrameLayout.LayoutParams).width)
     }
+    @Test fun aScreenReaderIsToldOnceWhenTheIconAppears() {   // AUD4 (Muse X10)
+        val chip = BlockedChip(ctx)
+        assertEquals(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE, chip.accessibilityLiveRegion)
+        assertTrue(chip.contentDescription.toString().startsWith("A page was blocked"))
+    }
 }
