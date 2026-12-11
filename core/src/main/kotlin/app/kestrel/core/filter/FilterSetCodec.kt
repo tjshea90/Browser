@@ -1,10 +1,13 @@
 package app.kestrel.core.filter
 
 import app.kestrel.core.Kestrel
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 
 /**
  * Binary `.kfs` format for a compiled [FilterSet]. Loading is a handful of bulk array copies (no parsing), so a cold start
@@ -22,31 +25,25 @@ object FilterSetCodec {
 
     fun write(fs: FilterSet): ByteArray = writeVersion(fs, Kestrel.FILTER_FORMAT_VERSION)
 
+    /**
+     * AUD8 F4: the same bytes as [write], streamed into [out] through one small buffer: the file of a whole set (6.8 MB for the bundled lists) is never held in memory, where [write] held it three times
+     * over (the growing buffer, its copy, the copy with the checksum) next to the old and the new set on a 128 MB heap. [out] is flushed, not closed.
+     */
+    fun writeTo(fs: FilterSet, out: OutputStream) {
+        val crc = CRC32()
+        val d = DataOutputStream(BufferedOutputStream(CheckedOutputStream(out, crc), 64 * 1024))
+        writeBody(fs, Kestrel.FILTER_FORMAT_VERSION, d, ByteBuffer.allocate(CHUNK))
+        d.flush()
+        out.write(ByteBuffer.allocate(8).putLong(crc.value).array())   // the checksum of everything before it, big-endian as ByteBuffer.putLong writes it in [writeVersion]
+        out.flush()
+    }
+
+    private const val CHUNK = 64 * 1024
+
     private fun writeVersion(fs: FilterSet, version: Int): ByteArray {
         val bos = ByteArrayOutputStream(1 shl 20)
         val d = DataOutputStream(bos)
-        d.writeInt(MAGIC)
-        d.writeInt(version)
-        d.writeLong(fs.meta.createdAtMillis)
-        d.writeInt(fs.meta.lists.size)
-        for (n in fs.meta.lists) d.writeUTF(n)
-        d.writeInt(fs.meta.cosmeticSite)
-
-        longs(d, fs.hosts.hashes); ints(d, fs.hosts.flags)
-        longs(d, fs.hostExceptions.hashes); ints(d, fs.hostExceptions.flags)
-        longs(d, fs.siteHash); ints(d, fs.siteFlags)
-
-        val p = fs.patterns
-        d.writeInt(p.count)
-        bytes(d, p.patBytes); ints(d, p.patOff); ints(d, p.meta); ints(d, p.dom); longs(d, p.domPool)
-        ints(d, p.tabKey); ints(d, p.tabStart); ints(d, p.tabLen); ints(d, p.ruleIds)
-        ints(d, p.gramKey); ints(d, p.gramStart); ints(d, p.gramLen); ints(d, p.gramRuleIds); ints(d, p.noToken)
-
-        val c = fs.cosmetic
-        longs(d, c.siteHash); ints(d, c.siteOff); bytes(d, c.sitePool)
-        longs(d, c.excHash); ints(d, c.excOff); bytes(d, c.excPool)
-        bytes(d, c.genericPool); d.writeInt(c.genericCount); bytes(d, c.genericExcPool)
-        if (version >= 3) bytes(d, fs.query.pool())
+        writeBody(fs, version, d, ByteBuffer.allocate(CHUNK))
         d.flush()
 
         val body = bos.toByteArray()
@@ -54,6 +51,31 @@ object FilterSetCodec {
         val out = ByteBuffer.allocate(body.size + 8)
         out.put(body); out.putLong(crc)
         return out.array()
+    }
+
+    private fun writeBody(fs: FilterSet, version: Int, d: DataOutputStream, buf: ByteBuffer) {
+        d.writeInt(MAGIC)
+        d.writeInt(version)
+        d.writeLong(fs.meta.createdAtMillis)
+        d.writeInt(fs.meta.lists.size)
+        for (n in fs.meta.lists) d.writeUTF(n)
+        d.writeInt(fs.meta.cosmeticSite)
+
+        longs(d, fs.hosts.hashes, buf); ints(d, fs.hosts.flags, buf)
+        longs(d, fs.hostExceptions.hashes, buf); ints(d, fs.hostExceptions.flags, buf)
+        longs(d, fs.siteHash, buf); ints(d, fs.siteFlags, buf)
+
+        val p = fs.patterns
+        d.writeInt(p.count)
+        bytes(d, p.patBytes); ints(d, p.patOff, buf); ints(d, p.meta, buf); ints(d, p.dom, buf); longs(d, p.domPool, buf)
+        ints(d, p.tabKey, buf); ints(d, p.tabStart, buf); ints(d, p.tabLen, buf); ints(d, p.ruleIds, buf)
+        ints(d, p.gramKey, buf); ints(d, p.gramStart, buf); ints(d, p.gramLen, buf); ints(d, p.gramRuleIds, buf); ints(d, p.noToken, buf)
+
+        val c = fs.cosmetic
+        longs(d, c.siteHash, buf); ints(d, c.siteOff, buf); bytes(d, c.sitePool)
+        longs(d, c.excHash, buf); ints(d, c.excOff, buf); bytes(d, c.excPool)
+        bytes(d, c.genericPool); d.writeInt(c.genericCount); bytes(d, c.genericExcPool)
+        if (version >= 3) bytes(d, fs.query.pool())
     }
 
     /** @throws IllegalArgumentException if the data is truncated, corrupt or from another format version */
@@ -142,18 +164,29 @@ object FilterSetCodec {
 
     // ------------------------------------------------------------------ primitives
 
-    private fun longs(d: DataOutputStream, a: LongArray) {
+    // AUD8 F4: through one reused buffer (big-endian, as before), not a copy of the whole array
+    private fun longs(d: DataOutputStream, a: LongArray, buf: ByteBuffer) {
         d.writeInt(a.size)
-        val bb = ByteBuffer.allocate(a.size * 8)
-        bb.asLongBuffer().put(a)
-        d.write(bb.array())
+        val per = buf.capacity() / 8
+        var i = 0
+        while (i < a.size) {
+            val n = minOf(per, a.size - i)
+            buf.clear(); buf.asLongBuffer().put(a, i, n)
+            d.write(buf.array(), 0, n * 8)
+            i += n
+        }
     }
 
-    private fun ints(d: DataOutputStream, a: IntArray) {
+    private fun ints(d: DataOutputStream, a: IntArray, buf: ByteBuffer) {
         d.writeInt(a.size)
-        val bb = ByteBuffer.allocate(a.size * 4)
-        bb.asIntBuffer().put(a)
-        d.write(bb.array())
+        val per = buf.capacity() / 4
+        var i = 0
+        while (i < a.size) {
+            val n = minOf(per, a.size - i)
+            buf.clear(); buf.asIntBuffer().put(a, i, n)
+            d.write(buf.array(), 0, n * 4)
+            i += n
+        }
     }
 
     private fun bytes(d: DataOutputStream, a: ByteArray) {
