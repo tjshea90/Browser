@@ -3452,7 +3452,7 @@ open class BrowserActivity : Activity(), DockListener {
             uri = uri,
             adHost = listed,
         )
-        if (cross) Health.log("guard", "jump-judged", "to=$to listed=$listed touchAge=${now - lastTouchAt} ms -> $v")
+        if (cross) Health.log("guard", "jump-judged", "to=${if (tab.isPrivateTab) "private tab" else to} listed=$listed touchAge=${now - lastTouchAt} ms -> $v")   // AUD6 (Gemini r3 F3): PrivateGuard already masks it, but the line asks the tab first like every other
         return v
     }
 
