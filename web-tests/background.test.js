@@ -2342,8 +2342,10 @@ test('AUD8 A4: a css answer that was on its way when the site loaded again (a Sh
   await until(() => hold, 'the first question');
   h.mainFrame(PAGE);                                                                      // the page loads again (a Shields switch reloads it)
   const second = h.message({ k: 'css', h: 'example.com', top: true });
+  console.log('DBG epoch', JSON.stringify([...h.ctx.hostEpoch]), 'cssCache', JSON.stringify([...h.ctx.cssCache]));
   hold('.old{display:none!important}');
   assert.equal(await first, '.old{display:none!important}', 'the old page gets its own answer');
+  console.log('DBG after', JSON.stringify([...h.ctx.hostEpoch]), 'cssCache', JSON.stringify([...h.ctx.cssCache]), h.ctx.cssGen);
   assert.equal(await second, '.new{display:none!important}', 'the new page does not wait for the old answer');
   assert.equal(await h.message({ k: 'css', h: 'example.com', top: true }), '.new{display:none!important}', 'the cache holds the new answer');
   assert.equal(h.of('css').length, 2);
