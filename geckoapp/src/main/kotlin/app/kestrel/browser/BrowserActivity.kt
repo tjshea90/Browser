@@ -678,14 +678,15 @@ open class BrowserActivity : Activity(), DockListener {
         if (t != null && !t.isNewTab && t.session == null) attachContent(t) // hibernated while we were in the background: bring it back
         t?.session?.setActive(true)
         refreshNtpIfShown()
-        // once a day, when the app comes to the front: one tiny conditional request (an ETag makes "nothing new" free). Never in the background.
-        UpdateManager.maybeAutoCheck(this, prefs.autoUpdateCheck, NetworkMonitor.state != NetworkMonitor.State.OFFLINE) // NO_INTERNET is only a guess (a hotspot can fail Android's connectivity probe and still work): try
-        Io.main.postDelayed({ maybeShowUpdateNotice() }, 2500) // news the background look found while the app was closed
+        // AUD3 (Gemini F3a, F4a): every delayed start-up job is a NAMED runnable so onStop can take it back (a job posted at the front must not run after the app was left). The two network looks (the
+        // lists and the app release) start together AutoUpdate.LISTS_DELAY_MS after the app came to the front, once the network monitor has its answer and not while the page in front is still loading
+        // (see launchLooks): the release look used to start at 0 ms, with the first page.
+        Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 2500) // news the background look found while the app was closed
         app.kestrel.browser.diag.LiveDiag.setExtraFacts { liveDiagExtraFacts() }
         app.kestrel.browser.diag.LiveDiag.onFront { liveDiagSnapshot() }  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
-        Io.main.postDelayed({ maybeRefreshLists() }, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS)   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
-        if (!decodersWarmed) Io.main.postDelayed({ if (!decodersWarmed) { decodersWarmed = true; Io.exec { app.kestrel.browser.web.PlayerFactory.warm() } } }, 20_000)     // ANS60d: the first film of a run does not pay for the codec list
-        if (!artNoted) Io.main.postDelayed({ noteArtStatus() }, 30_000)  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
+        Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS)   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
+        if (!decodersWarmed) { Io.main.removeCallbacks(decodersWarmRunnable); Io.main.postDelayed(decodersWarmRunnable, 20_000) }     // ANS60d: the first film of a run does not pay for the codec list
+        if (!artNoted) { Io.main.removeCallbacks(artNoteRunnable); Io.main.postDelayed(artNoteRunnable, 30_000) }  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
         Io.main.removeCallbacks(tidyRunnable); Io.main.postDelayed(tidyRunnable, 25_000) // AO4: old update files, stale cache, closed tabs' pictures; due about once a day and after an update
     }
 
@@ -737,7 +738,25 @@ open class BrowserActivity : Activity(), DockListener {
 
     private var listRefreshRunning = false
     private var listRefreshTriedAt = 0L
-    private var listRefreshDeferred = 0
+    private var launchLooksDeferred = 0
+    // AUD3: the start-up jobs of onResume as named runnables, so onStop can cancel them (a job posted when the app came to the front must not run once it was left)
+    private val updateNoticeRunnable = Runnable { maybeShowUpdateNotice() }
+    private val decodersWarmRunnable = Runnable { if (!decodersWarmed) { decodersWarmed = true; Io.exec { app.kestrel.browser.web.PlayerFactory.warm() } } }
+    private val artNoteRunnable = Runnable { if (!artNoted) noteArtStatus() }
+    private val launchLooksRunnable = Runnable { launchLooks() }
+
+    /**
+     * The two network looks of a launch (AUD1f, AUD3): the lists and site fixes, and the app release (it carries the engine and Mozilla's site fixes). Nothing starts while the app is not in front (the
+     * daily jobs cover that) and nothing competes with the first page on the 5 Mbit hotspot: while the page in front is still loading the look waits, 15 s at a time, at most 8 times.
+     */
+    private fun launchLooks() {
+        if (isFinishing || isDestroyed || !ProcessLife.uiVisible) return
+        if (current?.loading == true && launchLooksDeferred < 8) { launchLooksDeferred++; Io.main.postDelayed(launchLooksRunnable, 15_000L); return }
+        launchLooksDeferred = 0
+        // one tiny conditional request (an ETag makes "nothing new" free); NO_INTERNET is only a guess (a hotspot can fail Android's connectivity probe and still work): try
+        UpdateManager.maybeAutoCheck(this, prefs.autoUpdateCheck, NetworkMonitor.state != NetworkMonitor.State.OFFLINE)
+        maybeRefreshLists()
+    }
 
     /**
      * The ad-blocking and site-fix lists are refreshed every day by a scheduled job (Android defers it on a tablet that sleeps most of the day). AUD1f (owner 2026-12-11: updates "automatically in the background when
@@ -748,9 +767,6 @@ open class BrowserActivity : Activity(), DockListener {
         if (isFinishing || isDestroyed || listRefreshRunning || prefs.updatePolicy == 2) return
         val now = System.currentTimeMillis()
         if (!app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, now, app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS) || NetworkMonitor.state == NetworkMonitor.State.OFFLINE) return
-        // speed comes first on a 5 Mbit hotspot: a list that changed is several MB, so the look waits (15 s at a time, at most 8 times) while the page in front is still loading
-        if (current?.loading == true && listRefreshDeferred < 8) { listRefreshDeferred++; Io.main.postDelayed({ maybeRefreshLists() }, 15_000L); return }
-        listRefreshDeferred = 0
         listRefreshRunning = true; listRefreshTriedAt = now
         Thread({
             try { val r = FilterUpdater.run(applicationContext, manual = false); Health.log("update", "lists-at-launch", r.message.take(100)) }
@@ -787,6 +803,9 @@ open class BrowserActivity : Activity(), DockListener {
     override fun onStop() {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
+        // AUD3 (Gemini F4a, F6a): what onResume scheduled does not run while the app is away, and the blocked-popup icon does not outlive the screen
+        for (r in arrayOf(updateNoticeRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
+        if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
         else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
         watchScreenReader(false); ScrollBoost.stop()       // YL2: no helper thread while the app is away
@@ -1466,6 +1485,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun show(tab: Tab) {
         if (fullscreenOn && fullscreenTab !== tab) endFullScreenOf(null, "another tab came to the front")
         val prev = current
+        if (prev !== tab && ::blockedChip.isInitialized) blockedChip.hide() // AUD3 (Gemini F6a): the icon belongs to the page that was blocked; it does not stay over another tab (page navigation does NOT hide it: a popup is blocked while its page navigates)
         if (prev != null && prev !== tab && !tab.isNewTab) { switchTab = tab; switchAt = SystemClock.uptimeMillis(); switchKind = if (tab.session == null) "revive" else "live" } else if (prev === tab) { /* the same tab again: not a switch */ }
         if (curtainTab != null && curtainTab !== tab) curtainDown("other-tab")
         if (prev != null && prev !== tab) prev.session?.setActive(false) // HM1 (owner message 41): a tab that was left on the Home screen comes back as the Home screen (its page stays alive underneath; Back returns to it); only a new address, Back or the Home screen's own search shows the page again
