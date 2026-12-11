@@ -239,6 +239,8 @@ interface Sink {
     /** Make the file visible (clear the pending flag); returns its final URI. */
     @Throws(SinkException::class) fun publish(): String?
     fun discard()
+    /** AUD9 R3-08: lets go of the open file without publishing or deleting it (a sink reopened only to be READ, by the MP4 conversion). Sinks that hold nothing ignore it. */
+    fun close() {}
 }
 
 interface SinkFactory {

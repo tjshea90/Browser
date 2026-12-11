@@ -208,6 +208,7 @@ class StreamEngineMp4Test {
         assertEquals("My clip.mp4", v2.name); assertEquals("video/mp4", v2.mime)
         assertFalse(v2.actions.contains(Action.MAKE_MP4)); assertNull(v2.note)
         assertTrue("the .ts is deleted", h.sinks.deleted.contains(v.destUri))
+        assertTrue("AUD9 R3-08: the .ts opened to be read gave its handle back", (h.sinks.sinks[v.destUri]?.closes?.get() ?: 0) >= 1)
         val file = h.out(v2)
         assertEquals(file.size.toLong(), v2.total)
         val r = Mp4Reader(file)
@@ -238,6 +239,7 @@ class StreamEngineMp4Test {
         val v2 = h.await(v.id, "the note") { it != null && it.state == DlState.COMPLETED && it.note?.startsWith("Could not make an MP4") == true }!!
         assertEquals("My clip.ts", v2.name); assertTrue(v2.actions.contains(Action.MAKE_MP4))
         assertFalse("nothing was deleted", h.sinks.deleted.contains(v.destUri))
+        assertTrue("AUD9 R3-08: the .ts opened to be read gave its handle back", (h.sinks.sinks[v.destUri]?.closes?.get() ?: 0) >= 1)
     }
 
     @Test(timeout = 60_000) fun anMp4RowDoesNotOfferMakeMp4() {

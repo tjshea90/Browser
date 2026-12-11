@@ -121,6 +121,9 @@ class MediaStoreSinks(private val ctx: Context) : SinkFactory {
 
         override fun descriptor(): java.io.FileDescriptor? = pfd.fileDescriptor
 
+        /** AUD9 R3-08: lets a reader opened only to look at the finished file give its handle back. */
+        override fun close() { try { pfd.close() } catch (e: Exception) { /* ignore */ } }
+
         override fun publish(): String? {
             try { Os.fsync(pfd.fileDescriptor) } catch (e: ErrnoException) { /* the data was synced by the engine already */ }
             try { pfd.close() } catch (e: Exception) { /* ignore */ }

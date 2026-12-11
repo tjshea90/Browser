@@ -367,11 +367,12 @@ class StreamEngine(
     private fun convertFinished(job: Job) {
         val rec = job.rec
         var out: Sink? = null
+        var src0: Sink? = null                                                       // AUD9 R3-08: the .ts reopened for reading is closed (it held a descriptor until GC)
         var note: String? = null
         var swapped = false
         try {
             val uri = synchronized(lock) { rec.destUri } ?: return
-            val src = sinks.reopen(uri, -1)
+            val src = sinks.reopen(uri, -1).also { src0 = it }
             if (src == null) { note = "Could not make an MP4: the .ts file is not there any more."; return }
             val size = src.length()
             if (size <= 0 || !src.readable) { note = "Could not make an MP4: this file cannot be read back."; return }
@@ -381,6 +382,7 @@ class StreamEngine(
             if (why != null) {                                                   // the MP4 writer cannot take it: the platform converter may (H.265, for one)
                 val f = finisher
                 val j = StreamFinisher.Joined(uri, rec.nameStem, "ts", size, rec.priv, rec.destKind, emptyList())
+                try { src.close() } catch (e: Exception) { /* ignore */ }; src0 = null       // the platform converter opens the file itself
                 val c = if (f != null) try { f.convert(j) } catch (e: Throwable) { log("convert failed", e); null } else null
                 if (c == null) { note = "Could not make an MP4: ${j.declined ?: why}."; return }
                 swap(job, uri, c.uri, c.name, c.mime, c.size, null); swapped = true
@@ -415,12 +417,14 @@ class StreamEngine(
             sink.sync()
             val newUri = sink.publish() ?: throw SinkException(Reason.STORAGE, "no uri")
             out = null
+            try { src.close() } catch (e: Exception) { /* ignore */ }; src0 = null       // before the swap deletes the .ts
             swap(job, uri, newUri, sink.displayName ?: name, "video/mp4", fin.length, fin.warning); swapped = true
         } catch (e: MuxException) { note = "Could not make an MP4: ${e.message}."
         } catch (e: SinkException) { note = if (e.reason == Reason.NO_SPACE || e.reason == Reason.STORAGE) "Could not make an MP4: there is not enough free room on the tablet." else "Could not make an MP4." ; log("make mp4: the output failed", e)
         } catch (e: Throwable) { note = "Could not make an MP4."; log("make mp4 failed", e)
         } finally {
             try { out?.discard() } catch (e: Exception) { /* ignore */ }
+            try { src0?.close() } catch (e: Exception) { /* ignore */ }
             synchronized(lock) { job.converting = false; if (!swapped && note != null) rec.note = note; rec.updated = clock.now() }
             persist(rec)
             changed(rec.id)

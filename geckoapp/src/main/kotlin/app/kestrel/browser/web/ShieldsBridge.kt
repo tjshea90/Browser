@@ -324,12 +324,14 @@ class ShieldsBridge(
     private fun counts(m: JSONObject) {
         val page = m.optString("p")
         val c = m.optJSONArray("c")
-        if (c == null) { countBlocked(page, Category.PRIVACY_INDEX, m.optInt("n", 1)); return }
-        for (cat in 0 until minOf(4, c.length())) { val n = c.optInt(cat); if (n > 0) countBlocked(page, cat, n) }
+        val pv = m.optInt("pv", -1)   // AUD9 A1: 1 = the count came from a private tab, 0 = a normal one, -1 = not said (older messages)
+        if (c == null) { countBlocked(page, Category.PRIVACY_INDEX, m.optInt("n", 1), pv); return }
+        for (cat in 0 until minOf(4, c.length())) { val n = c.optInt(cat); if (n > 0) countBlocked(page, cat, n, pv) }
     }
 
-    private fun countBlocked(pageUrl: String, category: Int, n: Int = 1) {
+    private fun countBlocked(pageUrl: String, category: Int, n: Int = 1, pv: Int = -1) {
         val t = tabForPage(pageUrl) ?: return
+        if (pv >= 0 && t.isPrivateTab != (pv == 1)) return   // AUD9 A1: the tab found by the page's site is not the kind of tab that counted it (a late private count and a normal tab of the same site): dropped
         t.blocked.addAndGet(category, n)
         t.pendingLifetime.addAndGet(n.toLong())
         blockedOnTab(t)
@@ -406,11 +408,14 @@ class ShieldsBridge(
         val pictureCap: String = "",
         /** ANS53a / ANS53b: what the page-side gate held back and opened (the extension's counts, text). */
         val startGate: String = "",
+        /** AUD9 A2: how the check times spread (seven bucket counts, `hg`); see [app.kestrel.core.diag.CheckSpread]. */
+        val spread: String = "",
     ) {
         companion object {
             fun from(m: JSONObject) = EngineStats(
                 m.optInt("g"), m.optLong("n"), m.optLong("us"), m.optLong("mx"), m.optLong("sl"), m.optLong("lg"), m.optLong("lu"), m.optInt("er"),
                 m.optLong("ld"), m.optInt("by"), m.optInt("pl"), m.optInt("off") != 0, m.optString("w").take(400), System.currentTimeMillis(), m.optString("lt").take(240), m.optString("rv").take(320), m.optString("vx").take(240), m.optString("hx").take(300), m.optString("vg").take(600),
+                m.optString("hg").take(80),
             )
         }
     }
@@ -443,7 +448,7 @@ class ShieldsBridge(
                 s.generation > 0 && s.imageBytes > 0 -> "list #${s.generation}, ${s.imageBytes / 1024} KB, loaded in ${s.loadMs} ms, ${s.transfers} transfer(s)"
                 else -> "list not loaded yet"
             }
-            return "Blocker: fast mode, $state. ${s.checks} requests judged in the engine (average ${avg} us, slowest ${s.maxUs} us, ${s.slow} over 2 ms), ${s.perRequestAsks} asked the app one by one${if (s.perRequestAsks > 0) " (each held ${s.perRequestUs / s.perRequestAsks} us on average)" else ""}, ${s.errors} errors.${if (s.listeners.isNotEmpty()) " Extension listeners (calls, time held): ${s.listeners}." else ""}${if (s.revalidation.isNotEmpty()) " Revalidations and waits: ${s.revalidation}." else ""} ${s.note}".trim()
+            return "Blocker: fast mode, $state. ${s.checks} requests judged in the engine (average ${avg} us, slowest ${s.maxUs} us, ${s.slow} over 2 ms${app.kestrel.core.diag.CheckSpread.describe(s.spread).let { if (it.isEmpty()) "" else "; $it" }}), ${s.perRequestAsks} asked the app one by one${if (s.perRequestAsks > 0) " (each held ${s.perRequestUs / s.perRequestAsks} us on average)" else ""}, ${s.errors} errors.${if (s.listeners.isNotEmpty()) " Extension listeners (calls, time held): ${s.listeners}." else ""}${if (s.revalidation.isNotEmpty()) " Revalidations and waits: ${s.revalidation}." else ""} ${s.note}".trim()
         }
 
         private const val ASSET_URI = "resource://android/assets/kestrel-shields/"

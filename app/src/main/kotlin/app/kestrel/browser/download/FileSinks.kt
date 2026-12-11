@@ -94,6 +94,9 @@ class FileSinks(private val dir: File) : SinkFactory {
         override fun length(): Long = try { Os.fstat(raf.fd).st_size } catch (e: Exception) { -1L }
         override fun truncate(len: Long) { try { Os.ftruncate(raf.fd, len) } catch (e: ErrnoException) { /* stale bytes at the end are harmless to the engine, the muxer only wants them gone */ } }
 
+        /** AUD9 R3-08: lets a reader opened only to look at the finished file give its handle back. */
+        override fun close() { try { raf.close() } catch (e: Exception) { /* ignore */ } }
+
         override fun publish(): String? {
             try { Os.fsync(raf.fd) } catch (e: ErrnoException) { /* synced by the engine already */ }
             try { raf.close() } catch (e: Exception) { /* ignore */ }

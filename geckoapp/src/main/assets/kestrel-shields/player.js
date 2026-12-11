@@ -17,7 +17,7 @@ window.KestrelVP = window.KestrelVP || (function () {
   try {
     var VF = window.KestrelVF;
     if (!VF || !window.addEventListener || !document.createElement) return api;
-    var C = { idle: 1000, busy: 250, tapMs: 450, slop: 14, soon: 60, askRetry: 4000, giveUp: 4, giveUpMs: 8000 };                  // the clocks (a test shortens them through window.__kstVPcfg)
+    var C = { idle: 1000, busy: 250, tapMs: 450, slop: 14, soon: 60, askRetry: 4000, giveUp: 4, giveUpMs: 8000, scan: 5000 };                  // the clocks (a test shortens them through window.__kstVPcfg)
     try { if (window.__kstVPcfg) for (var key in window.__kstVPcfg) C[key] = window.__kstVPcfg[key]; } catch (e0) { /* optional */ }
     api.c = C;
 
@@ -89,7 +89,7 @@ window.KestrelVP = window.KestrelVP || (function () {
 
     // ------------------------------------------------------------------------------------------ the session
     function start(v, fs) {
-      S = { v: v, fs: fs, shown: 0, timer: 0, soonTimer: 0, fit: null, down: null, taps: 0, tapWin: 0, ls: [], reports: 0, gone: [], native: false, awayAt: 0, ack: 0, busyUntil: 0, pickedAt: Date.now(), refused: 0, refusedAt: 0, late: 0, dueAt: 0 };
+      S = { v: v, fs: fs, shown: 0, timer: 0, soonTimer: 0, fit: null, down: null, taps: 0, tapWin: 0, ls: [], reports: 0, gone: [], native: false, awayAt: 0, ack: 0, busyUntil: 0, pickedAt: Date.now(), refused: 0, refusedAt: 0, late: 0, dueAt: 0, mo: null, roots: [], dirty: true, scanAt: 0 };
       for (var i = 0; i < FILM_EVENTS.length; i++) { v.addEventListener(FILM_EVENTS[i], soon, { passive: true }); S.ls.push(FILM_EVENTS[i]); }
       for (var j = 0; j < EVS.length; j++) window.addEventListener(EVS[j], onEvent, { capture: true, passive: true });
       window.addEventListener('resize', fitSoon, { passive: true });
@@ -106,6 +106,7 @@ window.KestrelVP = window.KestrelVP || (function () {
       try { for (var i = 0; i < s.ls.length; i++) s.v.removeEventListener(s.ls[i], soon); } catch (e1) { /* ignore */ }
       try { for (var j = 0; j < EVS.length; j++) window.removeEventListener(EVS[j], onEvent, true); window.removeEventListener('resize', fitSoon); } catch (e2) { /* ignore */ }
       try { unfit(s); } catch (e3) { /* ignore */ }
+      try { if (s.mo) s.mo.disconnect(); s.mo = null; } catch (e5) { /* ignore */ }
       try { bringBack(s); } catch (e4) { /* ignore */ }
     }
     api.active = function () { return !!S; };            // videobar.js draws nothing while Kestrel's controls own the film
@@ -326,13 +327,25 @@ window.KestrelVP = window.KestrelVP || (function () {
     var CHROME = '.ytp-chrome-top,.ytp-chrome-bottom,.ytp-gradient-top,.ytp-gradient-bottom,.ytp-pause-overlay,.player-controls-top,.player-controls-bottom,.player-controls-background,' +
       '.shaka-controls-container,.shaka-play-button-container,.vjs-control-bar,.vjs-big-play-button,.jw-controls,.jw-controls-backdrop,.plyr__controls,.plyr__control--overlaid,' +
       '.mejs__controls,.mejs__overlay-play,.fp-controls,.evp-modern-ui-overlay__chrome,.evp-modern-ui__bar';      // (the last two: finance.yahoo.com's player shell, found in lab run 43783051807 and a probe of the live page)
-    function chromeIn(root, depth, out) {                // the page's control elements inside [root], also inside the shadow trees below it (open or closed: Firefox gives a content script both)
+    function chromeIn(root, depth, out, roots) {         // the page's control elements inside [root], also inside the shadow trees below it (open or closed: Firefox gives a content script both)
       var list = null, all = null, i, sr;
       try { list = root.querySelectorAll(CHROME); } catch (e) { list = null; }
       for (i = 0; list && i < list.length && out.length < 120; i++) out.push(list[i]);
       if (depth >= 4) return;
       try { all = root.querySelectorAll('*'); } catch (e1) { all = null; }
-      for (i = 0; all && i < all.length && i < 4000; i++) { sr = VF.rootOf(all[i]); if (sr) chromeIn(sr, depth + 1, out); }
+      for (i = 0; all && i < all.length && i < 4000; i++) { sr = VF.rootOf(all[i]); if (sr) { if (roots && roots.length < 40) roots.push(sr); chromeIn(sr, depth + 1, out, roots); } }
+    }
+    // AUD9 R3-02: the full look (every element of the player, its shadow trees) used to run at every report (about once a second) for as long as the film was full screen. Now it runs when the
+    // player's tree changed (an observer on the full-screen element and on each shadow tree found) and every 5 s as a safety net; each report still puts back what the page showed again.
+    function watch(s, node) {
+      try {
+        if (!node || typeof MutationObserver === 'undefined') return;
+        if (!s.mo) s.mo = new MutationObserver(function () { s.dirty = true; });
+        for (var i = 0; i < s.roots.length; i++) if (s.roots[i] === node) return;
+        if (s.roots.length >= 40) return;
+        s.roots.push(node);
+        s.mo.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      } catch (e) { s.dirty = true; }
     }
     function putAway(s) {
       s.awayAt = Date.now();
@@ -340,12 +353,16 @@ window.KestrelVP = window.KestrelVP || (function () {
       for (var g = 0; g < s.gone.length; g++) {                                // a page that sets the element's display again (inline, without !important) gets it taken away again
         try { var st = s.gone[g].el.style; if (st.getPropertyValue('display') !== 'none' || st.getPropertyPriority('display') !== 'important') st.setProperty('display', 'none', 'important'); } catch (e6) { /* gone */ }
       }
-      var found = [], own = null, rn = null;
+      if (!s.dirty && s.mo && s.awayAt - s.scanAt < C.scan) return;      // AUD9 R3-02: nothing changed in the player since the last full look
+      s.dirty = false; s.scanAt = s.awayAt; api.scans++;
+      var found = [], own = null, rn = null, roots = [];
       try { own = VF.rootOf(s.fs); } catch (e2) { own = null; }                // the full-screen element may itself be a host of the player's shadow tree (finance.yahoo.com)
-      if (own) chromeIn(own, 1, found);
-      chromeIn(s.fs, 0, found);
+      if (own) { roots.push(own); chromeIn(own, 1, found, roots); }
+      chromeIn(s.fs, 0, found, roots);
       try { rn = s.v.getRootNode ? s.v.getRootNode() : null; } catch (e1) { rn = null; }
-      if (rn && rn !== document && rn.querySelectorAll) chromeIn(rn, 1, found);    // the film's own tree, when the full-screen element lies above it
+      if (rn && rn !== document && rn.querySelectorAll) { roots.push(rn); chromeIn(rn, 1, found, roots); }    // the film's own tree, when the full-screen element lies above it
+      watch(s, s.fs);
+      for (var w = 0; w < roots.length; w++) watch(s, roots[w]);
       for (var i = 0; i < found.length && s.gone.length < 80; i++) {
         var el = found[i], known = false;
         for (var k = 0; k < s.gone.length; k++) if (s.gone[k].el === el) { known = true; break; }
@@ -365,6 +382,7 @@ window.KestrelVP = window.KestrelVP || (function () {
       try { if (s.native) { s.native = false; s.v.controls = true; } } catch (e5) { /* ignore */ }
     }
     api.away = function () { return S ? S.gone.length : 0; };           // (tests)
+    api.scans = 0;                                                       // AUD9 R3-02 (tests): full looks through the player
 
     // ------------------------------------------------------------------------------------------ the picture is shown whole
     function fit(v) {

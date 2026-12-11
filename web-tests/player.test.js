@@ -250,6 +250,23 @@ test('VP2: the page\'s own player controls are not shown while Kestrel\'s are (a
   await page.context().close();
 });
 
+test('AUD9 R3-02: the full look through the player runs again only when the player changed (and every few seconds), not at every report', async () => {
+  const page = await open(CHROME, { player: true, cfg: { kp: true } });
+  await page.evaluate(() => { window.KestrelVP.c.idle = 200; window.KestrelVP.c.busy = 200; });
+  await fullscreen(page); await firstState(page);
+  await page.waitForFunction(() => window.KestrelVP.away() >= 2, null, { timeout: 5000 });
+  const before = await page.evaluate(() => window.KestrelVP.scans);
+  await wait(page, 2500);                                                                 // about ten reports with nothing changed in the player
+  const quiet = await page.evaluate(() => window.KestrelVP.scans);
+  assert.ok(quiet - before <= 1, 'no full look while nothing changed: ' + before + ' -> ' + quiet);
+  await page.evaluate(() => { document.getElementById('yt').style.display = 'block'; });      // what the page shows again is still put away at the next report
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('yt')).display === 'none', null, { timeout: 3000 });
+  await page.evaluate(() => document.getElementById('box').insertAdjacentHTML('beforeend', '<div id="late2" class="jw-controls" style="display:block">x</div>'));
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('late2')).display === 'none', null, { timeout: 3000 });
+  assert.ok(await page.evaluate(() => window.KestrelVP.scans) > quiet, 'a control the page added made it look again');
+  await page.context().close();
+});
+
 test('VP2: with the app saying the controls are not Kestrel\'s the page keeps all of its own', async () => {
   const page = await open(CHROME, { player: true, cfg: { kp: false } });
   await fullscreen(page);

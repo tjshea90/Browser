@@ -131,6 +131,9 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
     override fun pread(pos: Long, b: ByteArray, off: Int, len: Int): Int = synchronized(this) { val n = minOf(len.toLong(), bytes.size - pos).toInt().coerceAtLeast(0); System.arraycopy(bytes, pos.toInt(), b, off, n); n }
     override fun publish(): String? { published = true; return uriValue }
     override fun discard() { discarded = true }
+    /** AUD9 R3-08: how many times the engine gave this sink's handle back. */
+    val closes = AtomicInteger()
+    override fun close() { closes.incrementAndGet() }
 }
 
 class FakeSinks : SinkFactory {

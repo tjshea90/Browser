@@ -142,10 +142,10 @@ class ConnectProxy(
     private fun relay(a: Socket, b: Socket) {
         val last = AtomicLong(clock.now())
         a.soTimeout = POLL_MS; b.soTimeout = POLL_MS
-        val t = Thread({ pump(b, a, down, last) }, "proxy-down")
-        t.isDaemon = true; t.start()
+        // AUD9 R3-04: the way down runs on the proxy's own pool (an idle thread is reused) instead of a new thread for every tunnel
+        val back = try { pool.submit(Runnable { pump(b, a, down, last) }) } catch (e: java.util.concurrent.RejectedExecutionException) { closeQuietly(a); closeQuietly(b); return }   // (stopping)
         pump(a, b, up, last)
-        try { t.join() } catch (_: InterruptedException) {}
+        try { back.get() } catch (_: Exception) {}
     }
 
     private fun pump(from: Socket, to: Socket, counter: AtomicLong, last: AtomicLong) {

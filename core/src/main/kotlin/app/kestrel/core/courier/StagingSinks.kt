@@ -112,6 +112,8 @@ class StagingSinks(private val dir: File) : SinkFactory {
         /** The open read-write file: the platform's MediaMuxer writes the converted MP4 straight into it (the muxer duplicates the descriptor, it never closes ours). */
         override fun descriptor(): java.io.FileDescriptor? = try { raf.fd } catch (e: IOException) { null }
         override fun truncate(len: Long) { try { if (len < ch.size()) ch.truncate(len) } catch (e: IOException) { /* stale bytes at the end are harmless to the engine */ } }
+        /** AUD9 R3-08: a reader opened only to look at the finished file gives its handle back. */
+        override fun close() { try { raf.close() } catch (_: IOException) {} }
 
         override fun publish(): String? {
             try { ch.force(false) } catch (_: IOException) {}

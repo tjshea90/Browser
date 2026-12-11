@@ -2320,6 +2320,32 @@ test('AUD8 A1: a private tab gets no page report (its address and blocked files 
   assert.equal(h.of('pend').filter((m) => m.p.indexOf('late.example') >= 0).length, 0);
 });
 
+test('AUD9 A1: a blocked count says whether its tab was private, and private and normal counts of the same page are sent apart', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { tabId: 2, incognito: true });
+  h.mainFrame(PAGE);
+  await ready(h);
+  await h.listeners.before({ type: 'script', url: AD, tabId: 2, frameId: 0, requestId: 'p1', documentUrl: PAGE, frameAncestors: [{ url: PAGE, frameId: 0 }], incognito: true });
+  await h.listeners.before({ type: 'script', url: AD, tabId: 1, frameId: 0, requestId: 'n1', documentUrl: PAGE, frameAncestors: [{ url: PAGE, frameId: 0 }] });
+  await h.listeners.before({ type: 'script', url: AD, tabId: 1, frameId: 0, requestId: 'n2', documentUrl: PAGE, frameAncestors: [{ url: PAGE, frameId: 0 }] });
+  await h.flushTimers();
+  const c = h.of('cnt').map((m) => ({ p: m.p, pv: m.pv, n: m.c.reduce((a, b) => a + b, 0) })).sort((a, b) => a.pv - b.pv);
+  eq(c, [{ p: PAGE, pv: 0, n: 2 }, { p: PAGE, pv: 1, n: 1 }]);
+});
+
+test('AUD9 A2: the stats message carries how the check times spread (seven buckets that add up to the checks)', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  await ready(h);
+  for (let i = 0; i < 4; i++) h.req('script', AD, PAGE);
+  for (let i = 0; i < 100 && h.of('st').length === 0; i++) { await tick(10); await h.flushTimers(); }
+  const st = h.of('st'); assert.ok(st.length > 0, 'a stats message was sent');
+  const last = st[st.length - 1];
+  const hg = String(last.hg).split(',').map(Number);
+  assert.equal(hg.length, 7);
+  assert.equal(hg.reduce((a, b) => a + b, 0), last.n, 'every check is in one bucket');
+});
+
 test('AUD8 A1: a redirect seen in one tab (or any private tab) is never attached to another tab\'s media report', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE, { requestId: '1' });

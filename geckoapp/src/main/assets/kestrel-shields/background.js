@@ -13,7 +13,7 @@ var engineGen = 0;       // generation of that image (the app's Engine.generatio
 var pulling = false;
 var pullFailures = 0, pullRetryAt = 0;
 var engineOff = false;   // too many errors: back to the per-request path for the rest of the session
-var stats = { checks: 0, us: 0, maxUs: 0, slow: 0, legacy: 0, legacyUs: 0, errors: 0, loadMs: 0, pulls: 0, last: '' };
+var stats = { checks: 0, us: 0, maxUs: 0, slow: 0, hist: [0, 0, 0, 0, 0, 0, 0], legacy: 0, legacyUs: 0, errors: 0, loadMs: 0, pulls: 0, last: '' };
 var MODE_OFF = 0, MODE_ON = 1, MODE_LEGACY = 2;
 
 // ---------------------------------------------------------------- per-page configuration ("cfg"): one question per main-frame navigation
@@ -132,17 +132,19 @@ function wantImage2(gen, id) {
 }
 
 // ---------------------------------------------------------------- counters (blocked requests are added up and sent twice a second)
-var pendingCounts = new Map(); // page URL -> [ads, trackers, malware, annoyance]
+var pendingCounts = new Map(); // (private ? '1' : '0') + page URL -> [ads, trackers, malware, annoyance]
 var countTimer = 0;
-function countBlock(page, cat) {
-  var a = pendingCounts.get(page);
-  if (!a) { a = [0, 0, 0, 0]; pendingCounts.set(page, a); }
+// AUD9 A1 (stage 2, cheap slice): a count says whether its tab was private, so the app never adds a late private count to a normal tab of the same site (or the other way round)
+function countBlock(page, cat, priv) {
+  var key = (priv ? '1' : '0') + page;
+  var a = pendingCounts.get(key);
+  if (!a) { a = [0, 0, 0, 0]; pendingCounts.set(key, a); }
   a[cat & 3]++;
   if (!countTimer) countTimer = setTimeout(flushCounts, 500);
 }
 function flushCounts() {
   countTimer = 0;
-  pendingCounts.forEach(function (a, p) { send({ k: 'cnt', p: p, c: a }).catch(function () {}); });
+  pendingCounts.forEach(function (a, k) { send({ k: 'cnt', p: k.slice(1), c: a, pv: k.charAt(0) === '1' ? 1 : 0 }).catch(function () {}); });
   pendingCounts.clear();
 }
 
@@ -178,7 +180,7 @@ function markStats() { // lazy timer: nothing is scheduled while no request is b
 function reportStats(force) {
   if (!force && !statsDirty) return;
   statsDirty = false;
-  send({ k: 'st', g: engineGen, n: stats.checks, us: Math.round(stats.us), mx: Math.round(stats.maxUs), sl: stats.slow, lg: stats.legacy, lu: Math.round(stats.legacyUs), er: stats.errors, ld: stats.loadMs, by: engine ? engine.bytes : 0, pl: stats.pulls, off: engineOff ? 1 : 0, lt: lstText(), rv: rvText().slice(0, 300), vx: vcxText().slice(0, 240), hx: hlsText().slice(0, 300), vg: vgtText().slice(0, 300), w: (guardState + ', ' + guardBlocked + ' blocked' + assistText() + skipText() + ' | ' + slState + (slPages ? ', ' + slPages + ' pages ran ' + slCalls + ' calls' + (slBad ? ' (' + slBad + ' failed)' : '') + ', ' + slEarlyPages + ' before the page\'s first script' : '') + (slEarlySet ? ', ' + slEarlySet + ' sites set up early (' + slReg.size + ' kept, ' + slEarlyAsks + ' asks)' : '') + (standIns ? ', ' + standIns + ' blocked files answered with a stand-in' : '') + (slEarlyFail ? ', early error: ' + slEarlyFail : '') + ' | ' + stats.last).slice(0, 400) }).catch(function () {});
+  send({ k: 'st', g: engineGen, n: stats.checks, us: Math.round(stats.us), mx: Math.round(stats.maxUs), sl: stats.slow, hg: stats.hist.join(','), lg: stats.legacy, lu: Math.round(stats.legacyUs), er: stats.errors, ld: stats.loadMs, by: engine ? engine.bytes : 0, pl: stats.pulls, off: engineOff ? 1 : 0, lt: lstText(), rv: rvText().slice(0, 300), vx: vcxText().slice(0, 240), hx: hlsText().slice(0, 300), vg: vgtText().slice(0, 300), w: (guardState + ', ' + guardBlocked + ' blocked' + assistText() + skipText() + ' | ' + slState + (slPages ? ', ' + slPages + ' pages ran ' + slCalls + ' calls' + (slBad ? ' (' + slBad + ' failed)' : '') + ', ' + slEarlyPages + ' before the page\'s first script' : '') + (slEarlySet ? ', ' + slEarlySet + ' sites set up early (' + slReg.size + ' kept, ' + slEarlyAsks + ' asks)' : '') + (standIns ? ', ' + standIns + ' blocked files answered with a stand-in' : '') + (slEarlyFail ? ', early error: ' + slEarlyFail : '') + ' | ' + stats.last).slice(0, 400) }).catch(function () {});
 }
 
 // ---------------------------------------------------------------- the page report (Diagnostics > Page report)
@@ -658,7 +660,7 @@ function embedGate(d, page, host) {
   var key = d.tabId + '|' + url.replace(/#.*$/, '');
   var until = embedAllowed.get(key);
   if (until !== undefined && until > Date.now()) return null; // the owner tapped it a moment ago
-  countBlock(page, 3);
+  countBlock(page, 3, d.incognito);
   return { redirectUrl: browser.runtime.getURL('embed.html') + '#' + encodeURIComponent(url) };
 }
 onMsg(function (m, sender) {
@@ -695,9 +697,10 @@ function decide(d, page, host, mode) {
       var v = engine.check(d.url, host, E.typeMask(d.type));
       var us = (performance.now() - t0) * 1000;
       stats.checks++; stats.us += us; if (us > stats.maxUs) stats.maxUs = us; if (us > 2000) stats.slow++;
+      stats.hist[us < 50 ? 0 : us < 100 ? 1 : us < 250 ? 2 : us < 500 ? 3 : us < 1000 ? 4 : us < 2000 ? 5 : 6]++;   // AUD9 A2: how the check times spread (under 50 / 100 / 250 / 500 / 1000 / 2000 us, and over), for the cache decision
       markStats();
       if ((v & 1) !== 0) {
-        countBlock(page, (v >>> 2) & 3); logBlocked(d);
+        countBlock(page, (v >>> 2) & 3, d.incognito); logBlocked(d);
         var stand = standIn(v, d, host); // AW1c: a rule that names a harmless stand-in (an empty script, a 1x1 picture ...) gets it answered instead of a bare cancel, so players and pages that wait for the file go on
         return stand !== null ? stand : { cancel: true };
       }
