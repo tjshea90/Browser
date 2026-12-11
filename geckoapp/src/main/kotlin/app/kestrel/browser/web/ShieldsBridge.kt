@@ -109,15 +109,22 @@ class ShieldsBridge(
     // A HandlerThread (not an executor) so the GeckoResult can be created WITH its handler: its callbacks (the reply to Gecko) then run on this thread instead of being posted back to the
     // Android UI thread (the third UI task of every request; sendSuccess / sendError are dispatched to Gecko's own thread by the engine, any thread may call them).
     @Volatile private var lastExtState = ""
-    private val workerThread = android.os.HandlerThread("kestrel-shield", android.os.Process.THREAD_PRIORITY_DEFAULT).also { it.start() }
-    private val workerHandler = android.os.Handler(workerThread.looper)
+    // AUD8 F2: the three lanes belong to the PROCESS (Lanes, below), not to this bridge: every screen used to start three threads that nothing ever ended. Quitting them when a screen goes is not safe:
+    // the old bridge stays the extension's message delegate until the engine has handed the port to the new one, and a message it takes then would never be answered (Gecko holds that request).
+    private val workerHandler get() = Lanes.worker
     // Element-hiding CSS is slow the first time a host is seen (the generic selector set is built once, about 2 s on the emulator): it must not hold up the verdicts queued behind it.
-    private val cosmeticThread = android.os.HandlerThread("kestrel-cosmetic", android.os.Process.THREAD_PRIORITY_DEFAULT).also { it.start() }
-    private val cosmeticHandler = android.os.Handler(cosmeticThread.looper)
+    private val cosmeticHandler get() = Lanes.cosmetic
     // The engine image (D1) goes to the extension in chunks right after a cold start and the first build of it takes a while: on its own thread the first `css` answer of the first page
     // (and the `gen` batches after it) never queue behind those chunks (AA3-3b; seen on the emulator as a delayed first hiding after a cold start).
-    private val imageThread = android.os.HandlerThread("kestrel-image", android.os.Process.THREAD_PRIORITY_DEFAULT).also { it.start() }
-    private val imageHandler = android.os.Handler(imageThread.looper)
+    private val imageHandler get() = Lanes.image
+
+    /** AUD8 F2: one set of lanes for the process, started on first use, never ended (the extension lives as long as the process). */
+    private object Lanes {
+        private fun lane(name: String) = android.os.Handler(android.os.HandlerThread(name, android.os.Process.THREAD_PRIORITY_DEFAULT).also { it.start() }.looper)
+        val worker: android.os.Handler by lazy { lane("kestrel-shield") }
+        val cosmetic: android.os.Handler by lazy { lane("kestrel-cosmetic") }
+        val image: android.os.Handler by lazy { lane("kestrel-image") }
+    }
 
     override fun onMessage(nativeApp: String, message: Any, sender: WebExtension.MessageSender): GeckoResult<Any>? {
         // Only OUR extension's background page may ask (content scripts relay through it with runtime.sendMessage; web pages cannot reach native messaging at all).
