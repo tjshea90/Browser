@@ -1,13 +1,13 @@
-# CHECKPOINT 6577 — read me first, then TASKS.md
+# CHECKPOINT 6579 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T08:06:05Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `b672505d` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T08:18:34Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `736dde82` (this checkpoint is the commit after it)
 
 ## Just done
-FLK1d: PhoneBackendTest kill-restart flake root cause (zombie stream threads of the stopped fake phone wrote into the folder the restarted phone resumes) fixed in the test with a folder snapshot at the kill; alpha149 gates green (ship.sh EXIT 0)
+alpha148 released + recorded (UPD1c); alpha149 dispatched once: run 48743576849 at 736dde82
 
 ## Do this next
-alpha148 rerun attempt 2 of run 48739054283 (monitor bfkb8zdiy): green -> verify tag kestrel-g-v0.3.0-alpha148 + assets, record-release with docs/handoff/ALPHA148_RELEASE_NOTE.txt, tick UPD1c; then dispatch ONCE alpha149 (gh api POST workflows/android.yml/dispatches ref claude/eloquent-tesla-o4mds2 app=gecko full_build=true note=docs/handoff/ALPHA149_RELEASE_NOTE.txt), watch, record, tick AOT2c, answer owner (UPD1 + AOT2, both links, not run on tablet)
+Watch run 48743576849 (monitor b5ihdk8kr): green -> verify tag kestrel-g-v0.3.0-alpha149 (git ls-remote) + assets, BUILDLOG line (record-release.sh works now: version is alpha149), tick AOT2c; if test-jvm flakes rerun failed jobs ONCE; then answer owner: UPD1 why + alpha148 link, AOT2 + alpha149 link, not run on tablet, open items
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ alpha148 rerun attempt 2 of run 48739054283 (monitor bfkb8zdiy): green -> verify
 
 ## Last ten checkpoints
 ```
+  22c68337 ckpt 6577: FLK1d: PhoneBackendTest kill-restart flake root cause (zombie stream threads
   a64d238b ckpt 6574: gated kestrel-g-v0.3.0-alpha149 (gecko code 250) and pushed it: handoff self
   17e0c4a3 ckpt 6571: AOT2b done; fixed handoff self-test red: digest now exits 0 when its reader 
   e2400f2a ckpt 6569: AOT2b done: dm on every in-app install incl. low storage, install-start life
@@ -25,8 +26,4 @@ alpha148 rerun attempt 2 of run 48739054283 (monitor bfkb8zdiy): green -> verify
   de4eb416 ckpt 6556: UPD1a+b done: cause read from 22 tablet first starts (Android still installi
   2661a7e2 ckpt 6551: UPD1 coded (not yet compiled/tested): core InstallWait rule + InstallWaitTes
   3351d4a7 ckpt 6533: UPD1 written down: owner asks why the app always closes the first time it is
-  d91fe298 ckpt 6532: AUD6 done: alpha147 (code 248) shipped, run 48730954014 green, Release https
 ```
-
-(2 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)
