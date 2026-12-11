@@ -1538,7 +1538,7 @@ The highest priority of this app is speed, functionality, and page compatibility
 - [x] SPD1d (SP7) engine.js: the saved image copy (already verified when it came from the app) is checked by size, header and a sampled sum, and warm() runs 24 checks instead of 64: about 100 ms less extension work at every cold start.
 - [ ] NOT DONE (engine 162 libraries cannot be fetched here: Mozilla Maven blocked; download size only) SPD1e (SP8) drop libcrashtools.so from the APK ONLY if the engine 162 libraries provably never load it.
 - [x] SPD1f (SP6, done differently: no file format change) the generic cosmetic token index is built from selector bytes with hashed keys in a primitive table; TokenIndexParityTest on the real lists: same keys, same selectors, same order; desktop build 32.6 ms -> 5.4 ms.
-- [ ] SPD1g ship as alpha144 when CI is green; research/SPD1_SPEED_2026-12-11.md records what was done and NOT run on the tablet.
+- [x] SPD1g (shipped run 48691418936, all jobs green; Release kestrel-g-v0.3.0-alpha144) ship as alpha144 when CI is green; research/SPD1_SPEED_2026-12-11.md records what was done and NOT run on the tablet.
 
 ## Owner message 2026-12-11 (branch claude/app-audit-performance-r9wt3n; verbatim, written down BEFORE any code) {AUD3}
 "This is gemini report. Do not assume accuracy. Gemini is wrong a lot. Independently review the claims and assess whether they are true and could improve kestrel. Implement and build any claims which are logical and can improve kestrel in any way, but be careful not to break anything or make anything worse"
