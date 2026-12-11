@@ -65,7 +65,7 @@ Every session has its own branch; the owner may run several accounts in parallel
 - Local builds are for tests, lint and debug only; `ship.sh --local` exists as a fallback when Actions is unavailable. Never commit an APK (Gecko's is ~92 MB; `dist/*.apk` is ignored). Deliver by Release link, not by file.
 
 ## Branches
-Develop and push ONLY on the branch the session was assigned (currently `ccr-a57c163e-mtq8js`, also the repo's default branch). Never force-push, never rewrite pushed history, no PRs unless asked. `tools/MIRROR_MAIN` is `off`: landing on `main` is the owner's call
+Develop and push ONLY on the branch the session was assigned (each cloud session is given its own `claude/...` branch; the repo's default branch is `ccr-a57c163e-mtq8js` and goes stale, `tools/sync.sh` merges the lanes). Never force-push, never rewrite pushed history, no PRs unless asked. `tools/MIRROR_MAIN` is `off`: landing on `main` is the owner's call
 (`push.sh` refuses to auto-push main/master). `resume.sh` names every other remote branch with unmerged commits; merge deliberately, not blindly.
 
 ## Auto-resume after a cut-off

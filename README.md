@@ -17,6 +17,8 @@ It is **not Brave** and contains no Brave code or branding. There are **two buil
 Everything Brave-like (Shields, HTTPS-first, hotspot behaviour, UI) is implemented in this app and shared by both builds; only the engine under it differs.
 
 > ### Please read: what has and has not been verified
+> **Update (2026-12-11, AUD6 / Muse X13):** Kestrel G (the GeckoView build) has run every day on the owner's tablet since the first alphas, and the owner's live diagnostics and page profiles come from it (`research/LIVE_DIAG.md`). Every release note still says plainly what was NOT run on the tablet. The notice below is the original one from the first WebView builds.
+>
 > This app was written in a cloud build sandbox with **no Android device**. It was run **once, briefly, on an Android 10 emulator** (an AOSP image whose web engine is the very old
 > Chromium 74, in a very slow software mode, against local test pages): it launched, drew its screens correctly at the tablet's 600×973 size, loaded a page, and blocked the ads and trackers
 > on it. That run also reproduced a real crash (a crafted `intent:` link) that is now fixed. Everything else was verified **without a device**: the whole app compiles and passes Android Lint
@@ -97,7 +99,7 @@ file upload, camera/microphone/location prompts (asked every time), full-screen 
 - Fingerprint/data-saver scripts are injected at first paint (Android's document-start hook needs AndroidX WebKit, deliberately not used), so very early inline fingerprinting can run first.
 - Encrypted DNS cannot be set inside a WebView app; set *Private DNS* for the whole tablet (Settings explains where).
 - Generic ad-box hiding is limited to the 1 200 most common selectors (site-specific rules are complete); `blob:` downloads aren't supported; no omnibox network suggestions yet.
-- Never run on real hardware (see the notice above).
+- The WebView build was never run on the real tablet; Kestrel G runs there every day (see the notice above).
 
 ## Signing
 The APKs are signed with a **public development key** (`signing/dev/`, password `kestrel-dev`), chosen so every build from any machine or from GitHub Actions can update the previous one.
