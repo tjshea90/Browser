@@ -1,21 +1,22 @@
-# CHECKPOINT 6644 — read me first, then TASKS.md
+# CHECKPOINT 6648 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T21:48:12Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `fd3869a9` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T22:04:08Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `bbe5fdd6` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courier passed handoff + versionCode, its suite step hit the same Maven Central 429; courier lint + all suites ran green through the mirror. gecko run 48882576989 in progress.
+AUD8 shipped: Kestrel G alpha151 (run 48882576989) and Courier alpha4 (run 48882846816) green, published, recorded
 
 ## Do this next
-dispatch android.yml app=courier full_build=true note=docs/handoff/COURIER_ALPHA4_RELEASE_NOTE.txt; wait runs 48882576989 (gecko) and the courier run; record-release both with identical notes; answer the owner
+Nothing open for AUD8 except owner items: AUD8e (private-tab video probe decision) and AUD8f deferred rows; next session reads the first alpha151 diagnostics upload (python3 -B -I tools/diag_digest.py)
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  3795f105 ckpt 6644: gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courie
   fd3869a9 ckpt 6643: pre-ship: Courier alpha4 (phone): two fixes from the audits of Kestrel G alp
   9f99a55e ckpt 6642: gated kestrel-g-v0.3.0-alpha151 (gecko code 252) by hand: ship.sh's own test
   07766ac6 ckpt 6641: AUD8c: all suites green locally (web 769/769, core all, app 552 with the two
@@ -25,5 +26,7 @@ dispatch android.yml app=courier full_build=true note=docs/handoff/COURIER_ALPHA
   05338000 ckpt 6632: AUD8 A7 (install flag reset, no fail after READY, verify thread start), A8 (
   f4b5e600 ckpt 6627: AUD8 F9: LiveDiag two-phase snapshot (screen part on UI, report/settings/adv
   1f0e9ebe ckpt 6614: AUD8c: background.js A1 (no page log for incognito, redirFrom per tab and ne
-  e7f87cee ckpt 6609: AUD8c: F1 (videoprobe test handle KestrelVProbe, player test with videoprobe
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
