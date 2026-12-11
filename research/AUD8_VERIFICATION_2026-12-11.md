@@ -37,3 +37,6 @@ Status: TODO / DONE / DEFERRED / NO CHANGE. Work top to bottom; ckpt after each 
 
 ## Not run on the tablet
 Everything. Web tests (headless Chromium), JVM/Robolectric suites and the Kotlin compile run here; GitHub's android.yml builds and signs.
+
+## Correction (AUD9, 2026-12-11)
+The alpha151 release note said the filter-list save uses "about 20 MB less at the peak". That figure is an upper bound (three copies of the 6.8 MB file); if the collector keeps up between steps the real saving is nearer 14-15 MB. alpha152 (AUD9 C6) also reads the stored file through a memory-mapped view, so the 6.8 MB read-back array is gone too. Not measured on the tablet.

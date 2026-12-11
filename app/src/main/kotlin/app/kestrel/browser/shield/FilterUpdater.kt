@@ -74,7 +74,8 @@ interface Fetcher {
     fun fetch(url: String, etag: String?, lastModified: String?, maxBytes: Long, out: File): FetchResult
 }
 
-class HttpFetcher : Fetcher {
+/** [isCancelled] (AUD9 A11): looked at between blocks of a download, so a cancel does not wait for a big list to finish. */
+class HttpFetcher(private val isCancelled: () -> Boolean = { false }) : Fetcher {
     override fun fetch(url: String, etag: String?, lastModified: String?, maxBytes: Long, out: File): FetchResult {
         var conn: HttpURLConnection? = null
         try {
@@ -96,6 +97,7 @@ class HttpFetcher : Fetcher {
                 FileOutputStream(out).use { o ->
                     val buf = ByteArray(16 * 1024)
                     while (true) {
+                        if (isCancelled()) return FetchResult.Fail("cancelled")
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
@@ -122,7 +124,8 @@ class HttpFetcher : Fetcher {
  */
 object FilterUpdater {
     sealed class Result(val message: String) {
-        class Updated(message: String) : Result(message)
+        /** [partial] (AUD9 A11): some lists could not be fetched and their stored copies went into the compile. */
+        class Updated(message: String, val partial: Boolean = false) : Result(message)
         class Unchanged(message: String) : Result(message)
         class Failed(message: String) : Result(message)
         class Skipped(message: String) : Result(message)
@@ -159,7 +162,7 @@ object FilterUpdater {
         ctx: Context,
         manual: Boolean,
         sources: List<ListSource>? = null,                         // null = what the owner's switches say ([FilterSources.active])
-        fetcher: Fetcher = HttpFetcher(),
+        fetcher: Fetcher = HttpFetcher { cancelled },
         online: () -> Boolean = { isOnline(ctx) },
         metered: () -> Boolean = { isMetered(ctx) },
     ): Result = synchronized(lock) {
@@ -171,7 +174,8 @@ object FilterUpdater {
             Result.Failed("Update failed: ${t.javaClass.simpleName}")
         } finally { running = false }
         prefs.lastUpdateNote = result.message
-        if (result is Result.Updated || result is Result.Unchanged) prefs.lastUpdateMs = System.currentTimeMillis()
+        // AUD9 A11: an install made while some lists could not be fetched does not count as the update of this interval, so the failed lists are tried again at the next chance
+        if ((result is Result.Updated && !result.partial) || result is Result.Unchanged) prefs.lastUpdateMs = System.currentTimeMillis()
         result
     }
 
@@ -264,7 +268,7 @@ object FilterUpdater {
         val fs: FilterSet = try {
             java.io.FileOutputStream(tmp).use { out -> FilterSetCodec.writeTo(built.fs!!, out) }
             built.fs = null
-            FilterSetCodec.read(tmp.readBytes()) // must round-trip, or it never ships
+            FilterSetCodec.read(tmp) // must round-trip, or it never ships (AUD9 C6: read through a mapped view)
         } catch (oom: OutOfMemoryError) {
             built.fs = null; tmp.delete()
             return Result.Failed("Not enough memory to save the lists; kept the current ones")
@@ -274,7 +278,7 @@ object FilterUpdater {
         try { setFile.writeText(setNow) } catch (e: Exception) { /* the next run compiles again: harmless */ }
         ScriptletSummary.write(ctx, scriptlets) // RX3-Y1: what this compile did with the scriptlet lines, for Diagnostics
         Engine.swap(fs, "updated list")
-        return Result.Updated("Updated: $summary, ${"%,d".format(fs.meta.totalNetwork)} network rules")
+        return Result.Updated("Updated: $summary, ${"%,d".format(fs.meta.totalNetwork)} network rules", partial = failures.isNotEmpty())
     }
 
     /**

@@ -79,13 +79,27 @@ object FilterSetCodec {
     }
 
     /** @throws IllegalArgumentException if the data is truncated, corrupt or from another format version */
-    fun read(data: ByteArray): FilterSet {
-        require(data.size > 16) { "too short" }
-        val crcStored = ByteBuffer.wrap(data, data.size - 8, 8).long
-        val crc = CRC32().also { it.update(data, 0, data.size - 8) }.value
+    fun read(data: ByteArray): FilterSet = read(ByteBuffer.wrap(data))
+
+    /**
+     * AUD9 C6: the same as [read] for a stored file, through a read-only memory-mapped view: the pages are the file's own (Android can drop and re-read them), so no second copy of the
+     * whole file (about 7 MB) sits in the Java heap beside the set built from it. The file must be replaced by a rename, never rewritten in place (every writer here does that).
+     * @throws IllegalArgumentException if the file is truncated, corrupt or from another format version
+     */
+    fun read(file: java.io.File): FilterSet = java.io.RandomAccessFile(file, "r").use { raf ->
+        val len = raf.length()
+        require(len in 17L..Int.MAX_VALUE.toLong()) { "too short" }
+        read(raf.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0L, len))
+    }
+
+    private fun read(all: ByteBuffer): FilterSet {
+        val size = all.limit()
+        require(size > 16) { "too short" }
+        val crcStored = all.getLong(size - 8)
+        val crc = CRC32().also { it.update(all.duplicate().also { d -> d.position(0); d.limit(size - 8) }) }.value
         require(crc == crcStored) { "checksum mismatch" }
 
-        val b = ByteBuffer.wrap(data, 0, data.size - 8)
+        val b = all.duplicate(); b.position(0); b.limit(size - 8)
         require(b.int == MAGIC) { "bad magic" }
         val version = b.int
         require(version == 2 || version == Kestrel.FILTER_FORMAT_VERSION) { "unsupported format version" } // 2: written before $removeparam rules, still loads (no query rules)

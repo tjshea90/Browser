@@ -52,7 +52,7 @@ object Engine {
         val downloaded = File(File(app.filesDir, "filters"), "current.kfs")
         if (downloaded.isFile) {
             try {
-                publish(FilterSetCodec.read(downloaded.readBytes()))
+                publish(FilterSetCodec.read(downloaded))                    // AUD9 C6: read through a mapped view, not a 7 MB byte array
                 sourceDescription = "updated list"
                 return
             } catch (t: Throwable) { Log.w(Io.TAG, "downloaded filter set rejected: ${t.message}") }
