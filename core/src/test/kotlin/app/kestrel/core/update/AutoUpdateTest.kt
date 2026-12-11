@@ -37,4 +37,22 @@ class AutoUpdateTest {
         assertEquals(3 * h, AutoUpdate.RELEASE_GAP_MS); assertEquals(3 * h, AutoUpdate.LISTS_GAP_MS)
         assertTrue("the first page comes first: the list look waits a little, but not the old 90 s", AutoUpdate.LISTS_DELAY_MS in 5_000L..60_000L)
     }
+
+    @Test fun agoSaysItInPlainWords() {
+        val now = 10_000_000_000L
+        assertEquals("never", AutoUpdate.ago(0L, now))
+        assertEquals("just now", AutoUpdate.ago(now - 30_000L, now))
+        assertEquals("just now", AutoUpdate.ago(now + 5_000L, now))
+        assertEquals("12 min ago", AutoUpdate.ago(now - 12 * 60_000L, now))
+        assertEquals("5 h ago", AutoUpdate.ago(now - 5 * 3_600_000L, now))
+        assertEquals("2 d ago", AutoUpdate.ago(now - 49 * 3_600_000L, now))
+    }
+
+    @Test fun theDiagnosticsLineSaysWhatRanAndWhatIsSwitchedOff() {
+        val now = 10_000_000_000L
+        val on = AutoUpdate.line(now, now - 3_600_000L, now - 7_200_000L, "up to date", true, true, 0)
+        assertTrue(on, on.contains("last good look 1 h ago") && on.contains("last looked 2 h ago") && on.contains("now: up to date") && on.contains("daily background job daily"))
+        val off = AutoUpdate.line(now, 0L, 0L, "not looked yet", false, false, 2)
+        assertTrue(off, off.contains("never") && off.contains("OFF in Settings") && off.contains("OFF (manual)"))
+    }
 }

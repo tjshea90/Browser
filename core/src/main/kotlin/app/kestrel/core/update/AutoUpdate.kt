@@ -24,4 +24,25 @@ object AutoUpdate {
         val sinceTry = if (lastTryMs <= 0L || nowMs < lastTryMs) Long.MAX_VALUE else nowMs - lastTryMs
         return sinceOk >= gapMs && sinceTry >= RETRY_GAP_MS
     }
+
+    /** How long ago, in plain words ("never", "12 min", "5 h", "2 d"); a clock that went backwards says "just now". */
+    fun ago(thenMs: Long, nowMs: Long): String {
+        if (thenMs <= 0L) return "never"
+        val d = nowMs - thenMs
+        return when {
+            d < 60_000L -> "just now"
+            d < 3_600_000L -> "${d / 60_000L} min ago"
+            d < 86_400_000L -> "${d / 3_600_000L} h ago"
+            else -> "${d / 86_400_000L} d ago"
+        }
+    }
+
+    /**
+     * The Diagnostics line (AUD1f): what updates by itself and where it stands, so a report shows at once whether the launch-time look ran and what it found. [appState] is the plain state of
+     * the app update ("up to date", "new version kestrel-g-v... downloading", "ready to install", "not looked yet").
+     */
+    fun line(nowMs: Long, listsOkMs: Long, appCheckedMs: Long, appState: String, lookAtLaunch: Boolean, downloadInBackground: Boolean, policy: Int): String =
+        "Updates by themselves (AUD1f): ad-block lists and site fixes last good look " + ago(listsOkMs, nowMs) + ", the app (it carries the engine and Mozilla's site fixes) last looked " + ago(appCheckedMs, nowMs) +
+            ", now: $appState; a look is made when the app comes to the front and the last good one is older than ${RELEASE_GAP_MS / 3_600_000L} h (" + (if (lookAtLaunch) "on" else "OFF in Settings") + "), background download " +
+            (if (downloadInBackground) "on" else "OFF in Settings") + ", daily background job " + (if (policy == 2) "OFF (manual)" else if (policy == 1) "weekly" else "daily") + "; Android 10 always asks for one Install tap"
 }
