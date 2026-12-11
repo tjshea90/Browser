@@ -762,7 +762,7 @@ function noteGeneration(g) { g = g > 0 ? g : 0; if (g !== cssGen) { cssGen = g; 
 // fresh starts, and an answer is cached only if neither that count nor the generation moved while it was asked. A fresh start also lets go of the question on its way, so new frames ask afresh.
 var hostEpoch = new Map();
 function epochOf(h) { return hostEpoch.get(h) || 0; }
-function freshHost(h) { hostEpoch.delete(h); hostEpoch.set(h, epochOf(h) + 1); trimMap(hostEpoch, 300); cssWait.delete('t|' + h); procWait.delete(h); }
+function freshHost(h) { var e = epochOf(h) + 1; hostEpoch.delete(h); hostEpoch.set(h, e); trimMap(hostEpoch, 300); cssWait.delete('t|' + h); procWait.delete(h); }
 onMsg(function (m) {
   if (!m || m.k !== 'css' || !m.h) return undefined;
   var key = (m.top ? 't|' : 'f|') + m.h; // the top document and an iframe of the same host get different CSS
