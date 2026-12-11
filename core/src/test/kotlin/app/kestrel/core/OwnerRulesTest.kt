@@ -1195,6 +1195,23 @@ class OwnerRulesTest {
         assertTrue("the saved OFF of 'Look for updates by itself' is turned on ONCE (a marker keeps a later OFF)", prefs.contains("aud4_looks_on") && prefs.contains("putBoolean(\"app_upd_auto\", true)"))
     }
 
+    @Test fun aud5TheFollowUpAuditsProvenPartsTwoThreadsCannotStartTwoLoadersNothingCapturesWhileAwayAndAFailedLookIsRememberedAcrossARestart() {
+        // the two follow-up reports on alpha145 (research/AUD5_FOLLOWUP_VERIFICATION_2026-12-11.md): Gemini A1, Muse X4 / Y2 / Y5 / X6, the ledger wording
+        val eng = source("app/src/main/kotlin/app/kestrel/browser/shield/Engine.kt")
+        assertTrue("the loader is started by exactly one of two possible callers (screen, list updater)", eng.contains("AtomicBoolean(false)") && eng.contains("if (!started.compareAndSet(false, true)) return"))
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("a page that settles after the app was left is not read back (page-stop look)", act.contains("captureLook(tab, \"page-stop\")") && act.contains("!tab.loading && ProcessLife.uiVisible) captureLook(tab, \"page-stop\")"))
+        assertTrue("... nor thumbnailed", act.contains("ProcessLife.uiVisible && !typing() && tabGrid.visibility != View.VISIBLE && now - tab.thumbAt > 15_000"))
+        val popup = act.substringAfter("Health.count(\"guard.\$kind\")").substringBefore("blockedChip.show(")
+        assertTrue("a block that arrives while the app is away shows no icon", popup.contains("if (tab !== current || !ProcessLife.uiVisible) return"))
+        val stop = act.substringAfter("override fun onStop()").substringBefore("override fun onDestroy()")
+        assertTrue("a visit shorter than the wait is counted, so the numbers can show whether the looks ever starve", stop.contains("looks.cancelledByLeave") && stop.contains("hasCallbacks(launchLooksRunnable)"))
+        assertTrue("the pause after a failed list look is kept in Prefs", act.contains("get() = prefs.lastListTryMs") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var lastListTryMs"))
+        val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
+        assertTrue("... and after a failed release look", um.contains("getLong(\"auto_try\", 0L)") && um.contains("putLong(\"auto_try\", now)"))
+        assertTrue("the per-absence note says whose CPU it is", source("core/src/main/kotlin/app/kestrel/core/mem/AwayLedger.kt").contains("s away: main-process cpu "))
+    }
+
     @Test fun nd4TheAppStepsOutOfTheWayBeforeTheInstallerScreenSoNothingIsRestartedBehindItAndKilledAgain() {
         // owner 2026-11-27 "The app still crashes after update": the first start after an update died 13 to 34 s after the install in 27 of 27 updates (research/DG1_FIRST_RUN_AFTER_INSTALL.md section 4)
         val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
