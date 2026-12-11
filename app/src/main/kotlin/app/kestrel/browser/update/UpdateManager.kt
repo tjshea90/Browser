@@ -24,6 +24,7 @@ import app.kestrel.browser.data.Prefs
 import app.kestrel.browser.ProcessLife
 import app.kestrel.browser.readCapped
 import app.kestrel.core.update.DexMetadata
+import app.kestrel.core.update.InstallWait
 import app.kestrel.core.update.Release
 import app.kestrel.core.update.ReleaseAsset
 import app.kestrel.core.update.AutoUpdate
@@ -142,6 +143,32 @@ object UpdateManager {
         val ss = ctx.applicationContext.packageManager.packageInstaller.mySessions
         if (ss.isEmpty()) "none" else ss.joinToString(" ") { "id=" + it.sessionId + " active=" + it.isActive + " committed=" + it.isCommitted + " progress=" + (it.progress * 100).toInt() + "%" }.take(160)
     } catch (e: Throwable) { "unknown" }
+
+    /** UPD1: this build's install time (PackageInfo.lastUpdateTime, wall clock); 0 when unknown. */
+    fun installedAt(ctx: Context): Long = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime } catch (e: Exception) { 0L }
+
+    /** UPD1: this app's own install sessions as the core rule [InstallWait] reads them (committed, Android's progress). */
+    fun sessionStates(ctx: Context): List<InstallWait.Session> = try {
+        ctx.applicationContext.packageManager.packageInstaller.mySessions.map { InstallWait.Session(it.isCommitted, it.progress) }
+    } catch (e: Throwable) { emptyList() }
+
+    /**
+     * UPD1: Android says this app's own update is installed (InstallResultReceiver STATUS_SUCCESS, and MY_PACKAGE_REPLACED as the second messenger, whichever comes first). On Android 10 it has just
+     * stopped every copy of the app that was open during the install, so one notification says the new version is ready: once per build, only for an update this app installed itself
+     * (`installing_code`, written by [install]), never while a screen of this process is open (it shows the new version anyway). A process started for this alone ends a few seconds later.
+     */
+    fun announceInstalled(ctx: Context, how: String) {
+        val app = ctx.applicationContext
+        val s = sp(app)
+        val code = installedCode(app)
+        if (code <= 0L || s.getLong("installing_code", -1L) != code || s.getLong("announced_code", -1L) == code) return
+        s.edit().putLong("announced_code", code).apply()
+        val screen = app.kestrel.browser.ProcessLife.uiAlive
+        Health.log("life", "update-installed", "how=$how code=$code" + if (screen) " (a screen of the app is open: no notification)" else "")
+        if (screen) return
+        UpdateNotifier.installed(app, installedName(app))
+        app.kestrel.browser.ProcessLife.maybeExit(5000)
+    }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     @Volatile private var appCtx: Context? = null
@@ -690,6 +717,7 @@ object UpdateManager {
                         session.openWrite("kestrel-update.dm", 0, dm.length()).use { out -> dm.inputStream().use { it.copyTo(out, 16 * 1024) }; session.fsync(out) }   // named after the APK: Android pairs them by name
                     } catch (e: Exception) { Health.log("update", "dm", "the file could not be written into the session (${e.javaClass.simpleName}): the update goes on without it") }
                     if (dropOwnCopy) { apk.delete(); sp(app).edit().remove("verified").apply() } // frees one APK of room for the installer's own check
+                    sp(app).edit().putLong("installing_code", offer.versionCode).apply()   // UPD1: the "installed, tap to open" notice is only for an update this app installed itself
                     val intent = Intent(app, InstallResultReceiver::class.java).setAction(ACTION_RESULT)
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                     session.commit(PendingIntent.getBroadcast(app, id, intent, flags).intentSender)
