@@ -1626,7 +1626,8 @@ Related: LAB6 (the update carries the start-up profile `.dm`, Android 10 compile
 ## Owner message 2026-12-11 (after alpha149; branch claude/audit-alpha149-fixes; verbatim, written down BEFORE any code) {AUD7}
 "Send the attached reviews to Claude code workers on sonnet 5.5 extra effort with write access to my github repos. Tell them do not assume that any of the reports is correct. Do independent review of each claim and only implement and build claims which Claude agrees with.  Build and release any updates automatically"
 Two Kestrel reports on alpha149, saved word for word: research/EXTERNAL_AUDIT_alpha149_2026-12-11.md (P1-1..P3-3) and research/EXTERNAL_AUDIT_muse_fresh_2026-12-11.md (N1-N14 + X/Y/Z status). Verdicts with the code read: research/AUD7_VERIFICATION_2026-12-11.md (the resume file for this job). Same rule as AUD3-AUD6: act only where the code proves the claim and the change cannot make anything worse; anything needing a tablet A/B is deferred, not guessed. (The two Swoop reports in the same message belong to the Keyboard repo.)
-- [ ] AUD7a check every P1-P3 claim (alpha149 audit) against the code, verdict per claim
-- [ ] AUD7b check every N1-N14 claim (fresh audit) against the code, verdict per claim
-- [ ] AUD7c fix the agreed claims, with tests where the repo has a harness
+- [x] AUD7a check every P1-P3 claim (alpha149 audit) against the code, verdict per claim (research/AUD7_VERIFICATION_2026-12-11.md: 9 agreed in full or part, 3 rejected, 1 deferred)
+- [x] AUD7b check every N1-N14 claim (fresh audit) against the code, verdict per claim (6 agreed in full or part, 8 deferred for tablet numbers or owner decisions)
+- [x] AUD7c fix the agreed claims, with tests where the repo has a harness (P1-1 P1-2 P2-1 P2-2 P2-3 P2-4 P2-6 P3-3 N5 N6 N9-part N13 N14-part; background.test.js 145/145 locally, LiveDiagTest new test; Kotlin compiled only by CI)
+- [ ] AUD7e (found along the way, owner to decide) notification number 4712 is shared by UpdateNotifier.ID and download Notifier.ID_TIME_LIMIT
 - [ ] AUD7d ship (version bump, ship.sh gecko, workflow, record) and answer the owner with the verdict table and what was NOT run on the tablet
