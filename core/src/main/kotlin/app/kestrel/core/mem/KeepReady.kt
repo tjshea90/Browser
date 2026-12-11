@@ -52,6 +52,18 @@ object KeepReady {
         else -> StopStep.NOTHING
     }
 
+    /**
+     * AUD1a (owner paste 2026-12-11, the crash of 2026-12-10 17:52:34: `RemoteServiceException: Context.startForegroundService() did not then call Service.startForeground()` for KeepReadyService).
+     * Read from the tablet's own upload: the run ended with `life pause`, `life stop`, `life destroy finishing=true` 98 ms apart = the person SWIPED THE APP AWAY in Recents, and the hold's
+     * startForegroundService() ran inside that same 100 ms (it was asked for in onStop). Android 8 to 11 bring a service down together with its removed task; a service brought down while the system
+     * still waits for its startForeground() crashes the app (the service itself HAD gone foreground: the system's own bookkeeping was one step behind). Two more things in the same uploads: leaving and
+     * returning within a second was common (holds of 0 s, 1 s, 7 s: each one a service start, a notification and a stop for nothing).
+     * So on Android 10 and 11 the hold is asked for only [START_DELAY_MS] after the app was left, and the ask is dropped when the app comes back or is destroyed first. Android 12 and newer keep the
+     * immediate start (a start from the background is refused there anyway, so the moment of leaving is the only chance).
+     */
+    const val START_DELAY_MS = 2_500L
+    fun startDelayMs(sdk: Int): Long = if (sdk >= 31) 0L else START_DELAY_MS
+
     /** The hold ends by itself after [choice]'s time: has it run out? [heldMs] is how long the service has run. */
     fun expired(choice: Int, heldMs: Long): Boolean = valid(choice) != OFF && heldMs >= millis(choice)
 }
