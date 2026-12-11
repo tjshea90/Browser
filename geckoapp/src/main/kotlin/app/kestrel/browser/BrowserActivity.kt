@@ -793,7 +793,7 @@ open class BrowserActivity : Activity(), DockListener {
             val finishing = isFinishing || isChangingConfigurations
             val hasPage = tabs.any { it.session != null && !it.isNewTab && !it.showHome }
             val low = android.app.ActivityManager.MemoryInfo().also { getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it) }.lowMemory
-            if (app.kestrel.core.mem.KeepReady.applies(choice, hasPage, low, finishing)) KeepReadyService.start(this, app.kestrel.core.mem.KeepReady.minutes(choice))
+            if (app.kestrel.core.mem.KeepReady.applies(choice, hasPage, low, finishing)) KeepReadyService.startSoon(this, app.kestrel.core.mem.KeepReady.minutes(choice))      // AUD1a: asked for 2.5 s later on Android 10, dropped if the app returns or is swiped away first
             else Health.log("life", "keep-ready-skip", app.kestrel.core.mem.KeepReady.whyNot(choice, hasPage, low, finishing))
         } catch (e: Throwable) { Health.log("life", "keep-ready-refused", "leave " + e.javaClass.simpleName) }       // a hold is a courtesy: nothing in it may break leaving the app
     }
@@ -964,7 +964,10 @@ open class BrowserActivity : Activity(), DockListener {
         Health.log("life", "destroy", "finishing=$isFinishing config=$isChangingConfigurations")      // ANS58/59: tells a swipe-away from the system taking the screen away (Diagnostics)
         // swiped away (finishing): leave after 2 s unless a download is still running. A screen the SYSTEM destroyed (not finishing, not a turn) is not a quit: the person may be on their way back, so the process stays two
         // minutes (the next onCreate cancels the exit); it used to end itself 2 s later and the way back was a cold start (every tab reloaded, session logins gone)
-        if (!isChangingConfigurations) { ProcessLife.uiAlive = false; ProcessLife.uiVisible = false; ProcessLife.maybeExit(if (isFinishing) 2000L else 120_000L) }
+        if (!isChangingConfigurations) {
+            if (isFinishing) KeepReadyService.stop(applicationContext, "closed")      // AUD1a: swiped away / closed: a hold still on its way ends itself after it went foreground, one that exists is stopped (never a stop from the system's task removal)
+            ProcessLife.uiAlive = false; ProcessLife.uiVisible = false; ProcessLife.maybeExit(if (isFinishing) 2000L else 120_000L)
+        }
     }
 
     /**
