@@ -1654,3 +1654,10 @@ Two reports on alpha151 (13ed18f0), saved word for word: research/EXTERNAL_AUDIT
 - [ ] AUD9b check every C1-C7 claim and the residual rows against the code
 - [ ] AUD9c fix the agreed claims, with tests where the repo has a harness (this session has NO Android SDK: dl.google.com and maven.mozilla.org are refused; web tests run here, Kotlin compiles and JVM/Robolectric suites run on GitHub)
 - [ ] AUD9d ship (geckoapp + courier version bump if Courier changes, ship.sh, workflow, record) and answer the owner with the verdict counts and what was NOT run on the tablet or phone
+
+## Owner message 2026-12-11 (after alpha151; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any work) {HWA1}
+"Do an audit of the browser to see if it is taking maximum advantage of as much ram as needed and using all 4 processor  cores when needed and when they can be used to improve speed and it is taking full advantage of the gpu for speed. First give me a prompt i can send to muse and gemini to also do this same audit and send a report file that i can attach to claude code"
+- [~] HWA1a FIRST: a self-contained prompt for Muse and Gemini (same audit: RAM, 4 cores, GPU; they send back ONE report file to attach here), saved in docs/handoff/HWA1_AUDIT_PROMPT.md and given to the owner in chat {claude/admiring-bardeen-ykeskw 2026-12-11T23:17Z}
+- [ ] HWA1b Claude's own audit: RAM (engine caches, content processes, live tabs, heap, low-memory handling), CPU (all 4 cores: threads, pools, engine thread settings, priorities, big work on one core), GPU (compositing, WebRender / GL, decode, video, canvas), each claim with file:line and the tablet's own diagnostics numbers; report in research/HWA1_AUDIT_2026-12-11.md
+- [ ] HWA1c build what the audit PROVES is safe and faster (tests; anything that needs a tablet A/B is a switch or waits for numbers, never a guessed default), ship, say what was NOT run on the tablet
+- [ ] HWA1d when the owner attaches the Muse and Gemini reports: check each claim against the code (do not assume they are correct), fix the good ones, ship
