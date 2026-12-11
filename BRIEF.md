@@ -35,7 +35,7 @@ Why a bundled engine: the AOSP `com.android.webview` provider is allow-listed + 
 form except that system WebView (Brave/Cromite are whole browsers built from Chromium source). GeckoView is the only modern engine that can sit under our own light UI.
 
 ## Decisions (short; rationale in ARCHITECTURE.md)
-- Native new-tab page (no engine at startup); one live engine view (+1 for an opener); other tabs hibernated through the engine's saved state.
+- Native new-tab page (no engine at startup); other tabs hibernated through the engine's saved state. WebView build: one live engine view (+1 for an opener). Kestrel G: up to `LiveBudget` sessions stay live (from free memory and the trim level; an opener is never closed under its popup), the rest hibernated (corrected AUD8 A13, 2026-12-11).
 - Private window: WebView build = separate process `:private` with `WebView.setDataDirectorySuffix`, FLAG_SECURE, nothing persisted; Gecko build = `usePrivateMode` sessions.
 - Filter lists: pure-host rules as sorted 64-bit hashes, other rules token-indexed, compiled to the binary `.kfs`; refreshed daily (conditional GET); canaries refuse a poisoned list.
 - Gecko: strict ETP, first-party-isolation cookies, query-param stripping, bounce-tracking protection, GPC, DoH (TRR first, Cloudflare), fission and the extensions process off, low-memory detection.
