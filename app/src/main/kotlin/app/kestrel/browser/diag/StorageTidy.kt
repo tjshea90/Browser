@@ -58,7 +58,8 @@ object StorageTidy {
     /** True when a tidy is due: 20 hours since the last one, or the app is a different version than at the last one (an update was installed). */
     fun due(ctx: Context): Boolean {
         val p = sp(ctx)
-        return System.currentTimeMillis() - p.getLong("last", 0L) >= EVERY_MS || p.getLong("code", 0L) != UpdateManager.installedCode(ctx)
+        val since = System.currentTimeMillis() - p.getLong("last", 0L)
+        return since >= EVERY_MS || since < 0L || p.getLong("code", 0L) != UpdateManager.installedCode(ctx)   // AUD4 (Muse X11): a clock set back counts as "long ago", it must not stall the tidy until it catches up
     }
 
     // ---------------------------------------------------------------- the engine's own files
@@ -107,7 +108,8 @@ object StorageTidy {
             var seen = 0
             while (stack.isNotEmpty() && seen < 20_000) {
                 for (k in stack.removeLast().listFiles() ?: continue) {
-                    seen++
+                    if (++seen > 20_000) break                                                      // AUD4 (Muse X11): the cap holds inside one folder too
+                    if (java.nio.file.Files.isSymbolicLink(k.toPath())) continue                     // AUD4: a link is never followed (it could lead out of the scratch folder) and never removed here
                     if (k.isDirectory) { stack.add(k); continue }
                     if (k.lastModified() >= processStartMs) continue
                     val n = k.length()

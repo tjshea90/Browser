@@ -32,6 +32,7 @@ class BlockedChip(ctx: Context) : FrameLayout(ctx) {
         visibility = GONE
         isClickable = true
         contentDescription = "A page was blocked. Tap to open it in a new tab."
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE   // AUD4 (Muse X10): a screen reader says it once when the icon appears; sighted use is unchanged
         elevation = ctx.dpf(4f)
         bubble.setImageResource(R.drawable.ic_page_blocked)
         bubble.scaleType = ImageView.ScaleType.CENTER_INSIDE
