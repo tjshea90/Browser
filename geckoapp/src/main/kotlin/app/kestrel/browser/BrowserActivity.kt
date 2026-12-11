@@ -736,7 +736,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
     }
 
-    private var listRefreshRunning = false
+    @Volatile private var listRefreshRunning = false   // AUD4 (Muse X6): set on the worker thread, read on the main thread
     private var listRefreshTriedAt = 0L
     private var launchLooksDeferred = 0
     // AUD3: the start-up jobs of onResume as named runnables, so onStop can cancel them (a job posted when the app came to the front must not run once it was left)
@@ -2665,7 +2665,7 @@ open class BrowserActivity : Activity(), DockListener {
      * in the background and, once the file is checked, an Install button. Shown once per set of news ([app.kestrel.core.update.UpdatePlan]); never while typing or over a sheet.
      */
     private fun maybeShowUpdateNotice() {
-        if (isFinishing || isDestroyed || updateNoticeShowing || !prefs.autoUpdateCheck) return
+        if (isFinishing || isDestroyed || updateNoticeShowing || !prefs.autoUpdateCheck || !ProcessLife.uiVisible) return   // AUD4 (Muse X4): nothing of this runs, or asks to run again, while the app is away
         val st = UpdateManager.state
         // the owner pressed Update / Install in the dialog and it ran into something (no room, Android's "allow from this source", an error): the Updates sheet explains it and offers the way on
         if (updateFromDialog && (st.phase == UpdateManager.Phase.NEEDS_SPACE || st.phase == UpdateManager.Phase.NEEDS_PERMISSION || st.phase == UpdateManager.Phase.ERROR)) { updateFromDialog = false; if (!sheet.isShowing) showUpdates(); return }
@@ -2677,7 +2677,7 @@ open class BrowserActivity : Activity(), DockListener {
             else -> null
         }
         if (st.phase != UpdateManager.Phase.AVAILABLE && st.phase != UpdateManager.Phase.READY && st.phase != UpdateManager.Phase.UP_TO_DATE && st.phase != UpdateManager.Phase.IDLE) return
-        if (urlTyping || sheet.isShowing || tabGrid.visibility == View.VISIBLE || fullscreenOn) { Io.main.postDelayed({ maybeShowUpdateNotice() }, 20_000); return }
+        if (urlTyping || sheet.isShowing || tabGrid.visibility == View.VISIBLE || fullscreenOn) { Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 20_000); return }   // AUD4 (Muse X4): the NAMED runnable, so onStop can take it back (an anonymous one could not)
         val notice = app.kestrel.core.update.UpdatePlan.build(Flavor.title, UpdateManager.installedName(this), news, Flavor.engineVersion, UpdateManager.engineNewest(this), updateListsLine(), prefs.updateNoticeKey.ifEmpty { null }) ?: return
         prefs.updateNoticeKey = notice.key
         updateNoticeShowing = true
