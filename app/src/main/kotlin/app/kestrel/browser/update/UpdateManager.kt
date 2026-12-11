@@ -26,6 +26,7 @@ import app.kestrel.browser.readCapped
 import app.kestrel.core.update.DexMetadata
 import app.kestrel.core.update.Release
 import app.kestrel.core.update.ReleaseAsset
+import app.kestrel.core.update.AutoUpdate
 import app.kestrel.core.update.EngineWatch
 import app.kestrel.core.update.UpdateLogic
 import app.kestrel.core.update.UpdateOffer
@@ -191,12 +192,20 @@ object UpdateManager {
     /** True while the process must stay alive for an update: a check or an install handshake is in flight (a download is counted by the download engine). */
     fun busy(): Boolean = state.phase == Phase.CHECKING || state.phase == Phase.INSTALLING
 
-    /** Called when the app comes to the front: the once-a-day check, only if enabled, online, and nothing else is going on. */
+    /** When this process last began an automatic look (a failed look is not repeated at once, see [AutoUpdate.RETRY_GAP_MS]). */
+    @Volatile private var lastAutoTryAt = 0L
+
+    /**
+     * Called when the app comes to the front (a launch, or a return after a while): a look at GitHub's releases when the last good one is older than [AutoUpdate.RELEASE_GAP_MS] (AUD1f: it was a day), only if enabled,
+     * online, and nothing else is going on. A new release is then downloaded in the background by itself (Prefs.autoUpdateDownload, on by default since AUD1f).
+     */
     fun maybeAutoCheck(ctx: Context, enabled: Boolean, online: Boolean) {
         if (!enabled || !online) return
         val p = state.phase
         if (p == Phase.CHECKING || p == Phase.DOWNLOADING || p == Phase.INSTALLING) return
-        if (System.currentTimeMillis() - state.checkedAt < DAY_MS) return
+        val now = System.currentTimeMillis()
+        if (!AutoUpdate.due(state.checkedAt, lastAutoTryAt, now, AutoUpdate.RELEASE_GAP_MS)) return
+        lastAutoTryAt = now
         check(ctx, manual = false)
     }
 
@@ -285,6 +294,7 @@ object UpdateManager {
         val p = state.phase
         if (p == Phase.CHECKING || p == Phase.DOWNLOADING || p == Phase.INSTALLING) return
         val app = ctx.applicationContext
+        val before = state                          // AUD1f: an AUTOMATIC look that fails (hotspot asleep, GitHub busy) must not leave an error on the screen: the earlier state comes back and the next look tries again
         set(app, Phase.CHECKING)
         Thread({
             try {
@@ -312,15 +322,15 @@ object UpdateManager {
                     }
                 } else set(app, Phase.UP_TO_DATE, null, checkedAt = now)
             } catch (e: RateLimited) {
-                fail(app, "GitHub is limiting requests right now. Try again in a while.")
+                failCheck(app, manual, before, "GitHub is limiting requests right now. Try again in a while.")
             } catch (e: HttpError) {
-                fail(app, "GitHub answered ${e.code}.")
+                failCheck(app, manual, before, "GitHub answered ${e.code}.")
             } catch (e: SSLException) {
-                fail(app, "Could not verify GitHub's security certificate. This tablet's certificate list may be too old. Open the release page in the browser instead.")
+                failCheck(app, manual, before, "Could not verify GitHub's security certificate. This tablet's certificate list may be too old. Open the release page in the browser instead.")
             } catch (e: IOException) {
-                fail(app, "No connection to GitHub.")
+                failCheck(app, manual, before, "No connection to GitHub.")
             } catch (e: Exception) {
-                fail(app, "The update check failed (${e.javaClass.simpleName}).")
+                failCheck(app, manual, before, "The update check failed (${e.javaClass.simpleName}).")
             }
         }, "kestrel-update-check").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
     }
@@ -353,6 +363,13 @@ object UpdateManager {
                 else -> {}
             }
         } finally { c.disconnect() }
+    }
+
+    /** The failure of a look: shown when the person asked for it ([manual]); an automatic look goes back to what the screen said before it and only writes a Diagnostics line. */
+    private fun failCheck(ctx: Context, manual: Boolean, before: State, message: String) {
+        if (manual) { fail(ctx, message); return }
+        Health.log("update", "auto-look-failed", message.take(80))
+        set(ctx, before.phase, before.offer, before.done, before.total, before.message, before.checkedAt)
     }
 
     private fun fail(ctx: Context, message: String) {

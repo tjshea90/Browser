@@ -239,8 +239,8 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
 
         if (app.kestrel.browser.Flavor.hasPullRefresh) {
             section("App updates") {
-                toggle("Look for updates by itself", "Once a day, also when the app is closed: one tiny request", prefs.autoUpdateCheck) { prefs.autoUpdateCheck = it }
-                toggle("Download updates in the background", "Uses the download service, so it continues with the screen off; about 92 MB per release on your connection", prefs.autoUpdateDownload) { prefs.autoUpdateDownload = it }
+                toggle("Look for updates by itself", "Every time the app opens (at most every 3 hours) and once a day in the background: one tiny request", prefs.autoUpdateCheck) { prefs.autoUpdateCheck = it }
+                toggle("Download updates in the background", "On by default. The new app (it carries the Firefox engine, the ad-blocking fixes and the site fixes) is fetched by itself; you only tap Install. Uses the download service, so it continues with the screen off; about 92 MB per release", prefs.autoUpdateDownload) { prefs.autoUpdateDownload = it }
                 toggle("Install by itself when Android allows", "Android 12 and newer only; Android 10 always shows its own Install screen, so you get a notification to tap", prefs.autoUpdateInstall) { prefs.autoUpdateInstall = it }
             }
         }

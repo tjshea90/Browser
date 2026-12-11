@@ -679,7 +679,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.main.postDelayed({ maybeShowUpdateNotice() }, 2500) // news the background look found while the app was closed
         app.kestrel.browser.diag.LiveDiag.setExtraFacts { liveDiagExtraFacts() }
         app.kestrel.browser.diag.LiveDiag.onFront { liveDiagSnapshot() }  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
-        Io.main.postDelayed({ maybeRefreshLists() }, 90_000)   // well after start-up: the page the owner opened first comes first
+        Io.main.postDelayed({ maybeRefreshLists() }, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS)   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
         if (!decodersWarmed) Io.main.postDelayed({ if (!decodersWarmed) { decodersWarmed = true; Io.exec { app.kestrel.browser.web.PlayerFactory.warm() } } }, 20_000)     // ANS60d: the first film of a run does not pay for the codec list
         if (!artNoted) Io.main.postDelayed({ noteArtStatus() }, 30_000)  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
         Io.main.removeCallbacks(tidyRunnable); Io.main.postDelayed(tidyRunnable, 25_000) // AO4: old update files, stale cache, closed tabs' pictures; due about once a day and after an update
@@ -731,14 +731,23 @@ open class BrowserActivity : Activity(), DockListener {
         }
     }
 
-    private var listRefreshStarted = false
+    private var listRefreshRunning = false
+    private var listRefreshTriedAt = 0L
 
-    /** The ad-blocking lists are refreshed every day by a scheduled job; when Android has not run it (a tablet that sleeps most of the day gets its jobs deferred) the app does it itself, once, a minute and a half after it came to the front. */
+    /**
+     * The ad-blocking and site-fix lists are refreshed every day by a scheduled job (Android defers it on a tablet that sleeps most of the day). AUD1f (owner 2026-12-11: updates "automatically in the background when
+     * the app launches"): the app also looks itself, [app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS] after it came to the front, whenever the last good look is older than 3 hours (it was 30 hours) and no
+     * look of the last 30 minutes failed. Every list is a conditional request (a 304 when nothing changed), on a lowest-priority thread; a changed list is compiled and swapped in without a restart.
+     */
     private fun maybeRefreshLists() {
-        if (isFinishing || isDestroyed || listRefreshStarted || prefs.updatePolicy == 2) return
-        if (System.currentTimeMillis() - prefs.lastUpdateMs < 30L * 3600 * 1000 || NetworkMonitor.state == NetworkMonitor.State.OFFLINE) return
-        listRefreshStarted = true
-        Thread({ FilterUpdater.run(applicationContext, manual = false) }, "kestrel-lists").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
+        if (isFinishing || isDestroyed || listRefreshRunning || prefs.updatePolicy == 2) return
+        val now = System.currentTimeMillis()
+        if (!app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, now, app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS) || NetworkMonitor.state == NetworkMonitor.State.OFFLINE) return
+        listRefreshRunning = true; listRefreshTriedAt = now
+        Thread({
+            try { val r = FilterUpdater.run(applicationContext, manual = false); Health.log("update", "lists-at-launch", r.message.take(100)) }
+            finally { listRefreshRunning = false }
+        }, "kestrel-lists").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
     }
 
     override fun onPause() {
