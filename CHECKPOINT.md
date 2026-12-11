@@ -1,21 +1,22 @@
-# CHECKPOINT 6643 — read me first, then TASKS.md
+# CHECKPOINT 6644 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T21:47:18Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `9f99a55e` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T21:48:12Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `fd3869a9` (this checkpoint is the commit after it)
 
 ## Just done
-pre-ship: Courier alpha4 (phone): two fixes from the audits of Kestrel G alpha150, checked against the code first (research/AUD8_VERIFICATION_2026-12-11.md, F5 and F7). (1) The phone no longer stays awake for up to 15 minutes after a download for the tablet ends: the wake lock is released as soon as the work is done (it was counted once per 2-second tick). (2) A video download (HLS or DASH) that waits out a server outage is now retried on time and given up after the set wait, as on the tablet; before, it waited until the phone network itself changed, keeping the service awake. Also in this build: the shared engine code from Kestrel G alpha4 to alpha151 (Courier was last released 2026-11-12). NOT RUN ON THE PHONE: compiled, linted and the shared engine tests run here and on GitHub only.
+gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courier passed handoff + versionCode, its suite step hit the same Maven Central 429; courier lint + all suites ran green through the mirror. gecko run 48882576989 in progress.
 
 ## Do this next
-ship.sh gates and releases this (courier)
+dispatch android.yml app=courier full_build=true note=docs/handoff/COURIER_ALPHA4_RELEASE_NOTE.txt; wait runs 48882576989 (gecko) and the courier run; record-release both with identical notes; answer the owner
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    ?? docs/handoff/COURIER_ALPHA4_RELEASE_NOTE.txt
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
+  fd3869a9 ckpt 6643: pre-ship: Courier alpha4 (phone): two fixes from the audits of Kestrel G alp
   9f99a55e ckpt 6642: gated kestrel-g-v0.3.0-alpha151 (gecko code 252) by hand: ship.sh's own test
   07766ac6 ckpt 6641: AUD8c: all suites green locally (web 769/769, core all, app 552 with the two
   2455e7a3 ckpt 6639: AUD8d: versions bumped (geckoapp 252 / 0.3.0-alpha151, extension 1.0.252; co
@@ -25,5 +26,4 @@ ship.sh gates and releases this (courier)
   f4b5e600 ckpt 6627: AUD8 F9: LiveDiag two-phase snapshot (screen part on UI, report/settings/adv
   1f0e9ebe ckpt 6614: AUD8c: background.js A1 (no page log for incognito, redirFrom per tab and ne
   e7f87cee ckpt 6609: AUD8c: F1 (videoprobe test handle KestrelVProbe, player test with videoprobe
-  e8404b37 ckpt 6602: AUD8a/b: every claim verified against the code, verdicts in research/AUD8_VE
 ```
