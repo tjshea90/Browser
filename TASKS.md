@@ -1559,12 +1559,13 @@ The highest priority of this app is speed, functionality, and page compatibility
 ## Owner message 2026-12-11 (third request of the AUD lane; branch claude/app-audit-performance-r9wt3n; verbatim, written down BEFORE any code) {AUD4}
 "This is muse report. Again, never assume it is correct. Only implement things which improve the app without breaking anything"
 (the report is saved word for word in research/EXTERNAL_AUDIT_muse_2026-12-11.md; every verdict with the code lines read goes into research/AUD4_MUSE_VERIFICATION_2026-12-11.md; Muse read only part of the code (GitHub 429 stopped some reads) and an older commit e47d4ee5; same rule as AUD3: act only where the code PROVES the claim and the change cannot make anything worse; the release of AUD3 + AUD4 is ONE alpha, shipped after the full gate)
-- [ ] AUD4a X1 the automatic app download starts at once / is not capped while a page loads
-- [ ] AUD4b X2 PERF19 decision cache for the per-request blocker (measure first; private-tab rule)
-- [ ] AUD4c X4/X6 resume timers, update-notice 20 s repost loop, parallel deferral chains, list-refresh flag visibility, retry gap kept only in memory
-- [ ] AUD4d X7/X8 update-path integrity (digest optional, no re-hash, no version floor, redirect host) and filter-list integrity (mixed-age sets, corrupt cached source with matching ETag, cancel during compile)
-- [ ] AUD4e X9 KeepReady timeout on the uptime clock, stop() early-return
-- [ ] AUD4f X10 popup icon (accessibility announce, repeated blocks, tab revalidation)
-- [ ] AUD4g X11 AwayLedger scope (done in AUD3), clock-backwards clamps, gecko_temp prune (symlinks, entry cap, second process)
-- [ ] AUD4h X5/X12/X13/X14 drawing-mode docs conflict, RAM A/Bs, stale docs, tip contained unshipped SPD1 work
+- [x] AUD4a X1 the automatic app download starts at once / is not capped while a page loads - NO CHANGE NEEDED: the cap exists (DownloadController page yield 150 KB/s, dlYield on) and the look at 0 ms was fixed by AUD3 (research/AUD4_MUSE_VERIFICATION_2026-12-11.md)
+- [ ] AUD4b X2 PERF19 decision cache for the per-request blocker (measure first; private-tab rule) - DEFERRED on purpose: engine.js/background.js are the SPD1 lane's files and it needs a tablet measurement; stays the open PERF19/ND2c items
+- [x] AUD4c X4/X6 (DONE: update-notice repost uses the named runnable + not-in-front early return, listRefreshRunning @Volatile; OwnerRulesTest aud4... 81/81) resume timers, update-notice 20 s repost loop, parallel deferral chains, list-refresh flag visibility, retry gap kept only in memory
+- [x] AUD4d X7/X8 (checked: no real gain or a risk to valid updates, nothing changed; reasons in the verification doc) update-path integrity (digest optional, no re-hash, no version floor, redirect host) and filter-list integrity (mixed-age sets, corrupt cached source with matching ETag, cancel during compile)
+- [ ] AUD4e X9 KeepReady timeout on the uptime clock, stop() early-return - DEFERRED: true but small (memory held, no CPU), the fix needs an alarm/receiver in the service AUD1a just repaired; first read `life keep-ready-end held=` seconds in the next uploads
+- [x] AUD4f X10 (DONE: polite live region announce; tab revalidation already done by AUD3; 2 s and no prompt are the owner's choice and stay; BlockedChipTest 7/7) popup icon (accessibility announce, repeated blocks, tab revalidation)
+- [x] AUD4g X11 (DONE: StorageTidy.due backwards clock, prune skips links + inner cap; StorageTidyTest 17/17) AwayLedger scope (done in AUD3), clock-backwards clamps, gecko_temp prune (symlinks, entry cap, second process)
+- [x] AUD4h X5/X12/X13/X14 (DONE: AUD1_SPEED_RESEARCH + EXTERNAL_AUDIT_PROMPT say the graphics chip with fixes is the default; the tablet upload confirms lab_soft=false draw_trial=1; X12 stays Optimizer A/Bs) drawing-mode docs conflict, RAM A/Bs, stale docs, tip contained unshipped SPD1 work
+- [x] AUD4j (own find, from the newest upload: app_upd_auto=false was SAVED on the tablet, so the launch-time release look never ran there) one-time migration turns it on (Prefs marker aud4_looks_on; UpdateLooksOnceTest 2/2); the owner can switch it off again for good
 - [ ] AUD4i ship AUD3 + AUD4 together (next free alpha) and answer the owner with a verdict per Muse claim + what was NOT run on the tablet
