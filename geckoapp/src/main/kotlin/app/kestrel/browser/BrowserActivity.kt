@@ -744,6 +744,9 @@ open class BrowserActivity : Activity(), DockListener {
         if (isFinishing || isDestroyed || listRefreshRunning || prefs.updatePolicy == 2) return
         val now = System.currentTimeMillis()
         if (!app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, now, app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS) || NetworkMonitor.state == NetworkMonitor.State.OFFLINE) return
+        // speed comes first on a 5 Mbit hotspot: a list that changed is several MB, so the look waits (15 s at a time, at most 8 times) while the page in front is still loading
+        if (current?.loading == true && listRefreshDeferred < 8) { listRefreshDeferred++; Io.main.postDelayed({ maybeRefreshLists() }, 15_000L); return }
+        listRefreshDeferred = 0
         listRefreshRunning = true; listRefreshTriedAt = now
         Thread({
             try { val r = FilterUpdater.run(applicationContext, manual = false); Health.log("update", "lists-at-launch", r.message.take(100)) }
