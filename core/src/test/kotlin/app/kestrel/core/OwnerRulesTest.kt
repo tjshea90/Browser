@@ -1220,7 +1220,7 @@ class OwnerRulesTest {
         assertTrue("the wait is decided first, before the engine or the lists start", create.indexOf("val waitForInstall = UpdateWait.needed(this)") in 0 until create.indexOf("startEarlyThreads()"))
         assertTrue("waiting: the waiting screen, finish, nothing built", create.contains("if (UpdateWait.open(this)) { waitedForInstall = true; finish(); return }"))
         assertTrue("the waiting screen could not be shown: the browser starts as always", create.contains("startEarlyThreads()       // the waiting screen could not be shown"))
-        assertTrue("onDestroy of a screen that built nothing undoes nothing", body(act, "override fun onDestroy() {").trimStart().startsWith("if (waitedForInstall) { super.onDestroy(); return }"))
+        assertTrue("onDestroy of a screen that built nothing undoes nothing", body(act, "override fun onDestroy() {").substringAfter("override fun onDestroy() {").trimStart().startsWith("if (waitedForInstall) { super.onDestroy(); return }"))
         assertTrue("the browser's start answers the 'installed' notice", create.contains("UpdateNotifier.clearInstalled(this)"))
         val rule = source("core/src/main/kotlin/app/kestrel/core/update/InstallWait.kt")
         assertTrue("80 % (waiting for the Install tap) is not an install; 90 % is", rule.contains("const val INSTALLING = 0.85f") && rule.contains("it.committed && it.progress >= INSTALLING"))
