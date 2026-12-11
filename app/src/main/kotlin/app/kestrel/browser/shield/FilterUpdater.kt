@@ -258,7 +258,7 @@ object FilterUpdater {
         // READING THE FILE: the set read back is the one installed, exactly what every cold start loads from it. A memory failure here keeps the current lists like one in the compile.
         val tmp = File(dir, "current.kfs.tmp")
         val fs: FilterSet = try {
-            java.io.FileOutputStream(tmp).use { out -> FilterSetCodec.writeTo(built.fs!!, out); try { out.fd.sync() } catch (e: Exception) { /* the rename below is what makes it current */ } }
+            java.io.FileOutputStream(tmp).use { out -> FilterSetCodec.writeTo(built.fs!!, out) }
             built.fs = null
             FilterSetCodec.read(tmp.readBytes()) // must round-trip, or it never ships
         } catch (oom: OutOfMemoryError) {
