@@ -869,6 +869,40 @@ def self_checks(batches):
         print('  FAILED  %-26s %-16s %s' % (f, app, line))
 
 
+def compiled_at_install(batches):
+    """AOT2 (owner 2026-12-11: "every new update fully compiles the app on Android so that it runs as fast as possible"; research/AOT2_FULL_COMPILE_EVERY_UPDATE.md): every run writes
+    `start art profile-code=.. compiled=yes|no` 30 s after its start (androidx.profileinstaller's own verdict). yes = Android compiled the app with its profile, which marks every method:
+    the whole app is machine code. no = it was installed without the profile (the run is slow until Android's idle job compiles it). Each miss is shown with the build it ran
+    (the extension version of that run = the build's version code) and how long its engine took."""
+    yes = no = 0
+    misses = []
+    for b in batches:
+        ev = [e for e in (b.get('events') or []) if isinstance(e, str)]
+        for i, e in enumerate(ev):
+            if ' start art ' not in e:
+                continue
+            if 'compiled=yes' in e:
+                yes += 1
+                continue
+            if 'compiled=no' not in e:
+                continue
+            no += 1
+            back = ev[max(0, i - 400):i]
+            code = next((m.group(1) for m in (re.search(r'ext-version installed=1\.0\.(\d+)', x) for x in reversed(back)) if m), '?')
+            ready = next((x.split('start runtime ')[-1] for x in reversed(back) if 'start runtime cold' in x), '?')
+            after_update = any('tidy after an update' in x for x in back[-200:])
+            misses.append((str(b.get('app', '?')).replace('0.3.0-', ''), code, ready, after_update))
+    print('\n== COMPILED AT INSTALL (AOT2: did Android compile the whole app? `start art`, 30 s into every run) ==')
+    if not yes and not no:
+        print('  no run says it in these files')
+        return
+    print('  %d run(s) on the fully compiled app, %d NOT compiled with the profile%s' % (yes, no, '' if no else ' (as it should be)'))
+    for app, code, ready, after_update in misses[-6:]:
+        print('   build code %s (uploaded by %s): engine ready %s%s' % (code, app, ready, ', the first run after its update' if after_update else ''))
+    if no:
+        print('  -> the run before it says how the update was installed (alpha149+: `life install-start dm=...`); none = the update went without its profile file')
+
+
 def first_starts_analysis(batches):
     """ND4 (owner 2026-11-27: "The app still crashes after update"): the FIRST START after an install that ended without a crash note or an engine report, from the `Last run ended` blocks the uploads carry. Each is
     printed once with how long it ran and how long after the INSTALL time it ended; the spread against the install time (13 to 34 s in 27 of 27 updates, research/DG1_FIRST_RUN_AFTER_INSTALL.md section 4) is tighter than
@@ -1393,6 +1427,7 @@ def main(argv):
     storage_analysis(batches)
     self_checks(batches)
     kills_analysis(batches)
+    compiled_at_install(batches)
     first_starts_analysis(batches)
     heavy_by_build(batches)
     print('\n== SETTINGS TO CHANGE: tell the owner in plain words (from the tablet\'s own advisor, %s; judge the numbers before you relay them) ==' % ('every build in these files (--all-advice)' if all_advice else 'newest build only: ' + str(batches[-1].get('app', '?')) + ', older builds\' advice is retired: --all-advice shows it'))
