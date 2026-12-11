@@ -1523,3 +1523,8 @@ The highest priority of this app is speed, functionality, and page compatibility
   - [x] AUD1c DONE 2026-12-11 sleep table in the audit (nothing of ours runs while away; AwayLedger will measure the engine) .
   - [x] AUD1e DONE 2026-12-11 research/AUD1_SPEED_RESEARCH.md (new sources mapped HAVE/SKIP; candidates needing an owner A/B listed). Code change for speed: the launch-time list look waits while the front page loads (BrowserActivity.maybeRefreshLists, 15 s x 8).
   - [x] AUD1f DONE 2026-12-11 (lists look every 3 h at launch, app release look + background download default ON, Diagnostics line, quiet failures).
+
+## Owner message 2026-12-11 (second request, same session) {AUD2}
+"Give me a command i can copy and paste to Google gemini and to muse to do the same audits including everything i asked for, then make a report to send back to claude with findings. They will need to know how to access the code and repo"
+- [x] AUD2a DONE 2026-12-11 docs/EXTERNAL_AUDIT_PROMPT.md: one paste-able prompt (repo URL, branch, zip/raw/clone, access check, the owner's 5 requests verbatim, device facts, what is already done, hard rules, evidence standard, fixed report template with a paste-back list). The prompt text was also given to the owner in chat.
+- [ ] AUD2b WHEN the owner pastes back a Gemini / Muse report: treat every claim as a LEAD, verify each against the code (path:line), drop UNVERIFIED ones, write the verified ones into research/EXTERNAL_AUDIT_<model>_<date>.md and TASKS as [ ] boxes BEFORE any code; never act on an unchecked claim. Reports hold no secrets (the repo is public).
