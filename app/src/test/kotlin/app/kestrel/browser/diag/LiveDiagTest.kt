@@ -109,6 +109,24 @@ class LiveDiagTest {
 
     private fun appPrefs() = ctx.getSharedPreferences("kestrel", Context.MODE_PRIVATE)
 
+    @Test fun aClosedScreenIsLetGoButANewerScreensSuppliersStay() {   // AUD7 P1-1: LiveDiag lives as long as the process and kept the destroyed screen alive
+        LiveDiag.saveToken("github_pat_FAKE" + "A".repeat(40))
+        var oldAsked = 0; var newAsked = 0
+        val oldFacts: () -> Map<String, Long> = { mapOf("oldScreen" to 1L) }; val oldSnap: () -> String = { oldAsked++; "" }
+        LiveDiag.setExtraFacts(oldFacts); LiveDiag.onFront(oldSnap)
+        assertTrue(LiveDiag.queuedForTest())
+        LiveDiag.letGo(oldFacts, oldSnap)
+        assertFalse("the send that waited on the closed screen is cancelled", LiveDiag.queuedForTest())
+        assertFalse("the closed screen's numbers are let go", LiveDiag.facts().containsKey("oldScreen"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(130, TimeUnit.SECONDS)
+        assertEquals("the closed screen is never asked", 0, oldAsked)
+        val newFacts: () -> Map<String, Long> = { mapOf("newScreen" to 1L) }; val newSnap: () -> String = { newAsked++; "" }
+        LiveDiag.setExtraFacts(newFacts); LiveDiag.onFront(newSnap)
+        LiveDiag.letGo(oldFacts, oldSnap)   // an old screen destroyed AFTER the new one came to the front
+        assertTrue("the new screen's send still waits", LiveDiag.queuedForTest())
+        assertTrue("the new screen's numbers stay", LiveDiag.facts().containsKey("newScreen"))
+    }
+
     @Test fun offIsAsleepEveryEntryPointDoesNothingAndNothingStaysWaiting() {
         LiveDiag.saveToken("github_pat_FAKE" + "A".repeat(40))
         var asked = 0

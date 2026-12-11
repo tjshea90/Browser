@@ -586,16 +586,20 @@ open class BrowserActivity : Activity(), DockListener {
             Io.main.post {
                 Health.log("engine", "runtime-create")
                 val burst0 = SystemClock.uptimeMillis() // LAB4b: what each call of this start-up burst costs on the UI thread (the lab and the tablet show a block of about 0.9 s at start)
-                GeckoEngine.runtime(this).orientationController.delegate = object : OrientationController.OrientationDelegate { // FS1: screen.orientation.lock() from a full-screen player
+                val od = object : OrientationController.OrientationDelegate { // FS1: screen.orientation.lock() from a full-screen player
                     override fun onOrientationLock(orientation: Int): GeckoResult<AllowOrDeny>? = GeckoResult.fromValue(if (fsTurner.siteLocked(orientation)) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
                     override fun onOrientationUnlock() { fsTurner.siteUnlocked() }
                 }
+                orientationDelegate = od   // AUD7 P1-1: the runtime lives as long as the process; onDestroy takes this screen's delegate back so a closed screen is not kept alive by it
+                GeckoEngine.runtime(this).orientationController.delegate = od
                 val burst1 = SystemClock.uptimeMillis()
                 GeckoEngine.executorOrNull() // Firefox's network stack for the download manager (created here on the UI thread)
                 val burst2 = SystemClock.uptimeMillis()
                 GeckoEngine.warmUp(this)
                 val burst3 = SystemClock.uptimeMillis()
-                ShieldsBridge.install(this, ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y -> Io.main.post { onBackShown(p, kept, nt, ts, y) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, stopped -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (stopped) Health.count("back.left.stopped") } }))
+                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y -> Io.main.post { onBackShown(p, kept, nt, ts, y) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, stopped -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (stopped) Health.count("back.left.stopped") } })
+                shieldsBridge = sb   // AUD7 P1-1: onDestroy hands the extension's message port back so the closed screen is not kept alive by it
+                ShieldsBridge.install(this, sb)
                 val burst4 = SystemClock.uptimeMillis()
                 Health.log("engine", "burst", "runtime+orientation=${burst1 - burst0}ms executor=${burst2 - burst1}ms warmUp=${burst3 - burst2}ms shields-install=${burst4 - burst3}ms")
                 Health.log("engine", "runtime-ready"); StartTimeline.mark("runtime")
@@ -698,8 +702,8 @@ open class BrowserActivity : Activity(), DockListener {
         // lists and the app release) start together AutoUpdate.LISTS_DELAY_MS after the app came to the front, once the network monitor has its answer and not while the page in front is still loading
         // (see launchLooks): the release look used to start at 0 ms, with the first page.
         Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 2500) // news the background look found while the app was closed
-        app.kestrel.browser.diag.LiveDiag.setExtraFacts { liveDiagExtraFacts() }
-        app.kestrel.browser.diag.LiveDiag.onFront { liveDiagSnapshot() }  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
+        app.kestrel.browser.diag.LiveDiag.setExtraFacts(diagFacts)
+        app.kestrel.browser.diag.LiveDiag.onFront(diagSnap)  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
         Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS); Health.count("looks.armed")   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
         if (!decodersWarmed) { Io.main.removeCallbacks(decodersWarmRunnable); Io.main.postDelayed(decodersWarmRunnable, 20_000) }     // ANS60d: the first film of a run does not pay for the codec list
         if (!artNoted) { Io.main.removeCallbacks(artNoteRunnable); Io.main.postDelayed(artNoteRunnable, 30_000) }  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
@@ -1008,8 +1012,20 @@ open class BrowserActivity : Activity(), DockListener {
         if (fullscreenOn) { Io.main.removeCallbacks(rehideAfterTurn); Io.main.postDelayed(rehideAfterTurn, 150L) } // FSB1: a turn can bring the bars back on some systems
     }
 
+    // AUD7 P1-1: what this screen hands to objects that live as long as the process (taken back in onDestroy)
+    private var orientationDelegate: OrientationController.OrientationDelegate? = null
+    private var shieldsBridge: ShieldsBridge? = null
+    private val diagFacts: () -> Map<String, Long> = { liveDiagExtraFacts() }
+    private val diagSnap: () -> String = { liveDiagSnapshot() }
+
     override fun onDestroy() {
         if (waitedForInstall) { super.onDestroy(); return }      // UPD1: nothing was built
+        // AUD7 P1-1: the engine runtime, the shields extension and LiveDiag outlive this screen (they belong to the process); take back what this screen gave them, only if it is still ours
+        // (a new screen may already have put its own in place)
+        orientationDelegate?.let { od -> try { GeckoEngine.runtimeOrNull()?.orientationController?.let { oc -> if (oc.delegate === od) oc.delegate = null } } catch (e: Throwable) { /* engine gone */ } }
+        orientationDelegate = null
+        shieldsBridge?.let { ShieldsBridge.detach(it) }; shieldsBridge = null
+        app.kestrel.browser.diag.LiveDiag.letGo(diagFacts, diagSnap)
         app.kestrel.browser.web.DebugTouch.detach(this, debugTouch); debugTouch = null
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }

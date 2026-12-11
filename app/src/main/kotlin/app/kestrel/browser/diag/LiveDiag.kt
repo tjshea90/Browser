@@ -141,10 +141,19 @@ object LiveDiag {
     fun onFront(snapshotOnMain: () -> String) {
         if (!enabled || !hasToken) return
         inFront = true
+        snapshotSupplier = snapshotOnMain   // AUD7 P1-1: always the screen in front now, also when a send is already waiting
         if (sendQueued) return
-        snapshotSupplier = snapshotOnMain
         sendQueued = true
         Io.main.postDelayed(sendTask, SEND_DELAY_MS)
+    }
+
+    /**
+     * AUD7 P1-1: a screen is being destroyed. LiveDiag lives as long as the process, so it lets go of that screen's two suppliers (only if they are still that screen's: a new screen may
+     * already have handed over its own). A send that was waiting on the old screen's snapshot is cancelled; the next onFront sets it again.
+     */
+    fun letGo(facts: () -> Map<String, Long>, snap: () -> String) {
+        if (extraFacts === facts) extraFacts = null
+        if (snapshotSupplier === snap) { snapshotSupplier = null; Io.main.removeCallbacks(sendTask); sendQueued = false }
     }
 
     /** The app left the front: no check is set again from now on (one that is already queued may still run and answer). */

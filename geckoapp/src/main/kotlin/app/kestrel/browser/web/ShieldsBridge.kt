@@ -458,13 +458,26 @@ class ShieldsBridge(
 
         @Volatile private var extVersionLogged = false
 
+        // AUD7 P1-1: the extension lives as long as the process and held the LAST screen's bridge (with its activity callbacks) after that screen was destroyed.
+        @Volatile private var current: ShieldsBridge? = null
+        @Volatile private var installedExt: WebExtension? = null
+
+        /** AUD7 P1-1: the screen that installed [bridge] is being destroyed: the extension lets go of it, unless a newer screen has already put its own bridge in place. UI thread. */
+        fun detach(bridge: ShieldsBridge) {
+            if (current !== bridge) return
+            current = null
+            try { installedExt?.setMessageDelegate(null, "kestrel") } catch (e: Throwable) { Log.w(Io.TAG, "Kestrel Shields: could not let go of the message delegate", e) }
+        }
+
         /** Installs the built-in extension (idempotent) and (re)attaches [bridge]; call from every Activity instance. */
         fun install(ctx: Context, bridge: ShieldsBridge) {
             bridge.salt = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode } catch (e: Exception) { 0L }
+            current = bridge
             val controller = GeckoEngine.runtime(ctx).webExtensionController
             controller.ensureBuiltIn(ASSET_URI, EXTENSION_ID).accept(
                 { ext ->
-                    ext?.setMessageDelegate(bridge, "kestrel")
+                    if (ext != null) installedExt = ext
+                    if (current === bridge) ext?.setMessageDelegate(bridge, "kestrel")   // AUD7 P1-1: a screen that was closed while the engine answered does not take the port back
                     // PERF12: which extension code the engine really runs (a stale copy would make every new page script silently absent: the alpha95 attach test never answered); once per run
                     if (ext != null && !extVersionLogged) { extVersionLogged = true; app.kestrel.browser.diag.Health.log("shields", "ext-version", "installed=${ext.metaData.version} wanted=1.0.${bridge.salt}") }
                     // Blocking must cover private tabs too. Built-in extensions are allowed there already; asking again RELOADS the running extension (a full shutdown and start of its background page,
