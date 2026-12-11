@@ -91,7 +91,7 @@ class KeepReadyService : Service() {
         fun line(ctx: Context, choice: Int): String =
             "Keep the page ready when the app is left (KR1): " + KeepReady.words(choice) + "; held " + Health.counter("keepready.start") + " time(s) this run, ended by: returning " + Health.counter("keepready.end.returned") + ", the time " +
                 Health.counter("keepready.end.time") + ", Let go " + Health.counter("keepready.end.letgo") + ", Android (task swiped away) " + Health.counter("keepready.end.removed") + "; refused by Android " + Health.counter("keepready.refused") +
-                "; held right now: " + ProcessLife.keepReady + "; engine kills while the app was away " + Health.counter("gecko.kill.away") + " (" + Health.counter("gecko.kill.away.held") + " of them while held), in front " + Health.counter("gecko.kill.front")
+                "; asks dropped before they started (quick return or swipe-away, AUD1a) " + Health.counter("keepready.cancelled") + "; held right now: " + ProcessLife.keepReady + "; engine kills while the app was away " + Health.counter("gecko.kill.away") + " (" + Health.counter("gecko.kill.away.held") + " of them while held), in front " + Health.counter("gecko.kill.front")
     }
 
     private val handler = Handler(Looper.getMainLooper())
