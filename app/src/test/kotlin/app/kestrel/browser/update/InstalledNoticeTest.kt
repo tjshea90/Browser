@@ -42,6 +42,17 @@ class InstalledNoticeTest {
 
     private fun shown() = shadowOf(nm).getNotification(UpdateNotifier.ID_INSTALLED)
 
+    @Test fun aud8EveryNotificationOfTheAppHasItsOwnNumber() {   // AUD8 A13 (AUD7e): the update notice and the download time-limit notice were both 4712, so one replaced or cancelled the other
+        fun num(file: String, re: String) = Regex(re).find(java.io.File("../geckoapp/src/main/kotlin/app/kestrel/browser/$file").readText())!!.groupValues[1].toInt()
+        val ids = mapOf(
+            "update" to UpdateNotifier.ID, "installed" to UpdateNotifier.ID_INSTALLED,
+            "download progress" to app.kestrel.browser.download.Notifier.ID_PROGRESS, "download time limit" to app.kestrel.browser.download.Notifier.ID_TIME_LIMIT,
+            "keep-ready" to num("KeepReadyService.kt", "private const val ID = (\\d+)"), "restart" to num("optimizer/ProcessRestart.kt", "NOTE_ID = (\\d+)"),
+        )
+        assertEquals("one number each: $ids", ids.size, ids.values.toSet().size)
+        assertTrue("finished downloads use 5000 and up: $ids", ids.values.all { it < 5000 || it > 7000 })
+    }
+
     @Test fun theUpdateThisAppInstalledItselfIsAnnouncedOnceThoughBothMessengersArrive() {
         sp().edit().putLong("installing_code", 249L).commit()
         UpdateManager.announceInstalled(ctx, "installer")
