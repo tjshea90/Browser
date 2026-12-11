@@ -223,6 +223,13 @@ object FilterUpdater {
             return Result.Failed("Kept the current list; not every source could be downloaded: ${failures.joinToString("; ")}")
         }
         if (cancelled) return Result.Skipped("Cancelled")
+        // AUD6 (Muse Z8): a set the checks below refused is not compiled again from the SAME sources for REJECT_BACKOFF_MS (a whole compile is many seconds of a core on this tablet, and the retry gap is only
+        // 30 minutes): a changed list, a different set of lists or the person's "Update now" tries at once.
+        val rejected = File(srcDir, "rejected")
+        if (changed > 0 || setBefore != setNow) rejected.delete()
+        val rejectedAt = rejected.takeIf { it.isFile }?.let { runCatching { it.readText().trim().toLong() }.getOrNull() } ?: 0L
+        val sinceRejected = System.currentTimeMillis() - rejectedAt
+        if (!manual && rejectedAt > 0L && sinceRejected in 0 until REJECT_BACKOFF_MS) return Result.Failed("Kept the current lists: the same lists were refused ${sinceRejected / 60_000L} min ago; they are tried again when one of them changes")
 
         // ---- compile from the cached sources and install atomically
         val builder = FilterSetBuilder()
@@ -236,14 +243,14 @@ object FilterUpdater {
         val previous = active?.meta?.totalNetwork ?: 0
         // a deliberately different set of lists (the owner switched the extra tracker lists off) is smaller on purpose: only the absolute minimum is checked then
         val deliberate = setBefore != setNow
-        if (!sane(fs, if (deliberate) 0 else previous)) return Result.Failed("The new lists looked incomplete (${fs.meta.totalNetwork} rules); kept the current ones")
-        Canaries.problem(active, fs)?.let { return Result.Failed("The new lists were rejected ($it); kept the current ones") }
+        if (!sane(fs, if (deliberate) 0 else previous)) { markRejected(rejected); return Result.Failed("The new lists looked incomplete (${fs.meta.totalNetwork} rules); kept the current ones") }
+        Canaries.problem(active, fs)?.let { markRejected(rejected); return Result.Failed("The new lists were rejected ($it); kept the current ones") }
         val data = FilterSetCodec.write(fs)
         FilterSetCodec.read(data) // must round-trip, or it never ships
         val tmp = File(dir, "current.kfs.tmp")
         tmp.writeBytes(data)
         if (!tmp.renameTo(compiled)) { compiled.delete(); tmp.renameTo(compiled) }
-        pending.delete()
+        pending.delete(); rejected.delete()
         try { setFile.writeText(setNow) } catch (e: Exception) { /* the next run compiles again: harmless */ }
         ScriptletSummary.write(ctx, builder.report.scriptletSummary()) // RX3-Y1: what this compile did with the scriptlet lines, for Diagnostics
         Engine.swap(fs, "updated list")
@@ -293,6 +300,10 @@ object FilterUpdater {
     }
 
     /** A new set must be roughly as big as the old one: guards against a truncated or poisoned download weakening protection. */
+    /** AUD6 (Muse Z8): how long a refused set is not compiled again from unchanged sources. */
+    internal const val REJECT_BACKOFF_MS = 6L * 3600_000L
+    private fun markRejected(f: File) { try { f.writeText(System.currentTimeMillis().toString()) } catch (e: Exception) { /* the next run compiles again: harmless */ } }
+
     internal fun sane(fs: FilterSet, previousRules: Int): Boolean {
         val n = fs.meta.totalNetwork
         if (n < 20_000) return false
