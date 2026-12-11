@@ -625,6 +625,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     override fun onStart() {
         super.onStart()
+        app.kestrel.browser.diag.AwayLedger.returned()
         KeepReadyService.stop(this)                    // KR1: the app is back in front: the hold that kept the page ready is over
         Io.main.removeCallbacks(strayCheck)
         ProcessLife.uiVisible = true; DownloadController.uiVisibilityChanged()
@@ -787,6 +788,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.fast { NetworkMonitor.stop() }
         Neon.foreground(false)
         ProcessLife.uiVisible = false; DownloadController.uiVisibilityChanged()
+        app.kestrel.browser.diag.AwayLedger.left()                  // AUD1c: two counter reads now, two at the return: what the app did while it was away
         keepReadyOnLeave()
     }
 
@@ -2871,6 +2873,7 @@ open class BrowserActivity : Activity(), DockListener {
         // LD4: the numbers behind the Diagnostics screen's long text lines, as numbers: the extension's cost, the CPU, the memory of every process, the start-up marks, the slow-frame counter
         try { ShieldsBridge.stats?.let { st -> m.putAll(app.kestrel.core.livediag.ExtCost.numbers(st.listeners, st.checks, st.totalUs, st.maxUs, st.slow)); m["extLoadMs"] = st.loadMs } } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.CpuMeter.numbers()) } catch (e: Exception) { /* optional */ }
+        try { m.putAll(app.kestrel.browser.diag.AwayLedger.numbers()) } catch (e: Exception) { /* optional: AUD1c, the app's cpu and network while it was away */ }
         try { m.putAll(ScrollClocks.numbers()); m.putAll(ScrollBoost.numbers()) } catch (e: Exception) { /* optional: YL2, the clock at scroll starts and what the experiment cost */ }
         try { m.putAll(app.kestrel.browser.diag.LastRun.memoryNumbers(applicationContext)) } catch (e: Exception) { /* optional */ }
         try { m.putAll(app.kestrel.browser.diag.StartTimeline.numbers()) } catch (e: Exception) { /* optional */ }
@@ -2886,6 +2889,7 @@ open class BrowserActivity : Activity(), DockListener {
         out.add(EngineTrimGate.line(prefs))
         out.add("Decorative page clips (PERF21): " + (if (prefs.limitClips) "limited to 1 playing, on screen only, none while scrolling" else "off: the page plays them as it wants") + "; no bar on a tapped clip ${Health.counter("videoclips.deco.bar")}, parked for being too many ${Health.counter("videoclips.deco.cap")}, parked out of sight ${Health.counter("videoclips.deco.off")}, played again ${Health.counter("videoclips.deco.back")}")
         out.add(KeepReadyService.line(applicationContext, prefs.keepReady))
+        out.add(app.kestrel.browser.diag.AwayLedger.line())      // AUD1c: how much the app worked while it was away
         out.add(app.kestrel.browser.diag.ProcMem.line())
         out.add("Lazy start after a long break (PERF17b): " + (if (prefs.lazyStart) "on" else "off") + ", rule 4 h; the app was last left " + LazyStart.describe(LazyStart.awayMs(prefs.lastLeftAt, System.currentTimeMillis())) + " ago; waited at start ${Health.counter("lazy.start")}, tapped Continue ${Health.counter("lazy.wake")}")
         out.add(backLab.stats.line())
