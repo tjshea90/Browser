@@ -94,6 +94,19 @@ class PhoneBackendTest {
         throw AssertionError("timeout waiting for $what")
     }
 
+    /**
+     * FLK1 (failed on the GitHub runner in alpha79, alpha96 and alpha148, never locally): [Phone.stop] stops the phone's server and control thread, but the stream engine's own
+     * supervisor and segment threads live on in this JVM, so the "killed" phone went on downloading and writing checkpoints, staged segments and the MP4 journal into the very
+     * folder the restarted phone resumes from: two writers on one file, which a real kill (every thread of the process gone at once) never produces. The restarted phone gets
+     * the folder as it was at the kill instead: the records first, then the data, so the data is never older than what a record says (as on a real disk after a kill).
+     */
+    private fun whatAKillLeaves(dir: File): File {
+        val to = java.nio.file.Files.createTempDirectory(root.toPath(), "after-kill").toFile()
+        val files = dir.walkTopDown().filter { it.isFile }.sortedBy { if (it.name.endsWith(".json")) 0 else 1 }.toList()
+        for (f in files) try { f.copyTo(File(to, f.relativeTo(dir).path), overwrite = true) } catch (e: IOException) { /* removed by the running threads in the meantime: the kill came after that */ }
+        return to
+    }
+
     private fun slowPhone(data: ByteArray) = Phone(FakeServer(data).also { it.chunkDelayMs = 10; it.chunk = 16 * 1024 }, root, cleanups)
     private fun src(url: String = "https://files.test/pub/data.bin", name: String? = "Movie.mp4") = Source(url, "https://site.test/page", name, "video/mp4", mapOf("Referer" to "https://site.test/", "Authorization" to "secret"), 1, nameFixed = name != null)
 
@@ -422,8 +435,9 @@ class PhoneBackendTest {
         await("the phone has the job") { t.backend.view(lid)?.note?.startsWith("On your phone") == true }
         Thread.sleep(2500)                                                                      // part of the video is in, not all of it
         phone1.stop()                                                                           // the app is killed
+        val afterKill = whatAKillLeaves(phone1.dir)
         await("the tablet notices") { t.backend.view(lid)?.state == DlState.WAITING_NETWORK }
-        val phone2 = Phone(FakeServer(testBytes(10)), root, cleanups, dir = phone1.dir, cdn = pcdn)      // and starts again on the same folders
+        val phone2 = Phone(FakeServer(testBytes(10)), root, cleanups, dir = afterKill, cdn = pcdn)      // and starts again on the same folders, as the kill left them
         t.to(phone2)
         await("copied", 150_000) { t.backend.view(lid) == null && t.row()?.state == DlState.COMPLETED }
         // the same video, written without a kill, is the same MP4
