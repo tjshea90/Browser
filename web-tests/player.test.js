@@ -41,6 +41,16 @@ test('VP1: a full-screen film tells the app its state (numbers only); nothing be
   await page.context().close();
 });
 
+test('AUD8 F1: videoprobe.js (document_start, same window) does not take player.js\'s name: the full-screen controls still run', async () => {
+  const page = await open(BOX, { player: true, probe: true, cfg: { kp: true } });
+  assert.equal(await page.evaluate(() => typeof (window.KestrelVP && window.KestrelVP.active)), 'function', 'player.js ran');
+  assert.equal(await page.evaluate(() => typeof (window.KestrelVProbe && window.KestrelVProbe.seen)), 'function', 'videoprobe.js keeps its own test handle');
+  await fullscreen(page);
+  const m = await firstState(page);
+  assert.equal(m.k, 'vst');
+  await page.context().close();
+});
+
 test('VP1: the app says controls are not Kestrel\'s (guard kp false): nothing is reported and no tap is taken', async () => {
   const page = await open(BOX, { player: true, cfg: { kp: false } });
   await fullscreen(page);

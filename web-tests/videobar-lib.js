@@ -11,7 +11,7 @@ try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = requ
 
 const DIR = path.join(__dirname, '..', 'geckoapp', 'src', 'main', 'assets', 'kestrel-shields');
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
-const VFIND = read('vfind.js'), VBAR = read('videobar.js'), CONTENT = read('content.js'), TURN = read('turn.js'), PLAYER = read('player.js'), QUALITY = read('quality.js'), QMAIN = read('quality-main.js');
+const PROBE = read('videoprobe.js'), VFIND = read('vfind.js'), VBAR = read('videobar.js'), CONTENT = read('content.js'), TURN = read('turn.js'), PLAYER = read('player.js'), QUALITY = read('quality.js'), QMAIN = read('quality-main.js');
 
 let browser;
 async function launch() { browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'] }); }
@@ -76,6 +76,7 @@ async function open(body, o) {
       },
     };
   }, o.cfg || {});
+  if (o.probe) await page.addInitScript({ content: PROBE });                    // AUD8 F1: videoprobe.js runs first in every frame (document_start, manifest entry 11) and shares the window's expandos with player.js
   await page.addInitScript({ content: VFIND });
   if (o.content) await page.addInitScript({ content: CONTENT });
   await page.addInitScript({ content: VBAR });
