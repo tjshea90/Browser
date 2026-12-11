@@ -117,7 +117,7 @@ object GeckoPrefs {
             p.a11yStart = if (plan.forceOff) System.currentTimeMillis() else 0L
             a11yForceOff = plan.forceOff
             app.kestrel.browser.diag.A11yState.record(plan.forceOff, plan.gaveUp)
-        } catch (e: Throwable) { a11yForceOff = false }      // never block the engine's start
+        } catch (e: Throwable) { a11yForceOff = false; try { app.kestrel.browser.diag.Health.log("engine", "a11y-decide-failed", e.javaClass.simpleName) } catch (x: Throwable) { /* never block the engine's start */ } }      // never block the engine's start; AUD7 N14: but say so in Diagnostics
     }
 
     @Volatile private var trialGuarded = false
@@ -204,7 +204,7 @@ object GeckoPrefs {
      * screen reader). Now the warm-up leaves a file alone that differs from it only by that line; the UI thread's call (the real start) writes what this run needs, usually nothing.
      */
     @Synchronized fun writeConfig(ctx: Context, warm: Boolean = false): String { // (the config warm-up thread of GeckoEngine.prewarmConfig and the UI thread both call it)
-        val text = try { ctx.assets.open("gecko-prefs.txt").bufferedReader().use { it.readText() } } catch (e: Exception) { "" }
+        val text = try { ctx.assets.open("gecko-prefs.txt").bufferedReader().use { it.readText() } } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "prefs-asset-unreadable", e.javaClass.simpleName); "" }   // AUD7 N14: an empty config was silent
         // DEBUG builds only (the emulator's pref sweep, LAB5b): `setprop debug.kestrel.gp1 "javascript.options.parallel_marking=true"` .. gp8 (one pref per property: a system property holds 91 characters),
         // then a restart. The same grammar as gecko-prefs.txt; `name=-` removes a pref. A release build never reads a property (DebugProps.get answers null).
         val sweep = (1..8).mapNotNull { app.kestrel.browser.diag.DebugProps.get(ctx, "debug.kestrel.gp$it") }

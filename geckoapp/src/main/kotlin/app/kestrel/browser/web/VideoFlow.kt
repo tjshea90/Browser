@@ -136,6 +136,7 @@ class VideoFlow(private val a: BrowserActivity) {
         if (t.loading && tries < 6) { Io.main.postDelayed({ lookNow(t, tries + 1) }, 2_000); return }
         lookPending.remove(t.id)
         if (t.isNewTab || t.loading) return
+        if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) return   // AUD7 N9: a tab that was closed, or an app that went to the background, asks nothing over the network
         for (c in t.media.streamsToLook(LOOKS_PER_PAGE)) {       // PERF8a: a film that comes as one list per quality (pornhub: four) has all its lists read at once, so the quality choices are known
             val n = looks[t.id] ?: 0
             if (n >= LOOKS_PER_PAGE) break
@@ -189,6 +190,7 @@ class VideoFlow(private val a: BrowserActivity) {
         if (t.loading && tries < 6) { Io.main.postDelayed({ verifyNow(t, tries + 1) }, 2_000); return }
         verifyPending.remove(t.id)
         if (t.isNewTab || t.loading) return
+        if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) return   // AUD7 N9: a tab that was closed, or an app that went to the background, asks nothing over the network
         var asked = 0
         for (c in t.media.unverifiedToCheck(4)) {
             if (c.length >= 0 || !sized.add(c.key)) continue
