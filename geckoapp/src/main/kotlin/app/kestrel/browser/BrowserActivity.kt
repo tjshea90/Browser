@@ -651,6 +651,7 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStart()
         app.kestrel.browser.diag.AwayLedger.returned()
         KeepReadyService.stop(this)                    // KR1: the app is back in front: the hold that kept the page ready is over
+        holdPagePriority(false)                        // HWA1d-1: and the page process's hint with it (the service's end says so too; this one does not wait for it)
         Io.main.removeCallbacks(strayCheck)
         ProcessLife.uiVisible = true; DownloadController.uiVisibilityChanged()
         downloadPopup.attach(); downloadPopup.resumed()
@@ -866,6 +867,24 @@ open class BrowserActivity : Activity(), DockListener {
         } catch (e: Throwable) { Health.log("life", "keep-ready-refused", "leave " + e.javaClass.simpleName) }       // a hold is a courtesy: nothing in it may break leaving the app
     }
 
+    /**
+     * HWA1d-1 (research/HWA1_VERIFICATION_2026-12-11.md; Gemini C2 / Muse C6): Firefox's own rule gives a tab's process the priority `active || priorityHint`. When the app is left the tab in front is made
+     * inactive (onStop), so the engine binds the page process with BIND_WAIVE_PRIORITY and it no longer takes this process's importance: the keep-ready foreground service (KR1) protected only this process, and
+     * Android's memory killer still took the page (10 of 13 page kills came while the app was away). For exactly as long as a hold runs, the tab in front asks for PRIORITY_HIGH (the engine then binds it
+     * BIND_IMPORTANT); when the hold ends or the app returns it goes back to PRIORITY_DEFAULT. In front nothing changes: an active tab is already in the foreground class.
+     */
+    private var priorityHeld: GeckoSession? = null
+    private val keepReadyHold: (Boolean) -> Unit = { on -> holdPagePriority(on) }
+    private fun holdPagePriority(on: Boolean) {
+        try {
+            priorityHeld?.let { it.setPriorityHint(GeckoSession.PRIORITY_DEFAULT); priorityHeld = null }
+            if (!on || ProcessLife.uiVisible || isDestroyed) return
+            val s = current?.session ?: return
+            s.setPriorityHint(GeckoSession.PRIORITY_HIGH); priorityHeld = s
+            Health.count("keepready.pageHeld")
+        } catch (e: Throwable) { Health.log("life", "keep-ready-page", "refused " + e.javaClass.simpleName) }      // a hint is a courtesy: nothing in it may break leaving or coming back
+    }
+
     private var lastTouchAt = 0L
     /** ANS54e: when the person last ended a tap (a short touch that did not drag) or pressed a key that plays; 0 = not yet. A page's script can fake the gate's question, not a finger (core WebHandOver.pressWindowMs). */
     @Volatile internal var lastPressAt = 0L
@@ -1027,6 +1046,7 @@ open class BrowserActivity : Activity(), DockListener {
         orientationDelegate = null
         shieldsBridge?.let { ShieldsBridge.detach(it) }; shieldsBridge = null
         app.kestrel.browser.diag.LiveDiag.letGo(diagFacts, diagSnap)
+        if (KeepReadyService.holdListener === keepReadyHold) KeepReadyService.holdListener = null      // HWA1d-1: only if it is still this screen's
         app.kestrel.browser.web.DebugTouch.detach(this, debugTouch); debugTouch = null
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }

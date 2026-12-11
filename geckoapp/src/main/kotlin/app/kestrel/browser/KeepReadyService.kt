@@ -50,6 +50,14 @@ class KeepReadyService : Service() {
         private val main = Handler(Looper.getMainLooper())
         private var pending: Runnable? = null
 
+        /**
+         * HWA1d-1 (research/HWA1_VERIFICATION_2026-12-11.md): told on the main thread when a hold really runs (true: the service is foreground and its period is armed) and when it ends (false). The screen
+         * (BrowserActivity) sets it and takes it back when it is destroyed. Why: the engine binds its page process with BIND_WAIVE_PRIORITY once no tab is active, so the foreground service alone protects only this
+         * process; the screen gives the tab in front PRIORITY_HIGH for the time of the hold, which keeps the page process bound as important.
+         */
+        @Volatile var holdListener: ((Boolean) -> Unit)? = null
+        private fun tell(on: Boolean) { try { holdListener?.invoke(on) } catch (e: Throwable) { /* a courtesy: nothing in it may break the hold */ } }
+
         /** Called from onStop: asks for the hold [KeepReady.startDelayMs] later (at once from Android 12), and only if the app is still away and its screen still exists then. */
         fun startSoon(ctx: Context, minutes: Int) {
             cancelPending()
@@ -114,6 +122,7 @@ class KeepReadyService : Service() {
         handler.removeCallbacks(timeout); handler.postDelayed(timeout, minutes * 60_000L)
         startedAt = SystemClock.elapsedRealtime()   // AUD6 (Muse Y7): held= counts from the start of the period that is running (a second start re-arms the full period)
         Health.log("life", "keep-ready", "minutes=$minutes")
+        tell(true)                                          // HWA1d-1: the page process is held too, from now until onDestroy
         return START_NOT_STICKY                             // never brought back by Android after a kill: a hold only makes sense while the page is still in this process
     }
 
@@ -163,6 +172,7 @@ class KeepReadyService : Service() {
         ProcessLife.keepReady = false; requested = false
         Health.count("keepready.end.$why")
         Health.log("life", "keep-ready-end", "why=$why held=${(SystemClock.elapsedRealtime() - startedAt) / 1000}s")
+        tell(false)                                         // HWA1d-1: the page process goes back to the engine's own rule (waived while no tab is active)
         super.onDestroy()
         if (!ProcessLife.uiAlive) ProcessLife.maybeExit()      // nothing is on screen and nothing needs the process any more: the app is closed (a swipe, or the time ran out)
     }
