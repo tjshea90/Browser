@@ -271,9 +271,14 @@ object LastRun {
         val stalled = text.lineSequence().any { it.startsWith("ev=") && it.contains(" ui STALL ") }
         // DG1: an update replaces the app and ends the running process; the new build's install time lands just after the old run's last note
         val updated = st == "fg" && nextBuild != null && myBuild != null && nextBuild != myBuild && nextInstall > 0 && (nextInstall - last) in -UPDATE_AFTER_MS..UPDATE_BEFORE_MS && !crashed && !engine && !stalled
+        // UPD1: the run waited on the "Finishing the update" screen and never went on into the browser: Android ended it when its install was done (expected); or the person tapped "Open anyway"
+        val evLines = text.lineSequence().filter { it.startsWith("ev=") }.toList()
+        val waitedForInstall = evLines.any { it.contains(" life update-wait ") } && evLines.none { it.contains(" life update-wait-done ") }
+        val openedAnyway = evLines.any { it.contains(" life update-wait-done how=tapped") }
         val out = ArrayList<String>()
-        val abnormal = st == "fg" && !updated
+        val abnormal = st == "fg" && !updated && !waitedForInstall
         val head = when {
+            waitedForInstall -> "Last run waited on the \"Finishing the update\" screen and Android closed it when its install was done (Android's own rule for an update: expected, not a crash)."
             updated -> "Last run was ended by an UPDATE (a newer build was installed over it while it was on screen: a normal part of updating, not a crash)."
             st == "exit" -> "Last run ended on purpose (the app was closed with nothing left to do)."
             st == "bg" -> "Last run was in the background when it ended (Android takes back background apps when it needs the memory: an ordinary end, not a crash)."
@@ -295,6 +300,7 @@ object LastRun {
                 crashed -> "Cause: an uncaught Java exception (the crash note is shown below as EARLIER CRASH)."
                 rebooted -> "Cause: the whole tablet restarted after the last note (empty battery or a restart), not the app."
                 engine -> "Cause: probably the engine: it wrote crash report(s) during this run (see Engine crash reports below; a page process crash alone does not close the app, a main process one does)."
+                firstRun && ranMs < 120_000 && openedAnyway -> "Cause: \"Open Kestrel now anyway\" was tapped on the \"Finishing the update\" screen while Android was still installing; Android closed the app when the install was done (expected).$held"
                 firstRun && ranMs < 120_000 -> "Cause: NO crash note and NO engine crash report, and this was the FIRST START after an install, ended after only about $ranText: look at the install itself (the system compiling the app, the installer, the engine's first start on an app that is not compiled yet) before blaming a page or the memory.$held"
                 lowMem -> "Cause: NO crash note and NO engine crash report, and the memory was LOW at the last note: Android's memory killer ended the app (the memory line above shows who held it)."
                 else -> "Cause: NO crash note and NO engine crash report, so the process was ended from outside (a native crash that left no report, Android's memory killer, or Force stop).$held"
