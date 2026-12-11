@@ -96,8 +96,15 @@
       } catch (e) { /* never break the page */ }
       reschedule();
     }
-    function reschedule() { if (active.length || parked.length) timer = setTimeout(tick, T.tick); }
-    function soon() { if (!timer && (active.length || parked.length)) timer = setTimeout(tick, 0); } // AUD7 (P2-6): a scroll on a page with no governed clip costs nothing (tick has nothing to do then)
+    // AUD8 F3: a hidden page with nothing playing keeps no timer (every clip is parked then; visibilitychange brings the look back): it used to tick twice a second for ever in every hidden frame with a clip
+    function reschedule() { if (document.hidden && !active.length) return; if (active.length || parked.length) timer = setTimeout(tick, T.tick); }
+    // AUD7 (P2-6): a scroll on a page with no governed clip costs nothing (tick has nothing to do then). AUD8 F3: [urgent] replaces the armed 500 ms look (a scroll while a clip PLAYS holds it now, not up to
+    // half a second into the scroll; a page shown again brings its clip back now); a scroll with the clips only parked stays one look per tick
+    function soon(urgent) {
+      if (!(active.length || parked.length)) return;
+      if (timer) { if (!urgent) return; clearTimeout(timer); }
+      timer = setTimeout(tick, 0);
+    }
 
     // a decorative clip started playing (by the page, an attribute or us): it is governed
     window.addEventListener('playing', function (ev) {
@@ -106,7 +113,7 @@
       ask(function () {
         if (idx(active, v) < 0) active.push(v);
         drop(parked, v);
-        soon();
+        soon(false);
       });
     }, true);
     // the page paused it, or it is gone: ours no more (a pause WE made is not the page's)
@@ -119,15 +126,15 @@
     window.addEventListener('emptied', released, true);
     window.addEventListener('abort', released, true);
     window.addEventListener('ended', released, true);
-    try { document.addEventListener('visibilitychange', soon, false); } catch (e1) { /* optional */ }
-    try { window.addEventListener('scroll', function () { lastScroll = Date.now(); soon(); }, { passive: true, capture: true }); } catch (e2) { /* optional */ }
+    try { document.addEventListener('visibilitychange', function () { soon(true); }, false); } catch (e1) { /* optional */ }
+    try { window.addEventListener('scroll', function () { lastScroll = Date.now(); soon(active.length > 0); }, { passive: true, capture: true }); } catch (e2) { /* optional */ }
 
     // clips the page started before this script ran
     try {
       var pre = [], all = document.getElementsByTagName('video');
       for (var j = 0; j < all.length && j < 200; j++) if (!all[j].paused && deco(all[j])) pre.push(all[j]);
-      if (pre.length) ask(function () { for (var q = 0; q < pre.length; q++) if (idx(active, pre[q]) < 0) active.push(pre[q]); soon(); });
+      if (pre.length) ask(function () { for (var q = 0; q < pre.length; q++) if (idx(active, pre[q]) < 0) active.push(pre[q]); soon(false); });
     } catch (e3) { /* optional */ }
-    window.KestrelDeco = { dbg: function () { return { active: active.length, parked: parked.length, on: on }; } };   // for the tests
+    window.KestrelDeco = { dbg: function () { return { active: active.length, parked: parked.length, on: on, armed: timer ? 1 : 0 }; } };   // for the tests
   } catch (e) { /* a page must never feel this script */ }
 })();

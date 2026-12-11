@@ -44,10 +44,10 @@ async function open(body, o) {
   });
   const page = await context.newPage();
   await page.addInitScript((cfg) => {
-    window.__kstDecoCfg = { tick: 60, wait: 20000, scrollMs: 250 };
+    window.__kstDecoCfg = { tick: cfg.tick || 60, wait: 20000, scrollMs: 250 };
     window.__msgs = [];
     window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); if (m && m.k === 'guard') return Promise.resolve({ on: true, dc: cfg.dc !== false }); return Promise.resolve(undefined); } } };
-  }, { dc: o.dc });
+  }, { dc: o.dc, tick: o.tick });
   await page.goto('https://site.example/');
   await page.waitForFunction(() => [...document.querySelectorAll('video')].every((v) => v.readyState >= 3), null, { timeout: 15000 });
   if (o.playBefore) await page.evaluate(() => { document.querySelectorAll('video').forEach((v) => v.play()); });   // started by the page before the script runs
@@ -151,5 +151,30 @@ test('PERF24: while the page is scrolled no decorative clip plays; when the scro
   await page.evaluate(() => clearInterval(window.__scrollTimer));
   await until(async () => (await playing(page)).length === 1, 'one clip plays again after the scrolling stopped', 6000);
   assert.ok((await reports(page)).includes('scroll'), 'the app is told');
+  await context.close();
+});
+
+test('AUD8 F3: a scroll holds the playing clip at once, not at the next half-second look', async () => {
+  const { page, context } = await open(clips(2, 2), { tick: 4000 });
+  await until(async () => (await playing(page)).length === 1, 'one clip playing');
+  await page.waitForTimeout(300);                                                     // the next look is ~4 s away now
+  const t0 = Date.now();
+  await page.mouse.wheel(0, 40);
+  await until(async () => (await playing(page)).length === 0, 'the clip held for the scroll', 1500);
+  assert.ok(Date.now() - t0 < 1500, 'held in ' + (Date.now() - t0) + ' ms');
+  await context.close();
+});
+
+test('AUD8 F3: a hidden page keeps no timer; shown again, its clip plays again at once', async () => {
+  const { page, context } = await open(clips(2, 2), { tick: 60 });
+  await until(async () => (await playing(page)).length === 1, 'one clip playing');
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await until(async () => (await playing(page)).length === 0, 'parked while hidden');
+  await page.waitForTimeout(400);
+  const d = await page.evaluate(() => window.KestrelDeco.dbg());
+  assert.equal(d.armed, 0, 'no timer while hidden: ' + JSON.stringify(d));
+  assert.ok(d.parked >= 1, 'the clip is still parked (ours to bring back)');
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await until(async () => (await playing(page)).length === 1, 'back when shown', 1500);
   await context.close();
 });
