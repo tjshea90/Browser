@@ -684,10 +684,10 @@ open class BrowserActivity : Activity(), DockListener {
         Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 2500) // news the background look found while the app was closed
         app.kestrel.browser.diag.LiveDiag.setExtraFacts { liveDiagExtraFacts() }
         app.kestrel.browser.diag.LiveDiag.onFront { liveDiagSnapshot() }  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
-        Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS)   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
+        Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS); Health.count("looks.armed")   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
         if (!decodersWarmed) { Io.main.removeCallbacks(decodersWarmRunnable); Io.main.postDelayed(decodersWarmRunnable, 20_000) }     // ANS60d: the first film of a run does not pay for the codec list
         if (!artNoted) { Io.main.removeCallbacks(artNoteRunnable); Io.main.postDelayed(artNoteRunnable, 30_000) }  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
-        Io.main.removeCallbacks(tidyRunnable); Io.main.postDelayed(tidyRunnable, 25_000) // AO4: old update files, stale cache, closed tabs' pictures; due about once a day and after an update
+        Io.main.removeCallbacks(tidyRunnable); Io.main.postDelayed(tidyRunnable, 25_000); Health.count("tidy.armed") // AO4: old update files, stale cache, closed tabs' pictures; due about once a day and after an update
     }
 
     private var artNoted = false
@@ -755,6 +755,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (isFinishing || isDestroyed || !ProcessLife.uiVisible) return
         if (current?.loading == true && launchLooksDeferred < 8) { launchLooksDeferred++; Io.main.postDelayed(launchLooksRunnable, 15_000L); return }
         launchLooksDeferred = 0
+        Health.count("looks.ran")   // AUD6 (Muse Z2): the denominator of looks.cancelledByLeave
         // one tiny conditional request (an ETag makes "nothing new" free); NO_INTERNET is only a guess (a hotspot can fail Android's connectivity probe and still work): try
         UpdateManager.maybeAutoCheck(this, prefs.autoUpdateCheck, NetworkMonitor.state != NetworkMonitor.State.OFFLINE)
         maybeRefreshLists()
@@ -766,7 +767,7 @@ open class BrowserActivity : Activity(), DockListener {
      * look of the last 30 minutes failed. Every list is a conditional request (a 304 when nothing changed), on a lowest-priority thread; a changed list is compiled and swapped in without a restart.
      */
     private fun maybeRefreshLists() {
-        if (isFinishing || isDestroyed || listRefreshRunning || prefs.updatePolicy == 2) return
+        if (isFinishing || isDestroyed || listRefreshRunning || prefs.updatePolicy == 2 || !ProcessLife.uiVisible) return   // AUD6 (Muse X6): its own foreground check, not only its caller's
         val now = System.currentTimeMillis()
         if (!app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, now, app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS) || NetworkMonitor.state == NetworkMonitor.State.OFFLINE) return
         listRefreshRunning = true; listRefreshTriedAt = now
@@ -807,8 +808,12 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
         // AUD3 (Gemini F4a, F6a): what onResume scheduled does not run while the app is away, and the blocked-popup icon does not outlive the screen
-        if (Io.main.hasCallbacks(launchLooksRunnable)) Health.count("looks.cancelledByLeave")   // AUD5 (Muse Y2): how often a visit is shorter than the 20 s wait (evidence: do the looks ever get to run on short visits?)
-        if (Io.main.hasCallbacks(tidyRunnable)) Health.count("tidy.cancelledByLeave")
+        if (Io.main.hasCallbacks(launchLooksRunnable)) {   // AUD5 (Muse Y2): how often a visit is shorter than the 20 s wait (evidence: do the looks ever get to run on short visits?)
+            Health.count("looks.cancelledByLeave")
+            // AUD6 (Muse Z2): ".due" = the list look would really have run (most leaves fall inside the 3 h gap, where nothing was lost); compare with looks.armed / looks.ran (per process run, like every counter)
+            if (app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, System.currentTimeMillis(), app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS)) Health.count("looks.cancelledByLeave.due")
+        }
+        if (Io.main.hasCallbacks(tidyRunnable)) { Health.count("tidy.cancelledByLeave"); val c = applicationContext; Io.exec { if (app.kestrel.browser.diag.StorageTidy.due(c)) Health.count("tidy.cancelledByLeave.due") } }   // AUD6 Z2 (due asks the package manager: off the UI thread)
         for (r in arrayOf(updateNoticeRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
         if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
