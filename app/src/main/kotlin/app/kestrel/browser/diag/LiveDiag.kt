@@ -42,6 +42,9 @@ import java.util.UUID
  *    again later while the app stays in front (LD3: it was asked once, so a long session sent nothing). "Send now" is the owner's button: it does not use up the automatic day. No timer is re-armed while the app is not in front.
  *  - never an overwrite (LD3): every file is a NEW path, sent WITHOUT the `sha` of an old file (GitHub then refuses to replace one), a taken name gets the next free one, there is no delete, and one upload runs at a time.
  */
+/** AUD8 F9: called on the UI thread; returns the builder of the report text, which the send runs on its worker thread. */
+typealias Snapshot = () -> (() -> String)
+
 object LiveDiag {
     const val REPO = "tjshea90/kestrel-private"
     private const val MAX_JOURNAL = 800
@@ -330,15 +333,17 @@ object LiveDiag {
 
     private fun repoState(token: String): RepoState = try {
         val c = URL("https://api.github.com/repos/$REPO").openConnection() as HttpURLConnection
-        c.connectTimeout = 15_000; c.readTimeout = 20_000; headers(c, token)
-        val code = c.responseCode
-        val body = if (code == 200) c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else ""
-        when {
-            code == 200 && Regex("\"private\"\\s*:\\s*true").containsMatchIn(body) -> RepoState.PRIVATE
-            code == 200 -> RepoState.PUBLIC
-            code == 401 || code == 403 || code == 404 -> RepoState.NO_ACCESS
-            else -> RepoState.ERROR
-        }
+        try {
+            c.connectTimeout = 15_000; c.readTimeout = 20_000; headers(c, token)
+            val code = c.responseCode
+            val body = if (code == 200) c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else { try { c.errorStream?.close() } catch (e: Exception) { /* nothing to read */ }; "" }
+            when {
+                code == 200 && Regex("\"private\"\\s*:\\s*true").containsMatchIn(body) -> RepoState.PRIVATE
+                code == 200 -> RepoState.PUBLIC
+                code == 401 || code == 403 || code == 404 -> RepoState.NO_ACCESS
+                else -> RepoState.ERROR
+            }
+        } finally { c.disconnect() }                           // AUD8 F9: the socket is given back at once (a stale connection is not kept for the next send hours later)
     } catch (e: Exception) { RepoState.ERROR }
 
     private fun headers(c: HttpURLConnection, token: String) {
@@ -353,16 +358,18 @@ object LiveDiag {
     /** ND1d: bytes in, base64 out as BYTES and streamed with a known length: a recording of a few MB must not become three copies as Strings on a 128 MB heap (and the connection must not buffer it a fourth time). */
     private fun put(path: String, bytes: ByteArray, token: String): Int {
         val c = URL("https://api.github.com/repos/$REPO/contents/$path").openConnection() as HttpURLConnection
-        c.requestMethod = "PUT"; c.connectTimeout = 15_000; c.readTimeout = 60_000; c.doOutput = true
-        headers(c, token); c.setRequestProperty("Content-Type", "application/json")
-        val head = "{\"message\":\"diag\",\"content\":\"".toByteArray(Charsets.UTF_8)
-        val body = Base64.encode(bytes, Base64.NO_WRAP)
-        val tail = "\"}".toByteArray(Charsets.UTF_8)
-        c.setFixedLengthStreamingMode(head.size + body.size + tail.size)
-        c.outputStream.use { it.write(head); it.write(body); it.write(tail) }
-        val code = c.responseCode
-        try { (if (code in 200..299) c.inputStream else c.errorStream)?.close() } catch (e: Exception) { /* nothing to read */ }
-        return code
+        try {
+            c.requestMethod = "PUT"; c.connectTimeout = 15_000; c.readTimeout = 60_000; c.doOutput = true
+            headers(c, token); c.setRequestProperty("Content-Type", "application/json")
+            val head = "{\"message\":\"diag\",\"content\":\"".toByteArray(Charsets.UTF_8)
+            val body = Base64.encode(bytes, Base64.NO_WRAP)
+            val tail = "\"}".toByteArray(Charsets.UTF_8)
+            c.setFixedLengthStreamingMode(head.size + body.size + tail.size)
+            c.outputStream.use { it.write(head); it.write(body); it.write(tail) }
+            val code = c.responseCode
+            try { (if (code in 200..299) c.inputStream else c.errorStream)?.close() } catch (e: Exception) { /* nothing to read */ }
+            return code
+        } finally { c.disconnect() }                           // AUD8 F9
     }
 
     // ---- what is stored on the tablet
