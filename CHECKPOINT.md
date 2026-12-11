@@ -1,21 +1,22 @@
-# CHECKPOINT 6520 — read me first, then TASKS.md
+# CHECKPOINT 6526 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T06:27:06Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `de69d34d` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T06:30:12Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `5d8902bf` (this checkpoint is the commit after it)
 
 ## Just done
-AUD6: Z8 fixed (refused list set not recompiled from unchanged sources for 6 h; FilterUpdaterTest 15/15 incl new aud6 test), Z6 fixed (ReleaseCheckJob named wait, re-asks while the look is busy, cancelled in onStopJob), Z5 fixed (loader thread start failure resets started). F6 rejected (diagnostic evidence, live-list O(1) premise wrong while DOM mutates), F7 rejected (tablet uploads: scriptlet waits 0-6 per upload, ~20 ms, max 41 ms, never 250; second bkm deliberate). Z7 no change (memory only). Not yet compiled after Z5/Z6
+AUD6 verified and fixed: verdicts in research/AUD6_VERIFICATION_2026-12-11.md; OwnerRulesTest 83/83 (new aud6 + 2 source-text assertions updated to the new equivalent text), gecko compiles, web tests gate/background/cosmetichid/fakelayer/guard/assist green, FilterUpdaterTest 15/15; TASKS AUD6a-p ticked
 
 ## Do this next
-Recheck X1 pageBusy expiry (DownloadController), X10/Y5 chip detach, X13 doc sweep (CLAUDE Branches, BRIEF background network, HANDOFF GV160); compile; OwnerRulesTest aud6; write research/AUD6_VERIFICATION_2026-12-11.md; full gate; ship alpha147 code 248
+Ship: bump geckoapp versionCode 248 / versionName 0.3.0-alpha147, bash tools/sync-ext-version.sh, bash ship.sh gecko NOTE, dispatch android.yml (app gecko, full_build true), wait, record-release; answer owner with verdict per claim
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  3d4ed185 ckpt 6520: AUD6: Z8 fixed (refused list set not recompiled from unchanged sources for 6
   d4a4cae4 ckpt 6515: AUD6: JS claims F1 (gate observer: no walk on a page without video, stops wh
   86523656 ckpt 6509: AUD6 progress: verified + fixed Gemini F2 (JSON sniffer keeps Referer/Origin
   2182c645 ckpt 6501: AUD6: owner's two audits of alpha146 (Gemini r3 F1-F11, Muse audit 3 X/Y/Z) 
@@ -25,8 +26,7 @@ Recheck X1 pageBusy expiry (DownloadController), X10/Y5 chip detach, X13 doc swe
   d7dbe4b6 ckpt 6495: pre-ship: alpha146: the two follow-up audits of alpha145 checked claim by cl
   3c32c564 ckpt 6492: AUD5: both follow-up audits checked (research/AUD5_FOLLOWUP_VERIFICATION_202
   a3c63bf7 ckpt 6486: AUD5: owner's two follow-up audits (Muse + Gemini on alpha145) saved verbati
-  7207ca93 ckpt 6484: alpha145 (code 246) SHIPPED: run 48694585933 green (check, test-jvm, test-js
 ```
 
-(4 automatic checkpoint(s) since the last deliberate one — the
+(5 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)

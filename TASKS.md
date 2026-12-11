@@ -1590,20 +1590,20 @@ Owner (verbatim): "Make a prompt that i can copy and paste into Gemini to review
 
 ## Owner message 2026-12-11 (fifth request of the AUD lane; branch claude/eloquent-tesla-o4mds2; verbatim, written down BEFORE any code) {AUD6}
 "Review the attached audits. Do not assume they are correct. Review the claims and build and implement any good claims" (two reports on alpha146: Gemini review r3 (F1-F11) and Muse audit 3 (X/Y/Z ids), saved word for word in research/EXTERNAL_AUDIT_gemini_2026-12-11_r3.md and research/EXTERNAL_AUDIT_muse_2026-12-11_r3.md; verdicts with the code lines read go into research/AUD6_VERIFICATION_2026-12-11.md; same rule as AUD3-AUD5: act only where the code PROVES the claim and the change cannot make anything worse; "not run on the tablet" said plainly). This also closes GRP1b.
-- [ ] AUD6a Gemini F1: gate-main.js MutationObserver querySelectorAll('video') on every insertion, never disconnected when off
-- [ ] AUD6b Gemini F2: background.js reqHdr deleted by first onHeadersReceived before the JSON sniffer onstop reads Referer/Origin
-- [ ] AUD6c Gemini F3: judgeJump logs to=host for private tabs
-- [ ] AUD6d Gemini F4: content.js startHidCount runs twice in every frame on every page
-- [ ] AUD6e Gemini F5: guard-main.js playerAt on every tap; getComputedStyle on same-site iframes in hasSuspectFrame
-- [ ] AUD6f Gemini F6: pagetime.js cadence rAF loop 2.5 s after every load; checkKind querySelector poll
-- [ ] AUD6g Gemini F7: slBefore 250 ms main_frame wait on unchanged Shields; duplicate bkm/guard IPCs
-- [ ] AUD6h Gemini F8: prewarmConfig writes gecko-config.yaml before a11yEngineStarting (double write every cold start)
-- [ ] AUD6i Gemini F9-F11 features: per-site block third-party scripts, reader mode, paste & go
-- [ ] AUD6j Muse Z1/X4: lookScrollTimer settled capture not guarded while away, not cancelled in onStop
-- [ ] AUD6k Muse Z2/Y2: cancelledByLeave counters overcount (not-due, no denominator, in-memory)
-- [ ] AUD6l Muse Z3/X6: retry stamps apply(), jobs/manual unstamped, backwards clock, stamp on Skipped, maybeRefreshLists foreground check
-- [ ] AUD6m Muse Y7/X9: KeepReady startedAt not reset on re-start (held= overstates)
-- [ ] AUD6n Muse Z4: chip-show log suppressed while away (AUD5 claim wrong)
-- [ ] AUD6o Muse Z5/Z6/Y6: Engine.start failure leaves started=true; ReleaseCheckJob anonymous 15 s handler
-- [ ] AUD6p Muse Z7: private hosts in shields in-memory memos; Z8 compile-failure recompile backoff; X7/X8/X10/X11/X13/Y3/Y4/Y5 rechecks
+- [x] AUD6a (DONE: separate document/shadow observers, document batches skipped while no <video>, disconnect on off; gate.test.js AUD6 F1 30/30) Gemini F1: gate-main.js MutationObserver querySelectorAll('video') on every insertion, never disconnected when off
+- [x] AUD6b (DONE: xhrHdr bridge read synchronously; background.test.js AUD6 F2 fails old/passes new, 142/142) Gemini F2: background.js reqHdr deleted by first onHeadersReceived before the JSON sniffer onstop reads Referer/Origin
+- [x] AUD6c (DONE belt+braces: PrivateGuard already masked it; to=private tab; OwnerRulesTest aud6) Gemini F3: judgeJump logs to=host for private tabs
+- [x] AUD6d (DONE: idle-time looks, 15 ms when busy, CSS let go; kept on: GL1 page report needs it; cosmetichid 4/4) Gemini F4: content.js startHidCount runs twice in every frame on every page
+- [x] AUD6e (F5b DONE: fakelayer AUD6 F5b fails old/passes new; F5a REJECTED with reasons) Gemini F5: guard-main.js playerAt on every tap; getComputedStyle on same-site iframes in hasSuspectFrame
+- [x] AUD6f (NO CHANGE: diagnostic evidence; O(1) premise wrong while the DOM changes) Gemini F6: pagetime.js cadence rAF loop 2.5 s after every load; checkKind querySelector poll
+- [x] AUD6g (NO CHANGE: tablet uploads show ~20 ms waits, max 41, never 250; second bkm deliberate) Gemini F7: slBefore 250 ms main_frame wait on unchanged Shields; duplicate bkm/guard IPCs
+- [x] AUD6h (DONE differently: writeConfig(warm=true) skips a file differing only by the a11y line; Gemini fix forbidden by yl2 rule) Gemini F8: prewarmConfig writes gecko-config.yaml before a11yEngineStarting (double write every cold start)
+- [x] AUD6i (NOT BUILT: feature ideas for the owner to choose: per-site 3rd-party scripts block, reader view, paste & go) Gemini F9-F11 features: per-site block third-party scripts, reader mode, paste & go
+- [x] AUD6j (DONE: timer taken back at onPause + uiVisible guard in captureLook; scenario as written was refused by the 30 s gap) Muse Z1/X4: lookScrollTimer settled capture not guarded while away, not cancelled in onStop
+- [x] AUD6k (DONE: .due counters + armed/ran denominators) Muse Z2/Y2: cancelledByLeave counters overcount (not-due, no denominator, in-memory)
+- [x] AUD6l (DONE: maybeRefreshLists own uiVisible check; backwards-clock claim FALSE; rest no change) Muse Z3/X6: retry stamps apply(), jobs/manual unstamped, backwards clock, stamp on Skipped, maybeRefreshLists foreground check
+- [x] AUD6m (DONE: startedAt reset in onStartCommand; X9 stays deferred) Muse Y7/X9: KeepReady startedAt not reset on re-start (held= overstates)
+- [x] AUD6n (RECORD corrected in research/AUD6_VERIFICATION_2026-12-11.md; behaviour right) Muse Z4: chip-show log suppressed while away (AUD5 claim wrong)
+- [x] AUD6o (DONE: Z5 started reset on thread start failure; Z6 named wait re-asked while busy, cancelled onStopJob) Muse Z5/Z6/Y6: Engine.start failure leaves started=true; ReleaseCheckJob anonymous 15 s handler
+- [x] AUD6p (Z8 DONE: 6 h back-off for a refused set, FilterUpdaterTest 15/15; Y5 detach hide(); X13 docs fixed; Z7/X7/X8/X10/X11/Y3/Y4 no change with reasons) Muse Z7: private hosts in shields in-memory memos; Z8 compile-failure recompile backoff; X7/X8/X10/X11/X13/Y3/Y4/Y5 rechecks
 - [ ] AUD6q ship the verified fixes together (next free alpha after alpha146: alpha147 / code 248 unless another session took it) and answer the owner with a verdict per claim
