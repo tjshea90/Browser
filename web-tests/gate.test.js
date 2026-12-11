@@ -196,6 +196,30 @@ test('the script does nothing where the extension API exists (an accidental copy
   assert.equal(await page.evaluate(() => HTMLMediaElement.prototype.play === window.__play), true);
 });
 
+test('AUD6 F1: a page without a video pays no selector walk for what it adds; the first video it adds is made safe; with the rule off nothing is watched, on again it is', async () => {
+  const context = await browser.newContext();
+  await context.route('https://**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>t</title><body><div id="root"></div></body>' }));
+  const page = await context.newPage();
+  await page.addInitScript(() => { const q = Element.prototype.querySelectorAll; window.__qsa = 0; Element.prototype.querySelectorAll = function (s) { if (s === 'video') window.__qsa++; return q.apply(this, arguments); }; });
+  await page.addInitScript({ content: GATE });
+  await page.goto('https://site.example/');
+  await page.evaluate(() => { const root = document.getElementById('root'); for (let i = 0; i < 200; i++) { const d = document.createElement('div'); d.innerHTML = '<p><span>a</span><b>b</b></p>'; root.appendChild(d); } });
+  await settle(page, 200);
+  assert.equal(await page.evaluate(() => window.__qsa), 0, 'two hundred inserted blocks and no <video> in the page: not one walk');
+  await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<video id="late" preload="auto" autoplay></video>'; document.getElementById('root').appendChild(d); });
+  await settle(page, 200);
+  assert.deepEqual(await page.evaluate(() => { const v = document.getElementById('late'); return [v.getAttribute('preload'), v.hasAttribute('autoplay')]; }), ['none', false], 'the first video of the page is made safe as before');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('__kst_gate_cfg_v1', { detail: '0' })));
+  await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<video id="off" preload="auto"></video>'; document.getElementById('root').appendChild(d); });
+  await settle(page, 200);
+  assert.equal(await page.evaluate(() => document.getElementById('off').getAttribute('preload')), 'auto', 'rule off: a later video is not touched');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('__kst_gate_cfg_v1', { detail: '1' })));
+  await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<video id="on2" preload="auto"></video>'; document.getElementById('root').appendChild(d); });
+  await settle(page, 200);
+  assert.equal(await page.evaluate(() => document.getElementById('on2').getAttribute('preload')), 'none', 'on again: watched again');
+  await context.close();
+});
+
 test('a hundred media elements in one go cost little: the scan is bounded', async () => {
   const page = await open('<div id="root"></div>');
   const ms = await page.evaluate(() => { const t0 = performance.now(); const root = document.getElementById('root'); let h = ''; for (let i = 0; i < 300; i++) h += '<video preload="auto" autoplay></video>'; root.innerHTML = h; return performance.now() - t0; });
