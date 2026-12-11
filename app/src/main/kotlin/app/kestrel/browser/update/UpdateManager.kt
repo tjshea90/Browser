@@ -699,10 +699,18 @@ object UpdateManager {
                 val dropOwnCopy = sp0.plan.fitsDropping && sp0.plan.shortBy <= 0 // only enough room if our own copy goes once the installer has its own
                 // Sessions left over from earlier tries each still hold a full staged copy of the APK: give that space back first.
                 for (old in pi.mySessions) try { pi.abandonSession(old.sessionId) } catch (e: Exception) { /* already gone */ }
-                // LAB6: the start-up profile rides along so Android compiles the update while installing. Not when our own copy has to go early (a refused file could then not be retried without downloading 95 MB again): that
-                // install stays exactly what it was.
-                val dm = if (dropOwnCopy) null else ensureDm(app, offer)
+                // LAB6: the start-up profile rides along so Android compiles the update while installing. AOT2 (owner 2026-12-11: "every new update fully compiles the app"): also when our own copy
+                // has to go early for room (alpha143 went that way and its first run was not compiled: the engine took 7.4 s instead of about 1 s). The file is 4.5 KB and checked against the
+                // release's own SHA-256; if Android ever refused it there, the retry finds our copy gone and says so (download again): rare, and cheaper than an uncompiled app until the idle job.
+                val dm = ensureDm(app, offer)
                 Health.log("update", "dm", if (dm != null) "attached ${dm.name} (${dm.length()} bytes) to the install" else "no file for this install")
+                val dmWhy = when {                                                                   // AOT2: in the run's own note (a life line), so the next Diagnostics shows how the update was installed
+                    dm != null -> "attached (${dm.length()} bytes): Android compiles the whole app while installing"
+                    offer.dmName == null -> "none: the release has no profile file"
+                    !DexMetadata.mayAttach(Build.VERSION.SDK_INT, sp(app).getLong("dm_refused_at", 0L), System.currentTimeMillis()) -> "none: Android refused one less than two weeks ago"
+                    else -> "none: it could not be fetched or failed its checks"
+                }
+                Health.log("life", "install-start", "dm=$dmWhy" + if (dropOwnCopy) "; low storage: our own copy goes once the installer has its own" else "")
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(app.packageName)
                     setSize(apk.length() + (dm?.length() ?: 0L))
