@@ -14,6 +14,9 @@ class UpdateJob : JobService() {
         Thread({
             val r = FilterUpdater.run(applicationContext, manual = false)
             jobFinished(params, r is FilterUpdater.Result.Failed) // retry later (with the system's back-off) only after a failure
+            // AUD3 (Gemini F4b): a process the system started only for this job leaves again, like ReleaseCheckJob's (it keeps the filter engine and the page cache of the browser's files busy for nothing); it stays
+            // when a screen, a KeepReady hold, a download or an update still needs it (ProcessLife.exitIfIdle)
+            app.kestrel.browser.ProcessLife.maybeExit(3000)
         }, "kestrel-update").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
         return true
     }
