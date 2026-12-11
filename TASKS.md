@@ -1607,3 +1607,10 @@ Owner (verbatim): "Make a prompt that i can copy and paste into Gemini to review
 - [x] AUD6o (DONE: Z5 started reset on thread start failure; Z6 named wait re-asked while busy, cancelled onStopJob) Muse Z5/Z6/Y6: Engine.start failure leaves started=true; ReleaseCheckJob anonymous 15 s handler
 - [x] AUD6p (Z8 DONE: 6 h back-off for a refused set, FilterUpdaterTest 15/15; Y5 detach hide(); X13 docs fixed; Z7/X7/X8/X10/X11/Y3/Y4 no change with reasons) Muse Z7: private hosts in shields in-memory memos; Z8 compile-failure recompile backoff; X7/X8/X10/X11/X13/Y3/Y4/Y5 rechecks
 - [x] AUD6q ship the verified fixes together and answer the owner with a verdict per claim - SHIPPED alpha147 (code 248): android.yml run 48730954014 green (check, test-js, test-jvm, build-gecko), tag kestrel-g-v0.3.0-alpha147 = 260bf17e, Release has the signed APK + sha256 + dm, recorded in BUILDLOG.md; note in docs/handoff/ALPHA147_RELEASE_NOTE.txt
+
+## Owner message 2026-12-11 (after alpha147 shipped; branch claude/eloquent-tesla-o4mds2; verbatim, written down BEFORE any code) {UPD1}
+Owner: "Why does the app always close the first time i open it after an update"
+Same fault as ND4a (still open: alpha114's step-out-of-the-way did NOT cure it).
+- [ ] UPD1a read the tablet's own uploads since alpha114 (tools/diag_digest.py FIRST START AFTER AN INSTALL) and say why, in plain words
+- [ ] UPD1b fix what the evidence supports (cannot stop Android's own end-of-install stop; can stop the app from starting the engine while Android is still finishing its install, and bring it back cleanly), tests, research note
+- [ ] UPD1c ship it and answer the owner (what was NOT run on the tablet)
