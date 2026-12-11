@@ -1,7 +1,6 @@
 package app.kestrel.browser
 
 import android.app.Application
-import app.kestrel.browser.shield.Engine
 
 class GeckoApp : Application() {
     override fun onCreate() {
@@ -46,7 +45,9 @@ class GeckoApp : Application() {
         if (getProcessName() == packageName) app.kestrel.browser.diag.LiveDiag.init(this) // LD1: the owner's switch is read here; off = nothing is recorded
         if (getProcessName() == packageName) app.kestrel.browser.diag.StartTimeline.appCreated()
         if (getProcessName() == packageName) ProcessLife.init(this)
-        if (getProcessName() == packageName) Engine.start(this) // background thread: filter snapshot + Public Suffix List (malware list, per-site Shields)
-        if (getProcessName() == packageName) GeckoEngine.prewarmConfig(this) // LAB5: SnakeYAML (GeckoView's config reader) is loaded off the UI thread while the activity is being built
+        // SPD1b (REVIEW_2026-11-21_SPEED SP5): the filter engine (6.8 MB list, PSL, cosmetic index) and the SnakeYAML warm-up are NOT started here any more. This Application is also
+        // created for the daily ReleaseCheckJob / UpdateJob, an install result or a restarted download service, where nobody needs them: that cost 5-15 s of tablet CPU and pushed the
+        // browser's own pages out of the file cache. BrowserActivity.onCreate starts both as its first line (about 100 ms later, still before buildUi); FilterUpdater starts the engine
+        // only when it really compiles a new set.
     }
 }

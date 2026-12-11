@@ -79,6 +79,14 @@ object Engine {
         return snap?.fs ?: seedSet()
     }
 
+    /** SPD1b: a process started only for the update job has no engine loaded (GeckoApp no longer loads it): start it and wait for the active set. Never on the UI thread. */
+    fun awaitLoaded(ctx: Context, maxMs: Long): FilterSet? {
+        snap?.let { return it.fs }
+        start(ctx)
+        latch.await(maxMs, TimeUnit.MILLISECONDS)
+        return snap?.fs
+    }
+
     /** Non-blocking peek (UI thread safe): the loaded set or null while still loading. */
     fun peek(): FilterSet? = snap?.fs
 

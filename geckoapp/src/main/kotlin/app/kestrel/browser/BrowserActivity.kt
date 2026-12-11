@@ -528,6 +528,9 @@ open class BrowserActivity : Activity(), DockListener {
     // ================================================================== lifecycle
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // SPD1b (SP5): moved here from GeckoApp.onCreate so a job-only process start does not load them; before super.onCreate so both threads run while the window is built
+        Engine.start(this) // background thread: filter snapshot + Public Suffix List (malware list, per-site Shields)
+        GeckoEngine.prewarmConfig(this) // LAB5: SnakeYAML (GeckoView's config reader) is loaded off the UI thread while the activity is being built
         super.onCreate(savedInstanceState)
         if (!picksWiped) { picksWiped = true; val c0 = applicationContext; Io.exec { app.kestrel.core.prompt.PickStore.wipe(picksRoot(c0, false)); app.kestrel.core.prompt.PickStore.wipe(picksRoot(c0, true)) } }
         // RV8: an activity that is recreated while a full screen had forced an orientation must not start with it (the system keeps the request of the old record)

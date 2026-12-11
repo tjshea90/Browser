@@ -1356,4 +1356,16 @@ class OwnerRulesTest {
         val digest = source("tools/diag_digest.py")
         assertTrue("the digest A/B watches the switch", digest.contains("'google_lite'"))
     }
+
+    @Test fun spd1bTheFilterEngineIsNotLoadedForAJobOnlyProcessStart() {
+        // SPD1b (research/REVIEW_2026-11-21_SPEED.md SP5): the daily jobs start the process through GeckoApp.onCreate; loading the 6.8 MB list there cost seconds of CPU for nothing
+        val app = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoApp.kt")
+        assertFalse("GeckoApp does not load the filter engine", app.contains("Engine.start("))
+        assertFalse("GeckoApp does not warm the engine config", app.contains("prewarmConfig("))
+        val create = body(source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt"), "override fun onCreate(savedInstanceState: Bundle?)")
+        assertTrue("the browser starts the engine before super.onCreate", create.indexOf("Engine.start(this)") in 0 until create.indexOf("super.onCreate("))
+        assertTrue("the browser warms the config before super.onCreate", create.indexOf("GeckoEngine.prewarmConfig(this)") in 0 until create.indexOf("super.onCreate("))
+        val upd = source("app/src/main/kotlin/app/kestrel/browser/shield/FilterUpdater.kt")
+        assertTrue("a compile in a job-only process loads the active set first (sanity check needs its counts)", upd.contains("Engine.peek() ?: Engine.awaitLoaded(ctx,"))
+    }
 }

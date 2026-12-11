@@ -232,7 +232,7 @@ object FilterUpdater {
             return Result.Failed("Not enough memory to build the lists; kept the current ones")
         }
         val fs = builder.build()
-        val active = Engine.peek()
+        val active = Engine.peek() ?: Engine.awaitLoaded(ctx, 60_000L) // SPD1b: a job-only process loads the active set only now, when a new one was really compiled (the sanity check needs its counts)
         val previous = active?.meta?.totalNetwork ?: 0
         // a deliberately different set of lists (the owner switched the extra tracker lists off) is smaller on purpose: only the absolute minimum is checked then
         val deliberate = setBefore != setNow
