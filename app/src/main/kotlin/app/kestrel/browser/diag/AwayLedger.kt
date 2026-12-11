@@ -6,8 +6,9 @@ import android.os.SystemClock
 import app.kestrel.core.mem.AwayLedger as Ledger
 
 /**
- * AUD1c: the Android side of the sleep measurement (core [Ledger] holds the arithmetic). [left] is called from the activity's onStop, [returned] from onStart; between them the app's own CPU time
- * (this process: [Process.getElapsedCpuTime]) and the app's network bytes (every process of the app's uid, the engine's page process included: [TrafficStats]) are read twice. Two reads of a few
+ * AUD1c: the Android side of the sleep measurement (core [Ledger] holds the arithmetic). [left] is called from the activity's onStop, [returned] from onStart; between them the CPU time of the app's MAIN
+ * process ([Process.getElapsedCpuTime]; AUD3, Gemini F7: the engine's page process cannot be read on Android 10, `/proc` hides it, so its work is seen only in the network bytes) and the network bytes of every
+ * process of the app's uid, the page process included ([TrafficStats]), are read twice. Two reads of a few
  * counters: no thread, no timer, nothing runs while the app is away. Never used for a private tab's address (only numbers are kept).
  */
 object AwayLedger {
