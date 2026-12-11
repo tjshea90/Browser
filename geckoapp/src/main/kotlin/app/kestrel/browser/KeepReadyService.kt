@@ -26,12 +26,13 @@ import app.kestrel.core.mem.KeepReady
  * (Settings > Appearance > Keep the page ready when I leave), when the task is removed (swiped away, or cleared from Recents, for example by the Launcher's Back to custom launcher tidy), or by the
  * notification's "Let go" button. The notification is silent, has no status-bar icon (importance MIN), says nothing about any page and is hidden on the lock screen (not in the shade of an unlocked tablet).
  *
- * KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is
- * `stopWithTask=false`, so a removed task did NOT stop it (the system only calls onTaskRemoved, which this class does not implement) and the manifest comment that said the default was true was wrong.
- * The manifest entry now sets `android:stopWithTask="true"` on this one service: when the task is removed, Android stops it ([onDestroy] runs with why "removed"), and [onDestroy] lets the process go.
- * Proof that a service stops with its task only with that attribute: the Launcher repo's emulator section td, D1 (no attribute: the service survives a Recents clear) against D2 (attribute: it ends), with a test service.
- * Known limit: that stop comes from the system, so a task removed in the few milliseconds between startForegroundService() and the startForeground() in [onCreate] hits the Android 8 to 11 crash described at [stop];
- * the other route (implement onTaskRemoved and stop from inside, which only runs after onCreate) has no such window, but nothing here proved that it fires, so the proven manifest route was taken.
+ * KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): a removed task must end the hold.
+ * AUD1a (owner paste 2026-12-11, the crash of 2026-12-10 17:52:34, `RemoteServiceException: Context.startForegroundService() did not then call Service.startForeground()`): the first fix for KH1 was the manifest's
+ * `android:stopWithTask="true"`, which makes the SYSTEM bring the service down with its task. The tablet's own upload shows the run ending `life pause`, `life stop`, `life destroy finishing=true` within 100 ms (a swipe-away
+ * in Recents) and the hold's startForegroundService() inside that same moment: Android 8 to 11 crash an app whose service is brought down by the system while the system still waits for startForeground(), even though
+ * the service had already called it. So since this fix NOTHING stops this service from outside the app: (1) the hold is asked for [KeepReady.START_DELAY_MS] after the app was left and dropped when the app returns or is
+ * destroyed first ([startSoon], [cancelPending]); (2) `stopWithTask` is false and the service ends ITSELF in [onTaskRemoved], which only runs after onCreate went foreground; (3) the activity's onDestroy (finishing) asks
+ * [stop], which stops a service that exists and tells one that is still on its way to end itself right after it went foreground (core KeepReady.stopStep).
  */
 @SuppressLint("NotificationPermission")
 class KeepReadyService : Service() {
@@ -46,6 +47,30 @@ class KeepReadyService : Service() {
         /** A start was asked for and no stop since: a quick leave-and-return can ask for the stop before the system has created the service (then [ProcessLife.keepReady] is still false), and it must still be stopped. */
         @Volatile private var requested = false
 
+        private val main = Handler(Looper.getMainLooper())
+        private var pending: Runnable? = null
+
+        /** Called from onStop: asks for the hold [KeepReady.startDelayMs] later (at once from Android 12), and only if the app is still away and its screen still exists then. */
+        fun startSoon(ctx: Context, minutes: Int) {
+            cancelPending()
+            val delay = KeepReady.startDelayMs(Build.VERSION.SDK_INT)
+            if (delay <= 0L) { start(ctx, minutes); return }
+            val app = ctx.applicationContext
+            val r = Runnable {
+                pending = null
+                if (!ProcessLife.uiVisible && ProcessLife.uiAlive) start(app, minutes) else Health.count("keepready.cancelled")
+            }
+            pending = r
+            main.postDelayed(r, delay)
+        }
+
+        /** The ask that has not started anything yet is dropped (the app came back, or its screen was destroyed). True when there was one. Main thread. */
+        fun cancelPending(): Boolean {
+            val r = pending ?: return false
+            main.removeCallbacks(r); pending = null; Health.count("keepready.cancelled")
+            return true
+        }
+
         fun start(ctx: Context, minutes: Int) {
             try { endWhy = ""; requested = true; ctx.startForegroundService(Intent(ctx, KeepReadyService::class.java).putExtra(EXTRA_MINUTES, minutes)) }
             catch (e: Exception) { requested = false; Health.count("keepready.refused"); Health.log("life", "keep-ready-refused", e.javaClass.simpleName) }   // Android 12 and newer can refuse a start from the background: the app is then simply cached like before
@@ -55,6 +80,7 @@ class KeepReadyService : Service() {
          * crashes the app on Android 8 to 11 (`RemoteServiceException ... did not then call Service.startForeground()`, seen in the alpha111 run of 2026-11-27 07:09 after a quick leave and return): so stopService
          * goes only to a service that exists (core KeepReady.stopStep); one that is still on its way ends itself in onStartCommand, after it has gone foreground. */
         fun stop(ctx: Context, why: String = "returned") {
+            if (cancelPending()) return                       // the hold was only asked for and nothing exists yet: nothing to stop
             when (KeepReady.stopStep(requested, ProcessLife.keepReady)) {
                 KeepReady.StopStep.NOTHING -> return
                 KeepReady.StopStep.STOP_SERVICE -> { requested = false; endWhy = why; try { ctx.stopService(Intent(ctx, KeepReadyService::class.java)) } catch (e: Exception) { /* already gone */ } }
@@ -117,6 +143,14 @@ class KeepReadyService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 8, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .addAction(Notification.Action.Builder(null, "Let go", letGo).build())
             .build()
+    }
+
+    /** AUD1a: the task was swiped away (or cleared from Recents): the hold ends from INSIDE, after onCreate went foreground (the system does not stop it: `stopWithTask` is false in the manifest, see the class note). */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        endWhy = "removed"
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { /* gone */ }
+        try { stopSelf() } catch (e: Throwable) { /* gone */ }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

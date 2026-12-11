@@ -112,11 +112,12 @@
             android:foregroundServiceType="dataSync" />
 
         <!-- KR1 (research/DIAG_2026-11-27.md 2.3): no network, no wake lock; ends when the app returns, after the chosen time, or when the task is removed (swiped away, or cleared from Recents, e.g. by the Launcher's Back to custom launcher tidy).
-             KH1 (owner 2026-12-04): Android's own default for a service is stopWithTask=false, which kept this hold, and its notification, alive after the task was gone (the earlier comment here said the default was true: wrong). It is switched ON for this one service. -->
+             KH1 (owner 2026-12-04): a removed task must end the hold and its notification. AUD1a (owner 2026-12-11, the crash of 2026-12-10 17:52): stopWithTask="true" made the SYSTEM bring the service down with the task, and a swipe-away
+             a few milliseconds after startForegroundService() crashed Android 8 to 11. It is "false" now: the service ends itself in onTaskRemoved and the activity's onDestroy asks KeepReadyService.stop (see its class note). -->
         <service
             android:name=".KeepReadyService"
             android:exported="false"
-            android:stopWithTask="true"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
