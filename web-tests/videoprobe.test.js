@@ -83,7 +83,7 @@ test('VD1: a failing video inside a frame says it is a frame; without the extens
   await context.close();
   const n = await open('<video src="/x.mp4" muted></video>', { noApi: true });
   await n.page.goto('https://site.example/');
-  assert.equal(await n.page.evaluate(() => typeof window.KestrelVP), 'undefined');
+  assert.equal(await n.page.evaluate(() => typeof window.KestrelVProbe), 'undefined');
   await n.context.close();
 });
 

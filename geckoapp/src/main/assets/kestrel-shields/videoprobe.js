@@ -72,6 +72,6 @@
     var armers = ['loadstart', 'play', 'waiting', 'stalled'], clearers = ['canplay', 'canplaythrough', 'playing', 'ended', 'emptied'], q;
     for (q = 0; q < armers.length; q++) document.addEventListener(armers[q], arm, true);
     for (q = 0; q < clearers.length; q++) document.addEventListener(clearers[q], okay, true);
-    window.KestrelVP = { seen: function () { return seen.slice(); }, stalls: function () { return reported.slice(); } };      // for the tests
+    window.KestrelVProbe = { seen: function () { return seen.slice(); }, stalls: function () { return reported.slice(); } };  // for the tests. AUD8 F1: NOT KestrelVP: the content scripts of one extension share the window's expandos in a frame, and player.js (document_idle) keeps an existing KestrelVP: under that name this test handle switched Kestrel's full-screen controls off on every page
   } catch (e) { /* ignore */ }
 })();
