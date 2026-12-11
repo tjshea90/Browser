@@ -1569,3 +1569,16 @@ The highest priority of this app is speed, functionality, and page compatibility
 - [x] AUD4h X5/X12/X13/X14 (DONE: AUD1_SPEED_RESEARCH + EXTERNAL_AUDIT_PROMPT say the graphics chip with fixes is the default; the tablet upload confirms lab_soft=false draw_trial=1; X12 stays Optimizer A/Bs) drawing-mode docs conflict, RAM A/Bs, stale docs, tip contained unshipped SPD1 work
 - [x] AUD4j (own find, from the newest upload: app_upd_auto=false was SAVED on the tablet, so the launch-time release look never ran there) one-time migration turns it on (Prefs marker aud4_looks_on; UpdateLooksOnceTest 2/2); the owner can switch it off again for good
 - [x] AUD4i (SHIPPED as alpha145, code 246, CI run 48694585933 green, tag kestrel-g-v0.3.0-alpha145, recorded in BUILDLOG) ship AUD3 + AUD4 together (next free alpha) and answer the owner with a verdict per Muse claim + what was NOT run on the tablet
+
+## Owner message 2026-12-11 (fourth request of the AUD lane; branch claude/app-audit-performance-r9wt3n; verbatim, written down BEFORE any code) {AUD5}
+"Attached are follow up audits. Do not assume they are correct. Implement only the verified findings" (two reports on alpha145: Muse follow-up and Gemini follow-up, saved word for word in research/EXTERNAL_AUDIT_muse_followup_2026-12-11.md and research/EXTERNAL_AUDIT_gemini_followup_2026-12-11.md; every verdict with the code lines read goes into research/AUD5_FOLLOWUP_VERIFICATION_2026-12-11.md; same rule as AUD3/AUD4: act only where the code PROVES the claim and the change cannot make anything worse; "not run on the tablet" is said plainly)
+- [ ] AUD5a Gemini A1: Engine.start race (two threads can start two loader threads)
+- [ ] AUD5b Gemini A2 / Muse X4: anonymous one-shot timers in onCreate and elsewhere not cancelled in onStop; five timers cancelled in onStop not onPause/onDestroy
+- [ ] AUD5c Muse X1/Y1: the automatic APK download START is not re-gated after the serial check (away / screen off / fresh page load)
+- [ ] AUD5d Muse Y2/X6: short-visit starvation (visits under ~20 s never run the looks/tidy); retry timestamps only in memory; maybeRefreshLists has no foreground check; both looks at once (Y4)
+- [ ] AUD5e Muse X7/X8: mandatory sha256 for auto-download, size+verified check, version floor, https apk.url; drop ETags on compile failure, cancel before Engine.swap
+- [ ] AUD5f Muse Y5/X10: chip shown after onStop, detach leaves state, announce on target change
+- [ ] AUD5g Muse Y3: one-time update-switch migration: notice + marker in backup/restore
+- [ ] AUD5h Muse Y6/Y7/X9: ReleaseCheckJob handler vs onStopJob, ProcessLife guards, KeepReady startedAt on re-start (held= measurement), prune traversal starvation
+- [ ] AUD5i Muse X11/Y8/X13/X3: AwayLedger lastNote scope, other StorageTidy walks and symlink root, SPD1 fingerprint risk, stale BRIEF/CLAUDE/TASKS lines
+- [ ] AUD5j ship the verified fixes together (next free alpha: alpha146 / code 247 unless another session took it) and answer the owner with a verdict per claim
