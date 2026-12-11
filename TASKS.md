@@ -1630,4 +1630,4 @@ Two Kestrel reports on alpha149, saved word for word: research/EXTERNAL_AUDIT_al
 - [x] AUD7b check every N1-N14 claim (fresh audit) against the code, verdict per claim (6 agreed in full or part, 8 deferred for tablet numbers or owner decisions)
 - [x] AUD7c fix the agreed claims, with tests where the repo has a harness (P1-1 P1-2 P2-1 P2-2 P2-3 P2-4 P2-6 P3-3 N5 N6 N9-part N13 N14-part; background.test.js 145/145 locally, LiveDiagTest new test; Kotlin compiled only by CI)
 - [ ] AUD7e (found along the way, owner to decide) notification number 4712 is shared by UpdateNotifier.ID and download Notifier.ID_TIME_LIMIT
-- [ ] AUD7d ship (version bump, ship.sh gecko, workflow, record) and answer the owner with the verdict table and what was NOT run on the tablet
+- [x] AUD7d ship (version bump, ship.sh gecko, workflow, record) and answer the owner with the verdict table and what was NOT run on the tablet (kestrel-g-v0.3.0-alpha150, code 251, run 48856652905 green first try, recorded)
