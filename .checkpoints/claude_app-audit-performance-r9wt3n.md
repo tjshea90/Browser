@@ -1,21 +1,22 @@
-# CHECKPOINT 6413 — read me first, then TASKS.md
+# CHECKPOINT 6419 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T00:04:44Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `76dc5461` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T00:12:31Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `d5f8df6a` (this checkpoint is the commit after it)
 
 ## Just done
-AUD1: owner request 2026-12-11 (5 points + attached Diagnostics) written into TASKS.md as AUD1a-g
+AUD1a DONE (code+tests, not on tablet): KeepReadyService crash root cause = hold started inside the 100 ms of a Recents swipe-away + stopWithTask=true let the system stop it; now startSoon 2.5 s after leave (Android 10/11), cancelPending on return/destroy, onTaskRemoved ends itself, stopWithTask=false, activity onDestroy(finishing) stops; core KeepReadyTest + OwnerRulesTest (77) green, geckoapp compiles
 
 ## Do this next
-AUD1a: read KeepReadyService + its callers in geckoapp/BrowserActivity (crash: startForegroundService did not call startForeground, 2026-12-10 17:52Z); fix; then AUD1d popup button; then AUD1c sleep audit
+AUD1d: blocked-popup icon (bottom centre): grep popup chip in geckoapp, enlarge ~25 %, double the visible time; then AUD1c sleep audit; research file research/AUD1_AUDIT_2026-12-11.md not yet created
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
+  edb891ee ckpt 6413: AUD1: owner request 2026-12-11 (5 points + attached Diagnostics) written int
   76dc5461 ckpt 6412: alpha142 SHIPPED and recorded: run 48141129965 green, Release kestrel-g-v0.3
   9201318a ckpt 6410: alpha142 (gecko code 243, Firefox engine 162.0.20261204170453 + webcompat 16
   bebf6c88 ckpt 6409: gated kestrel-g-v0.3.0-alpha142 (gecko code 243) and pushed it: handoff self
@@ -25,5 +26,7 @@ AUD1a: read KeepReadyService + its callers in geckoapp/BrowserActivity (crash: s
   86b7d917 ckpt 4907: alpha141 SHIPPED and recorded: run 47909523330 green, Release kestrel-g-v0.3
   531b57ca ckpt 4906: alpha141 workflow DISPATCHED ONCE after the owner allowed it: run 4790952333
   f686955c ckpt 4905: alpha141 gated and pushed (code 242, 2994 tests green) but NOT released: the
-  3ffdc2f9 ckpt 4904: gated kestrel-g-v0.3.0-alpha141 (gecko code 242) and pushed it: handoff self
 ```
+
+(5 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
