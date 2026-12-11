@@ -112,6 +112,7 @@ class KeepReadyService : Service() {
         if (!promoteSafely(minutes)) return START_NOT_STICKY   // every startForegroundService() call must be answered with startForeground(), also when the service already runs
         if (!requested) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return START_NOT_STICKY }   // the person came back before the system created this service (see stop): it went foreground as Android demands, and ends now
         handler.removeCallbacks(timeout); handler.postDelayed(timeout, minutes * 60_000L)
+        startedAt = SystemClock.elapsedRealtime()   // AUD6 (Muse Y7): held= counts from the start of the period that is running (a second start re-arms the full period)
         Health.log("life", "keep-ready", "minutes=$minutes")
         return START_NOT_STICKY                             // never brought back by Android after a kill: a hold only makes sense while the page is still in this process
     }
