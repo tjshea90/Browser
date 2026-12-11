@@ -897,7 +897,10 @@ def first_starts_analysis(batches):
                 rel = None
             if not re.fullmatch(r'\d+ s', m.group(5).strip()):
                 continue                                  # a start that lived minutes and ended later (a crash, an update) is another story: only the ones that died within the first minute or two
-            seen[key] = (m.group(1).replace('0.3.0-', ''), m.group(5), rel, sess.group(0) if sess else '')
+            head = lines[i - 1] if i > 0 else ''
+            block = ' '.join(lines[i + 1:i + 6])
+            how = 'waited' if 'Finishing the update' in head else 'opened anyway' if 'Open Kestrel now anyway' in block else ''   # UPD1 (alpha148+): the app knew Android was still installing
+            seen[key] = (m.group(1).replace('0.3.0-', ''), m.group(5), rel, sess.group(0) if sess else '', how)
     print('\n== FIRST START AFTER AN INSTALL (runs that ended on screen with no crash note: ND4, research/DG1_FIRST_RUN_AFTER_INSTALL.md) ==')
     if not seen:
         print('  none in these files')
@@ -905,8 +908,12 @@ def first_starts_analysis(batches):
     rels = sorted(r[2] for r in seen.values() if r[2] is not None)
     print('  %d first start(s) that ended by themselves; seconds from the INSTALL to the end: median %.0f, shortest %.0f, longest %.0f (builds %s to %s)' % (
         len(seen), rels[len(rels) // 2] if rels else 0, rels[0] if rels else 0, rels[-1] if rels else 0, min((r[0] for r in seen.values()), key=lambda x: int(re.sub(r'\D', '', x) or 0)), max((r[0] for r in seen.values()), key=lambda x: int(re.sub(r'\D', '', x) or 0))))
-    for (b, st), (bn, ran, rel, sess) in sorted(seen.items(), key=lambda kv: kv[0][1])[-6:]:
-        print('   %-9s started %s, ran %-8s ended %s s after the install %s' % (bn, st, ran, ('%.0f' % rel) if rel is not None else '?', sess))
+    waited = sum(1 for r in seen.values() if r[4] == 'waited')
+    anyway = sum(1 for r in seen.values() if r[4] == 'opened anyway')
+    if waited or anyway:
+        print('  UPD1: %d of them waited on the "Finishing the update" screen (expected: Android closes the app when its install is done), %d were opened anyway there; the rest started the browser (builds before alpha148)' % (waited, anyway))
+    for (b, st), (bn, ran, rel, sess, how) in sorted(seen.items(), key=lambda kv: kv[0][1])[-6:]:
+        print('   %-9s started %s, ran %-8s ended %s s after the install %s%s' % (bn, st, ran, ('%.0f' % rel) if rel is not None else '?', sess, ('  [' + how + ']') if how else ''))
     if not any(r[3] for r in seen.values()):
         print('  (no run carries the `inst{...}` token yet: builds before alpha114 did not write it)')
 
