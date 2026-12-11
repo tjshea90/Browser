@@ -162,7 +162,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         model.start(true)
         controls.visibility = View.VISIBLE
         controls.update(model.view())
-        main.post(ticker)
+        main.removeCallbacks(ticker); main.post(ticker)
         say("start", "Kestrel's own player started (${if (url.contains(".m3u8", true)) "HLS" else "a file"})")
     }
 
@@ -400,7 +400,10 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         }
     }
 
-    override fun onResume() { super.onResume(); if (::turner.isInitialized) turner.resumed() }
+    override fun onResume() {
+        super.onResume(); if (::turner.isInitialized) turner.resumed()
+        if (player != null) { main.removeCallbacks(ticker); main.post(ticker) }   // AUD7 P2-1: the sampler stopped in onPause starts again (never twice)
+    }
 
     // ---------------------------------------------------------------------------------------- the end
 
@@ -409,6 +412,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         try { player?.pause() } catch (e: Throwable) { /* gone */ }
         if (::turner.isInitialized) turner.paused()
         sample()
+        main.removeCallbacks(ticker)   // AUD7 P2-1: the 1 s sampler kept waking the CPU while the paused player sat in the background
         super.onPause()
     }
 

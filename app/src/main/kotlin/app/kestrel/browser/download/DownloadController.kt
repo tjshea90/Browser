@@ -288,13 +288,24 @@ object DownloadController {
         return NetHosts.probeAllowed(target, page)
     }
 
+    // AUD7 P2-2: the network looks below (a playlist, a file's first bytes) used to wait in the ONE shared IO lane behind database work and list compiles, and a slow server held up every
+    // save behind them. They get their own lane, at the same low priority, so neither side waits on the other.
+    private val probePool = java.util.concurrent.ThreadPoolExecutor(
+        1, 1, 20, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(),
+        java.util.concurrent.ThreadFactory { r -> Thread(r, "kestrel-probe").apply { priority = Thread.NORM_PRIORITY - 2; isDaemon = true } },
+    ).also { it.allowCoreThreadTimeOut(true) }
+
+    private fun probe(block: () -> Unit) {
+        probePool.execute { try { block() } catch (t: Throwable) { android.util.Log.w(Io.TAG, "probe task failed", t) } }
+    }
+
     fun fetchTextStatus(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, onDone: (String?, Int) -> Unit) = fetchTextFinal(ctx, url, headers, kind, priv) { text, status, _ -> onDone(text, status) }
 
     /** [fetchTextStatus] that also says the address the answer really came from after redirects (RVW1 V10: relative addresses in a playlist resolve against it); null when the request got no answer. */
     fun fetchTextFinal(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, onDone: (String?, Int, String?) -> Unit) {
         init(ctx)
         if (!probeAllowed(url, headers)) { Io.ui { onDone(null, -1, null) }; return }
-        Io.exec {
+        probe {
             var text: String? = null
             var status = -1
             var finalUrl: String? = null
@@ -321,7 +332,7 @@ object DownloadController {
     fun fetchBytes(ctx: Context, url: String, from: Long, to: Long, headers: Map<String, String>, kind: Int, priv: Boolean, onTotal: ((Long) -> Unit)? = null, onStatus: ((Int) -> Unit)? = null, onDone: (ByteArray?) -> Unit) {
         init(ctx)
         if (!probeAllowed(url, headers)) { Io.ui { onStatus?.invoke(-1); onDone(null) }; return }
-        Io.exec {
+        probe {
             var data: ByteArray? = null
             var total = -1L
             var status = -1
