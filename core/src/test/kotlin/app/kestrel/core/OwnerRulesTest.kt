@@ -1212,6 +1212,38 @@ class OwnerRulesTest {
         assertTrue("the per-absence note says whose CPU it is", source("core/src/main/kotlin/app/kestrel/core/mem/AwayLedger.kt").contains("s away: main-process cpu "))
     }
 
+    @Test fun upd1TheAppOpenedWhileAndroidStillFinishesItsInstallStartsNothingAndSaysWhy() {
+        // UPD1 (owner 2026-12-11: "Why does the app always close the first time i open it after an update"; research/UPD1_CLOSE_AFTER_UPDATE.md): Android stops every process of the app when
+        // its install is done; a start inside that time must not start the engine, the lists or the tabs, must say why, and a notice says when the new version is ready
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val create = body(act, "override fun onCreate(savedInstanceState: Bundle?)")
+        assertTrue("the wait is decided first, before the engine or the lists start", create.indexOf("val waitForInstall = UpdateWait.needed(this)") in 0 until create.indexOf("startEarlyThreads()"))
+        assertTrue("waiting: the waiting screen, finish, nothing built", create.contains("if (UpdateWait.open(this)) { waitedForInstall = true; finish(); return }"))
+        assertTrue("the waiting screen could not be shown: the browser starts as always", create.contains("startEarlyThreads()       // the waiting screen could not be shown"))
+        assertTrue("onDestroy of a screen that built nothing undoes nothing", body(act, "override fun onDestroy() {").trimStart().startsWith("if (waitedForInstall) { super.onDestroy(); return }"))
+        assertTrue("the browser's start answers the 'installed' notice", create.contains("UpdateNotifier.clearInstalled(this)"))
+        val rule = source("core/src/main/kotlin/app/kestrel/core/update/InstallWait.kt")
+        assertTrue("80 % (waiting for the Install tap) is not an install; 90 % is", rule.contains("const val INSTALLING = 0.85f") && rule.contains("it.committed && it.progress >= INSTALLING"))
+        assertTrue("never for a build installed more than 5 min ago, never longer than 2 min", rule.contains("const val WINDOW_MS = 5L * 60_000L") && rule.contains("const val GIVE_UP_MS = 120_000L"))
+        val wait = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateWait.kt")
+        assertTrue("an ordinary start pays one file date, no system call", wait.contains("if (apk > 0L && now - apk > APK_AGE_MS) false"))
+        assertTrue("in doubt the browser starts", wait.contains("} catch (e: Throwable) { false }"))
+        assertTrue("never waits twice", wait.contains("if (a.intent?.getBooleanExtra(EXTRA_WAITED, false) == true) false"))
+        val screen = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateWaitActivity.kt")
+        assertTrue("the screen goes on by itself when the install is over or after two minutes", screen.contains("if (!InstallWait.keepWaiting(now, installedAt, UpdateManager.sessionStates(this), waited))"))
+        assertTrue("the screen says why in plain words", screen.contains("That is Android's own rule for every app update"))
+        val man = source("geckoapp/src/main/AndroidManifest.xml")
+        assertTrue("the waiting screen is declared, not exported", man.contains("android:name=\".update.UpdateWaitActivity\"") && man.substringAfter(".update.UpdateWaitActivity").substringBefore("/>").contains("android:exported=\"false\""))
+        assertTrue("Android's own 'replaced' word reaches the second messenger", man.contains("android:name=\".update.UpdatedReceiver\"") && man.contains("android.intent.action.MY_PACKAGE_REPLACED"))
+        assertTrue("the installer's success posts the notice", source("app/src/main/kotlin/app/kestrel/browser/update/InstallResultReceiver.kt").contains("UpdateManager.announceInstalled(ctx, \"installer\")"))
+        val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
+        val ann = body(um, "fun announceInstalled(ctx: Context, how: String) {")
+        assertTrue("once per build, only for an update this app installed itself", ann.contains("s.getLong(\"installing_code\", -1L) != code || s.getLong(\"announced_code\", -1L) == code"))
+        assertTrue("no notice while a screen of the app is open", ann.contains("if (screen) return"))
+        assertTrue("the install records which build it installs, before the commit", body(um, "fun install(ctx: Context) {").let { it.indexOf("putLong(\"installing_code\", offer.versionCode)") in 0 until it.indexOf("session.commit(") })
+        assertTrue("the next report calls a waited run expected", source("app/src/main/kotlin/app/kestrel/browser/diag/LastRun.kt").contains("waitedForInstall -> \"Last run waited on the"))
+    }
+
     @Test fun aud6TheAlpha146AuditsProvenPartsPrivateJumpLineOneConfigWriteNoLookWhileAwayHonestCountersAndQuietRetries() {
         // the two reports on alpha146 (research/AUD6_VERIFICATION_2026-12-11.md): Gemini r3 F3 / F8, Muse Z1 / Y7 / Z2 / X6 / Z5 / Z6 / Z8 / Y5 (the JS fixes F1 / F2 / F4 / F5b have their own web tests)
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
@@ -1440,9 +1472,11 @@ class OwnerRulesTest {
         val app = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoApp.kt")
         assertFalse("GeckoApp does not load the filter engine", app.contains("Engine.start("))
         assertFalse("GeckoApp does not warm the engine config", app.contains("prewarmConfig("))
-        val create = body(source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt"), "override fun onCreate(savedInstanceState: Bundle?)")
-        assertTrue("the browser starts the engine before super.onCreate", create.indexOf("Engine.start(this)") in 0 until create.indexOf("super.onCreate("))
-        assertTrue("the browser warms the config before super.onCreate", create.indexOf("GeckoEngine.prewarmConfig(this)") in 0 until create.indexOf("super.onCreate("))
+        val actSrc = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val create = body(actSrc, "override fun onCreate(savedInstanceState: Bundle?)")
+        val early = body(actSrc, "private fun startEarlyThreads() {")      // UPD1 moved the two calls into one helper (the "Finishing the update" wait starts neither)
+        assertTrue("the browser starts the engine and warms the config", early.contains("Engine.start(this)") && early.contains("GeckoEngine.prewarmConfig(this)"))
+        assertTrue("... before super.onCreate on every ordinary start", create.indexOf("if (!waitForInstall) startEarlyThreads()") in 0 until create.indexOf("super.onCreate("))
         val upd = source("app/src/main/kotlin/app/kestrel/browser/shield/FilterUpdater.kt")
         assertTrue("a compile in a job-only process loads the active set first (sanity check needs its counts)", upd.contains("Engine.peek() ?: Engine.awaitLoaded(ctx,"))
     }
