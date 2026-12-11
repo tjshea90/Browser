@@ -1646,3 +1646,11 @@ Two reports on alpha150 (73fe0ead), saved word for word: research/EXTERNAL_AUDIT
 "For the kestrel environment, add a setup script which adds a mirror to maven central and uses it by default because maven central constantly gives errors"
 - [x] ENV1a the Kestrel environment's setup script also installs a Gradle init script (~/.gradle/init.d) that puts Google's Maven Central mirror first for every Gradle build, tested in this session (a gradle run that hit 429 passes without --init-script) - DONE: saved on the environment (owner approved); run here from the checkouts folder: a forced re-download of core's test libraries sent 0 requests to repo.maven.apache.org (276 to the mirror), and :app:testDebugUnitTest (the task that failed twice with 429) passes with no extra flag (InstalledNoticeTest 5/5)
 - [x] ENV1b CLAUDE.md environment notes updated; answer the owner
+
+## Owner message 2026-12-11 (after alpha151; relayed by the main chat, new branch claude/aud9-alpha151-audits; verbatim, written down BEFORE any code) {AUD9}
+"Start a worker to review these attached audits. Do not assume they are correct. Implement and release an updated build with all claims you confirm"
+Two reports on alpha151 (13ed18f0), saved word for word: research/EXTERNAL_AUDIT_alpha151_R3_2026-12-11.md (R3-01..R3-13) and research/EXTERNAL_AUDIT_muse_alpha151_2026-12-11.md (C1-C7 + residual A1/A2/A6/A9/A11 rows). Verdicts with the code read: research/AUD9_VERIFICATION_2026-12-11.md (the resume file for this job). Same rule as AUD3-AUD8: act only where the code proves the claim and the change cannot make anything worse; tablet A/B items are deferred, not guessed.
+- [ ] AUD9a check every R3-01..R3-13 claim against the code, verdict per claim
+- [ ] AUD9b check every C1-C7 claim and the residual rows against the code
+- [ ] AUD9c fix the agreed claims, with tests where the repo has a harness (this session has NO Android SDK: dl.google.com and maven.mozilla.org are refused; web tests run here, Kotlin compiles and JVM/Robolectric suites run on GitHub)
+- [ ] AUD9d ship (geckoapp + courier version bump if Courier changes, ship.sh, workflow, record) and answer the owner with the verdict counts and what was NOT run on the tablet or phone
