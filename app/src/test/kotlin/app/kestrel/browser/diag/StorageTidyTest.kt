@@ -78,6 +78,31 @@ class StorageTidyTest {
         assertEquals(0L, StorageTidy.pruneEngineFiles(ctx))
     }
 
+    // ---------------------------------------------------------------- AUD1b: the engine's scratch folder (cache/gecko_temp, 561 MB on the owner's tablet)
+
+    @Test fun scratchFilesOfEarlierRunsGoAndTheOnesTheNewEngineMadeStay() {
+        val tmp = File(ctx.cacheDir, StorageTidy.TEMP_DIR)
+        plant(tmp, "secret-site-name.part", 5000, 3)
+        plant(tmp, "plain", 700, 1)
+        plant(File(tmp, "sub"), "deeper.tmp", 300, 2)
+        val made = plant(tmp, "made-by-this-run", 900, 0)
+        val start = System.currentTimeMillis() - 60_000
+        made.setLastModified(System.currentTimeMillis() - 1000)      // written after the process began
+        val said = StringBuilder()
+        assertEquals(5000L + 700 + 300, StorageTidy.pruneEngineTemp(ctx, start, said))
+        assertTrue("what this run made is the running engine's", made.isFile)
+        assertTrue("folders stay", File(tmp, "sub").isDirectory)
+        assertTrue("it counts what it took", said.toString().startsWith("3 old scratch file(s)"))
+        assertFalse("a name from that folder could be a download or a private tab: never written down", said.contains("secret"))
+        assertTrue("the endings are", said.contains(".part") && said.contains(".tmp"))
+    }
+
+    @Test fun noScratchFolderIsNotAnError() {
+        assertEquals(0L, StorageTidy.pruneEngineTemp(ctx, System.currentTimeMillis()))
+        File(ctx.cacheDir, StorageTidy.TEMP_DIR).mkdirs()
+        assertEquals(0L, StorageTidy.pruneEngineTemp(ctx, System.currentTimeMillis()))
+    }
+
     // ---------------------------------------------------------------- the update folder
 
     private fun updates() = File(ctx.filesDir, "updates")
