@@ -193,6 +193,26 @@ test('RX3-Y2: the site\'s navigation to another video replaces the player: the n
   await page.waitForFunction(() => window.__ended === 1, null, { timeout: 5000 });
 });
 
+test('AUD9 R3-13: a replaced player loses the skipper\'s durationchange listener', async () => {
+  const page = await open({ noScript: true });
+  await page.evaluate(() => {                                   // count what is added to and taken from the first player element before the skipper runs
+    const p = document.getElementById('movie_player'); window.__dc = 0;
+    const add = p.addEventListener.bind(p), rem = p.removeEventListener.bind(p);
+    p.addEventListener = (t, f, c) => { if (t === 'durationchange') window.__dc++; return add(t, f, c); };
+    p.removeEventListener = (t, f, c) => { if (t === 'durationchange') window.__dc--; return rem(t, f, c); };
+  });
+  await page.addScriptTag({ content: YT });
+  await settle(300);
+  assert.equal(await page.evaluate(() => window.__dc), 1, 'the first player is watched');
+  await page.evaluate(() => {
+    const old = document.getElementById('movie_player'); const n = old.cloneNode(true); n.id = 'movie_player';
+    old.replaceWith(n);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  });
+  await settle(2200);
+  assert.equal(await page.evaluate(() => window.__dc), 0, 'the replaced player has no listener of ours left');
+});
+
 test('RX3-Y2: the counters are sent as numbers, at most once in a few seconds, never with an address', async () => {
   const page = await open();
   for (let i = 0; i < 2; i++) { await page.evaluate(() => { window.__ended = 0; window.__startAd(); }); await page.waitForFunction(() => window.__ended === 1, null, { timeout: 4000 }); await settle(150); }

@@ -727,7 +727,7 @@ function onRequest(d) {
     if (!d.incognito) { newLog(d.tabId, d.url); reportLater(d.tabId); } // the page report starts here (4 s after the last news it goes to the app). AUD8 (A1): never for a private tab (the app's own check only knows the host)
     else { pageLog.delete(d.tabId); var rtI = reportTimers.get(d.tabId); if (rtI !== undefined) { clearTimeout(rtI); reportTimers.delete(d.tabId); } }
     var h = pageHost(d.url);
-    if (h) { cfgMode.delete(h); cfgAt.delete(h); cssCache.delete('t|' + h); procCache.delete(h); freshHost(h); askCfg(h); } // a Shields switch may have changed: ask again. Not awaited - the answer beats the document's first bytes over a hotspot
+    if (h) { cfgMode.delete(h); cfgAt.delete(h); cssCache.delete('t|' + h); cssCache.delete('f|' + h); procCache.delete(h); freshHost(h); askCfg(h); } // a Shields switch may have changed: ask again. Not awaited - the answer beats the document's first bytes over a hotspot
     var sw = h ? slBefore(h) : null; // AW1b+: the site's scriptlet calls are registered before its document starts (a site that already has them waits for the app's answer, see slBefore)
     return sw ? sw.then(function () { return {}; }) : {};
   }
@@ -762,7 +762,7 @@ function noteGeneration(g) { g = g > 0 ? g : 0; if (g !== cssGen) { cssGen = g; 
 // fresh starts, and an answer is cached only if neither that count nor the generation moved while it was asked. A fresh start also lets go of the question on its way, so new frames ask afresh.
 var hostEpoch = new Map();
 function epochOf(h) { return hostEpoch.get(h) || 0; }
-function freshHost(h) { var e = epochOf(h) + 1; hostEpoch.delete(h); hostEpoch.set(h, e); trimMap(hostEpoch, 300); cssWait.delete('t|' + h); procWait.delete(h); }
+function freshHost(h) { var e = epochOf(h) + 1; hostEpoch.delete(h); hostEpoch.set(h, e); trimMap(hostEpoch, 300); cssWait.delete('t|' + h); cssWait.delete('f|' + h); procWait.delete(h); } // AUD9 R3-12: the frame-level answer of the host too (an iframe of the same site after a Shields switch)
 onMsg(function (m) {
   if (!m || m.k !== 'css' || !m.h) return undefined;
   var key = (m.top ? 't|' : 'f|') + m.h; // the top document and an iframe of the same host get different CSS

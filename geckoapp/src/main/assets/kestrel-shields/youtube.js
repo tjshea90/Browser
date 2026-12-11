@@ -50,6 +50,7 @@
         if (obs) obs.disconnect();
         if (adsObs) { adsObs.disconnect(); adsEl = null; }
         if (active) finish(false);
+        if (player) { try { player.removeEventListener('durationchange', filmLength, true); } catch (e) { /* ignore */ } } // AUD9 R3-13: the replaced player lets go of our listener (and of the page's old element)
         player = p; givenUp = false;
         obs = new MutationObserver(check);
         obs.observe(p, { attributes: true, attributeFilter: ['class'] });

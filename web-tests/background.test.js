@@ -2349,6 +2349,18 @@ test('AUD8 A4: a css answer that was on its way when the site loaded again (a Sh
   assert.equal(h.of('css').length, 2);
 });
 
+test('AUD9 R3-12: a reload of the site (a Shields switch) also forgets the frame-level css of that host', async () => {
+  const gen = { v: 1 };
+  let n = 0;
+  const h = harness(cssApp(gen, { css: (m) => { n++; return n === 1 ? '.old{display:none!important}' : '.new{display:none!important}'; } }));
+  h.mainFrame(PAGE); await until(() => h.of('cfg').length > 0, 'cfg'); await tick(10);
+  assert.equal(await h.message({ k: 'css', h: 'example.com', top: false }), '.old{display:none!important}');
+  assert.equal(await h.message({ k: 'css', h: 'example.com', top: false }), '.old{display:none!important}', 'cached while nothing changed');
+  h.mainFrame(PAGE); await tick(10);                                                      // the page loads again
+  assert.equal(await h.message({ k: 'css', h: 'example.com', top: false }), '.new{display:none!important}', 'an iframe of the site asks afresh');
+  assert.equal(h.of('css').length, 2);
+});
+
 test('AUD8 A4: procedural rules on their way while the lists changed are not cached', async () => {
   const gen = { v: 1 };
   let hold = null, n = 0;
