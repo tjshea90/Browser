@@ -32,7 +32,7 @@ class InstallWaitTest {
 
     @Test fun theWaitingScreenGoesOnWhenTheInstallIsDoneOrAfterTwoMinutes() {
         assertTrue(InstallWait.keepWaiting(installAt + 20_000, installAt, listOf(s(true, 0.9f)), 11_000))
-        assertFalse(InstallWait.keepWaiting(installAt + 20_000, installAt, emptyList(), 11_000), "the session ended and Android did not stop the app: open the browser")
-        assertFalse(InstallWait.keepWaiting(installAt + 140_000, installAt, listOf(s(true, 0.9f)), InstallWait.GIVE_UP_MS), "never longer than two minutes")
+        assertFalse("the session ended and Android did not stop the app: open the browser", InstallWait.keepWaiting(installAt + 20_000, installAt, emptyList(), 11_000))
+        assertFalse("never longer than two minutes", InstallWait.keepWaiting(installAt + 140_000, installAt, listOf(s(true, 0.9f)), InstallWait.GIVE_UP_MS))
     }
 }
