@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 object Engine {
     private const val WAIT_MS = 1500L
     private val latch = CountDownLatch(1)
-    @Volatile private var started = false
+    private val started = java.util.concurrent.atomic.AtomicBoolean(false)   // AUD5 (Gemini A1): two threads can ask (the screen at start-up, the list updater in a job-only process): exactly one starts the loader
 
     /** A loaded set together with its generation (1, 2, ...: bumped at every publish), read as ONE reference so a caller never pairs a set with another set's number. */
     class Snap(@JvmField val fs: FilterSet, @JvmField val generation: Int)
@@ -35,8 +35,7 @@ object Engine {
     @Volatile private var seed: FilterSet? = null
 
     fun start(ctx: Context) {
-        if (started) return
-        started = true
+        if (!started.compareAndSet(false, true)) return
         val app = ctx.applicationContext
         Thread({
             try { load(app); warmCosmetics() } catch (t: Throwable) { Log.w(Io.TAG, "engine load failed", t) } finally { latch.countDown() }

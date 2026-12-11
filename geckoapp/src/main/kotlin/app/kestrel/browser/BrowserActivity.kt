@@ -3504,12 +3504,12 @@ open class BrowserActivity : Activity(), DockListener {
         if (!tab.isPrivateTab && tab.error == null && tab.url.startsWith("http")) { val u = withoutUserinfo(tab.url); val ti = tab.title; Io.exec { db?.recordVisit(u, ti) } }
         scheduleSave()
         if (tab === current) updateUi()
-        if (real) Io.main.postDelayed({ if (tab === current && !tab.loading) captureLook(tab, "page-stop") }, LastLookRules.AFTER_STOP_MS.toLong()) // EY-1: the page as it settled
+        if (real) Io.main.postDelayed({ if (tab === current && !tab.loading && ProcessLife.uiVisible) captureLook(tab, "page-stop") }, LastLookRules.AFTER_STOP_MS.toLong()) // EY-1: the page as it settled
         // a while after the load: the page has settled, nobody is typing -> take the preview the tab grid will show. Each capture is a GPU read-back + scale + a disk write, so not
         // for quick successive navigations (one per 15 s at most) and later than the first paint (research/HW_SPEED.md H3).
         Io.main.postDelayed({
             val now = SystemClock.uptimeMillis()
-            if (tab === current && !tab.loading && !typing() && tabGrid.visibility != View.VISIBLE && now - tab.thumbAt > 15_000 && now - lastTouchAt > 3_000) captureThumb(tab)
+            if (tab === current && !tab.loading && ProcessLife.uiVisible && !typing() && tabGrid.visibility != View.VISIBLE && now - tab.thumbAt > 15_000 && now - lastTouchAt > 3_000) captureThumb(tab)   // AUD5 (Muse X4): no GPU read-back for a page that settled after the app was left
         }, 4000)
     }
 
