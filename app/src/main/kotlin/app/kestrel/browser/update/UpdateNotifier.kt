@@ -95,7 +95,8 @@ object UpdateNotifier {
      */
     fun installed(ctx: Context, versionName: String) {
         channels(ctx)
-        val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        val i = (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ctx.packageName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(ctx, 13, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         try {
             ctx.getSystemService(NotificationManager::class.java)?.notify(ID_INSTALLED, Notification.Builder(ctx, CH_READY).setSmallIcon(R.drawable.ic_update).setAutoCancel(true)
