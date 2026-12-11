@@ -112,4 +112,25 @@ class FilterSetCodecAndSeedTest {
         assertTrue(css, css.contains(".adsbygoogle"))
         assertTrue(css, css.contains("display:none!important"))
     }
+
+    // AUD8 F4: the streamed writer gives exactly the bytes of the in-memory one (the tablet's update writes the file with it; every cold start reads that file)
+    @Test
+    fun streamedWriteIsTheSameBytes() {
+        for (fs in listOf(build(), FilterSet.EMPTY)) {
+            val out = java.io.ByteArrayOutputStream()
+            FilterSetCodec.writeTo(fs, out)
+            org.junit.Assert.assertArrayEquals(FilterSetCodec.write(fs), out.toByteArray())
+        }
+    }
+
+    // AUD8 F4: the bundled lists (6.8 MB, arrays far larger than the 64 KB chunk) written again through the stream are the same bytes as the file the list compiler wrote with the old writer
+    @Test
+    fun bundledListsRewriteToTheSameBytes() {
+        val file = java.io.File("../app/src/main/assets/filters/default.kfs")
+        val bytes = file.readBytes()
+        val out = java.io.ByteArrayOutputStream(bytes.size + 16)
+        FilterSetCodec.writeTo(FilterSetCodec.read(bytes), out)
+        assertEquals(bytes.size, out.size())
+        org.junit.Assert.assertArrayEquals(bytes, out.toByteArray())
+    }
 }
