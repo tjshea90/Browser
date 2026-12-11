@@ -3,9 +3,9 @@
 // D2: when that CSS starts with the marker, the generic selectors that name a class or an id were NOT sent (there are ~29,000 of them): this top document tells the app which classes and ids it holds,
 // in small batches (the page at load, then what gets added), and injects only the selectors that can match (research/ADBLOCK_ENGINE.md, core/filter/CosmeticTokens.kt).
 (function () {
-  var injected = [];      // GL1: every style sheet injected here (the site's own first, then the generic batches), read once by the hiding count
+  var injected = [], hidDone = false;      // GL1: every style sheet injected here (the site's own first, then the generic batches), read by the hiding count (AUD6: let go after its last look)
   function inject(css, tag) {
-    if (injected.length < 40) injected.push(String(css));
+    if (!hidDone && injected.length < 40) injected.push(String(css));
     var st = document.createElement('style');
     st.setAttribute('data-kestrel', tag);
     st.textContent = css;
@@ -183,13 +183,18 @@
   }
   // GL1 (owner 2026-11-21: "some elements of pages are not drawn ... an invisible line, and under the line is blank"; on pornhub the loading circle over a video was cut off with Shields on and whole with Shields off): once the page has loaded,
   // count how many elements each element-hiding rule injected into this page (the first 400 rules: the site's own come first, then the generic batches the page asked for) matches, and tell the extension the rules that matched, with the number: [selector, count, hides 1|0]. The
-  // selectors are the public lists' own text, no page content. Idle, once, 3.5 s after the load, never longer than 40 ms in all (a slow page is skipped), at most 8 rules sent. The app shows them in the page report, so a blank area has a named rule.
+  // selectors are the public lists' own text, no page content. Twice (3.5 s and 12 s after the load), each look never longer than 40 ms (a slow page is skipped), at most 8 rules sent. The app shows them in the page report, so a blank area has a named rule.
+  // AUD6 (Gemini r3 F4): each look waits for an idle moment of the page (at most 4 s more) and takes only what that moment has left (15 ms when the page never went idle); the style sheets are let go after the last look.
   function startHidCount(css) {
     try {
       var sent = {};
-      function pass(final) {
+      function idle(fn) { try { if (typeof window.requestIdleCallback === 'function') { window.requestIdleCallback(fn, { timeout: 4000 }); return; } } catch (e) { /* no idle callbacks here */ } fn(null); }
+      function pass(final, dl) {
         try {
+          var budget = 40;
+          try { if (dl && dl.didTimeout) budget = 15; else if (dl && typeof dl.timeRemaining === 'function') budget = Math.max(10, Math.min(40, dl.timeRemaining())); } catch (e) { /* 40 */ }
           var plain = String(injected.join('\n')).replace(/\/\*[\s\S]*?\*\//g, ''), re = /([^{}]+)\{([^}]*)\}/g, m, n = 0, hit = [], t0 = (window.performance && performance.now) ? performance.now() : 0;
+          if (final) { hidDone = true; injected.length = 0; }
           while ((m = re.exec(plain)) !== null && n < 400) {
             n++;
             var sel = m[1].replace(/^\s+|\s+$/g, '');
@@ -197,7 +202,7 @@
             var c = 0;
             try { c = document.querySelectorAll(sel).length; } catch (e) { c = 0; }
             if (c > 0) hit.push([sel.slice(0, 90), Math.min(c, 99999), /display\s*:\s*none/i.test(m[2]) ? 1 : 0]);
-            if (t0 && performance.now() - t0 > 40) break;
+            if (t0 && performance.now() - t0 > budget) break;
           }
           if (!hit.length) return;
           for (var i = 0; i < hit.length; i++) sent[hit[i][0]] = 1;
@@ -205,7 +210,7 @@
           browser.runtime.sendMessage({ k: 'jhid', n: n, m: hit.slice(0, 8) }).catch(function () { /* no background page */ });
         } catch (e) { /* a page must never feel this */ }
       }
-      var go = function () { setTimeout(function () { pass(false); }, 3500); setTimeout(function () { pass(true); }, 12000); };    // a player builds its own elements late: a second look at 12 s tells only what is new
+      var go = function () { setTimeout(function () { idle(function (dl) { pass(false, dl); }); }, 3500); setTimeout(function () { idle(function (dl) { pass(true, dl); }); }, 12000); };    // a player builds its own elements late: a second look at 12 s tells only what is new
       if (document.readyState === 'complete') go(); else window.addEventListener('load', go, false);
     } catch (e) { /* ignore */ }
   }
