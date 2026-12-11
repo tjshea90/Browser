@@ -1212,6 +1212,17 @@ class OwnerRulesTest {
         assertTrue("the per-absence note says whose CPU it is", source("core/src/main/kotlin/app/kestrel/core/mem/AwayLedger.kt").contains("s away: main-process cpu "))
     }
 
+    @Test fun aot2EveryInAppUpdateCarriesItsWholeAppProfileAlsoWhenStorageIsLow() {
+        // AOT2 (owner 2026-12-11: "every new update fully compiles the app on Android so that it runs as fast as possible"; research/AOT2_FULL_COMPILE_EVERY_UPDATE.md): the .dm is the only way an
+        // app makes Android compile it during the install; alpha143 went without it on the low-storage path and its first run's engine took 7.4 s instead of about 1 s
+        val inst = body(source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt"), "fun install(ctx: Context) {")
+        assertTrue("the profile file rides along on every install, the low-storage one too", inst.contains("val dm = ensureDm(app, offer)") && !inst.contains("if (dropOwnCopy) null"))
+        assertTrue("how the update was installed goes into the run's own note", inst.contains("Health.log(\"life\", \"install-start\", \"dm=\$dmWhy\""))
+        assertTrue("... before the commit (the old process ends with the install)", inst.indexOf("\"install-start\"") in 0 until inst.indexOf("session.commit("))
+        assertTrue("the profile still marks every method (LAB7)", source("geckoapp/src/main/baseline-prof.txt").trimEnd().endsWith("HL**;->**(**)**"))
+        assertTrue("the digest says per build whether Android compiled it", source("tools/diag_digest.py").contains("def compiled_at_install(batches):"))
+    }
+
     @Test fun upd1TheAppOpenedWhileAndroidStillFinishesItsInstallStartsNothingAndSaysWhy() {
         // UPD1 (owner 2026-12-11: "Why does the app always close the first time i open it after an update"; research/UPD1_CLOSE_AFTER_UPDATE.md): Android stops every process of the app when
         // its install is done; a start inside that time must not start the engine, the lists or the tabs, must say why, and a notice says when the new version is ready

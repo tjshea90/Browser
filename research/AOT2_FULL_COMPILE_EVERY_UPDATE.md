@@ -7,7 +7,7 @@
 - `androidx.profileinstaller` also writes the profile at the first start, so a build that was NOT compiled during its install is compiled by that idle job later (usually overnight while charging).
 
 ## What the tablet says (Kestrel-Private diag/, all 71 uploads, the `start art` line 30 s into every run)
-- 260 runs carry it: 259 say `profile-code=1 compiled=yes` (the app ran fully compiled), ONE says `profile-code=2 compiled=no` (the profile was waiting for Android's idle job): the first run of **alpha143** after its install. That run's engine took **7.4 s** to be ready; the compiled runs around it 0.9 to 1.6 s.
+- 204 runs carry it (the digest counts a line that a later upload sent again once; 260 lines before that): 203 say `profile-code=1 compiled=yes` (the app ran fully compiled), ONE says `profile-code=2 compiled=no` (the profile was waiting for Android's idle job): the first run of **alpha143** (code 244) after its install. That run's engine took **7.4 s** to be ready; the compiled runs around it 0.9 to 1.6 s.
 - Why alpha143 went without: the install's own lines were thinned out of the upload (they are RAM-only `update` lines), so it is not proven. What is there: the `.dm` was fetched 3 s before the install, and the space check said `free=966 MB need=898 MB` (other updates had 1.3 to 4 GB free). That is the low-storage path: when there is only room if the app's own downloaded copy is deleted, the updater left the `.dm` out on purpose (a refused `.dm` could then not be retried without downloading the APK again).
 
 ## What alpha149 changes
