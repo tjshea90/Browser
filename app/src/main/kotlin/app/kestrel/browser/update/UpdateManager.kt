@@ -163,11 +163,11 @@ object UpdateManager {
         val code = installedCode(app)
         if (code <= 0L || s.getLong("installing_code", -1L) != code || s.getLong("announced_code", -1L) == code) return
         s.edit().putLong("announced_code", code).apply()
-        val screen = app.kestrel.browser.ProcessLife.uiAlive
+        val screen = ProcessLife.uiAlive
         Health.log("life", "update-installed", "how=$how code=$code" + if (screen) " (a screen of the app is open: no notification)" else "")
         if (screen) return
         UpdateNotifier.installed(app, installedName(app))
-        app.kestrel.browser.ProcessLife.maybeExit(5000)
+        ProcessLife.maybeExit(5000)
     }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()

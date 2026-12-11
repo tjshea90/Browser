@@ -26,7 +26,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                     else UpdateNotifier.confirm(ctx, confirm)
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> { UpdateNotifier.clear(ctx) /* the app is replaced by Android; UpdateManager.init() tidies the old file on the next start */ }
+            PackageInstaller.STATUS_SUCCESS -> { UpdateNotifier.clear(ctx) /* the app is replaced by Android; UpdateManager.init() tidies the old file on the next start */; UpdateManager.announceInstalled(ctx, "installer") }   // UPD1: "installed, tap to open"
             PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateManager.installCancelled(ctx)
             PackageInstaller.STATUS_FAILURE_STORAGE -> UpdateManager.installNeedsSpace(ctx)
             PackageInstaller.STATUS_FAILURE_BLOCKED -> UpdateManager.installFailed(ctx, "Android or a security setting on this tablet blocked the installation")

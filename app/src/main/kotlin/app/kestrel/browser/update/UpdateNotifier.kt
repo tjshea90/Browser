@@ -20,6 +20,8 @@ object UpdateNotifier {
     const val CH_UPDATE = "update_status"
     const val CH_READY = "update_ready"
     const val ID = 4712
+    /** UPD1: "Kestrel <version> is installed - tap to open it" has its own slot, cleared by the next start of the browser (the other update notices keep theirs). */
+    const val ID_INSTALLED = 4713
     const val EXTRA_OPEN_UPDATES = "app.kestrel.browser.OPEN_UPDATES"
     const val EXTRA_INSTALL_UPDATE = "app.kestrel.browser.INSTALL_UPDATE"
 
@@ -86,6 +88,25 @@ object UpdateNotifier {
             .setContentText("Free up about ${UpdateLogic.formatSize(shortBy)} - tap for details")
             .setContentIntent(open(ctx, false)))
     }
+
+    /**
+     * UPD1: Android has finished installing this app's own update (on Android 10 it has just closed every copy of the app that was open during the install). One tap opens the new version:
+     * a plain start, not the Updates sheet. It goes away by itself after an hour, and when the browser starts ([clearInstalled]).
+     */
+    fun installed(ctx: Context, versionName: String) {
+        channels(ctx)
+        val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        val pi = PendingIntent.getActivity(ctx, 13, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try {
+            ctx.getSystemService(NotificationManager::class.java)?.notify(ID_INSTALLED, Notification.Builder(ctx, CH_READY).setSmallIcon(R.drawable.ic_update).setAutoCancel(true)
+                .setContentTitle("Kestrel ${versionName.ifEmpty { "update" }} is installed")
+                .setContentText("Android has finished. Tap to open it.")
+                .setTimeoutAfter(3_600_000L)
+                .setContentIntent(pi).build())
+        } catch (e: Exception) { /* notifications may be switched off */ }
+    }
+
+    fun clearInstalled(ctx: Context) { try { ctx.getSystemService(NotificationManager::class.java)?.cancel(ID_INSTALLED) } catch (e: Exception) { /* ignore */ } }
 
     fun clear(ctx: Context) { try { ctx.getSystemService(NotificationManager::class.java)?.cancel(ID) } catch (e: Exception) { /* ignore */ } }
 }
