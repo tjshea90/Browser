@@ -155,7 +155,7 @@
           spent += Date.now() - t0;
         }
         function later() { if (timer || runs >= 40 || spent > 1500) return; if (document.hidden) { whenShown = true; return; } timer = setTimeout(run, 400); }
-        document.addEventListener('visibilitychange', function () { if (!document.hidden && whenShown) { whenShown = false; later(); } }, false);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden && whenShown) { whenShown = false; if (timer) { clearTimeout(timer); timer = 0; } run(); } }, false);   // shown again: at once (a tab that loaded in the background shows no ad for 400 ms)
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later); else later();
         window.addEventListener('load', later);
         if (window.MutationObserver) {
