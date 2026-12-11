@@ -1618,6 +1618,6 @@ Same fault as ND4a (still open: alpha114's step-out-of-the-way did NOT cure it).
 ## Owner message 2026-12-11 (while alpha148 was gated; branch claude/eloquent-tesla-o4mds2; verbatim, written down BEFORE any code) {AOT2}
 Owner: "Can you make it so that every new update fully compiles the app on Android so that it runs as fast as possible"
 Related: LAB6 (the update carries the start-up profile `.dm`, Android 10 compiles it during the install) and LAB7 (since alpha67 the profile marks the WHOLE app, `HL**;->**(**)**`).
-- [ ] AOT2a read the tablet's uploads: did every recent in-app update attach the `.dm`, did Android accept it, what does `start art` / `start oat` say was compiled
+- [x] AOT2a read the tablet's uploads: did every recent in-app update attach the `.dm`, did Android accept it, what does `start art` / `start oat` say was compiled - DONE: 259 of 260 runs `compiled=yes`; the one `compiled=no` = alpha143's first run (engine ready 7.4 s vs 0.9-1.6 s), install made with free=966 MB need=898 MB = the low-storage path that leaves the .dm out (install lines thinned, not proven); research/AOT2_FULL_COMPILE_EVERY_UPDATE.md
 - [ ] AOT2b close every gap the evidence shows (updates without the `.dm`: low storage path, the retry without it, a hand install; anything Android undoes later), tests
 - [ ] AOT2c ship it and answer the owner (what was NOT run on the tablet)
