@@ -198,8 +198,12 @@ object GeckoPrefs {
         app.kestrel.browser.diag.Health.log("engine", "draw-trial", "reverted: $why")
     }
 
-    /** Writes filesDir/gecko-config.yaml (if the content differs) and returns its path. */
-    @Synchronized fun writeConfig(ctx: Context): String { // (the config warm-up thread of GeckoEngine.prewarmConfig and the UI thread both call it)
+    /**
+     * Writes filesDir/gecko-config.yaml (if the content differs) and returns its path. [warm] = the config warm-up thread (GeckoEngine.prewarmConfig), which runs BEFORE [a11yEngineStarting] has decided this run's
+     * accessibility line: AUD6 (Gemini r3 F8) it used to write the file without the line and the UI thread wrote it back with it a moment later, two writes at every cold start on the owner's tablet (Automatic, no
+     * screen reader). Now the warm-up leaves a file alone that differs from it only by that line; the UI thread's call (the real start) writes what this run needs, usually nothing.
+     */
+    @Synchronized fun writeConfig(ctx: Context, warm: Boolean = false): String { // (the config warm-up thread of GeckoEngine.prewarmConfig and the UI thread both call it)
         val text = try { ctx.assets.open("gecko-prefs.txt").bufferedReader().use { it.readText() } } catch (e: Exception) { "" }
         // DEBUG builds only (the emulator's pref sweep, LAB5b): `setprop debug.kestrel.gp1 "javascript.options.parallel_marking=true"` .. gp8 (one pref per property: a system property holds 91 characters),
         // then a restart. The same grammar as gecko-prefs.txt; `name=-` removes a pref. A release build never reads a property (DebugProps.get answers null).
@@ -207,14 +211,18 @@ object GeckoPrefs {
         if (sweep.isNotEmpty()) app.kestrel.browser.diag.Health.log("engine", "sweep", sweep.joinToString(" ; "))
         app.kestrel.browser.optimizer.OptimizerGuard.beforeEngine(ctx)      // OPT1: a run that is active decides the start configuration (and puts the person's own back after a failed start or a closed app)
         guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))     // PERF25: before anything reads the trial number
-        var yaml = yaml(text, sweep + labOverrides(app.kestrel.browser.data.Prefs.get(ctx))) + labLines(app.kestrel.browser.data.Prefs.get(ctx)) + drawLines(app.kestrel.browser.data.Prefs.get(ctx)) + a11yLines(a11yForceOff)
+        val base = yaml(text, sweep + labOverrides(app.kestrel.browser.data.Prefs.get(ctx))) + labLines(app.kestrel.browser.data.Prefs.get(ctx)) + drawLines(app.kestrel.browser.data.Prefs.get(ctx))
         // DEBUG builds only (the emulator rig): `setprop debug.kestrel.moz_log "nsHttp:5,nsSocketTransport:5"` and restart makes Gecko log those modules to files/gecko-moz.log
         // (adb: run-as <package> cat files/gecko-moz.log). The value is restricted to module:level pairs so nothing else can ride into the engine's environment.
-        app.kestrel.browser.diag.DebugProps.get(ctx, "debug.kestrel.moz_log")?.takeIf { LOG_SPEC.matches(it) }?.let {
-            yaml += "env:\n  MOZ_LOG: \"$it\"\n  MOZ_LOG_FILE: \"" + File(ctx.filesDir, "gecko-moz.log").path + "\"\n"
-        }
+        val env = app.kestrel.browser.diag.DebugProps.get(ctx, "debug.kestrel.moz_log")?.takeIf { LOG_SPEC.matches(it) }?.let {
+            "env:\n  MOZ_LOG: \"$it\"\n  MOZ_LOG_FILE: \"" + File(ctx.filesDir, "gecko-moz.log").path + "\"\n"
+        } ?: ""
+        val yaml = base + a11yLines(a11yForceOff) + env
         val f = File(ctx.filesDir, "gecko-config.yaml")
-        if (runCatching { f.readText() }.getOrNull() != yaml) f.writeText(yaml)
+        val old = runCatching { f.readText() }.getOrNull()
+        if (old == yaml) return f.path
+        if (warm && !a11yGuarded && old == base + a11yLines(!a11yForceOff) + env) return f.path   // AUD6 F8: only the not-yet-decided accessibility line differs: the real start decides and writes
+        f.writeText(yaml)
         return f.path
     }
 

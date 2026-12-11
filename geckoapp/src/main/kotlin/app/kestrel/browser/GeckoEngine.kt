@@ -87,7 +87,7 @@ object GeckoEngine {
         Thread({
             try {
                 val t0 = android.os.SystemClock.uptimeMillis()
-                val path = GeckoPrefs.writeConfig(appContext)
+                val path = GeckoPrefs.writeConfig(appContext, warm = true)   // AUD6 F8: does not rewrite a file that differs only by the accessibility line the real start decides
                 val t1 = android.os.SystemClock.uptimeMillis()
                 org.mozilla.gecko.util.DebugConfig.fromFile(java.io.File(path))
                 val t2 = android.os.SystemClock.uptimeMillis()
