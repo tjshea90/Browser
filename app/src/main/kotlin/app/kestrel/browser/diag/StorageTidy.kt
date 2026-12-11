@@ -37,6 +37,8 @@ object StorageTidy {
     const val CACHE_DAYS = 21
     const val CRASH_DAYS = 7
     const val PARTIAL_DAYS = 14
+    /** The engine's scratch folder inside the app cache (GeckoView's TMPDIR). */
+    const val TEMP_DIR = "gecko_temp"
     private const val EVERY_MS = 20L * 3600 * 1000
     private const val DAY_MS = 24L * 3600 * 1000
 
@@ -83,6 +85,45 @@ object StorageTidy {
             }
         } catch (e: Exception) { /* a tidy never breaks the start */ }
         if (freed > 0) Health.log("storage", "engine-files", "freed ${UpdateLogic.formatSize(freed)}")
+        return freed
+    }
+
+    /**
+     * AUD1b (owner 2026-12-11 audit; the tablet's own Storage line said `cache/gecko_temp 561.3 MB`, the whole of the "other 579 MB", unchanged across restarts since alpha141): GeckoView points the
+     * engine's TMPDIR at `cache/gecko_temp` (`GeckoLoader`: `new File(context.getCacheDir(), "gecko_temp")`), and nothing in that folder can matter to a LATER process: it is scratch for the one engine
+     * process that made it. A run that was killed (the system's memory killer, a swipe away, a crash) leaves its scratch files behind, and nothing ever unlinked them.
+     *
+     * Called as the engine starts, off the UI thread, EVERY cold start (a walk of one flat folder). It unlinks the regular files whose last change is BEFORE this process started: a file the new
+     * engine makes has a newer time, so the running engine can never lose one (and a process from the last run that is still winding down keeps any file it has open: unlinking does not touch an open
+     * file). Folders stay. [processStartMs] is when this process began (wall clock). Returns the bytes freed; [what] gets one plain sentence naming the count, the biggest size and the file endings
+     * (never a name: a download or a private tab could have put one there).
+     */
+    fun pruneEngineTemp(ctx: Context, processStartMs: Long, what: StringBuilder? = null): Long {
+        val dir = File(ctx.applicationContext.cacheDir, TEMP_DIR)
+        var freed = 0L; var count = 0; var biggest = 0L
+        val kinds = LinkedHashMap<String, Long>()
+        try {
+            val stack = ArrayDeque<File>(); stack.add(dir)
+            var seen = 0
+            while (stack.isNotEmpty() && seen < 20_000) {
+                for (k in stack.removeLast().listFiles() ?: continue) {
+                    seen++
+                    if (k.isDirectory) { stack.add(k); continue }
+                    if (k.lastModified() >= processStartMs) continue
+                    val n = k.length()
+                    if (!k.delete()) continue
+                    freed += n; count++; if (n > biggest) biggest = n
+                    val ext = k.name.substringAfterLast('.', "").lowercase().take(6).let { if (it.isNotEmpty() && it.all { c -> c in 'a'..'z' || c in '0'..'9' }) it else "none" }
+                    kinds[ext] = (kinds[ext] ?: 0L) + n
+                }
+            }
+        } catch (e: Exception) { /* a tidy never breaks the start */ }
+        if (count > 0) {
+            val t = "$count old scratch file(s) of earlier engine runs, ${UpdateLogic.formatSize(freed)}, the biggest ${UpdateLogic.formatSize(biggest)}, endings " +
+                kinds.entries.sortedByDescending { it.value }.take(4).joinToString(", ") { "." + it.key + " " + UpdateLogic.formatSize(it.value) }
+            what?.append(t)
+            Health.log("storage", "engine-temp", t)
+        }
         return freed
     }
 
