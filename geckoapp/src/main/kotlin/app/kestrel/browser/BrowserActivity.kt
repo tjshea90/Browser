@@ -2890,6 +2890,19 @@ open class BrowserActivity : Activity(), DockListener {
         out.add("Decorative page clips (PERF21): " + (if (prefs.limitClips) "limited to 1 playing, on screen only, none while scrolling" else "off: the page plays them as it wants") + "; no bar on a tapped clip ${Health.counter("videoclips.deco.bar")}, parked for being too many ${Health.counter("videoclips.deco.cap")}, parked out of sight ${Health.counter("videoclips.deco.off")}, played again ${Health.counter("videoclips.deco.back")}")
         out.add(KeepReadyService.line(applicationContext, prefs.keepReady))
         out.add(app.kestrel.browser.diag.AwayLedger.line())      // AUD1c: how much the app worked while it was away
+        run {   // AUD1f: what updates by itself and where it stands
+            val st = UpdateManager.state
+            val say = when (st.phase) {
+                UpdateManager.Phase.IDLE -> "not looked yet"
+                UpdateManager.Phase.CHECKING -> "looking now"
+                UpdateManager.Phase.UP_TO_DATE -> "up to date"
+                UpdateManager.Phase.AVAILABLE -> "a new version is out (" + (st.offer?.tag ?: "?") + "), not downloaded yet"
+                UpdateManager.Phase.DOWNLOADING -> "downloading " + (st.offer?.tag ?: "")
+                UpdateManager.Phase.READY -> "downloaded, waiting for the Install tap (" + (st.offer?.tag ?: "?") + ")"
+                else -> st.phase.name.lowercase().replace('_', ' ')
+            }
+            out.add(app.kestrel.core.update.AutoUpdate.line(System.currentTimeMillis(), prefs.lastUpdateMs, st.checkedAt, say, prefs.autoUpdateCheck, prefs.autoUpdateDownload, prefs.updatePolicy))
+        }
         out.add(app.kestrel.browser.diag.ProcMem.line())
         out.add("Lazy start after a long break (PERF17b): " + (if (prefs.lazyStart) "on" else "off") + ", rule 4 h; the app was last left " + LazyStart.describe(LazyStart.awayMs(prefs.lastLeftAt, System.currentTimeMillis())) + " ago; waited at start ${Health.counter("lazy.start")}, tapped Continue ${Health.counter("lazy.wake")}")
         out.add(backLab.stats.line())

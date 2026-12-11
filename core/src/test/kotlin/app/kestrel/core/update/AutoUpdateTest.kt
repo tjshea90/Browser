@@ -51,7 +51,7 @@ class AutoUpdateTest {
     @Test fun theDiagnosticsLineSaysWhatRanAndWhatIsSwitchedOff() {
         val now = 10_000_000_000L
         val on = AutoUpdate.line(now, now - 3_600_000L, now - 7_200_000L, "up to date", true, true, 0)
-        assertTrue(on, on.contains("last good look 1 h ago") && on.contains("last looked 2 h ago") && on.contains("now: up to date") && on.contains("daily background job daily"))
+        assertTrue(on, on.contains("last good look 1 h ago") && on.contains("last looked 2 h ago") && on.contains("now: up to date") && on.contains("daily-job setting: daily"))
         val off = AutoUpdate.line(now, 0L, 0L, "not looked yet", false, false, 2)
         assertTrue(off, off.contains("never") && off.contains("OFF in Settings") && off.contains("OFF (manual)"))
     }

@@ -44,5 +44,5 @@ object AutoUpdate {
     fun line(nowMs: Long, listsOkMs: Long, appCheckedMs: Long, appState: String, lookAtLaunch: Boolean, downloadInBackground: Boolean, policy: Int): String =
         "Updates by themselves (AUD1f): ad-block lists and site fixes last good look " + ago(listsOkMs, nowMs) + ", the app (it carries the engine and Mozilla's site fixes) last looked " + ago(appCheckedMs, nowMs) +
             ", now: $appState; a look is made when the app comes to the front and the last good one is older than ${RELEASE_GAP_MS / 3_600_000L} h (" + (if (lookAtLaunch) "on" else "OFF in Settings") + "), background download " +
-            (if (downloadInBackground) "on" else "OFF in Settings") + ", daily background job " + (if (policy == 2) "OFF (manual)" else if (policy == 1) "weekly" else "daily") + "; Android 10 always asks for one Install tap"
+            (if (downloadInBackground) "on" else "OFF in Settings") + ", daily-job setting: " + (if (policy == 2) "OFF (manual)" else if (policy == 1) "weekly" else "daily") + "; Android 10 always asks for one Install tap"
 }
