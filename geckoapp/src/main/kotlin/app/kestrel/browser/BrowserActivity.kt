@@ -527,11 +527,25 @@ open class BrowserActivity : Activity(), DockListener {
 
     // ================================================================== lifecycle
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        // SPD1b (SP5): moved here from GeckoApp.onCreate so a job-only process start does not load them; before super.onCreate so both threads run while the window is built
+    /** UPD1: this screen handed over to the "Finishing the update" screen in onCreate and finished at once: nothing was built, so onDestroy and the rest have nothing to undo. */
+    private var waitedForInstall = false
+
+    private fun startEarlyThreads() {
         Engine.start(this) // background thread: filter snapshot + Public Suffix List (malware list, per-site Shields)
         GeckoEngine.prewarmConfig(this) // LAB5: SnakeYAML (GeckoView's config reader) is loaded off the UI thread while the activity is being built
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // UPD1 (owner 2026-12-11: "Why does the app always close the first time i open it after an update"): opened while Android is still finishing the install of this very build, which ends
+        // with Android stopping every process of the app (its own rule), nothing is started (no engine, no lists, no tabs): a small screen waits and says why (update/UpdateWait).
+        val waitForInstall = UpdateWait.needed(this)
+        // SPD1b (SP5): moved here from GeckoApp.onCreate so a job-only process start does not load them; before super.onCreate so both threads run while the window is built
+        if (!waitForInstall) startEarlyThreads()
         super.onCreate(savedInstanceState)
+        if (waitForInstall) {
+            if (UpdateWait.open(this)) { waitedForInstall = true; finish(); return }
+            startEarlyThreads()       // the waiting screen could not be shown: start as always
+        }
         if (!picksWiped) { picksWiped = true; val c0 = applicationContext; Io.exec { app.kestrel.core.prompt.PickStore.wipe(picksRoot(c0, false)); app.kestrel.core.prompt.PickStore.wipe(picksRoot(c0, true)) } }
         // RV8: an activity that is recreated while a full screen had forced an orientation must not start with it (the system keeps the request of the old record)
         if (requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -557,6 +571,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
         DownloadController.init(this) // restores interrupted downloads (they come back paused) so the list and the menu are right from the start
         UpdateManager.init(this)
+        UpdateNotifier.clearInstalled(this)     // UPD1: "installed, tap to open" is answered once the browser is open
         UpdateManager.addListener(updateListener)
         UpdateManager.beforeInstallScreen = { Health.log("update", "task-back", "before the installer screen"); try { moveTaskToBack(true) } catch (e: Exception) { /* the installer screen still opens */ } }   // ND4: nothing of this app stays behind the installer's dialog
         dock.setMenuDot(UpdateManager.pending())
@@ -993,6 +1008,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     override fun onDestroy() {
+        if (waitedForInstall) { super.onDestroy(); return }      // UPD1: nothing was built
         app.kestrel.browser.web.DebugTouch.detach(this, debugTouch); debugTouch = null
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }
@@ -1175,6 +1191,7 @@ open class BrowserActivity : Activity(), DockListener {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (waitedForInstall) return      // UPD1: nothing was built
         lastTrim = level; lastTrimAt = SystemClock.elapsedRealtime()
         Health.log("mem", "trim", "level=$level ${memFacts()}"); Health.count("mem.trim"); Health.count("mem.trim.$level")
         // 10/15 = RUNNING_LOW/CRITICAL (we are visible); 20 = UI_HIDDEN (the user left: a quick app switch is not a memory fact); 40+ = background; 60+ = we are a prime kill candidate.
