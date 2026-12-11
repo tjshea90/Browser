@@ -1120,7 +1120,9 @@ class OwnerRulesTest {
         assertTrue("declared, not exported, special use with its subtype", keepReadyEntry.contains("android:exported=\"false\"") && keepReadyEntry.contains("android:foregroundServiceType=\"specialUse\"") && man.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE") && man.contains("FOREGROUND_SERVICE_SPECIAL_USE"))
         // KH1 (owner 2026-12-04: after the Launcher's Back to custom launcher tile "the kestrel notification which keeps web pages alive stays in the notification panel"): Android's default for a service is stopWithTask=FALSE (a removed task does not stop it),
         // which the old comment here had backwards. The hold must end with its task, and only this one service is switched (the download service is not touched).
-        assertTrue("KH1: the hold ends with its task: android:stopWithTask=\"true\" on KeepReadyService (Android's default is false: the notification outlived a swipe-away and the Launcher's Recents clear)", keepReadyEntry.contains("android:stopWithTask=\"true\""))
+        // AUD1a (owner paste 2026-12-11, the crash of 2026-12-10 17:52:34 "startForegroundService() did not then call startForeground()"): stopWithTask="true" let the SYSTEM bring the service down with its swiped-away task a few ms after the start;
+        // now the service ends ITSELF (onTaskRemoved, after it went foreground) and the activity's onDestroy asks KeepReadyService.stop
+        assertTrue("AUD1a: stopWithTask is false (the system never stops this service with its task) and the service ends itself in onTaskRemoved", keepReadyEntry.contains("android:stopWithTask=\"false\"") && svc.contains("override fun onTaskRemoved(") && svc.substringAfter("override fun onTaskRemoved(").substringBefore("override fun onBind").contains("stopSelf()"))
         assertEquals("KH1: exactly one service in the manifest sets stopWithTask (KeepReadyService)", 1L, Regex("android:stopWithTask=").findAll(man).count().toLong())
         assertFalse("KH1: nothing tells the next reader the default is true", man.contains("is left at its default, true") || svc.contains("keeps the default `stopWithTask`"))
         val life = source("app/src/main/kotlin/app/kestrel/browser/ProcessLife.kt")
@@ -1143,6 +1145,18 @@ class OwnerRulesTest {
         val cmd = svc.substring(svc.indexOf("override fun onStartCommand"), svc.indexOf("/** Go foreground;"))
         assertTrue("a start whose stop came first goes foreground (promoteSafely) and only then ends itself", cmd.indexOf("promoteSafely(minutes)") in 0 until cmd.indexOf("if (!requested)") && cmd.contains("stopSelf()"))
         assertTrue("when the real notification cannot be built a plain one keeps the startForeground contract before stopping", svc.contains("plainest notification") && svc.indexOf("plainest notification") < svc.indexOf("try { stopSelf() } catch (x: Throwable)"))
+    }
+
+    @Test fun aud1aKeepReadyIsAskedForAfterTheLeaveAndNeverInTheMomentTheTaskIsSweptAway() {
+        // the tablet's own upload of 2026-12-10: life pause, life stop, life destroy finishing=true within 100 ms (a swipe-away in Recents) and the hold's startForegroundService() inside that moment -> the 17:52:34 crash
+        val svc = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("the activity asks startSoon (not start) when it is left", act.contains("KeepReadyService.startSoon(this,") && !Regex("KeepReadyService\\.start\\(").containsMatchIn(act))
+        assertTrue("startSoon waits KeepReady.startDelayMs and only starts while the app is still away and its screen exists", svc.contains("KeepReady.startDelayMs(Build.VERSION.SDK_INT)") && svc.contains("if (!ProcessLife.uiVisible && ProcessLife.uiAlive) start(app, minutes)"))
+        assertTrue("coming back (stop) first drops an ask that has not started anything", svc.substringAfter("fun stop(ctx: Context").substringBefore("when (KeepReady.stopStep").contains("if (cancelPending()) return"))
+        val destroy = act.substringAfter("override fun onDestroy()")
+        assertTrue("the activity's onDestroy ends the hold when the screen is finishing (a task swept away), before the process exit is planned", destroy.contains("if (isFinishing) KeepReadyService.stop(applicationContext, \"closed\")") && destroy.indexOf("KeepReadyService.stop(applicationContext, \"closed\")") < destroy.indexOf("ProcessLife.maybeExit(if (isFinishing)"))
+        assertTrue("an ask that never ran is counted for the Diagnostics line", svc.contains("Health.count(\"keepready.cancelled\")"))
     }
 
     @Test fun nd4TheAppStepsOutOfTheWayBeforeTheInstallerScreenSoNothingIsRestartedBehindItAndKilledAgain() {

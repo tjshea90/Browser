@@ -42,4 +42,12 @@ class KeepReadyTest {
         // nothing was started: nothing to do (every onStart of the activity asks)
         assertEquals(KeepReady.StopStep.NOTHING, KeepReady.stopStep(requested = false, created = false))
     }
+
+    @Test fun aud1aOnAndroid10And11TheHoldWaitsAfterTheLeaveBecauseASwipeAwayComes100MsAfterTheStop() {
+        // owner's upload 2026-12-10: stop, destroy(finishing) 98 ms apart; a hold started inside that moment crashed the app (RemoteServiceException ... did not then call Service.startForeground())
+        assertTrue("Android 10", KeepReady.startDelayMs(29) >= 2_000L); assertTrue("Android 11", KeepReady.startDelayMs(30) >= 2_000L)
+        assertTrue("longer than the 98 ms of the swipe and than the ~200 ms between pause and stop", KeepReady.START_DELAY_MS > 1_000L)
+        assertEquals("Android 12 and newer: a start from the background is refused anyway, so only the moment of leaving works", 0L, KeepReady.startDelayMs(31)); assertEquals(0L, KeepReady.startDelayMs(36))
+        assertTrue("short enough that a normal Home press still gets its hold before Android picks a victim", KeepReady.START_DELAY_MS <= 5_000L)
+    }
 }
