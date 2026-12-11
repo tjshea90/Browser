@@ -1631,3 +1631,11 @@ Two Kestrel reports on alpha149, saved word for word: research/EXTERNAL_AUDIT_al
 - [x] AUD7c fix the agreed claims, with tests where the repo has a harness (P1-1 P1-2 P2-1 P2-2 P2-3 P2-4 P2-6 P3-3 N5 N6 N9-part N13 N14-part; background.test.js 145/145 locally, LiveDiagTest new test; Kotlin compiled only by CI)
 - [ ] AUD7e (found along the way, owner to decide) notification number 4712 is shared by UpdateNotifier.ID and download Notifier.ID_TIME_LIMIT
 - [x] AUD7d ship (version bump, ship.sh gecko, workflow, record) and answer the owner with the verdict table and what was NOT run on the tablet (kestrel-g-v0.3.0-alpha150, code 251, run 48856652905 green first try, recorded)
+
+## Owner message 2026-12-11 (after alpha150; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any code) {AUD8}
+"Review the attached audits. Do not assume they are correct.  Implement and build all good claims. This is a new claude account so plugins and setup may be missing, let me know if i need to do anything"
+Two reports on alpha150 (73fe0ead), saved word for word: research/EXTERNAL_AUDIT_alpha150_2026-12-11.md (F1-F10) and research/EXTERNAL_AUDIT_muse_alpha150_2026-12-11.md (A1-A13 + status table). Verdicts with the code read: research/AUD8_VERIFICATION_2026-12-11.md (the resume file for this job). Same rule as AUD3-AUD7: act only where the code proves the claim and the change cannot make anything worse; tablet A/B items are deferred, not guessed.
+- [ ] AUD8a check every F1-F10 claim against the code, verdict per claim
+- [ ] AUD8b check every A1-A13 claim (and AUD7e) against the code, verdict per claim
+- [ ] AUD8c fix the agreed claims, with tests where the repo has a harness; compile Kotlin locally (this session has the Android SDK: new personal environment "Kestrel" allows dl.google.com + maven.mozilla.org)
+- [ ] AUD8d ship (version bump, ship.sh gecko, workflow, record) and answer the owner with the verdict table, what was NOT run on the tablet, and the new-account setup notes
