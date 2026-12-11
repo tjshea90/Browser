@@ -58,7 +58,7 @@ class BlockedChip(ctx: Context) : FrameLayout(ctx) {
         handler.postDelayed(hideLater, lifetimeMs)
     }
 
-    override fun onDetachedFromWindow() { handler.removeCallbacks(hideLater); super.onDetachedFromWindow() } // AUD3 (Gemini F6c): no timer holding a view that left the screen
+    override fun onDetachedFromWindow() { hide(); super.onDetachedFromWindow() } // AUD3 (Gemini F6c): no timer holding a view that left the screen; AUD6 (Muse Y5): and no address or action left behind either
 
     fun hide() {
         handler.removeCallbacks(hideLater)
