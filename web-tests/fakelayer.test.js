@@ -160,3 +160,14 @@ test('P5b: a page whose frames are plain visible ones is never swept (no candida
   assert.equal(await noneOf(fake, '#fk'), 'none', 'a see-through fixed frame of another site over the player is still switched off');
   await fake.context().close();
 });
+
+test('AUD6 F5b: hidden fixed frames with no address or of the page\'s own site (ad slots that are written into) cost no sweep at all: they could never be switched off anyway', async () => {
+  const own = await open(`${VIDEO}<iframe style="position:fixed;left:0;top:0;width:100%;height:100%;opacity:0"></iframe><iframe src="https://movie.example/slot" style="position:fixed;left:0;top:0;width:100%;height:100%;opacity:0"></iframe>`);
+  await own.evaluate(() => {
+    window.__q = 0;
+    const q = Document.prototype.querySelectorAll; Document.prototype.querySelectorAll = function (s) { if (String(s).indexOf('player') >= 0) window.__q++; return q.apply(this, arguments); };
+  });
+  await own.waitForTimeout(10500);                                             // every sweep of the load has happened
+  assert.equal(await own.evaluate(() => window.__q), 0, 'no sweep ran: neither frame can be a fake layer');
+  await own.context().close();
+});
