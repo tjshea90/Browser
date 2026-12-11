@@ -1539,3 +1539,17 @@ The highest priority of this app is speed, functionality, and page compatibility
 - [ ] SPD1e (SP8) drop libcrashtools.so from the APK ONLY if the engine 162 libraries provably never load it.
 - [ ] SPD1f (SP6) store the generic cosmetic token index in the .kfs so a cold start does not rebuild it (0.3-0.6 s of tablet CPU); old files still load.
 - [ ] SPD1g ship as alpha144 when CI is green; research/SPD1_SPEED_2026-12-11.md records what was done and NOT run on the tablet.
+
+## Owner message 2026-12-11 (branch claude/app-audit-performance-r9wt3n; verbatim, written down BEFORE any code) {AUD3}
+"This is gemini report. Do not assume accuracy. Gemini is wrong a lot. Independently review the claims and assess whether they are true and could improve kestrel. Implement and build any claims which are logical and can improve kestrel in any way, but be careful not to break anything or make anything worse"
+(the report itself is saved word for word in research/EXTERNAL_AUDIT_gemini_2026-12-11.md; every verdict goes into research/AUD3_GEMINI_VERIFICATION_2026-12-11.md with the code lines read; a claim is acted on only when the code PROVES it and the change cannot make anything worse; another lane, claude/speed-review-k7q2mx (SPD1), is editing GeckoApp / BrowserActivity.onCreate / engine.js at the same time: do not touch those; ship only after checking BUILDLOG.md for the next free alpha number)
+- [ ] AUD3a F1 prewarmConfig()/guardTrial() on background-job wakes trips DrawTrial (note: SPD1b of the other lane moved prewarmConfig out of Application.onCreate: re-read the merged code first)
+- [ ] AUD3b F2 vfind.js injected twice + 13 content_scripts blocks in kestrel-shields/manifest.json
+- [ ] AUD3c F3 UpdateManager.maybeAutoCheck at 0 ms on resume + auto download forces meteredOk (the owner's hotspot is UNMETERED by the owner's own word 2026-11-12)
+- [ ] AUD3d F4 onResume delayed tasks not cancelled on pause/stop; maybeRefreshLists without uiVisible guard; UpdateJob without maybeExit
+- [ ] AUD3e F5 background.js JSON sniffer (filterResponseData) cost on SPA sites
+- [ ] AUD3f F6 BlockedChip not hidden on tab switch / navigation; non-http(s) popup shows a dead chip; handler not cancelled on detach
+- [ ] AUD3g F7 AwayLedger counts only the app process CPU, not the engine child processes
+- [ ] AUD3h F8 Lighter Google results (owner's switch: report to owner, no default change) and F9 update-path integrity (sha256 null, dev signing key) and F10 KeepReadyService double promoteSafely
+- [ ] AUD3i Gemini's research table: setPriorityHint A/B idea, others already in the app
+- [ ] AUD3j ship the verified fixes (next free alpha number, one dispatch, record-release) and answer the owner in plain words with a verdict per Gemini claim and what was NOT run on the tablet
