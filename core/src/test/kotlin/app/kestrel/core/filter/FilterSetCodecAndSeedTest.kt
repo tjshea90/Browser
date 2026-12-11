@@ -133,4 +133,24 @@ class FilterSetCodecAndSeedTest {
         assertEquals(bytes.size, out.size())
         org.junit.Assert.assertArrayEquals(bytes, out.toByteArray())
     }
+
+    // AUD9 C6: a stored file is read through a mapped view: the same set as from its bytes, the same refusals for damage, and the bundled 6.8 MB file round-trips through it
+    @Test
+    fun aStoredFileReadsTheSameThroughTheMappedView() {
+        val a = build()
+        val f = java.io.File.createTempFile("aud9c6", ".kfs").also { it.deleteOnExit() }
+        f.writeBytes(FilterSetCodec.write(a))
+        val b = FilterSetCodec.read(f)
+        for ((u, t) in probes) for (page in listOf("a.com", "b.com", "tracker.example", null)) assertEquals("$u / $page", a.check(u, page, t), b.check(u, page, t))
+        assertEquals(a.cosmeticCss("example.com"), b.cosmeticCss("example.com")); assertEquals(a.meta.lists, b.meta.lists)
+        val bad = f.readBytes().also { it[it.size / 2] = (it[it.size / 2].toInt() xor 1).toByte() }
+        val g = java.io.File.createTempFile("aud9c6bad", ".kfs").also { it.deleteOnExit(); it.writeBytes(bad) }
+        try { FilterSetCodec.read(g); fail("a flipped bit in a file went undetected") } catch (e: IllegalArgumentException) { /* expected */ }
+        val short = java.io.File.createTempFile("aud9c6short", ".kfs").also { it.deleteOnExit(); it.writeBytes(ByteArray(10)) }
+        try { FilterSetCodec.read(short); fail("a 10-byte file was accepted") } catch (e: IllegalArgumentException) { /* expected */ }
+        val bundled = java.io.File("../app/src/main/assets/filters/default.kfs")
+        val out = java.io.ByteArrayOutputStream(bundled.length().toInt() + 16)
+        FilterSetCodec.writeTo(FilterSetCodec.read(bundled), out)
+        org.junit.Assert.assertArrayEquals(bundled.readBytes(), out.toByteArray())
+    }
 }

@@ -102,6 +102,23 @@ class FilterUpdaterTest {
     }
 
     @Test
+    fun aud9A11AnInstallMadeWhileAListFailedDoesNotCountAsTheUpdateOfThisInterval() {
+        val f = fresh()
+        assertTrue(run(f) is FilterUpdater.Result.Updated)
+        Prefs.get(ctx).lastUpdateMs = 1L
+        f.bodies["https://lists.example/big.txt"] = listText("adhost", 26_000)
+        f.failing.add("https://lists.example/small.txt")                                   // its stored copy goes into the compile
+        val r = run(f)
+        assertTrue(r.message, r is FilterUpdater.Result.Updated && r.partial)
+        assertEquals("the failed list is tried again at the next chance", 1L, Prefs.get(ctx).lastUpdateMs)
+        f.failing.clear()
+        f.bodies["https://lists.example/big.txt"] = listText("adhost", 26_500)
+        val r2 = run(f)
+        assertTrue(r2.message, r2 is FilterUpdater.Result.Updated && !r2.partial)
+        assertTrue("a whole update counts", Prefs.get(ctx).lastUpdateMs > 1L)
+    }
+
+    @Test
     fun rejectsWebPagesPretendingToBeLists() {
         val f = fresh()
         f.bodies["https://lists.example/small.txt"] = "<!DOCTYPE html><html><body>" + "Rate limited. ".repeat(300) + "</body></html>"

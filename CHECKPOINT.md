@@ -1,13 +1,13 @@
-# CHECKPOINT 6664 — read me first, then TASKS.md
+# CHECKPOINT 6665 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T23:21:23Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `6fdcfe9b` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T23:21:25Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/aud9-alpha151-audits` · **builds on:** `ec3f4f92` (this checkpoint is the commit after it)
 
 ## Just done
-HWA1a: Muse/Gemini prompt written (docs/handoff/HWA1_AUDIT_PROMPT.md, paste-ready .txt), tag alpha151, totals only from the diagnostics (no owner sites)
+gated kestrel-g-v0.3.0-alpha152 (code 253) and kestrel-courier-v0.1.0-alpha5 (code 5), pushed; core suite 2488 green here, web background suite green, handoff green. NOT yet built.
 
 ## Do this next
-HWA1b: own audit. Read GeckoPrefs.kt + GeckoEngine.kt (drawing mode, runtime settings), Io.kt executors, LiveBudget, then check the engine's own core/memory caps in GeckoView 162 omni.ja (stylo threads, image decode threads, webrender workers, low-memory rules); write research/HWA1_AUDIT_2026-12-11.md
+dispatch android.yml on claude/aud9-alpha151-audits: app=gecko full_build=true note=/tmp/note_g.txt text (copy in research/AUD9_VERIFICATION Done section), then app=courier; when green: verify tags + assets, bash tools/record-release.sh <tag> with the identical note; tick AUD9d
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -27,6 +27,3 @@ HWA1b: own audit. Read GeckoPrefs.kt + GeckoEngine.kt (drawing mode, runtime set
   fd3869a9 ckpt 6643: pre-ship: Courier alpha4 (phone): two fixes from the audits of Kestrel G alp
   9f99a55e ckpt 6642: gated kestrel-g-v0.3.0-alpha151 (gecko code 252) by hand: ship.sh's own test
 ```
-
-(2 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)
