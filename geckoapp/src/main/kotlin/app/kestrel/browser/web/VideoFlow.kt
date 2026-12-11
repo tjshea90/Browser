@@ -133,6 +133,7 @@ class VideoFlow(private val a: BrowserActivity) {
         Io.main.postDelayed({ lookNow(t, 0) }, 3_000)
     }
     private fun lookNow(t: Tab, tries: Int) {
+        if (t.session == null) { lookPending.remove(t.id); return }   // AUD8 F6: a tab closed (or put to sleep) while it loaded is let go at once, not kept and re-posted for 12 s
         if (t.loading && tries < 6) { Io.main.postDelayed({ lookNow(t, tries + 1) }, 2_000); return }
         lookPending.remove(t.id)
         if (t.isNewTab || t.loading) return
@@ -187,6 +188,7 @@ class VideoFlow(private val a: BrowserActivity) {
     }
     /** "How big are you?" as a one-byte Range request (the answer is the end of Content-Range). Never while the page is still loading, never for a tab that moved on, at most three per check. */
     private fun verifyNow(t: Tab, tries: Int) {
+        if (t.session == null) { verifyPending.remove(t.id); return }   // AUD8 F6 (as lookNow)
         if (t.loading && tries < 6) { Io.main.postDelayed({ verifyNow(t, tries + 1) }, 2_000); return }
         verifyPending.remove(t.id)
         if (t.isNewTab || t.loading) return
@@ -214,6 +216,7 @@ class VideoFlow(private val a: BrowserActivity) {
         if (!(url.startsWith("http://", true) || url.startsWith("https://", true))) return@ui
         val t = tabOf(page) ?: return@ui
         if (t.isNewTab || t.media.find(url) != null) return@ui
+        if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) return@ui   // AUD8 A3: like the early look (AUD7 N9): a closed tab or an app in the background asks nothing over the network
         val frame = m.optString("f").takeIf { it != page } ?: ""
         if (maybeAsked.size > 500) maybeAsked.clear()
         if (!maybeAsked.add(t.id.toString() + "|" + frame + "|" + MediaCandidate.keyOf(url))) return@ui
@@ -221,13 +224,14 @@ class VideoFlow(private val a: BrowserActivity) {
         seed.referer = MediaHeaders.refererOf(m.optString("rf")); seed.origin = MediaHeaders.originOf(m.optString("og"))
         seed.frameChain = MediaNames.frameChainOf(m.optString("fa"))
         val sets = MediaHeaders.sets(seed, t.url)
-        val host = UrlParts.hostOf(url) ?: ""
+        val host = if (t.isPrivateTab) "(private tab)" else UrlParts.hostOf(url) ?: ""   // AUD8 A3: the site of a private tab is never written into a log line (PV1), not only masked by PrivateGuard
         val method = m.optString("mt")
         val probeStartedAt = System.currentTimeMillis()                                                    // RVW2 F19
         Health.log("media", "maybe", "$host type=${m.optString("c").substringBefore(';').take(32)} len=${seed.length} kind=${m.optString("ty")} method=${method.ifEmpty { "?" }}")
         if (!MediaHeaders.replayable(method)) { Health.log("media", "maybe-skipped", "$host the page asked with $method: an API call, not a stream"); return@ui }
         fun attempt(i: Int, last: Int, notFound: Int) {
             if (i >= sets.size) { Health.log("media", "maybe-refused", "$host http=$last sets=${sets.size}"); return }
+            if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) { Health.log("media", "maybe-stopped", "the tab closed or the app went to the background after ${i} of ${sets.size} tries"); return }   // AUD8 A3: each try asks again
             var status = -1
             DownloadController.fetchBytes(a, url, 0L, 4095L, sets[i], 1, t.isPrivateTab, onStatus = { status = it }) { bytes ->
                 if (bytes == null) {
