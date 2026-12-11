@@ -100,6 +100,7 @@ object ScrollClocks {
     private val cores = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
 
     fun scrollStarted(experiment: Boolean, now: Long) {
+        if (unreadable >= 3 && synchronized(stats) { stats.total() } == 0) return   // AUD7 P3-3: a tablet whose clock files cannot be read stops trying after 3 tries (it used to try 80 times)
         if (taken >= MAX_SAMPLES || (lastAt != 0L && now - lastAt < MIN_GAP_MS)) return
         lastAt = now; taken++
         Io.exec {

@@ -171,6 +171,14 @@ object FilterUpdater {
         result
     }
 
+    /** AUD7 P2-3: reads and compiles the cached sources; the builder lives only inside this call. Returns the set and the scriptlet line for Diagnostics. */
+    private fun compile(srcDir: File, sources: List<ListSource>): Pair<FilterSet, String> {
+        val builder = FilterSetBuilder()
+        for (s in sources) File(srcDir, s.id + ".txt").bufferedReader(Charsets.UTF_8).use { r -> builder.addAbpList(s.id, s.category, r.lineSequence(), s.trusted) }
+        val fs = builder.build()
+        return Pair(fs, builder.report.scriptletSummary())
+    }
+
     private fun runLocked(ctx: Context, prefs: Prefs, manual: Boolean, sources: List<ListSource>, fetcher: Fetcher, online: () -> Boolean, metered: () -> Boolean): Result {
         if (!online()) return Result.Skipped("No internet connection")
         if (!manual && prefs.updateUnmeteredOnly && metered()) return Result.Skipped("Waiting for an unmetered network")
@@ -232,13 +240,10 @@ object FilterUpdater {
         if (!manual && rejectedAt > 0L && sinceRejected in 0 until REJECT_BACKOFF_MS) return Result.Failed("Kept the current lists: the same lists were refused ${sinceRejected / 60_000L} min ago; they are tried again when one of them changes")
 
         // ---- compile from the cached sources and install atomically
-        val builder = FilterSetBuilder()
-        try {
-            for (s in sources) File(srcDir, s.id + ".txt").bufferedReader(Charsets.UTF_8).use { r -> builder.addAbpList(s.id, s.category, r.lineSequence(), s.trusted) }
-        } catch (oom: OutOfMemoryError) {
+        // AUD7 P2-3: build() inside the memory catch too, and the builder (all the raw list lines) is let go before the checks and the write below allocate again
+        val (fs, scriptlets) = try { compile(srcDir, sources) } catch (oom: OutOfMemoryError) {
             return Result.Failed("Not enough memory to build the lists; kept the current ones")
         }
-        val fs = builder.build()
         val active = Engine.peek() ?: Engine.awaitLoaded(ctx, 60_000L) // SPD1b: a job-only process loads the active set only now, when a new one was really compiled (the sanity check needs its counts)
         val previous = active?.meta?.totalNetwork ?: 0
         // a deliberately different set of lists (the owner switched the extra tracker lists off) is smaller on purpose: only the absolute minimum is checked then
@@ -252,7 +257,7 @@ object FilterUpdater {
         if (!tmp.renameTo(compiled)) { compiled.delete(); tmp.renameTo(compiled) }
         pending.delete(); rejected.delete()
         try { setFile.writeText(setNow) } catch (e: Exception) { /* the next run compiles again: harmless */ }
-        ScriptletSummary.write(ctx, builder.report.scriptletSummary()) // RX3-Y1: what this compile did with the scriptlet lines, for Diagnostics
+        ScriptletSummary.write(ctx, scriptlets) // RX3-Y1: what this compile did with the scriptlet lines, for Diagnostics
         Engine.swap(fs, "updated list")
         return Result.Updated("Updated: $summary, ${"%,d".format(fs.meta.totalNetwork)} network rules")
     }
