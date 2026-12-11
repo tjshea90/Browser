@@ -210,6 +210,23 @@ class LastRunTest {
         assertTrue("the same build started again: no update", same.abnormal)
     }
 
+    /** UPD1: the first start inside Android's install waits on the "Finishing the update" screen; Android ending it then is expected. "Open anyway" and a wait that went on are told apart. */
+    @Test fun upd1AFirstStartThatWaitedOnTheFinishingScreenIsAnExpectedEndAndOpenAnywayIsNamed() {
+        val wait = "ev=+0.9s life update-wait opened 9 s after the install, Android still finishing it: id=1 active=false committed=true progress=90%\n"
+        fun run(extra: String) = LastRun.read(runNote(started = 2_000_000L, installAt = 1_991_000L, stateAt = 2_001_000L, saved = 2_010_000L, nextStart = 9_000_000L, nextBuild = "0.3.0-alpha70 (code 171)", nextInstallAt = 1_991_000L, extra = extra))
+        val waited = run(wait)
+        val t = waited.lines.joinToString("\n")
+        assertFalse("Android closing the waiting screen is not kept as an abnormal end: $t", waited.abnormal)
+        assertTrue(t, t.contains("\"Finishing the update\" screen") && t.contains("expected, not a crash"))
+        assertFalse(t, t.contains("WHILE ON SCREEN") || t.contains("look at the install itself"))
+        val tapped = run(wait + "ev=+5.0s life update-wait-done how=tapped after 4 s\n")
+        val u = tapped.lines.joinToString("\n")
+        assertTrue("opened anyway: on screen, and the cause names the tap: $u", tapped.abnormal && u.contains("Open Kestrel now anyway") && !u.contains("look at the install itself"))
+        val wentOn = run(wait + "ev=+20.0s life update-wait-done how=done after 19 s\n")
+        val w = wentOn.lines.joinToString("\n")
+        assertTrue("the wait ended and the browser went on: a later end is judged as always: $w", wentOn.abnormal && !w.contains("Android closed it when its install was done"))
+    }
+
     @Test fun aRunThatLivedSecondsAfterTheFirstStartFollowingAnInstallIsToldAsThatWithItsRealLifeInSeconds() {
         val r = LastRun.read(runNote(started = 2_000_000L, installAt = 1_996_000L, stateAt = 2_001_000L, saved = 2_009_000L, nextStart = 9_000_000L, nextBuild = "0.3.0-alpha70 (code 171)", nextInstallAt = 1_996_000L))
         val t = r.lines.joinToString("\n")
