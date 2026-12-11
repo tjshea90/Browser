@@ -922,6 +922,29 @@ class OwnerRulesTest {
         assertTrue("on by default, with a Settings switch", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var holdFalseTrims: Boolean get() = bool(\"hold_false_trims\", true)") && source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("prefs.holdFalseTrims) { prefs.holdFalseTrims = it }"))
     }
 
+    /**
+     * HWA1d (owner 2026-12-11: "Consider the attached audits in addition to your findings. Do not assume they are correct. Review and implement all findings you agree with"; research/HWA1_VERIFICATION_2026-12-11.md).
+     * GeckoView 162 registers a second memory handler on the real Application in every engine process unless low-memory detection is off; the gate must stand in front of all of them. And the engine waives the
+     * page process's priority once no tab is active, so a keep-ready hold must also ask PRIORITY_HIGH for the tab in front, for exactly the time of the hold.
+     */
+    @Test fun hwa1dTheMemoryGateReachesEveryEngineProcessAndKeepReadyHoldsThePageProcess() {
+        val eng = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("the engine's second, ungated handler of the main process is not registered", eng.contains(".lowMemoryDetection(false)") && !eng.contains(".lowMemoryDetection(true)"))
+        assertTrue("the gated runtime handler stays", eng.contains("GeckoRuntime.create(EngineTrimGate.install(ctx), settings)"))
+        val app = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoApp.kt")
+        assertTrue("child processes gate what the engine registers on the Application", app.contains("if (getProcessName() != packageName) childGate = app.kestrel.browser.mem.ChildTrimGate(this)") &&
+            app.contains("override fun registerComponentCallbacks(callback: ComponentCallbacks?)") && app.contains("g.wrap(callback)") && app.contains("g.unwrap(callback)"))
+        val child = source("app/src/main/kotlin/app/kestrel/browser/mem/ChildTrimGate.kt")
+        assertTrue("the same core rule, and anything unexpected passes", child.contains("TrimGate.decide(") && child.contains("return true          // anything unexpected"))
+        assertTrue("a child process writes nothing", !child.contains("Health.") && !child.contains(".edit()"))
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("only a kill that shows real shortage opens the 6 hours", act.contains("TrimGate.killMeansShortage(crashed, !ProcessLife.uiVisible, ProcessLife.keepReady)"))
+        assertTrue("the tab in front is held high only while the hold runs", act.contains("s.setPriorityHint(GeckoSession.PRIORITY_HIGH); priorityHeld = s") && act.contains("if (!on || ProcessLife.uiVisible || isDestroyed) return"))
+        assertTrue("and let go at the return", act.contains("holdPagePriority(false)") && act.contains("KeepReadyService.holdListener = keepReadyHold"))
+        val kr = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt")
+        assertTrue("the service says when a hold really runs and when it ends", kr.contains("tell(true)") && kr.contains("tell(false)") && kr.indexOf("tell(true)") > kr.indexOf("handler.postDelayed(timeout, minutes * 60_000L)"))
+    }
+
     /** PERF21 (owner 2026-11-24: "The animations on this page are very laggy and make the entire site laggy. They also each have a play button, which is incorrect for in site animations"). */
     @Test fun perf21DecorativeClipsGetNoBarAndPlayOnlyOnScreenTwoAtATime() {
         val dir = "geckoapp/src/main/assets/kestrel-shields/"
