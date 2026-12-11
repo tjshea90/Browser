@@ -6,7 +6,7 @@ Read first, not redone: `BROWSER_TECHNIQUES.md` (the per-technique HAVE / SKIP t
 
 ## 1. What the tablet's numbers say (so the research is aimed at the right wall)
 - Cold start to first picture 775 ms, engine ready 971 ms, a live-tab switch 193 ms: start-up and tab switching are not the problem.
-- Page loads are CPU bound: the engine is late 60 to 96 % of a load (google.com 84 %, github 67 %, claude.ai 96 %: load 21 s, first paint 5.7 s). 4 x Cortex-A53 at a low clock, 32-bit userland, software drawing (the GPU driver loses bands of text). Memory is usually fine and the tablet has never been thermally throttled.
+- Page loads are CPU bound: the engine is late 60 to 96 % of a load (google.com 84 %, github 67 %, claude.ai 96 %: load 21 s, first paint 5.7 s). 4 x Cortex-A53 at a low clock, 32-bit userland, drawn by the graphics chip with the engine's text-band fixes (the default since 2026-12-05; the tablet's newest upload shows it in use; saved choices are kept, and Software drawing stays one switch away because the raw GPU path once lost bands of text). Memory is usually fine and the tablet has never been thermally throttled.
 - So the techniques that matter here are the ones that make the engine DO LESS WORK on a load (fewer scripts, cached compiled code, no re-parse, no redundant layout) and the ones that hide the wait (show the old picture, start earlier). Techniques that cost RAM or background CPU (prerender of whole pages, extra processes, big speculative caches) are the wrong direction on 2 GB.
 
 ## 2. New sources of this round, mapped
@@ -35,11 +35,11 @@ Nothing in this round beats what `BROWSER_TECHNIQUES.md` already records, and Mo
 | Candidate | Why it could matter | Why not now |
 | :- | :- | :- |
 | "Lighter Google results" ON for the owner's tablet | Google is the owner's most loaded site (202 loads, 9.3 s typical, CPU bound) | it changes what the owner sees; the owner's switch |
-| `network.http.rcwn.enabled` (race the cache against the network) | helps when the disk cache is slow and the network fast | the hotspot is the slow side; the eMMC cache hit is already fast; no evidence |
+| `network.http.rcwn.enabled` (race the cache against the network) | helps when the disk cache is slow and the network fast | the hotspot is the slow side; the eMMC cache hit is already fast; no evidence; `research/GECKO_SPEED.md` lists this pref as ABSENT in GeckoView 160 and it was not re-checked on 162 (run `tools/check-gecko-prefs.sh` before proposing any pref) |
 | `javascript.options.*` JIT thresholds | CPU is the wall | upstream tunes these per device class itself; wrong settings cost more than they gain; no tablet evidence |
 | More speculative preconnect to links on a page | hides a handshake | each costs hotspot bytes and radio time; PERF18 measured the existing set (typing, touch, results, look-ahead DNS) |
 | Whole-page prerender (Chrome) | instant next page | 2 GB: cannot afford a second page in memory (`BROWSER_TECHNIQUES.md` row 12) |
-| GPU drawing | the biggest drawing win in every browser | the driver loses bands of text; software drawing is the owner-confirmed fix |
+| GPU drawing | the biggest drawing win in every browser | already on: the graphics chip with fixes is the default since 2026-12-05 (about 2.5 times the renders per second in the recordings, nothing cut off so far); Software drawing is the fallback the app switches to by itself after two failed starts (`DrawTrial`) |
 
 ## 5. What to read next time
 After the owner installs the next build: `python3 -B -I tools/diag_digest.py` and the new away numbers (`awayCpuMs`, `awayNetKb`, `awayBusy`), the `storage engine-temp` line (what the 561 MB were), and whether `cache/gecko_temp` stays small. If a page-load number stays CPU bound, the next real lever is a script-weight rule per site (the Shields lists already cut the third-party part), not another pref.
