@@ -140,6 +140,7 @@ object CourierRuntime {
             override fun run() {
                 if (running !== r) return
                 engine.tick()
+                streams.tick()                                   // AUD8 F7: a video stream waiting out a server outage is tried again (or given up after half an hour) only here, as the tablet's DownloadController does
                 if (++n % 60 == 0) host.tick()
                 handler.postDelayed(this, if (host.needsService()) 1000L else 5000L)        // nothing running: wake rarely (battery)
             }

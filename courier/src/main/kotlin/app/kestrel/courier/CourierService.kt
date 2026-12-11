@@ -43,7 +43,8 @@ class CourierService : Service() {
             if (t != lastText) { lastText = t; getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(t)) }
             val busy = CourierRuntime.busy()
             if (busy && wake?.isHeld != true) {
-                wake = (getSystemService(PowerManager::class.java)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kestrelcourier:downloading").also { it.acquire(15 * 60_000L) }
+                // AUD8 F5: NOT reference-counted (as the tablet's DownloadService): renewed every 2 s below, a counted lock kept every renewal and the one release() at the end left it held up to 15 more minutes
+                wake = (getSystemService(PowerManager::class.java)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kestrelcourier:downloading").also { it.setReferenceCounted(false); it.acquire(15 * 60_000L) }
             } else if (!busy) { wake?.let { if (it.isHeld) it.release() }; wake = null }
             else if (busy) { wake?.acquire(15 * 60_000L) }                 // renewed while the download goes on
             ui.postDelayed(this, 2000)
