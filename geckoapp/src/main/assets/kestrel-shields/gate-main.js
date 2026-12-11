@@ -551,21 +551,25 @@
       }
     } catch (e) { /* never break the page */ }
   }
-  var observer = null;
+  // AUD6 (Gemini r3 F1): the document's own tree and the shadow trees have an observer each. A batch of changes in the document's tree is looked through only while that tree holds a <video> at all (a live list:
+  // one length read), so a page without a film (a search page, an article, a chat that streams its answer) no longer pays a selector walk under every element it adds. Both stop when the rule is off.
+  var observer = null, shadowObs = null, watching = false, lightVids = document.getElementsByTagName('video');
+  function scanRecords(records) { for (var i = 0; i < records.length; i++) { var add = records[i].addedNodes; for (var j = 0; j < add.length && j < 2000; j++) scan(add[j]); } }
   function watch(root) {
     try {
-      if (!observer && typeof MutationObserver === 'function') {
-        observer = new MutationObserver(function (records) {
-          for (var i = 0; i < records.length; i++) { var add = records[i].addedNodes; for (var j = 0; j < add.length && j < 2000; j++) scan(add[j]); }
-        });
+      if (!on || typeof MutationObserver !== 'function') return;
+      if (root === document) {
+        if (!observer) observer = new MutationObserver(function (records) { if (lightVids.length) scanRecords(records); });
+        observer.observe(root, { childList: true, subtree: true }); watching = true;
+      } else {
+        if (!shadowObs) shadowObs = new MutationObserver(scanRecords);
+        shadowObs.observe(root, { childList: true, subtree: true });
       }
-      if (observer) {
-        observer.observe(root, { childList: true, subtree: true });
-        var list = root.querySelectorAll ? root.querySelectorAll('video') : [];            // what is in the tree already (a shadow root that is filled before it is watched)
-        for (var i = 0; i < list.length && i < 500; i++) adopt(list[i]);
-      }
+      var list = root.querySelectorAll ? root.querySelectorAll('video') : [];            // what is in the tree already (a shadow root that is filled before it is watched)
+      for (var i = 0; i < list.length && i < 500; i++) adopt(list[i]);
     } catch (e) { /* ignore */ }
   }
+  function unwatch() { try { if (observer) observer.disconnect(); if (shadowObs) shadowObs.disconnect(); } catch (e) { /* ignore */ } watching = false; }
   watch(document);
   defMethod(eproto, 'attachShadow', function (orig) {                            // a player in a web component (finance.yahoo.com's): its shadow tree is watched too
     return function () { var root = orig.apply(this, arguments); try { watch(root); } catch (e) { /* ignore */ } return root; };
@@ -605,9 +609,10 @@
       try {
         var d = e && e.detail;
         if (LOCAL) d = '0';
-        if (d === '0') { hand = false; if (on) { on = false; openAll('off'); } told = true; settle(); }
+        if (d === '0') { hand = false; if (on) { on = false; openAll('off'); } unwatch(); told = true; settle(); }   // AUD6 F1: nothing is adopted while the rule is off, so nothing is watched
         else if (d === '1' || d === '1+' || d === '1p' || d === '1+p') {
           hand = (d.charAt(1) === '+'); on = true;
+          if (!watching) watch(document);                                                  // (the rule is told once per document; on again after an off: the document's own tree is watched again)
           if (d.charAt(d.length - 1) === 'p' && inheritUntil === 0) {                    // VP2: the person's tap on the page around this frame started it
             inheritUntil = dnow.call(Date) + INHERIT_MS;
             for (var gi = 0; gi < gated.length; gi++) { try { var ge = gated[gi]; if (!rec(ge).open && big(ge)) openEl(ge, 'inherit'); } catch (e5) { /* ignore */ } }
