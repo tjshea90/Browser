@@ -144,16 +144,18 @@
       browser.runtime.sendMessage({ k: 'proc', h: host }).then(function (text) {
         var rules = text ? parseProcedural(text) : [];
         if (!rules.length) return;
-        var runs = 0, spent = 0, timer = 0;
+        var runs = 0, spent = 0, timer = 0, whenShown = false;
         function run() {
           timer = 0;
           if (runs >= 40 || spent > 1500) return;
+          if (document.hidden) { whenShown = true; return; }   // AUD8 F10: a hidden tab spends none of the 40 runs (they are for what the person sees: content that arrives after the tab is shown again is still hidden)
           runs++;
           var t0 = Date.now(), budget = { n: 400 };
           for (var r = 0; r < rules.length && budget.n > 0; r++) applyProcedural(rules[r], budget);
           spent += Date.now() - t0;
         }
-        function later() { if (!timer && runs < 40 && spent <= 1500) timer = setTimeout(run, 400); }
+        function later() { if (timer || runs >= 40 || spent > 1500) return; if (document.hidden) { whenShown = true; return; } timer = setTimeout(run, 400); }
+        document.addEventListener('visibilitychange', function () { if (!document.hidden && whenShown) { whenShown = false; later(); } }, false);
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', later); else later();
         window.addEventListener('load', later);
         if (window.MutationObserver) {
@@ -193,7 +195,7 @@
         try {
           var budget = 40;
           try { if (dl && dl.didTimeout) budget = 15; else if (dl && typeof dl.timeRemaining === 'function') budget = Math.max(10, Math.min(40, dl.timeRemaining())); } catch (e) { /* 40 */ }
-          var plain = String(injected.join('\n')).replace(/\/\*[\s\S]*?\*\//g, ''), re = /([^{}]+)\{([^}]*)\}/g, m, n = 0, hit = [], t0 = (window.performance && performance.now) ? performance.now() : 0;
+          var plain = String(injected.join('\n')).replace(/\/\*[\s\S]*?\*\//g, ''), re = /([^{}]+)\{([^}]*)\}/g, m, n = 0, hit = [], full = [], t0 = (window.performance && performance.now) ? performance.now() : 0;
           if (final) { hidDone = true; injected.length = 0; }
           while ((m = re.exec(plain)) !== null && n < 400) {
             n++;
@@ -201,11 +203,11 @@
             if (!sel || sel.length > 200 || sent[sel]) continue;
             var c = 0;
             try { c = document.querySelectorAll(sel).length; } catch (e) { c = 0; }
-            if (c > 0) hit.push([sel.slice(0, 90), Math.min(c, 99999), /display\s*:\s*none/i.test(m[2]) ? 1 : 0]);
+            if (c > 0) { hit.push([sel.slice(0, 90), Math.min(c, 99999), /display\s*:\s*none/i.test(m[2]) ? 1 : 0]); full.push(sel); }
             if (t0 && performance.now() - t0 > budget) break;
           }
           if (!hit.length) return;
-          for (var i = 0; i < hit.length; i++) sent[hit[i][0]] = 1;
+          for (var i = 0; i < full.length; i++) sent[full[i]] = 1;     // AUD8 F10: the whole selector (the check above uses it): a rule longer than 90 characters used to be told again by the 12 s look
           hit.sort(function (a, b) { return b[1] - a[1]; });
           browser.runtime.sendMessage({ k: 'jhid', n: n, m: hit.slice(0, 8) }).catch(function () { /* no background page */ });
         } catch (e) { /* a page must never feel this */ }
