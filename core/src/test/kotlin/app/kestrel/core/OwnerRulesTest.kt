@@ -1174,7 +1174,7 @@ class OwnerRulesTest {
         assertTrue("the blocked-popup icon goes with the screen", stop.contains("blockedChip.hide()"))
         val show = act.substringAfter("    private fun show(tab: Tab) {").substringBefore("applySkin()")
         assertTrue("another tab in front hides the icon", show.contains("blockedChip.hide()"))
-        assertFalse("page navigation must NOT hide it (a popup is blocked while its page navigates)", act.substringAfter("onLocationChange").take(1500).contains("blockedChip.hide()"))
+        assertFalse("page navigation must NOT hide it (a popup is blocked while its page navigates)", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").contains("blockedChip.hide()"))
         assertTrue("the icon's own timer ends with its view", source("app/src/main/kotlin/app/kestrel/browser/ui/BlockedChip.kt").contains("override fun onDetachedFromWindow() { handler.removeCallbacks(hideLater)"))
         assertTrue("the daily list job leaves with its process like the release job", source("app/src/main/kotlin/app/kestrel/browser/shield/UpdateJob.kt").contains("ProcessLife.maybeExit(3000)"))
     }
