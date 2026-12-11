@@ -16,11 +16,11 @@ Read first, not redone: `BROWSER_TECHNIQUES.md` (the per-technique HAVE / SKIP t
 | Mozilla child-process preallocation changes (serial, delayed while only the home screen shows) and the revert of preallocating WebExtension / GPU processes (bug 1966109, a regression) | fewer processes started early on purpose | we run 1 content process, no extensions process (`extensionsProcessEnabled(false)`), `fissionEnabled(false)` | HAVE; do not "add" a spare process: it was reverted upstream as a regression |
 | `GeckoRuntimeSettings.appZygoteProcessEnabled` / `isolatedProcessEnabled` (Firefox 146) | starts child processes from a zygote, a few hundred ms less per process | would lose hardware video (the Java decoders only run in a non-isolated process, `GECKO_SPEED.md`) | SKIP, stays off |
 | Mozilla perf guidance: Galaxy A51-class device as the low-end test target; tabs left inactive hang the UI on a Redmi 12 with ~15 tabs | the upstream problem is many tabs on a weak CPU | we keep ONE live engine view, sessions of other tabs are hibernated, the oldest dropped first (PERF24 live budget) | HAVE |
-| Chrome M87 to M89: back/forward cache on Android, tab throttling, occlusion tracking, memory-based discarding up to 100 MiB a tab, PartitionAlloc | Chrome pays RAM for instant Back and discards the rest | engine bfcache is on in the engine's own rules, Back pictures and last look cover the rest, `setActive(false)` throttles hidden tabs | HAVE |
+| Chrome M87 to M89: back/forward cache on Android, tab throttling, occlusion tracking, memory-based discarding up to 100 MiB a tab, PartitionAlloc | Chrome pays RAM for instant Back and discards the rest | bfcache on (`max_total_viewers = 6`, 1 h, Instant Back), Back pictures and last look cover the rest, `setActive(false)` throttles hidden tabs | HAVE |
 | Chrome team: on extremely low-memory Android devices "trade performance for memory" | the same trade we make | we keep the 64 MB memory cache and 3-minute decoded-image life because the owner usually has 800 MB free | HAVE (owner's call, measured) |
 | Chrome 2025: `PageDiscardingHelper` enabled on Android | the browser discards whole idle pages under pressure | our hibernation + KeepReady | HAVE |
 | Brave 1.85: adblock memory down 75 % by FlatBuffers | a flat, mmap-style rules image instead of parsed objects | `engine.js` already reads a flat typed-array image (`KEX1`) | HAVE |
-| Mozilla startup docs (Fenix `startup-performance`): move work off the first frame, lazy-init, baseline profiles | start-up discipline | `LAB5_STARTUP.md`, ProfileInstaller, lazy init, config pre-warm on a thread (`GeckoEngine.warm`) | HAVE |
+| Mozilla startup docs (Fenix `startup-performance`): move work off the first frame, lazy-init, baseline profiles | start-up discipline | `LAB5_STARTUP.md`, ProfileInstaller, lazy init, config pre-warm on a thread (`GeckoEngine.prewarmConfig`) | HAVE |
 | Fenix: a new tab's engine window costs 200 to 400 ms | one shared engine view | HAVE (a revive is 0.6 s) | HAVE |
 
 Nothing in this round beats what `BROWSER_TECHNIQUES.md` already records, and Mozilla itself warns against pref tuning of GeckoView beyond what it ships. The honest result of "implement the best techniques" is: the techniques of the three browsers that pay off on this tablet are already in the app; what was found wanting is below.
@@ -31,7 +31,7 @@ Nothing in this round beats what `BROWSER_TECHNIQUES.md` already records, and Mo
 3. **No crash on swipe away (AUD1a).** A crash while leaving costs the next start a cold engine (the owner sees a slow start and a lost tab picture): removing it protects the 775 ms start the numbers show.
 4. **Sleep is measured (AUD1c-1).** Without a measured number "does it sleep" is a feeling; the next uploads carry it.
 
-## 4. Candidates NOT done, with the reason (each one needs an A/B on the tablet through the Optimizer lab, `research/OPTIMIZER*.md`, never a guess)
+## 4. Candidates NOT done, with the reason (each one needs an A/B on the tablet through the Optimizer lab (`research/OPTIMIZER.md`, `LAB5_PREFSWEEP.md`), never a guess)
 | Candidate | Why it could matter | Why not now |
 | :- | :- | :- |
 | "Lighter Google results" ON for the owner's tablet | Google is the owner's most loaded site (202 loads, 9.3 s typical, CPU bound) | it changes what the owner sees; the owner's switch |
