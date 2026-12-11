@@ -37,9 +37,11 @@ object Engine {
     fun start(ctx: Context) {
         if (!started.compareAndSet(false, true)) return
         val app = ctx.applicationContext
-        Thread({
-            try { load(app); warmCosmetics() } catch (t: Throwable) { Log.w(Io.TAG, "engine load failed", t) } finally { latch.countDown() }
-        }, "kestrel-engine").apply { priority = Thread.NORM_PRIORITY - 2; isDaemon = true }.start()
+        try {
+            Thread({
+                try { load(app); warmCosmetics() } catch (t: Throwable) { Log.w(Io.TAG, "engine load failed", t) } finally { latch.countDown() }
+            }, "kestrel-engine").apply { priority = Thread.NORM_PRIORITY - 2; isDaemon = true }.start()
+        } catch (t: Throwable) { started.set(false); Log.w(Io.TAG, "engine loader not started", t) }   // AUD6 (Muse Z5): a thread Android could not create (memory) must not block every later start in this process
     }
 
     private fun load(app: Context) {
