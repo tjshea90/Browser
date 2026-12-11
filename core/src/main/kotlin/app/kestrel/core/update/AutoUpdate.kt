@@ -18,7 +18,7 @@ object AutoUpdate {
     const val RETRY_GAP_MS = 30L * 60_000L
     const val LISTS_DELAY_MS = 20_000L
 
-    /** Is a look due? [lastOkMs]: when the last look that worked ended (0 = never); [lastTryMs]: when the last look of any kind began (0 = never, this process). A clock that went backwards counts as "long ago". */
+    /** Is a look due? [lastOkMs]: when the last look that worked ended (0 = never); [lastTryMs]: when the last look of any kind began (0 = never; AUD5: kept across a process death). A clock that went backwards counts as "long ago". */
     fun due(lastOkMs: Long, lastTryMs: Long, nowMs: Long, gapMs: Long): Boolean {
         val sinceOk = if (lastOkMs <= 0L || nowMs < lastOkMs) Long.MAX_VALUE else nowMs - lastOkMs
         val sinceTry = if (lastTryMs <= 0L || nowMs < lastTryMs) Long.MAX_VALUE else nowMs - lastTryMs

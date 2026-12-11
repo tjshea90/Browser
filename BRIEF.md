@@ -24,7 +24,7 @@ conditional filter-list refresh and the daily release check, never reload backgr
 ## Two builds, one repo
 | | Kestrel (`:app`) | Kestrel G (`:geckoapp`) |
 |---|---|---|
-| Engine | system WebView = Chromium 74 on this tablet (`com.android.webview 74.0.3729.186`) | Firefox's engine, GeckoView 160, bundled |
+| Engine | system WebView = Chromium 74 on this tablet (`com.android.webview 74.0.3729.186`) | Firefox's engine, GeckoView 162, bundled |
 | Size | ~2.3 MB | ~92 MB |
 | applicationId | `app.kestrel.browser` | `app.kestrel.browser.gecko` (installs BESIDE the other) |
 | Modern sites (claude.ai...) | refused ("out of date"): the engine cannot be updated | works (smoke-tested on an x86_64 emulator) |
