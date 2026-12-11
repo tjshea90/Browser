@@ -304,9 +304,15 @@
   }
   // RVW2 P5b: is any frame of the page one that could be a fake layer at all (fixed or absolute, and see-through or hidden: the same two tests fakeFrameOver makes first)? The sweep used to start with a whole-document
   // query (video, canvas, every class and id with "player" in it) and up to twelve layout reads on EVERY page that had one frame of any kind, six times while the page loaded: most pages have an ad frame.
+  // AUD6 (Gemini r3 F5b): a frame with no address or one of this site's own (an ad slot that is written into, an embed of the site itself) is never a fake layer (fakeFrameOver says no to both), so it costs no
+  // style read here: a page whose frames are all like that no longer reads styles six times while it loads.
   function hasSuspectFrame() {
     var fr = document.getElementsByTagName('iframe');
+    if (!fr.length) return false;
+    var ph = pageHost();
     for (var i = 0; i < fr.length && i < 40; i++) {
+      var h = hostOf(absolute(fr[i].getAttribute('src') || ''));
+      if (!h || sameSite(h, ph)) continue;
       var cs = getComputedStyle(fr[i]);
       if ((cs.position === 'fixed' || cs.position === 'absolute') && frameHidden(cs)) return true;
     }
