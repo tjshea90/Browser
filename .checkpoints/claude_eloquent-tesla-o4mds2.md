@@ -1,21 +1,22 @@
-# CHECKPOINT 6529 — read me first, then TASKS.md
+# CHECKPOINT 6532 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T06:46:51Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `260bf17e` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T07:06:37Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/eloquent-tesla-o4mds2` · **builds on:** `36da6f50` (this checkpoint is the commit after it)
 
 ## Just done
-alpha147 (code 248) dispatched: android.yml run 48730954014 (gecko, full_build) on claude/eloquent-tesla-o4mds2 - DO NOT dispatch again
+AUD6 done: alpha147 (code 248) shipped, run 48730954014 green, Release https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha147 recorded in BUILDLOG.md; AUD6q ticked
 
 ## Do this next
-Watch run 48730954014 (gh api repos/tjshea90/Browser/actions/runs/48730954014 until status completed); if FLK1 PhoneBackendTest flakes rerun failed jobs once (gh api -X POST repos/tjshea90/Browser/actions/runs/48730954014/rerun-failed-jobs); when green verify tag kestrel-g-v0.3.0-alpha147 (git ls-remote --tags) + release assets, then bash tools/record-release.sh kestrel-g-v0.3.0-alpha147 with the exact text of the note (scratchpad note.txt, also in the ship.sh dispatch recipe in the previous CHECKPOINT commit 260bf17e), tick AUD6q, answer the owner with verdicts + Release link
+Nothing left in the AUD6 lane except what needs the tablet: when the first alpha147 diagnostics upload lands, run python3 -B -I tools/diag_digest.py and read looks.armed / looks.ran / looks.cancelledByLeave.due / tidy.* counters and whether embedded-player video downloads still get 403; F9-F11 (per-site third-party scripts switch, reader view, paste and go) wait for the owner to choose
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  c6847b15 ckpt 6529: alpha147 (code 248) dispatched: android.yml run 48730954014 (gecko, full_bui
   260bf17e ckpt 6528: gated kestrel-g-v0.3.0-alpha147 (gecko code 248) and pushed it: handoff self
   e6245536 ckpt 6526: AUD6 verified and fixed: verdicts in research/AUD6_VERIFICATION_2026-12-11.m
   3d4ed185 ckpt 6520: AUD6: Z8 fixed (refused list set not recompiled from unchanged sources for 6
@@ -25,5 +26,7 @@ Watch run 48730954014 (gh api repos/tjshea90/Browser/actions/runs/48730954014 un
   108a6a37 ckpt 6499: alpha146 (code 247) SHIPPED: run 48701167060 green (check, test-jvm, test-js
   0afbf899 ckpt 6497: alpha146 (code 247) dispatched: android.yml run 48701167060 (gecko, full_bui
   4bb6dc2f ckpt 6496: gated kestrel-g-v0.3.0-alpha146 (gecko code 247) and pushed it: handoff self
-  d7dbe4b6 ckpt 6495: pre-ship: alpha146: the two follow-up audits of alpha145 checked claim by cl
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
