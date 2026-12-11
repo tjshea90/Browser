@@ -171,12 +171,15 @@ object FilterUpdater {
         result
     }
 
+    /** AUD8 F4: what [compile] made; [fs] is let go (null) as soon as the file is written, so the read-back set is not built next to it. */
+    private class Built(var fs: FilterSet?, val scriptlets: String)
+
     /** AUD7 P2-3: reads and compiles the cached sources; the builder lives only inside this call. Returns the set and the scriptlet line for Diagnostics. */
-    private fun compile(srcDir: File, sources: List<ListSource>): Pair<FilterSet, String> {
+    private fun compile(srcDir: File, sources: List<ListSource>): Built {
         val builder = FilterSetBuilder()
         for (s in sources) File(srcDir, s.id + ".txt").bufferedReader(Charsets.UTF_8).use { r -> builder.addAbpList(s.id, s.category, r.lineSequence(), s.trusted) }
         val fs = builder.build()
-        return Pair(fs, builder.report.scriptletSummary())
+        return Built(fs, builder.report.scriptletSummary())
     }
 
     private fun runLocked(ctx: Context, prefs: Prefs, manual: Boolean, sources: List<ListSource>, fetcher: Fetcher, online: () -> Boolean, metered: () -> Boolean): Result {
@@ -241,19 +244,27 @@ object FilterUpdater {
 
         // ---- compile from the cached sources and install atomically
         // AUD7 P2-3: build() inside the memory catch too, and the builder (all the raw list lines) is let go before the checks and the write below allocate again
-        val (fs, scriptlets) = try { compile(srcDir, sources) } catch (oom: OutOfMemoryError) {
+        val built = try { compile(srcDir, sources) } catch (oom: OutOfMemoryError) {
             return Result.Failed("Not enough memory to build the lists; kept the current ones")
         }
+        val scriptlets = built.scriptlets
         val active = Engine.peek() ?: Engine.awaitLoaded(ctx, 60_000L) // SPD1b: a job-only process loads the active set only now, when a new one was really compiled (the sanity check needs its counts)
         val previous = active?.meta?.totalNetwork ?: 0
         // a deliberately different set of lists (the owner switched the extra tracker lists off) is smaller on purpose: only the absolute minimum is checked then
         val deliberate = setBefore != setNow
-        if (!sane(fs, if (deliberate) 0 else previous)) { markRejected(rejected); return Result.Failed("The new lists looked incomplete (${fs.meta.totalNetwork} rules); kept the current ones") }
-        Canaries.problem(active, fs)?.let { markRejected(rejected); return Result.Failed("The new lists were rejected ($it); kept the current ones") }
-        val data = FilterSetCodec.write(fs)
-        FilterSetCodec.read(data) // must round-trip, or it never ships
+        if (!sane(built.fs!!, if (deliberate) 0 else previous)) { markRejected(rejected); return Result.Failed("The new lists looked incomplete (${built.fs!!.meta.totalNetwork} rules); kept the current ones") }
+        Canaries.problem(active, built.fs!!)?.let { markRejected(rejected); return Result.Failed("The new lists were rejected ($it); kept the current ones") }
+        // AUD8 F4: the set is streamed into the file (the whole file was held three times over in memory, next to the old and the new set), the built set is let go, and the round trip is checked by
+        // READING THE FILE: the set read back is the one installed, exactly what every cold start loads from it. A memory failure here keeps the current lists like one in the compile.
         val tmp = File(dir, "current.kfs.tmp")
-        tmp.writeBytes(data)
+        val fs: FilterSet = try {
+            java.io.FileOutputStream(tmp).use { out -> FilterSetCodec.writeTo(built.fs!!, out); try { out.fd.sync() } catch (e: Exception) { /* the rename below is what makes it current */ } }
+            built.fs = null
+            FilterSetCodec.read(tmp.readBytes()) // must round-trip, or it never ships
+        } catch (oom: OutOfMemoryError) {
+            built.fs = null; tmp.delete()
+            return Result.Failed("Not enough memory to save the lists; kept the current ones")
+        }
         if (!tmp.renameTo(compiled)) { compiled.delete(); tmp.renameTo(compiled) }
         pending.delete(); rejected.delete()
         try { setFile.writeText(setNow) } catch (e: Exception) { /* the next run compiles again: harmless */ }
