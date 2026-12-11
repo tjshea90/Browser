@@ -1,13 +1,13 @@
-# CHECKPOINT 6671 — read me first, then TASKS.md
+# CHECKPOINT 6680 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T23:29:20Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `5144f784` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T23:32:25Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `2be304e5` (this checkpoint is the commit after it)
 
 ## Just done
-HWA1b: own audit written (research/HWA1_AUDIT_2026-12-11.md): G1 Calmer redrawing on despite two Auto-tune rejections, G2 shaders recompiled every start in chip mode (A/B), G3 WebRender shortcuts (A/B), R1 image cache cap (A/B)
+HWA1c: Advisor rule calm-redraw-on + AdvisorTest (15/15 green), Settings text of Calmer redrawing with measured numbers, release note docs/handoff/ALPHA153_RELEASE_NOTE.txt; full :core:test :app:testDebugUnitTest running
 
 ## Do this next
-HWA1c: core Advisor rule calm-redraw-on (lab_fps30 -> false, one tap, APPLICABLE), AdvisorTest calmerRedrawingOnIsSuggestedOffWithTheTabletsOwnNumbers, Settings text of Calmer redrawing with measured numbers; then :core:test :app:testDebugUnitTest, ship as alpha153 AFTER the aud9 lane's alpha152 run is green
+HWA1c: when the full suite is green and the aud9 lane's kestrel-g-v0.3.0-alpha152 tag exists (git ls-remote --tags origin), bump geckoapp/build.gradle.kts to versionCode 254 / 0.3.0-alpha153, bash tools/sync-ext-version.sh, bash ship.sh gecko with the note file, ONE gh api dispatch app=gecko full_build=true, then record-release.sh
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ HWA1c: core Advisor rule calm-redraw-on (lab_fps30 -> false, one tap, APPLICABLE
 
 ## Last ten checkpoints
 ```
+  8d34b091 ckpt 6671: HWA1b: own audit written (research/HWA1_AUDIT_2026-12-11.md): G1 Calmer redr
   ade15907 ckpt 6665: gated kestrel-g-v0.3.0-alpha152 (code 253) and kestrel-courier-v0.1.0-alpha5
   2c0c2690 ckpt 6664: HWA1a: Muse/Gemini prompt written (docs/handoff/HWA1_AUDIT_PROMPT.md, paste-
   b3b9cb73 ckpt 6661: HWA1: owner request written down (RAM / 4 cores / GPU audit; prompt for Muse
@@ -25,8 +26,7 @@ HWA1c: core Advisor rule calm-redraw-on (lab_fps30 -> false, one tap, APPLICABLE
   5e7c12f1 ckpt 6651: ENV1: owner request written down (Maven Central mirror by default in the Kes
   13ed18f0 ckpt 6650: Saved the Android SDK install as the setup script of the owner's personal en
   39e90be1 ckpt 6648: AUD8 shipped: Kestrel G alpha151 (run 48882576989) and Courier alpha4 (run 4
-  3795f105 ckpt 6644: gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courie
 ```
 
-(3 automatic checkpoint(s) since the last deliberate one — the
+(8 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
