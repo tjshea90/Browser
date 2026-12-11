@@ -269,6 +269,8 @@ class Prefs private constructor(ctx: Context) {
     var updatePolicy: Int get() = sp.getInt("upd_policy", 0); set(v) = put("upd_policy", v)
     var updateUnmeteredOnly: Boolean get() = bool("upd_unmetered", false); set(v) = put("upd_unmetered", v)
     var lastUpdateMs: Long get() = sp.getLong("upd_last", 0L); set(v) = put("upd_last", v)
+    /** AUD5 (Muse X6): when the app last BEGAN a look at the ad-block lists (good or not); [app.kestrel.core.update.AutoUpdate.due] keeps a failed look from being repeated for 30 minutes, also across a process death. */
+    var lastListTryMs: Long get() = sp.getLong("upd_list_try", 0L); set(v) = put("upd_list_try", v)
     var updateJobSig: String get() = sp.getString("upd_sig", "") ?: ""; set(v) = put("upd_sig", v)
     /** Look for a new app release (GitHub Releases) once a day, when the app opens. Off = only the "Check now" button. */
     var autoUpdateCheck: Boolean get() = bool("app_upd_auto", true); set(v) = put("app_upd_auto", v)

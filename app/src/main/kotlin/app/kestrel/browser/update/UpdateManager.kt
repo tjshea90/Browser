@@ -193,7 +193,7 @@ object UpdateManager {
     fun busy(): Boolean = state.phase == Phase.CHECKING || state.phase == Phase.INSTALLING
 
     /** When this process last began an automatic look (a failed look is not repeated at once, see [AutoUpdate.RETRY_GAP_MS]). */
-    @Volatile private var lastAutoTryAt = 0L
+    @Volatile private var lastAutoTryAt = 0L   // in memory for speed; AUD5 (Muse X6) also kept in the update preferences so a process death does not forget the 30 minute pause after a failed look
 
     /**
      * Called when the app comes to the front (a launch, or a return after a while): a look at GitHub's releases when the last good one is older than [AutoUpdate.RELEASE_GAP_MS] (AUD1f: it was a day), only if enabled,
@@ -204,8 +204,10 @@ object UpdateManager {
         val p = state.phase
         if (p == Phase.CHECKING || p == Phase.DOWNLOADING || p == Phase.INSTALLING) return
         val now = System.currentTimeMillis()
+        if (lastAutoTryAt == 0L) lastAutoTryAt = sp(ctx).getLong("auto_try", 0L)
         if (!AutoUpdate.due(state.checkedAt, lastAutoTryAt, now, AutoUpdate.RELEASE_GAP_MS)) return
         lastAutoTryAt = now
+        sp(ctx).edit().putLong("auto_try", now).apply()
         check(ctx, manual = false)
     }
 

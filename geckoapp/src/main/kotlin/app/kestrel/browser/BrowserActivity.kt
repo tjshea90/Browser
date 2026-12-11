@@ -737,7 +737,9 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     @Volatile private var listRefreshRunning = false   // AUD4 (Muse X6): set on the worker thread, read on the main thread
-    private var listRefreshTriedAt = 0L
+    private var listRefreshTriedAt: Long   // AUD5 (Muse X6): kept in Prefs, so a process death does not forget the 30 minute pause after a failed look
+        get() = prefs.lastListTryMs
+        set(v) { prefs.lastListTryMs = v }
     private var launchLooksDeferred = 0
     // AUD3: the start-up jobs of onResume as named runnables, so onStop can cancel them (a job posted when the app came to the front must not run once it was left)
     private val updateNoticeRunnable = Runnable { maybeShowUpdateNotice() }
@@ -804,6 +806,8 @@ open class BrowserActivity : Activity(), DockListener {
         super.onStop()
         Health.log("life", "stop"); Health.stopWatchdog(); Health.unwatchFrames(window); app.kestrel.browser.diag.CpuMeter.stop(); app.kestrel.browser.diag.ProcMem.stop()
         // AUD3 (Gemini F4a, F6a): what onResume scheduled does not run while the app is away, and the blocked-popup icon does not outlive the screen
+        if (Io.main.hasCallbacks(launchLooksRunnable)) Health.count("looks.cancelledByLeave")   // AUD5 (Muse Y2): how often a visit is shorter than the 20 s wait (evidence: do the looks ever get to run on short visits?)
+        if (Io.main.hasCallbacks(tidyRunnable)) Health.count("tidy.cancelledByLeave")
         for (r in arrayOf(updateNoticeRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
         if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
@@ -3421,7 +3425,7 @@ open class BrowserActivity : Activity(), DockListener {
         tab.pendingLifetime.addAndGet(1)
         shieldCountChanged(tab)
         Health.count("guard.$kind")
-        if (tab !== current) return
+        if (tab !== current || !ProcessLife.uiVisible) return   // AUD5 (Muse Y5): a block that arrives after the app was left counts, but shows no icon (it would sit there with a stale address on return)
         // AR1: one very small icon at the bottom middle for one second (a second block keeps it and the newest address wins); a press opens the blocked address in a NEW tab, nothing asked.
         // A forced redirect is opened the same way: the page the owner is on stays where it is.
         Health.log("guard", "chip-show", "$kind ${if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(url) ?: url.take(40))}")   // RVW3 SC7: a private tab's host stays out of the Diagnostics that get pasted

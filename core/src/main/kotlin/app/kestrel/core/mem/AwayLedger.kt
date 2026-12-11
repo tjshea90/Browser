@@ -39,7 +39,7 @@ class AwayLedger {
         if (netDeltaBytes >= 0) { netBytes += netDeltaBytes; if (netPerMin > worstNetPerMin) worstNetPerMin = netPerMin }
         val isBusy = cpuPerMin > BUSY_CPU_MS_PER_MIN || netPerMin > BUSY_NET_BYTES_PER_MIN
         if (isBusy) busy++
-        lastNote = (awayMs / 1000).toString() + " s away: cpu " + (if (cpuDeltaMs >= 0) "$cpuDeltaMs ms ($cpuPerMin ms a minute)" else "unknown") +
+        lastNote = (awayMs / 1000).toString() + " s away: main-process cpu " + (if (cpuDeltaMs >= 0) "$cpuDeltaMs ms ($cpuPerMin ms a minute)" else "unknown") +
             ", network " + (if (netDeltaBytes >= 0) "${netDeltaBytes / 1000} KB (${netPerMin / 1000} KB a minute)" else "unknown") + (if (isBusy) " -> BUSY" else " -> quiet")
     }
 
