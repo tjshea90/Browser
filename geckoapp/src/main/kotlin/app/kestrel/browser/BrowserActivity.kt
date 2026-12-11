@@ -76,6 +76,7 @@ import app.kestrel.core.download.Source
 import app.kestrel.browser.ui.UpdatePanel
 import app.kestrel.browser.update.UpdateManager
 import app.kestrel.browser.update.UpdateNotifier
+import app.kestrel.browser.update.UpdateWait
 import app.kestrel.browser.ui.LastLook
 import app.kestrel.browser.ui.ThumbStore
 import app.kestrel.core.session.BackLab
