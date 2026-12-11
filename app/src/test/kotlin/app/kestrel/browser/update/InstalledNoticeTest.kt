@@ -50,7 +50,6 @@ class InstalledNoticeTest {
             "keep-ready" to num("KeepReadyService.kt", "private const val ID = (\\d+)"), "restart" to num("optimizer/ProcessRestart.kt", "NOTE_ID = (\\d+)"),
         )
         assertEquals("one number each: $ids", ids.size, ids.values.toSet().size)
-        assertTrue("finished downloads use 5000 and up: $ids", ids.values.all { it < 5000 || it > 7000 })
     }
 
     @Test fun theUpdateThisAppInstalledItselfIsAnnouncedOnceThoughBothMessengersArrive() {

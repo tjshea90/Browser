@@ -1,21 +1,22 @@
-# CHECKPOINT 6627 — read me first, then TASKS.md
+# CHECKPOINT 6632 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T21:25:35Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `68382d59` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T21:28:03Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `51f8c6ea` (this checkpoint is the commit after it)
 
 ## Just done
-AUD8 F9: LiveDiag two-phase snapshot (screen part on UI, report/settings/advisor on worker) + disconnect() in repoState/put; callers + tests updated, not compiled yet
+AUD8 A7 (install flag reset, no fail after READY, verify thread start), A8 (wait screen re-arms after failed tap), A11 (busy covers verify/install, exitIfIdle re-looks while hashing or lists saving; FilterUpdater.running), A13 (UpdateNotifier.ID 4715 + uniqueness test, BRIEF line)
 
 ## Do this next
-AUD8c: A7/A11 UpdateManager (installRunning reset, no fail after READY, busy covers verifying, exitIfIdle waits for FilterUpdater, verify thread maybeExit), A8 UpdateWaitActivity, A13 UpdateNotifier ID 4715 + BRIEF line; then gradle :core:test :app:testDebugUnitTest :geckoapp:compileDebugKotlin :courier:compileDebugKotlin
+AUD8c: run gradle in background: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :geckoapp:compileDebugKotlin :courier:compileDebugKotlin, fix failures; then web-tests npm test; then update research/AUD8_VERIFICATION statuses and ship alpha151 + courier alpha4
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M app/src/test/kotlin/app/kestrel/browser/update/InstalledNoticeTest.kt
 
 ## Last ten checkpoints
 ```
+  f4b5e600 ckpt 6627: AUD8 F9: LiveDiag two-phase snapshot (screen part on UI, report/settings/adv
   1f0e9ebe ckpt 6614: AUD8c: background.js A1 (no page log for incognito, redirFrom per tab and ne
   e7f87cee ckpt 6609: AUD8c: F1 (videoprobe test handle KestrelVProbe, player test with videoprobe
   e8404b37 ckpt 6602: AUD8a/b: every claim verified against the code, verdicts in research/AUD8_VE
@@ -25,8 +26,7 @@ AUD8c: A7/A11 UpdateManager (installRunning reset, no fail after READY, busy cov
   1224e407 ckpt 6593: gated kestrel-g-v0.3.0-alpha150 (gecko code 251) at 4f16a51e: handoff self-t
   101bc574 ckpt 6582: AUD7 fixes done (13 claims) on claude/audit-alpha149-fixes
   124fe25c ckpt 6581: alpha149 released + recorded (AOT2c); UPD1 + AOT2 + FLK1d done
-  b67ad94c ckpt 6579: alpha148 released + recorded (UPD1c); alpha149 dispatched once: run 48743576
 ```
 
-(12 automatic checkpoint(s) since the last deliberate one — the
+(4 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
