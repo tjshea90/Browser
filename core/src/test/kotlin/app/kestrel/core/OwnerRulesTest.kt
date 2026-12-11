@@ -1212,6 +1212,31 @@ class OwnerRulesTest {
         assertTrue("the per-absence note says whose CPU it is", source("core/src/main/kotlin/app/kestrel/core/mem/AwayLedger.kt").contains("s away: main-process cpu "))
     }
 
+    @Test fun aud6TheAlpha146AuditsProvenPartsPrivateJumpLineOneConfigWriteNoLookWhileAwayHonestCountersAndQuietRetries() {
+        // the two reports on alpha146 (research/AUD6_VERIFICATION_2026-12-11.md): Gemini r3 F3 / F8, Muse Z1 / Y7 / Z2 / X6 / Z5 / Z6 / Z8 / Y5 (the JS fixes F1 / F2 / F4 / F5b have their own web tests)
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val jump = act.substringAfter("internal fun judgeJump(").substringBefore("private fun listedAdHost(")
+        assertTrue("F3: the jump line of a private tab names no site (it asks the tab, not only the safety net)", jump.contains("\"to=\${if (tab.isPrivateTab) \"private tab\" else to}"))
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("F8: the warm-up does not rewrite a file that differs only by the accessibility line the real start decides", gp.contains("fun writeConfig(ctx: Context, warm: Boolean = false)") && gp.contains("if (warm && !a11yGuarded && old == base + a11yLines(!a11yForceOff) + env) return f.path"))
+        assertTrue("... and the warm-up says it is the warm-up", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt").contains("GeckoPrefs.writeConfig(appContext, warm = true)"))
+        val look = act.substringAfter("private fun captureLook(").substringBefore("val skip = lookSkip(")
+        assertTrue("Z1: nothing but the leave picture is read back while the app is away", look.contains("if (why != \"pause\" && !ProcessLife.uiVisible) return"))
+        val pause = act.substringAfter("override fun onPause()").substringBefore("override fun onStop()")
+        assertTrue("Z1: leaving disarms a waiting 'settled' picture (and resets the flag, or scrolling would never arm it again)", pause.contains("Io.main.removeCallbacks(lookScrollTimer); lookScrollArmed = false"))
+        val kr = source("geckoapp/src/main/kotlin/app/kestrel/browser/KeepReadyService.kt").substringAfter("override fun onStartCommand(").substringBefore("private fun promoteSafely(")
+        assertTrue("Y7: held= counts from the period that runs", kr.contains("handler.postDelayed(timeout, minutes * 60_000L)") && kr.contains("startedAt = SystemClock.elapsedRealtime()"))
+        val stop = act.substringAfter("override fun onStop()").substringBefore("override fun onDestroy()")
+        assertTrue("Z2: a leave that cost a DUE look is counted apart, with a denominator", stop.contains("looks.cancelledByLeave.due") && stop.contains("tidy.cancelledByLeave.due") && act.contains("Health.count(\"looks.armed\")") && act.contains("Health.count(\"looks.ran\")"))
+        assertTrue("X6: the list look checks the front itself", act.substringAfter("private fun maybeRefreshLists()").substringBefore("Thread({").contains("!ProcessLife.uiVisible) return"))
+        assertTrue("Z5: a loader thread Android could not create does not block later starts", source("app/src/main/kotlin/app/kestrel/browser/shield/Engine.kt").contains("catch (t: Throwable) { started.set(false)"))
+        val job = source("app/src/main/kotlin/app/kestrel/browser/update/ReleaseCheckJob.kt")
+        assertTrue("Z6: the daily release job waits for a slow look and a stopped job takes its wait back", job.contains("if (UpdateManager.busy() && ++rounds < 4)") && job.substringAfter("override fun onStopJob(").contains("main.removeCallbacks(it)"))
+        val fu = source("app/src/main/kotlin/app/kestrel/browser/shield/FilterUpdater.kt")
+        assertTrue("Z8: a refused set is not compiled again from the same sources for a while; a change or Update now tries at once", fu.contains("REJECT_BACKOFF_MS = 6L * 3600_000L") && fu.contains("if (changed > 0 || setBefore != setNow) rejected.delete()") && fu.contains("if (!manual && rejectedAt > 0L"))
+        assertTrue("Y5: a chip that leaves the window keeps no address", source("app/src/main/kotlin/app/kestrel/browser/ui/BlockedChip.kt").contains("override fun onDetachedFromWindow() { hide();"))
+    }
+
     @Test fun nd4TheAppStepsOutOfTheWayBeforeTheInstallerScreenSoNothingIsRestartedBehindItAndKilledAgain() {
         // owner 2026-11-27 "The app still crashes after update": the first start after an update died 13 to 34 s after the install in 27 of 27 updates (research/DG1_FIRST_RUN_AFTER_INSTALL.md section 4)
         val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
