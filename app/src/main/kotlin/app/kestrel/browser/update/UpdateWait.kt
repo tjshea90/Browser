@@ -29,10 +29,11 @@ object UpdateWait {
         }
     } catch (e: Throwable) { false }      // in doubt the browser starts as it always did
 
-    /** Shows the waiting screen in the same task; the intent that opened the app (a link, the launcher) is handed on when the wait is over. */
-    fun open(a: Activity) {
+    /** Shows the waiting screen in the same task; the intent that opened the app (a link, the launcher) is handed on when the wait is over. False = it could not be shown: start the browser as always. */
+    fun open(a: Activity): Boolean = try {
+        a.startActivity(Intent(a, UpdateWaitActivity::class.java).putExtra(EXTRA_ORIGINAL, a.intent))
         Health.count("update.waitStart")
         Health.log("life", "update-wait", "opened ${(System.currentTimeMillis() - UpdateManager.installedAt(a)) / 1000} s after the install, Android still finishing it: ${UpdateManager.sessionsLine(a)}")
-        try { a.startActivity(Intent(a, UpdateWaitActivity::class.java).putExtra(EXTRA_ORIGINAL, a.intent)) } catch (e: Exception) { Health.log("life", "update-wait-done", "how=refused (${e.javaClass.simpleName})") }
-    }
+        true
+    } catch (e: Exception) { Health.log("update", "wait-refused", e.javaClass.simpleName); false }
 }
