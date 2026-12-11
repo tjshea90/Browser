@@ -372,11 +372,12 @@ function trimMap(m, max) { while (m.size > max) m.delete(m.keys().next().value);
 function guardAnswer(host, topHost) { // on: the pop-up guard applies; skip (RX3-Y2): the ad skipper may run (flag 8: the Settings row and the site's Shields switch); seek (YS1): a tap on a player's bar may move the video (flag 16: the Settings row "Tap the video bar to jump" only)
   // gt (ANS53, flag 1024: videos start only when pressed): an app that did not answer (not ready, a bridge error) leaves the gate CLOSED: the person's rule is the default (review of the gate, finding 6: that used to open everything)
   function answer(f, told) { return { on: (f & 1) !== 0, top: topHost || host, skip: (f & 8) !== 0, seek: (f & 16) !== 0, sg: (f & 32) !== 0, vb: (f & 64) !== 0, vba: (f & 128) !== 0, lab: (f & 256) !== 0, kp: (f & 512) !== 0, gt: !told || (f & 1024) !== 0, ho: told && (f & 2048) !== 0, dc: told && (f & 4096) !== 0, lm: told && (f & 8192) !== 0, cx: codecCfg }; } // vb / vba (VC1): Kestrel's own video bar (Automatic or Always / Always only; the Settings row, not a Shields feature)
+  function fromFlags() { var g = cfgFlags.get(host); return answer(g || 0, g !== undefined); }   // AUD8 (A4): also when the answer failed (the last flags, else the defaults), never a rejected promise
   var w = cfgWait.get(host);                                             // AUD7 (P1-2): the page's answer is being asked again (every main_frame does it: a Shields switch may have changed): wait for it, the old flags may be stale
-  if (w) return w.then(function () { var g0 = cfgFlags.get(host); return answer(g0 || 0, g0 !== undefined); });
+  if (w) return w.then(fromFlags, fromFlags);
   var f = cfgFlags.get(host);
   if (f !== undefined) return Promise.resolve(answer(f, true));
-  return askCfg(host).then(function () { var g = cfgFlags.get(host); return answer(g || 0, g !== undefined); });
+  return askCfg(host).then(fromFlags, fromFlags);
 }
 onMsg(function (m, sender) {
   if (!m) return undefined;
@@ -723,16 +724,17 @@ function onRequest(d) {
     navId.set(d.tabId, Number(d.requestId) || 0); trimMap(navId, 80); frameParent.delete(d.tabId); mediaFrames.delete(d.tabId); frameDoc.delete(d.tabId); personTap.delete(d.tabId); personFrames.delete(d.tabId);
     sniffed.delete(d.tabId); sniffed.delete(-1); jsonSeen.delete(d.tabId); maybeCount.delete(d.tabId); tabTop.delete(d.tabId); tabTop.set(d.tabId, d.url); if (tabTop.size > 60) tabTop.delete(tabTop.keys().next().value); // a new page in this tab: what it loads is news again (delete first: Map keeps the old position of a key, and the OLDEST position is what is dropped)
     verdicts.clear(); // legacy verdicts are only worth keeping while ONE page loads
-    newLog(d.tabId, d.url); reportLater(d.tabId); // the page report starts here (4 s after the last news it goes to the app)
+    if (!d.incognito) { newLog(d.tabId, d.url); reportLater(d.tabId); } // the page report starts here (4 s after the last news it goes to the app). AUD8 (A1): never for a private tab (the app's own check only knows the host)
+    else { pageLog.delete(d.tabId); var rtI = reportTimers.get(d.tabId); if (rtI !== undefined) { clearTimeout(rtI); reportTimers.delete(d.tabId); } }
     var h = pageHost(d.url);
-    if (h) { cfgMode.delete(h); cfgAt.delete(h); cssCache.delete('t|' + h); procCache.delete(h); askCfg(h); } // a Shields switch may have changed: ask again. Not awaited - the answer beats the document's first bytes over a hotspot
+    if (h) { cfgMode.delete(h); cfgAt.delete(h); cssCache.delete('t|' + h); procCache.delete(h); freshHost(h); askCfg(h); } // a Shields switch may have changed: ask again. Not awaited - the answer beats the document's first bytes over a hotspot
     var sw = h ? slBefore(h) : null; // AW1b+: the site's scriptlet calls are registered before its document starts (a site that already has them waits for the app's answer, see slBefore)
     return sw ? sw.then(function () { return {}; }) : {};
   }
   var page = topPage(d);
   if (!page) return {};
   var L0 = pageLog.get(d.tabId);
-  if (!L0 && d.tabId >= 0) { newLog(d.tabId, page); reportLater(d.tabId); L0 = pageLog.get(d.tabId); } // a page that began before this script was ready (a cold start with a link) is reported too
+  if (!L0 && d.tabId >= 0 && !d.incognito) { newLog(d.tabId, page); reportLater(d.tabId); L0 = pageLog.get(d.tabId); } // a page that began before this script was ready (a cold start with a link) is reported too
   if (L0) { L0.reqs++; if (DONE_SET[d.type]) L0.reqsT++; }       // ND2: `reqsT` = the started requests whose end is reported (DONE_TYPES): pending = reqsT - done
   var host = pageHost(page);
   if (!host) return {};
@@ -756,6 +758,11 @@ var cssCache = new Map(), cssWait = new Map();
 var CSS_TTL = 60000, CSS_MAX = 200;
 var cssGen = 0; // the app's list generation as of the last page configuration (0 = not loaded yet)
 function noteGeneration(g) { g = g > 0 ? g : 0; if (g !== cssGen) { cssGen = g; cssCache.clear(); procCache.clear(); slReset(); } } // AUD7 (P1-2): the procedural rules of the old lists go too
+// AUD8 (A4): an answer that was on its way while the cache was emptied (a reload of the host after a Shields switch, a new list generation) must not put the OLD rules back for a minute: each host counts its
+// fresh starts, and an answer is cached only if neither that count nor the generation moved while it was asked. A fresh start also lets go of the question on its way, so new frames ask afresh.
+var hostEpoch = new Map();
+function epochOf(h) { return hostEpoch.get(h) || 0; }
+function freshHost(h) { hostEpoch.delete(h); hostEpoch.set(h, epochOf(h) + 1); trimMap(hostEpoch, 300); cssWait.delete('t|' + h); procWait.delete(h); }
 onMsg(function (m) {
   if (!m || m.k !== 'css' || !m.h) return undefined;
   var key = (m.top ? 't|' : 'f|') + m.h; // the top document and an iframe of the same host get different CSS
@@ -763,16 +770,17 @@ onMsg(function (m) {
   if (hit !== undefined && Date.now() - hit.at < CSS_TTL) return Promise.resolve(hit.css);
   var w = cssWait.get(key);
   if (w) return w;
+  var g0 = cssGen, e0 = epochOf(m.h);
   w = send({ k: 'css', h: m.h, top: !!m.top }).then(function (r) {
-    cssWait.delete(key);
+    if (cssWait.get(key) === w) cssWait.delete(key);
     var css = (typeof r === 'string') ? r : '';
-    if (cssGen > 0) {
+    if (cssGen > 0 && cssGen === g0 && epochOf(m.h) === e0) {
       cssCache.delete(key);
       if (cssCache.size >= CSS_MAX) cssCache.delete(cssCache.keys().next().value);
       cssCache.set(key, { css: css, at: Date.now() });
     }
     return css;
-  }, function () { cssWait.delete(key); return ''; });
+  }, function () { if (cssWait.get(key) === w) cssWait.delete(key); return ''; });
   cssWait.set(key, w);
   return w;
 });
@@ -785,12 +793,13 @@ onMsg(function (m) {
   if (hit !== undefined && Date.now() - hit.at < CSS_TTL) return Promise.resolve(hit.text);
   var w = procWait.get(m.h);
   if (w) return w;
+  var g0 = cssGen, e0 = epochOf(m.h);
   w = send({ k: 'proc', h: m.h }).then(function (r) {
-    procWait.delete(m.h);
+    if (procWait.get(m.h) === w) procWait.delete(m.h);
     var text = (typeof r === 'string') ? r : '';
-    if (cssGen > 0) { if (procCache.size >= 100) procCache.delete(procCache.keys().next().value); procCache.set(m.h, { text: text, at: Date.now() }); }
+    if (cssGen > 0 && cssGen === g0 && epochOf(m.h) === e0) { if (procCache.size >= 100) procCache.delete(procCache.keys().next().value); procCache.set(m.h, { text: text, at: Date.now() }); }
     return text;
-  }, function () { procWait.delete(m.h); return ''; });
+  }, function () { if (procWait.get(m.h) === w) procWait.delete(m.h); return ''; });
   procWait.set(m.h, w);
   return w;
 });
@@ -1026,7 +1035,7 @@ browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) 
   seen.add(key);
   noteFrame(d.tabId, d.frameId, d.parentFrameId, d.documentUrl);
   var page = tabTop.get(d.tabId) || ((d.frameAncestors && d.frameAncestors.length) ? d.frameAncestors[d.frameAncestors.length - 1].url : (d.documentUrl || d.originUrl || ''));
-  var ru = redirFrom.get(url);                                  // RVW2 F16
+  var ru = redirFrom.get(d.tabId + ' ' + url);                 // RVW2 F16 (AUD8 A1: per tab)
   var whole = pieceFree(url);                                  // RVW1 F4: a piece's range is not the file: report the file, and its length only when the server said the TOTAL (Content-Range)
   var mmsg = { k: 'media', u: whole || url, c: ct, l: (whole && total < 0) ? -1 : size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), n: cd, rf: ref, og: org };
   if (ru && ru !== url) mmsg.ru = ru.slice(0, 1000);
@@ -1144,14 +1153,15 @@ var JSON_CT = /^(?:application\/(?:[a-z0-9.+-]*\+)?json|text\/(?:plain|json|java
 // look-ahead refuses it: quadratic (measured: 131 KB = 1.0 s on a desktop, 4x per doubling, this runs in the PARENT process where every page load waits). Bounded it is linear; no real media address has 600 characters before its extension.
 var JSON_FIND = /https?:\/\/[^\s"'<>()\\]{1,600}?\.(?:m3u8|mpd|mp4|webm|m4v|mov|mp3|m4a)(?![A-Za-z0-9_\/%-]|\.[A-Za-z0-9])(?:\?[^\s"'<>()\\]*)?/gi;
 var JSON_SCAN_MAX = 131072;   // RVW3 SC4: of an answer that may be 256 KB only the first 128 KB is searched (a player configuration is far smaller)
+var JSON_KEEP = JSON_MAX;     // AUD8 (A13): the BYTES kept are not cut at JSON_SCAN_MAX: that many bytes of Cyrillic or CJK text are only half or a third as many characters, and a media address past them was lost (alpha150). The text is cut at JSON_SCAN_MAX characters (jsonUrlsOf), as before alpha150.
 // RVW2 F16: media / script requests that were REDIRECTED: final address -> the address the page first asked for. The page's own <video> reports its currentSrc (the first address); the response that is sniffed carries
 // the last one. The first address goes along with the final one (`ru`) so the app can match what the element said.
 var redirFrom = new Map();
 browser.webRequest.onBeforeRedirect.addListener(function (d) {
   try {
-    if (!d.redirectUrl) return;
-    var root = redirFrom.get(d.url) || d.url;
-    redirFrom.delete(d.redirectUrl); redirFrom.set(d.redirectUrl, root); trimMap(redirFrom, 120);
+    if (!d.redirectUrl || d.incognito) return;                    // AUD8 (A1): a private tab's redirects are not remembered, and one tab's never reach another's media report
+    var root = redirFrom.get(d.tabId + ' ' + d.url) || d.url, k2 = d.tabId + ' ' + d.redirectUrl;
+    redirFrom.delete(k2); redirFrom.set(k2, root); trimMap(redirFrom, 120);
   } catch (e) { /* never break a request */ }
 }, { urls: ['http://*/*', 'https://*/*'], types: ['media', 'xmlhttprequest', 'other'] });
 var jsonSeen = new Map();   // tabId -> JSON answers read on this page
@@ -1183,7 +1193,7 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
       try {
         if (!e || !e.data) { f.disconnect(); return; }
         f.write(e.data);                                                   // straight through: the page gets its bytes at once
-        if (!over) { var kept = total; total += e.data.byteLength; if (total > JSON_MAX) { over = true; chunks = []; } else if (kept < JSON_SCAN_MAX) chunks.push(new Uint8Array(e.data.slice(0, Math.min(e.data.byteLength, JSON_SCAN_MAX - kept)))); } // AUD7 (P2-4): only the first JSON_SCAN_MAX bytes are kept (no more is ever searched); the whole length still decides `over`
+        if (!over) { var kept = total; total += e.data.byteLength; if (total > JSON_MAX) { over = true; chunks = []; } else if (kept < JSON_KEEP) chunks.push(new Uint8Array(e.data.slice(0, Math.min(e.data.byteLength, JSON_KEEP - kept)))); } // AUD7 (P2-4): only the first JSON_SCAN_MAX bytes are kept (no more is ever searched); the whole length still decides `over`
       } catch (x) { try { f.disconnect(); } catch (y) { /* gone */ } }
     };
     f.onstop = function () {
