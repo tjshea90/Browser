@@ -412,6 +412,7 @@ object UpdateManager {
 
     private fun jobId(ctx: Context): Long = sp(ctx).getLong("job", 0L)
     private val verifying = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val installRunning = java.util.concurrent.atomic.AtomicBoolean(false)   // AUD7 N5: held only while the install thread hands the file to Android
     private var syncHooked = false
 
     /**
@@ -494,6 +495,9 @@ object UpdateManager {
                 UpdateNotifier.ready(app, offer)
                 Thread({ ensureDm(app, offer) }, "kestrel-update-dm").apply { isDaemon = true }.start() // LAB6: the 7 KB start-up profile of this release, fetched while the network works (best effort)
                 maybeInstallByItself(app)
+            } catch (e: Exception) {   // AUD7 N5: a read error while hashing used to end this thread silently and leave the update stuck at "downloading"
+                Health.log("update", "verify-failed", e.javaClass.simpleName)
+                fail(app, "The downloaded file could not be checked. Tap Try again.")
             } finally { verifying.set(false) }
         }, "kestrel-update-verify").apply { isDaemon = true }.start()
     }
@@ -687,6 +691,7 @@ object UpdateManager {
         val apk = File(dir(app), offer.apkName)
         if (!apk.isFile) { fail(app, "The downloaded file is gone. Download it again."); return }
         if (!app.packageManager.canRequestPackageInstalls()) { set(app, Phase.NEEDS_PERMISSION, offer, offer.size, offer.size); return }
+        if (!installRunning.compareAndSet(false, true)) return   // AUD7 N5: a second tap while the first install is still being handed over starts nothing (it used to abandon the first session)
         set(app, Phase.INSTALLING, offer, offer.size, offer.size)
         Thread({
             var id = -1
@@ -736,7 +741,7 @@ object UpdateManager {
                 if (id >= 0) try { pi.abandonSession(id) } catch (x: Exception) { /* ignore */ }
                 val noRoom = e is IOException && (e.message?.contains("space", true) == true || e.message?.contains("ENOSPC", true) == true)
                 if (noRoom) installNeedsSpace(app) else fail(app, "Could not start the installer (${e.javaClass.simpleName}: ${e.message?.take(80)}).")
-            }
+            } finally { installRunning.set(false) }
         }, "kestrel-update-install").apply { isDaemon = true }.start()
     }
 

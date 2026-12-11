@@ -21,7 +21,7 @@ object UpdateNotifier {
     const val CH_READY = "update_ready"
     const val ID = 4712
     /** UPD1: "Kestrel <version> is installed - tap to open it" has its own slot, cleared by the next start of the browser (the other update notices keep theirs). */
-    const val ID_INSTALLED = 4713
+    const val ID_INSTALLED = 4714   // AUD7 N6c: was 4713, the same number as the keep-ready service notice (KeepReadyService.ID), so one replaced or cancelled the other
     const val EXTRA_OPEN_UPDATES = "app.kestrel.browser.OPEN_UPDATES"
     const val EXTRA_INSTALL_UPDATE = "app.kestrel.browser.INSTALL_UPDATE"
 

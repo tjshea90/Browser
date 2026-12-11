@@ -58,8 +58,11 @@ class UpdateWaitActivity : Activity() {
         col.addView(Button(this).apply { text = "Open Kestrel now anyway"; isAllCaps = false; setOnClickListener { proceed("tapped") } },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(16) })
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) })
-        step()
     }
+
+    // AUD7 N6b: the once-a-second look runs only while this screen is in front (it used to go on behind another app); onStart also takes the first look
+    override fun onStart() { super.onStart(); if (!handedOver) { main.removeCallbacks(tick); step() } }
+    override fun onStop() { main.removeCallbacks(tick); super.onStop() }
 
     /** Once a second: still installing (count on), or go on into the browser. Two small system calls a second, only while this screen is up. */
     private fun step() {
@@ -80,7 +83,8 @@ class UpdateWaitActivity : Activity() {
         val orig = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UpdateWait.EXTRA_ORIGINAL, Intent::class.java) else intent.getParcelableExtra<Intent>(UpdateWait.EXTRA_ORIGINAL)
         val next = if (orig != null) Intent(orig) else packageManager.getLaunchIntentForPackage(packageName)
         try { if (next != null) startActivity(next.putExtra(UpdateWait.EXTRA_WAITED, true)) else handedOver = false } catch (e: Exception) { handedOver = false }
-        finish()
+        // AUD7 N6a: this screen closes only when the browser really started; otherwise it stays with its button (closing it left nothing on screen and the process ended)
+        if (handedOver) finish() else { line.text = "Kestrel could not be opened from here. Tap the button again, or the Kestrel icon."; Health.log("life", "update-wait-open-failed", "how=$how") }
     }
 
     override fun onDestroy() {
