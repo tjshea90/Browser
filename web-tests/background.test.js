@@ -1849,6 +1849,21 @@ test('RVW1 F8: a body over 256 KB is still passed through whole but never scanne
   assert.equal(h.filters.length, n1 + 1, 'a new page: a fresh budget');
 });
 
+test('AUD6 F2: media found in a player JSON keep the Referer and Origin the browser sent, whichever of the two answer listeners runs first (the first one used to drop them before the body ended)', async () => {
+  for (const order of ['media-first', 'json-first']) {
+    const h = harness(standardApp());
+    h.mainFrame(PAGE, { requestId: '1' });
+    h.listeners.sendHeaders(sent('j7', 'https://player.example/embed/123', 'https://player.example'));
+    const req = jsonReq('j7', { type: 'xmlhttprequest' });
+    if (order === 'media-first') { h.listeners.headers(req); h.listeners.jsonHeaders(req); } else { h.listeners.jsonHeaders(req); h.listeners.headers(req); }
+    feed(h.filters[h.filters.length - 1], VIMEO, 50);
+    await tick(10);
+    const m = h.of('media');
+    assert.equal(m.length, 3, order);
+    assert.ok(m.every((x) => x.rf === 'https://player.example/embed/123' && x.og === 'https://player.example'), order + ': ' + JSON.stringify(m[0]));
+  }
+});
+
 test('RVW3 SC4: a hostile 256 KB answer of http:// repeated cannot hold the parent process (the finder regex is bounded and the text is cut), real addresses are still found', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE, { requestId: '1' });
