@@ -20,12 +20,30 @@ class ReleaseCheckJob : JobService() {
         if (!Prefs.get(app).autoUpdateCheck) { jobFinished(params, false); return false }
         UpdateManager.init(app)
         UpdateManager.check(app, manual = false)
-        // check() runs on its own thread and may start the download; give it a moment, then let the process go if nothing needs it
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ jobFinished(params, false); ProcessLife.maybeExit(3000) }, 15_000)
+        // check() runs on its own thread and may start the download; give it a moment, then let the process go if nothing needs it.
+        // AUD6 (Muse Z6): a look that is still running at 15 s (a slow hotspot) is waited for, 15 s at a time and a minute at most: the exit used to be asked once, found the look busy and was never asked again,
+        // so a process started only for this job stayed. The wait is named so a stopped job takes it back.
+        var rounds = 0
+        val r = object : Runnable {
+            override fun run() {
+                if (UpdateManager.busy() && ++rounds < 4) { main.postDelayed(this, 15_000); return }
+                finish = null
+                jobFinished(params, false); ProcessLife.maybeExit(3000)
+            }
+        }
+        finish = r
+        main.postDelayed(r, 15_000)
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean = false
+    override fun onStopJob(params: JobParameters): Boolean {
+        finish?.let { main.removeCallbacks(it) }; finish = null   // AUD6 (Muse Z6): no jobFinished for a job the system already stopped
+        ProcessLife.maybeExit(3000)                                // (its own guards keep a process that a screen, a hold, a download or a running look still needs)
+        return false
+    }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var finish: Runnable? = null
 
     companion object {
         private const val JOB_ID = 4712
