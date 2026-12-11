@@ -18,7 +18,7 @@ object Advisor {
     class Allowed(val bool: Boolean, val min: Int = 0, val max: Int = 0)
     val APPLICABLE: Map<String, Allowed> = mapOf(
         "tabs_kept" to Allowed(false, 0, 2), "keep_ready" to Allowed(false, 0, 3), "neon" to Allowed(false, 0, 2), "scroll_feel" to Allowed(false, 0, 2), "instant_back" to Allowed(true),
-        "pages_via_phone" to Allowed(true), "vid_fps30" to Allowed(true), "video_cap" to Allowed(false, 0, 4), "net_h3" to Allowed(true),
+        "pages_via_phone" to Allowed(true), "vid_fps30" to Allowed(true), "video_cap" to Allowed(false, 0, 4), "net_h3" to Allowed(true), "lab_fps30" to Allowed(true),
     )
 
     fun canApply(key: String, value: Any?): Boolean {
@@ -99,6 +99,12 @@ object Advisor {
         if ((slowFrames >= 40 || worstFrame >= 400) && neon == 2) out.add(Advice("jank-neon", 2, "Appearance", "Neon glow", NEON[2], NEON[1], "neon", 1, "$slowFrames slow screen updates, the worst $worstFrame ms; the pulsing glow is an animation the weak CPU also has to draw"))
         else if (worstFrame >= 600 && neon == 1) out.add(Advice("jank-neon-off", 1, "Appearance", "Neon glow", NEON[1], NEON[0], "neon", 0, "the worst screen update took $worstFrame ms with the glow on"))
         if (slowFrames >= 40 && i("scroll_feel", 1) == 2) out.add(Advice("jank-feel", 1, "Appearance", "Scroll feel", FEEL[2], FEEL[1], "scroll_feel", 1, "$slowFrames slow screen updates; Smoothest pre-draws more and uses more memory"))
+
+        // HWA1 G1 (research/HWA1_AUDIT_2026-12-11.md): Calmer redrawing holds the 60-a-second screen to 30 pictures, so the graphics chip is left half idle. Measured on this tablet: Auto-tune rejected it twice
+        // (score -29.8 % and -13.7 %, animations 53 % less smooth, research/VF3_LAG_AFTER_ALPHA131.md section 10) and typing waited 43 % longer (research/OPT4_ACTIONS.md); page loads with it on and off were mixed.
+        // The evidence is the tablet's own earlier measurement, so the rule speaks as soon as the switch is on. Low severity: it is a lab switch the owner chose.
+        if (b("lab_fps30", false)) out.add(Advice("calm-redraw-on", 1, "Network lab (for slow pages)", "Calmer redrawing (experimental)", "on", "off", "lab_fps30", false,
+            "it holds the screen to 30 pictures a second instead of 60; on this tablet Auto-tune measured it twice as a loss (scores 30 % and 14 % lower, animations 53 % less smooth) and typing waited 43 % longer, while page loads were no clearly faster; takes effect after Restart Kestrel now"))
 
         // video
         val shown = v("framesShown"); val dropped = v("framesDropped")
