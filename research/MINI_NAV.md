@@ -6,11 +6,11 @@
 ## AR1 - the blocked-page icon (`ui/BlockedChip.kt`, `ic_page_blocked`)
 
 * Replaces the "Blocked a pop-up (host)  Open  Dismiss" bar (`NoticeBar`, 7 s, deleted) and the "Pop-up blocked" toast of the engine's own pop-up prompt (`TabDelegates.onPopupPrompt`, which now also counts the page like every other blocked pop-up).
-* ONE icon (a window with a slash), 28 dp inside a 44 dp touch area, bottom middle of the page area, quiet colours (black 80 % disc, mid-blue hairline, muted icon). Shown by `BrowserActivity.onPopupBlocked`; gone 1000 ms after the LATEST block (a second block inside the second restarts the clock; the newest address is the one a press opens).
+* ONE icon (a window with a slash), 36 dp inside a 52 dp touch area (AUD1d, owner 2026-12-11: "slightly larger"; it was 28 / 44 dp), bottom middle of the page area, quiet colours (black 80 % disc, mid-blue hairline, muted icon). Shown by `BrowserActivity.onPopupBlocked`; gone 2000 ms after the LATEST block (AUD1d: "twice as long"; it was 1000 ms; a second block inside the time restarts the clock; the newest address is the one a press opens).
 * A press opens the blocked address in a NEW tab at once (`newTabInternal` + `show` + `navigate`), no sheet, no question. A forced redirect (the page tried to send THIS tab away) is opened the same way, so the page the owner is on stays where it is (before: the notice's "Open" replaced the page).
 * An address that is not http / https (an empty window) still shows the icon, and a press only dismisses it.
 * Events for Diagnostics: `guard chip-show <kind> <host>`, `guard chip-open <host>`.
-* Tests: `BlockedChipTest` (5): one second, restart on a second block, newest wins, one open per press, unopenable address.
+* Tests: `BlockedChipTest` (6): two seconds (AUD1d), restart on a second block, newest wins, one open per press, unopenable address.
 
 ## AR2 - the mini navigation panel (`ui/MiniNav.kt`, core `input/MiniKeyboard.kt`)
 

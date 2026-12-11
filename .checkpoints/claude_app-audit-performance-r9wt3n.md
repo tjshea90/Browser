@@ -1,21 +1,23 @@
-# CHECKPOINT 6419 — read me first, then TASKS.md
+# CHECKPOINT 6421 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T00:12:31Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `d5f8df6a` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T00:13:48Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/app-audit-performance-r9wt3n` · **builds on:** `e1ce7615` (this checkpoint is the commit after it)
 
 ## Just done
-AUD1a DONE (code+tests, not on tablet): KeepReadyService crash root cause = hold started inside the 100 ms of a Recents swipe-away + stopWithTask=true let the system stop it; now startSoon 2.5 s after leave (Android 10/11), cancelPending on return/destroy, onTaskRemoved ends itself, stopWithTask=false, activity onDestroy(finishing) stops; core KeepReadyTest + OwnerRulesTest (77) green, geckoapp compiles
+AUD1d DONE: blocked-popup icon 36 dp / 52 dp touch, 2 s (was 28/44, 1 s); BlockedChipTest 6/6 green
 
 ## Do this next
-AUD1d: blocked-popup icon (bottom centre): grep popup chip in geckoapp, enlarge ~25 %, double the visible time; then AUD1c sleep audit; research file research/AUD1_AUDIT_2026-12-11.md not yet created
+AUD1c sleep audit: list everything that runs while the app is away (BrowserActivity onStop/onPause, Health watchdog, CpuMeter, ProcMem, NetworkMonitor, ScrollBoost, Neon, FilterUpdater alarms, UpdateManager, LiveDiag sender, JobScheduler jobs, receivers) -> research/AUD1_AUDIT_2026-12-11.md; then AUD1f auto-update at launch; then AUD1e speed research
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
+     M research/MINI_NAV.md
 
 ## Last ten checkpoints
 ```
+  78cd4964 ckpt 6419: AUD1a DONE (code+tests, not on tablet): KeepReadyService crash root cause = 
   edb891ee ckpt 6413: AUD1: owner request 2026-12-11 (5 points + attached Diagnostics) written int
   76dc5461 ckpt 6412: alpha142 SHIPPED and recorded: run 48141129965 green, Release kestrel-g-v0.3
   9201318a ckpt 6410: alpha142 (gecko code 243, Firefox engine 162.0.20261204170453 + webcompat 16
@@ -25,8 +27,7 @@ AUD1d: blocked-popup icon (bottom centre): grep popup chip in geckoapp, enlarge 
   f0425a69 ckpt 6402: DY2 done: the keen-mendel 'conflict' was a shallow-clone false alarm (branch
   86b7d917 ckpt 4907: alpha141 SHIPPED and recorded: run 47909523330 green, Release kestrel-g-v0.3
   531b57ca ckpt 4906: alpha141 workflow DISPATCHED ONCE after the owner allowed it: run 4790952333
-  f686955c ckpt 4905: alpha141 gated and pushed (code 242, 2994 tests green) but NOT released: the
 ```
 
-(5 automatic checkpoint(s) since the last deliberate one — the
+(1 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
