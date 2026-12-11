@@ -783,6 +783,7 @@ open class BrowserActivity : Activity(), DockListener {
         Health.log("life", "pause"); fsTurner.paused()
         app.kestrel.browser.diag.LiveDiag.onBack()                          // LD3: no live-diagnostics check is set again while the app is not in front
         captureLook(current, "pause", LastLookRules.LEAVE_MIN_AGE_MS.toLong()) // EY-1: the page as it is left, before anything else (the read-back is a few hundred ms at most)
+        Io.main.removeCallbacks(lookScrollTimer); lookScrollArmed = false   // AUD6 (Muse Z1): the leave picture above supersedes a "scrolling settled" one still waiting (disarmed, so the next scroll arms it again)
         app.kestrel.browser.net.WifiBoost.set(this, false)
         pausedAt = SystemClock.uptimeMillis()
         prefs.lastLeftAt = System.currentTimeMillis()   // PERF17b: only a time; the next start decides from it whether the page in front waits for a tap (core LazyStart)
@@ -3721,6 +3722,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun captureLook(tab: Tab?, why: String, minGapMs: Long = LastLookRules.MIN_GAP_MS.toLong()) {
         if (fullscreenOn) return // ANS51g (owner message 51: the tablet's log shows 'tabs look-saved' twice WHILE a film was full screen): the picture read back then is the film's frame, not the page's look, and the read-back and the encode compete with the decoder on a slow tablet
         if (tab == null) return
+        if (why != "pause" && !ProcessLife.uiVisible) return   // AUD6 (Muse Z1): nothing but the leave picture is read back while the app is away, whichever timer asks
         val skip = lookSkip(tab, why, minGapMs)
         if (skip != null) {
             // EM1k: the owner's tablet showed the plain "Opening <host>" cover at the next start, with nothing saying whether a picture was ever taken: every skip is counted, and the one that matters most
