@@ -734,6 +734,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     private var listRefreshRunning = false
     private var listRefreshTriedAt = 0L
+    private var listRefreshDeferred = 0
 
     /**
      * The ad-blocking and site-fix lists are refreshed every day by a scheduled job (Android defers it on a tablet that sleeps most of the day). AUD1f (owner 2026-12-11: updates "automatically in the background when
