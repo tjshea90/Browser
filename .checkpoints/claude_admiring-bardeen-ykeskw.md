@@ -1,21 +1,23 @@
-# CHECKPOINT 6651 — read me first, then TASKS.md
+# CHECKPOINT 6652 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T22:19:01Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `13ed18f0` (this checkpoint is the commit after it)
+**Written:** 2026-12-11T22:22:19Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `5e7c12f1` (this checkpoint is the commit after it)
 
 ## Just done
-ENV1: owner request written down (Maven Central mirror by default in the Kestrel environment's setup script)
+ENV1 done: Kestrel environment setup script now also installs the Gradle Maven Central mirror (init.d), tested here; CLAUDE.md + TASKS updated
 
 ## Do this next
-ENV1a: get_environment, add the init.d mirror step to the setup script, run it here, prove a gradle run without --init-script passes, update_environment (replace script)
+Nothing open for ENV1/AUD8 except owner items AUD8e (private-tab video probe decision) and AUD8f deferred rows; next session reads the first alpha151 diagnostics upload (python3 -B -I tools/diag_digest.py)
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
+     M CLAUDE.md
      M TASKS.md
 
 ## Last ten checkpoints
 ```
+  5e7c12f1 ckpt 6651: ENV1: owner request written down (Maven Central mirror by default in the Kes
   13ed18f0 ckpt 6650: Saved the Android SDK install as the setup script of the owner's personal en
   39e90be1 ckpt 6648: AUD8 shipped: Kestrel G alpha151 (run 48882576989) and Courier alpha4 (run 4
   3795f105 ckpt 6644: gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courie
@@ -25,5 +27,4 @@ ENV1a: get_environment, add the init.d mirror step to the setup script, run it h
   2455e7a3 ckpt 6639: AUD8d: versions bumped (geckoapp 252 / 0.3.0-alpha151, extension 1.0.252; co
   db745c81 ckpt 6637: AUD8: web tests 769/769 green, core:test green (FilterSetCodec streamed writ
   930e7505 ckpt 6635: AUD8: verification file statuses DONE, TASKS AUD8e (owner decision on privat
-  05338000 ckpt 6632: AUD8 A7 (install flag reset, no fail after READY, verify thread start), A8 (
 ```

@@ -1644,5 +1644,5 @@ Two reports on alpha150 (73fe0ead), saved word for word: research/EXTERNAL_AUDIT
 
 ## Owner message 2026-12-11 (after alpha151; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any change) {ENV1}
 "For the kestrel environment, add a setup script which adds a mirror to maven central and uses it by default because maven central constantly gives errors"
-- [ ] ENV1a the Kestrel environment's setup script also installs a Gradle init script (~/.gradle/init.d) that puts Google's Maven Central mirror first for every Gradle build, tested in this session (a gradle run that hit 429 passes without --init-script)
-- [ ] ENV1b CLAUDE.md environment notes updated; answer the owner
+- [x] ENV1a the Kestrel environment's setup script also installs a Gradle init script (~/.gradle/init.d) that puts Google's Maven Central mirror first for every Gradle build, tested in this session (a gradle run that hit 429 passes without --init-script) - DONE: saved on the environment (owner approved); run here from the checkouts folder: a forced re-download of core's test libraries sent 0 requests to repo.maven.apache.org (276 to the mirror), and :app:testDebugUnitTest (the task that failed twice with 429) passes with no extra flag (InstalledNoticeTest 5/5)
+- [x] ENV1b CLAUDE.md environment notes updated; answer the owner
