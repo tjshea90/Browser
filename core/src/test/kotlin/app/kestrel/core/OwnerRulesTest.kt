@@ -1238,7 +1238,7 @@ class OwnerRulesTest {
         assertTrue("the installer's success posts the notice", source("app/src/main/kotlin/app/kestrel/browser/update/InstallResultReceiver.kt").contains("UpdateManager.announceInstalled(ctx, \"installer\")"))
         val um = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
         val ann = body(um, "fun announceInstalled(ctx: Context, how: String) {")
-        assertTrue("once per build, only for an update this app installed itself", ann.contains("s.getLong(\"installing_code\", -1L) != code || s.getLong(\"announced_code\", -1L) == code"))
+        assertTrue("once per build, only for an update this app installed itself", ann.contains("val ours = s.getLong(\"installing_code\", -1L) == code || s.getString(\"offer\", null)?.let { offerFromJson(it) }?.versionCode == code") && ann.contains("if (code <= 0L || !ours || s.getLong(\"announced_code\", -1L) == code) return"))
         assertTrue("no notice while a screen of the app is open", ann.contains("if (screen) return"))
         assertTrue("the install records which build it installs, before the commit", body(um, "fun install(ctx: Context) {").let { it.indexOf("putLong(\"installing_code\", offer.versionCode)") in 0 until it.indexOf("session.commit(") })
         assertTrue("the next report calls a waited run expected", source("app/src/main/kotlin/app/kestrel/browser/diag/LastRun.kt").contains("waitedForInstall -> \"Last run waited on the"))

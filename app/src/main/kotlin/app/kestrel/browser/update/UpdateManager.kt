@@ -161,7 +161,9 @@ object UpdateManager {
         val app = ctx.applicationContext
         val s = sp(app)
         val code = installedCode(app)
-        if (code <= 0L || s.getLong("installing_code", -1L) != code || s.getLong("announced_code", -1L) == code) return
+        // ours = this app asked for this build: `installing_code` (written by [install] since alpha148), or the offer it kept (an install started by an older build, which did not write it)
+        val ours = s.getLong("installing_code", -1L) == code || s.getString("offer", null)?.let { offerFromJson(it) }?.versionCode == code
+        if (code <= 0L || !ours || s.getLong("announced_code", -1L) == code) return
         s.edit().putLong("announced_code", code).apply()
         val screen = ProcessLife.uiAlive
         Health.log("life", "update-installed", "how=$how code=$code" + if (screen) " (a screen of the app is open: no notification)" else "")

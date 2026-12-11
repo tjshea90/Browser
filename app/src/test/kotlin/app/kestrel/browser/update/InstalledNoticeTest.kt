@@ -54,12 +54,21 @@ class InstalledNoticeTest {
         assertNull("Android's own 'replaced' word for the same build posts nothing more", shown())
     }
 
+    private fun offer(vc: Long) = "{\"tag\":\"kestrel-g-v0.3.0-alpha148\",\"vn\":\"0.3.0-alpha148\",\"vc\":$vc,\"apk\":\"kestrel-g-0.3.0-alpha148.apk\",\"url\":\"https://example.invalid/a.apk\",\"size\":100}"
+
     @Test fun aBuildThatThisAppDidNotInstallIsNotAnnounced() {
         UpdateManager.announceInstalled(ctx, "replaced")
         assertNull("no install of ours on record (a build put on by hand): nothing", shown())
-        sp().edit().putLong("installing_code", 248L).commit()
+        sp().edit().putLong("installing_code", 248L).putString("offer", offer(248L)).commit()
         UpdateManager.announceInstalled(ctx, "replaced")
-        assertNull("our install was of another build: nothing", shown())
+        assertNull("our install and our offer were of another build: nothing", shown())
+    }
+
+    @Test fun anUpdateStartedByAnOlderBuildIsKnownByTheOfferItKept() {
+        // the update FROM alpha147 TO alpha148: alpha147's install did not write installing_code, but the offer it downloaded and installed is still stored
+        sp().edit().putString("offer", offer(249L)).commit()
+        UpdateManager.announceInstalled(ctx, "installer")
+        assertNotNull("the offer of this very build says the app installed it", shown())
     }
 
     @Test fun nothingIsPostedWhileAScreenOfTheAppIsOpenAndTheBrowserClearsTheNotice() {
