@@ -3644,7 +3644,9 @@ open class BrowserActivity : Activity(), DockListener {
         if (crashed && app.kestrel.core.gfx.DrawTrial.crashEndsTrial(prefs.drawTrial, SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())) {
             GeckoPrefs.trialSwitchedOff(applicationContext, prefs, "the page process crashed within 3 minutes of the start with '" + app.kestrel.core.gfx.DrawTrial.label(prefs.drawTrial) + "', so it is switched off")      // GL2b: lands on the processor, not on the plain graphics chip
         }
-        if (!tab.isPrivateTab) prefs.lastEngineKillAt = System.currentTimeMillis()      // PERF20: for 6 hours after an engine kill every memory signal reaches the engine again (core TrimGate)
+        // HWA1d-2 (Gemini R1): only a crash, a kill in front or a kill in spite of the keep-ready hold says memory is short (core TrimGate.killMeansShortage); Android Go's ordinary kill of the cached app does not
+        if (!tab.isPrivateTab && app.kestrel.core.mem.TrimGate.killMeansShortage(crashed, !ProcessLife.uiVisible, ProcessLife.keepReady))
+            prefs.lastEngineKillAt = System.currentTimeMillis()      // PERF20: for 6 hours after an engine kill every memory signal reaches the engine again (core TrimGate)
         endFullScreenOf(tab, if (crashed) "the page's process crashed" else "the page's process was killed")
         if (::inline.isInitialized && inline.tabOrNull === tab) inline.stop("the page's process went")
         val url = tab.url

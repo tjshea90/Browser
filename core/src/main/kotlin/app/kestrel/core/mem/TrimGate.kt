@@ -25,6 +25,13 @@ object TrimGate {
     /** Android's trim levels the engine reacts to (GeckoView MemoryController: 15 = RUNNING_CRITICAL, 40 and up = BACKGROUND, MODERATE, COMPLETE). Levels 5, 10, 20 and 60 are no-ops there or not sent to apps like this. */
     fun engineReacts(level: Int): Boolean = level == 15 || level >= 40
 
+    /**
+     * HWA1d-2 (Gemini R1, research/HWA1_VERIFICATION_2026-12-11.md): which end of the page engine starts the [AFTER_KILL_MS] period. A crash, a kill with the app in front, or a kill while keep-ready held the
+     * process (the system ended it in spite of the hold) say memory is really short. A kill while the app was away WITHOUT a hold is Android Go's ordinary cached-process rule and says nothing about the memory in
+     * front: the owner's uploads had 101 of 154 passed-on signals passed only because of such kills (10 of 13 kills came while away), so the gate held almost nothing.
+     */
+    fun killMeansShortage(crashed: Boolean, away: Boolean, keepReadyHeld: Boolean): Boolean = crashed || !away || keepReadyHeld
+
     class Verdict(val forward: Boolean, val why: String)
 
     /**
