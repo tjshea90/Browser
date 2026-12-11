@@ -33,6 +33,7 @@ class UpdateWaitActivity : Activity() {
     private var t0 = 0L
     private var installedAt = 0L
     private var handedOver = false
+    private var started = false
     private lateinit var line: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,8 +62,8 @@ class UpdateWaitActivity : Activity() {
     }
 
     // AUD7 N6b: the once-a-second look runs only while this screen is in front (it used to go on behind another app); onStart also takes the first look
-    override fun onStart() { super.onStart(); if (!handedOver) { main.removeCallbacks(tick); step() } }
-    override fun onStop() { main.removeCallbacks(tick); super.onStop() }
+    override fun onStart() { super.onStart(); started = true; if (!handedOver) { main.removeCallbacks(tick); step() } }
+    override fun onStop() { started = false; main.removeCallbacks(tick); super.onStop() }
 
     /** Once a second: still installing (count on), or go on into the browser. Two small system calls a second, only while this screen is up. */
     private fun step() {
@@ -84,7 +85,11 @@ class UpdateWaitActivity : Activity() {
         val next = if (orig != null) Intent(orig) else packageManager.getLaunchIntentForPackage(packageName)
         try { if (next != null) startActivity(next.putExtra(UpdateWait.EXTRA_WAITED, true)) else handedOver = false } catch (e: Exception) { handedOver = false }
         // AUD7 N6a: this screen closes only when the browser really started; otherwise it stays with its button (closing it left nothing on screen and the process ended)
-        if (handedOver) finish() else { line.text = "Kestrel could not be opened from here. Tap the button again, or the Kestrel icon."; Health.log("life", "update-wait-open-failed", "how=$how") }
+        if (handedOver) finish() else {
+            line.text = "Kestrel could not be opened from here. Tap the button again, or the Kestrel icon."; Health.log("life", "update-wait-open-failed", "how=$how")
+            // AUD8 A8: a failed tap came while the install was still running: keep looking once a second, so the screen still goes on by itself when Android is done (a failed automatic try is not repeated every second)
+            if (how == "tapped" && started) { main.removeCallbacks(tick); main.postDelayed(tick, 1000L) }
+        }
     }
 
     override fun onDestroy() {
