@@ -921,6 +921,11 @@ function frameGone(tabId, f) {
 // repeats these when it reads the playlist and fetches the parts. Kept briefly, by request id; a request that never gets an answer is pushed out by the next ones.
 var reqHdr = new Map();
 var REQ_HDR_MAX = 320; // RVW1 F20: was 160; an entry is dropped when its response is read, so only a burst of unanswered requests ever pushes one out, and a busy page's burst was enough
+// AUD6 (Gemini r3 F2): the JSON reader below is a SECOND listener of the same answer and reads its own copy: the first one used to drop the entry before the JSON reader ever looked, so every media address
+// found in a player's JSON went to the app with no Referer / Origin (a server that checks them answers 403 to the app's player and downloader). An answered fetch's entry is kept here for the other listener,
+// whichever of the two runs first; a few dozen are plenty (the two listeners of one answer run moments apart).
+var xhrHdr = new Map();
+var XHR_HDR_MAX = 32;
 browser.webRequest.onBeforeSendHeaders.addListener(lstTimed(LST.snd, function (d) {
   var h = d.requestHeaders;
   if (!h) return;
@@ -983,7 +988,10 @@ function maybeMedia(d, url, ct, size, ref, org) {
 browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) {
   if (d.statusCode === 304) rv.h304++;                                               // RX4-M0b
   var rh = reqHdr.get(d.requestId), ref = '', org = '';
-  if (rh !== undefined) { reqHdr.delete(d.requestId); var nlp = rh.indexOf('\n'); ref = rh.slice(0, nlp); org = rh.slice(nlp + 1); }
+  if (rh !== undefined) {
+    reqHdr.delete(d.requestId); var nlp = rh.indexOf('\n'); ref = rh.slice(0, nlp); org = rh.slice(nlp + 1);
+    if (d.type === 'xmlhttprequest' && d.statusCode === 200) { if (xhrHdr.size >= XHR_HDR_MAX) xhrHdr.delete(xhrHdr.keys().next().value); xhrHdr.set(d.requestId, rh); } // AUD6 F2: for the JSON reader
+  }
   if (d.statusCode !== 200 && d.statusCode !== 206) return;
   var url = d.url;
   if (SEGMENT.test(url)) return;
@@ -1164,6 +1172,9 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     var n = jsonSeen.get(d.tabId) || 0;
     if (n >= JSON_PER_PAGE) return {};
     jsonSeen.set(d.tabId, n + 1); trimMap(jsonSeen, 60);
+    var hdr = reqHdr.get(d.requestId);                                     // AUD6 F2: read NOW (the body ends long after the other listener dropped the entry); whichever listener ran first, one of the two maps has it
+    if (hdr === undefined) hdr = xhrHdr.get(d.requestId);
+    xhrHdr.delete(d.requestId);
     var f = browser.webRequest.filterResponseData(d.requestId), chunks = [], total = 0, over = false;
     f.ondata = function (e) {
       try {
@@ -1180,8 +1191,8 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
           var urls = jsonUrlsOf(new TextDecoder('utf-8').decode(all));
           if (urls.length) {
             var page = tabTop.get(d.tabId) || ((d.frameAncestors && d.frameAncestors.length) ? d.frameAncestors[d.frameAncestors.length - 1].url : (d.documentUrl || d.originUrl || ''));
-            var fr = docOf(d.documentUrl), rhd = reqHdr.get(d.requestId), ref = '', org = '';
-            if (rhd !== undefined) { var nlp = rhd.indexOf('\n'); ref = rhd.slice(0, nlp); org = rhd.slice(nlp + 1); }
+            var fr = docOf(d.documentUrl), ref = '', org = '';
+            if (hdr !== undefined) { var nlp = hdr.indexOf('\n'); ref = hdr.slice(0, nlp); org = hdr.slice(nlp + 1); }
             noteFrame(d.tabId, d.frameId, d.parentFrameId, d.documentUrl);
             for (var k = 0; k < urls.length; k++) send({ k: 'media', u: urls[k], c: '', l: -1, p: page, f: fr !== docOf(page) ? fr : '', s: 'dom', rf: ref, og: org }).catch(function () {});
             jsonStat.found += urls.length;
