@@ -130,6 +130,9 @@ object FilterUpdater {
 
     private const val MAX_LIST_BYTES = 14_000_000L
     @Volatile private var cancelled = false
+    /** AUD8 A11: a run is fetching, compiling or saving right now; the process does not end itself in the middle ([app.kestrel.browser.ProcessLife]). */
+    @Volatile var running = false
+        private set
     private val lock = Any()
 
     fun cancel() { cancelled = true }
@@ -161,11 +164,12 @@ object FilterUpdater {
         metered: () -> Boolean = { isMetered(ctx) },
     ): Result = synchronized(lock) {
         cancelled = false
+        running = true
         val prefs = Prefs.get(ctx)
         val result = try { runLocked(ctx, prefs, manual, sources ?: FilterSources.active(prefs.extraTrackerLists), fetcher, online, metered) } catch (t: Throwable) {
             Log.w(Io.TAG, "filter update crashed", t)
             Result.Failed("Update failed: ${t.javaClass.simpleName}")
-        }
+        } finally { running = false }
         prefs.lastUpdateNote = result.message
         if (result is Result.Updated || result is Result.Unchanged) prefs.lastUpdateMs = System.currentTimeMillis()
         result

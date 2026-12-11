@@ -219,7 +219,10 @@ object UpdateManager {
     }
 
     /** True while the process must stay alive for an update: a check or an install handshake is in flight (a download is counted by the download engine). */
-    fun busy(): Boolean = state.phase == Phase.CHECKING || state.phase == Phase.INSTALLING
+    fun busy(): Boolean = state.phase == Phase.CHECKING || state.phase == Phase.INSTALLING || verifying.get() || installRunning.get()   // AUD8 A11: also while the file is hashed or handed over
+
+    /** AUD8 A11: the downloaded file is being checked right now (seconds): the process waits for it instead of ending in the middle ([app.kestrel.browser.ProcessLife]). */
+    fun verifyingNow(): Boolean = verifying.get()
 
     /** When this process last began an automatic look (a failed look is not repeated at once, see [AutoUpdate.RETRY_GAP_MS]). */
     @Volatile private var lastAutoTryAt = 0L   // in memory for speed; AUD5 (Muse X6) also kept in the update preferences so a process death does not forget the 30 minute pause after a failed look
@@ -479,7 +482,8 @@ object UpdateManager {
     /** The engine wrote the whole file: check it against the checksum published with the release (off the UI thread: hashing 92 MB takes a few seconds). */
     private fun finishDownload(app: Context, offer: UpdateOffer, id: Long) {
         if (!verifying.compareAndSet(false, true)) return
-        Thread({
+        val worker = Thread({
+            var ready = false
             try {
                 val f = File(dir(app), offer.apkName)
                 if (!f.isFile || (offer.size > 0 && f.length() != offer.size)) { fail(app, "The downloaded file is incomplete. Tap Try again."); DownloadController.remove(id, true); return@Thread }
@@ -492,14 +496,22 @@ object UpdateManager {
                 }
                 sp(app).edit().putString("verified", offer.tag).apply()
                 set(app, Phase.READY, offer, f.length(), f.length())
+                ready = true
                 UpdateNotifier.ready(app, offer)
                 Thread({ ensureDm(app, offer) }, "kestrel-update-dm").apply { isDaemon = true }.start() // LAB6: the 7 KB start-up profile of this release, fetched while the network works (best effort)
                 maybeInstallByItself(app)
             } catch (e: Exception) {   // AUD7 N5: a read error while hashing used to end this thread silently and leave the update stuck at "downloading"
-                Health.log("update", "verify-failed", e.javaClass.simpleName)
-                fail(app, "The downloaded file could not be checked. Tap Try again.")
+                if (ready) Health.log("update", "after-ready-failed", e.javaClass.simpleName)   // AUD8 A7: the file IS checked and ready; a notice that failed must not turn it into an error
+                else {
+                    Health.log("update", "verify-failed", e.javaClass.simpleName)
+                    fail(app, "The downloaded file could not be checked. Tap Try again.")
+                }
             } finally { verifying.set(false) }
-        }, "kestrel-update-verify").apply { isDaemon = true }.start()
+        }, "kestrel-update-verify").apply { isDaemon = true }
+        try { worker.start() } catch (t: Throwable) {   // AUD8 A7: no thread, no check: give the flag back so the next finished download is checked
+            verifying.set(false)
+            Health.log("update", "verify-not-started", t.javaClass.simpleName)
+        }
     }
 
     /** Android 12+ may install an update without the confirmation when this app is its installer: let it, while nobody is looking at the app. Android 10 always asks (the notification carries that tap). */
@@ -692,8 +704,7 @@ object UpdateManager {
         if (!apk.isFile) { fail(app, "The downloaded file is gone. Download it again."); return }
         if (!app.packageManager.canRequestPackageInstalls()) { set(app, Phase.NEEDS_PERMISSION, offer, offer.size, offer.size); return }
         if (!installRunning.compareAndSet(false, true)) return   // AUD7 N5: a second tap while the first install is still being handed over starts nothing (it used to abandon the first session)
-        set(app, Phase.INSTALLING, offer, offer.size, offer.size)
-        Thread({
+        val worker = Thread({
             var id = -1
             val pi = app.packageManager.packageInstaller
             try {
@@ -742,7 +753,11 @@ object UpdateManager {
                 val noRoom = e is IOException && (e.message?.contains("space", true) == true || e.message?.contains("ENOSPC", true) == true)
                 if (noRoom) installNeedsSpace(app) else fail(app, "Could not start the installer (${e.javaClass.simpleName}: ${e.message?.take(80)}).")
             } finally { installRunning.set(false) }
-        }, "kestrel-update-install").apply { isDaemon = true }.start()
+        }, "kestrel-update-install").apply { isDaemon = true }
+        try { set(app, Phase.INSTALLING, offer, offer.size, offer.size); worker.start() } catch (t: Throwable) {   // AUD8 A7: the install never started: the button must work again (the flag used to stay held for good)
+            installRunning.set(false)
+            try { fail(app, "Could not start the installer (${t.javaClass.simpleName}). Tap Install again.") } catch (e: Throwable) { /* nothing more to do */ }
+        }
     }
 
     /**

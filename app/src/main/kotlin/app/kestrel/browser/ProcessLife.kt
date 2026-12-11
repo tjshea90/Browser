@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.Process
 import app.kestrel.browser.diag.LastRun
 import app.kestrel.browser.download.DownloadController
+import app.kestrel.browser.shield.FilterUpdater
 import app.kestrel.browser.update.UpdateManager
 
 /**
@@ -40,6 +41,8 @@ object ProcessLife {
     private fun exitIfIdle() {
         if (uiAlive) return
         if (keepReady) return                                         // KR1: the person has not closed the app, it only waits in the background
+        // AUD8 A11: a downloaded update being hashed, or filter lists being fetched and saved, end by themselves within seconds to minutes and nobody calls back afterwards: look again then.
+        if (UpdateManager.verifyingNow() || FilterUpdater.running) { main.removeCallbacks(check); main.postDelayed(check, 10_000L); return }
         if (DownloadController.needsService() || UpdateManager.busy()) return
         LastRun.markExit() // CR1: the next start must know this end was on purpose
         endSiblings()
