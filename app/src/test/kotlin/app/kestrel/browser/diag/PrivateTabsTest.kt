@@ -74,7 +74,7 @@ class PrivateTabsTest {
         assertTrue(LiveDiag.saveToken("github_pat_" + "A".repeat(40)))
         PrivateGuard.setOpen(true)
         var said = ""
-        LiveDiag.sendNow({ "snapshot text must not even be built" }) { said = it }
+        LiveDiag.sendNow({ { "snapshot text must not even be built" } }) { said = it }
         assertTrue(said, said.contains("private tab"))
         assertTrue(Health.counter("private.holds") >= 1)
         assertEquals("nothing was queued", false, LiveDiag.queuedForTest().also { })

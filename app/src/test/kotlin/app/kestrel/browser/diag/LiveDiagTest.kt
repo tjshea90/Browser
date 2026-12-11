@@ -112,7 +112,7 @@ class LiveDiagTest {
     @Test fun aClosedScreenIsLetGoButANewerScreensSuppliersStay() {   // AUD7 P1-1: LiveDiag lives as long as the process and kept the destroyed screen alive
         LiveDiag.saveToken("github_pat_FAKE" + "A".repeat(40))
         var oldAsked = 0; var newAsked = 0
-        val oldFacts: () -> Map<String, Long> = { mapOf("oldScreen" to 1L) }; val oldSnap: () -> String = { oldAsked++; "" }
+        val oldFacts: () -> Map<String, Long> = { mapOf("oldScreen" to 1L) }; val oldSnap: Snapshot = { oldAsked++; { "" } }
         LiveDiag.setExtraFacts(oldFacts); LiveDiag.onFront(oldSnap)
         assertTrue(LiveDiag.queuedForTest())
         LiveDiag.letGo(oldFacts, oldSnap)
@@ -120,7 +120,7 @@ class LiveDiagTest {
         assertFalse("the closed screen's numbers are let go", LiveDiag.facts().containsKey("oldScreen"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper(130, TimeUnit.SECONDS)
         assertEquals("the closed screen is never asked", 0, oldAsked)
-        val newFacts: () -> Map<String, Long> = { mapOf("newScreen" to 1L) }; val newSnap: () -> String = { newAsked++; "" }
+        val newFacts: () -> Map<String, Long> = { mapOf("newScreen" to 1L) }; val newSnap: Snapshot = { newAsked++; { "" } }
         LiveDiag.setExtraFacts(newFacts); LiveDiag.onFront(newSnap)
         LiveDiag.letGo(oldFacts, oldSnap)   // an old screen destroyed AFTER the new one came to the front
         assertTrue("the new screen's send still waits", LiveDiag.queuedForTest())
@@ -132,16 +132,16 @@ class LiveDiagTest {
         var asked = 0
         var extra = 0
         LiveDiag.setExtraFacts { extra++; mapOf("slowFrames" to 99L) }
-        LiveDiag.onFront { asked++; "" }
+        LiveDiag.onFront { asked++; { "" } }
         assertTrue("on: a send is waiting for its 2 minutes", LiveDiag.queuedForTest())
         LiveDiag.setEnabled(false)
         assertFalse("off: nothing is left waiting", LiveDiag.queuedForTest())
         org.robolectric.shadows.ShadowLooper.idleMainLooper(130, TimeUnit.SECONDS)
         assertEquals("the delayed send never ran", 0, asked)
-        LiveDiag.onFront { asked++; "" }
+        LiveDiag.onFront { asked++; { "" } }
         assertFalse(LiveDiag.queuedForTest())
         var said = ""
-        LiveDiag.sendNow({ asked++; "" }) { said = it }
+        LiveDiag.sendNow({ asked++; { "" } }) { said = it }
         assertTrue(said, said.contains("off"))
         assertEquals(emptyList<Any>(), LiveDiag.advice())
         assertEquals(emptyMap<String, Long>(), LiveDiag.facts()); assertEquals(emptyMap<String, String>(), LiveDiag.settingsMap())
@@ -192,6 +192,20 @@ class LiveDiagTest {
         LiveDiag.setExtraFacts { mapOf("slowFrames" to 7L) }
         val f = LiveDiag.facts()
         assertEquals(1L, f["phonePaired"]); assertEquals(7L, f["slowFrames"]); assertTrue(f.containsKey("storageFreeMb"))
+    }
+
+    @Test fun aud8F9TheReportIsBuiltOnTheWorkerAndEveryConnectionIsClosed() {
+        val s = src("diag/LiveDiag.kt")
+        val req = s.substringAfter("private fun request(").substringBefore("\n    fun sendFile(")
+        val onMain = req.substringBefore("Io.exec {"); val worker = req.substringAfter("Io.exec {")
+        assertTrue("the screen's own part is read on the UI thread", onMain.contains("snapshotOnMain()") && onMain.contains("extraFacts?.invoke()"))
+        for (w in listOf("build()", "settingsMap()", "factsWith(", "weekView()", "Advisor.advise(")) { assertFalse("$w is not on the UI thread", onMain.contains(w)); assertTrue("$w runs on the worker", worker.contains(w)) }
+        assertTrue("the worker always frees the one-send lock", worker.contains("finally { uploading.set(false) }"))
+        assertTrue(s.substringAfter("private fun repoState(").substringBefore("private fun headers(").contains("finally { c.disconnect() }"))
+        assertTrue(s.substringAfter("private fun put(path: String, bytes").substringBefore("// ---- what is stored").contains("finally { c.disconnect() }"))
+        val b = java.io.File("../geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt").readText()
+        val snap = b.substringAfter("private fun liveDiagSnapshot(): () -> String {").substringBefore("\n    }\n")
+        assertTrue("the activity hands over a builder; the report (it reads files) is not built on the UI thread", snap.contains("return { try { Health.report(app, facts, 0) }"))
     }
 
     @Test fun sleepingAndTheLastCheckBeforeTheSendArePinnedInTheSource() {
