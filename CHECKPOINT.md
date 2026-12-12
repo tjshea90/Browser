@@ -1,21 +1,23 @@
-# CHECKPOINT 6798 — read me first, then TASKS.md
+# CHECKPOINT 6816 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T02:28:59Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `40b555dd` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T02:37:48Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `ce23158d` (this checkpoint is the commit after it)
 
 ## Just done
-ATV2h quiet gate (AutoTuneQuiet gates UpdateJob, ReleaseCheckJob, launchLooks, LiveDiag.onFront; no run start over an update download) + ATV2c/e/g/h boxes ticked; app tests green
+ATV2d daily-browsing bench pages (app/cache/feed/ramp + 9 compat probes), recorded not scored, after MEM/CPU on BASE starts; core BenchGen; web-tests bench 14/14; core optimizer + OwnerRules green; geckoapp compiles
 
 ## Do this next
-ATV2d bench pages (BenchServer /m/ module graph, cacheable route with ETag/304 + bfcache page, image feed, capacity ramp, wider compat probes, web-tests; update AiBrief method text about no-store), then full gates and ship alpha155 (versionCode 256 after alpha154 recorded); heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
+pre-ship gates: ./gradlew :core:test :app:testDebugUnitTest, :app:lintDebug, bash tools/test_handoff.sh, tools/check-gecko-prefs.sh, cd web-tests && npm test; then check alpha154 recorded (lane claude/admiring-bardeen-ykeskw), bump geckoapp versionCode 256 / alpha155, sync-ext-version, ship.sh gecko, dispatch, record-release; delete heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
+     M TASKS.md
      M research/AUTOTUNE_V2_VERIFICATION.md
 
 ## Last ten checkpoints
 ```
+  06cb1ff6 ckpt 6798: ATV2h quiet gate (AutoTuneQuiet gates UpdateJob, ReleaseCheckJob, launchLook
   720af52b ckpt 6791: ATV2e video lab: VideoLab.kt (PictureSurface forced SHARP/SMOOTH/OWN x lab30
   cbd3174d ckpt 6780: ATV2g core+app done: AiBrief.markdown + Scrub (core), OptReport.json v2 scru
   8acf3f6a ckpt 6770: tools/optimizer_digest.py reads v2 runs (show_run_v2: decisions with 95 % ra
@@ -25,8 +27,7 @@ ATV2d bench pages (BenchServer /m/ module graph, cacheable route with ETag/304 +
   9b2e8a81 ckpt 6746: ATV2f done: Automatic video picture = GPU (own GL renderer) on SurfaceView f
   033f1887 ckpt 6741: ATV2a verified the 3 reports: research/AUTOTUNE_V2_VERIFICATION.md (build li
   393b5b2d ckpt 6736: ATV2 written down (owner: Auto-tune v2 + AI report + SurfaceView with GL vid
-  b0ce409a ckpt 6734: BRV2 alpha154 gates green, dispatched run 48911448623
 ```
 
-(6 automatic checkpoint(s) since the last deliberate one — the
+(17 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
