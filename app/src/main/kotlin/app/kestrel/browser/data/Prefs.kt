@@ -127,6 +127,15 @@ class Prefs private constructor(ctx: Context) {
     var a11yStart: Long get() = sp.getLong("a11y_start", 0L); set(v) = put("a11y_start", v)
     var a11yFails: Long get() = sp.getLong("a11y_fails", 0L); set(v) = put("a11y_fails", v)
     var a11yWhy: String get() = sp.getString("a11y_why", "") ?: ""; set(v) = put("a11y_why", v)
+    /** DSW1a: the accessibility choice saved at the moment the safety net put it back to Always on (-1 = no switch, or one by an older version): the browser's message puts it back. */
+    var a11yBefore: Int get() = sp.getInt("a11y_before", -1); set(v) = put("a11y_before", v)
+    /** DSW1a (core SelfSwitch): the key of the last self-switch the person answered in the browser's message: the same switch is never asked about twice. */
+    var selfSwitchTold: String get() = sp.getString("self_switch_told", "") ?: ""; set(v) = put("self_switch_told", v)
+    /**
+     * DSW1c: takes both start marks away and WAITS for the disk (commit, not apply): called right before the process ends on purpose (ProcessRestart, ProcessLife's own exit), where an apply that had not
+     * reached the disk yet would leave the mark behind and the next start would count an ordinary end as a start that never settled (two of those switch the graphics chip off).
+     */
+    fun endStartMarksNow() { try { sp.edit().putLong("draw_trial_start", 0L).putLong("a11y_start", 0L).commit() } catch (e: Exception) { /* the end matters more */ } }
     /**
      * OPT1 (research/OPTIMIZER.md, Auto-tune): the engine preferences a run asked for, `name=value` per line (only names of core Catalog; written into the engine's start-up config by GeckoPrefs.labOverrides),
      * and typed access to the app settings the catalog can change, by key. Nothing outside the catalog's keys can be read or written through [optGet] / [optSet].
