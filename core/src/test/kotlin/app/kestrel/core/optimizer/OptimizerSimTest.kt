@@ -21,6 +21,8 @@ class World(
     private val fadeAfter: Int = Int.MAX_VALUE,                   // effects vanish from this measured start on (a gain that does not repeat)
     engineValues: Map<String, String> = emptyMap(),               // what the running engine reports for a catalog name (default: a value no arm uses)
     private val seed: Long = 0L,
+    private val observedFx: Map<String, Double> = emptyMap(),     // ATV2d: experiment id -> true gain on every OBSERVED (unscored) metric
+    private val withObserved: Boolean = false,                    // the daily-browsing pages ran on every start
 ) {
     val defaults: Map<String, String> = Catalog.all.flatMap { it.changes }.mapNotNull { c -> when (c) { is Change.Flip -> c.name to flipDefault; is Change.Pref -> c.name to "engine-own"; else -> null } }.toMap() + engineValues
     private val base = mapOf(Metrics.SCRIPT to 2000.0, Metrics.LAYOUT to 500.0, Metrics.FPS_CSS to 30.0, Metrics.FPS_BLUR to 25.0, Metrics.FPS_CLIPS to 20.0, Metrics.LATE to 40.0,
@@ -48,6 +50,10 @@ class World(
         }
         out[Metrics.COMPAT] = base.getValue(Metrics.COMPAT) - (if (on.any { it.id in compatBreak }) 2 else 0)
         out[Metrics.MEM] = base.getValue(Metrics.MEM) + on.sumOf { memDelta[it.id] ?: 0.0 } + rng.nextGaussian() * 5
+        if (withObserved) {
+            val og = on.sumOf { observedFx[it.id] ?: 0.0 }
+            for (m in Metrics.observed) { val dir = if (m.higherIsBetter) 1.0 else -1.0; out[m.id] = (if (m.id == Metrics.BF_OK) 1.0 else 300.0) * exp(dir * og + rng.nextGaussian() * noise) }
+        }
         out["ctx_thermal"] = 0.0; out["ctx_cpu0_mhz"] = 1500.0 - (n % 3) * 100.0                     // context is carried along, never scored
         return Sample(out)
     }
@@ -324,5 +330,21 @@ class OptimizerSimTest {
         val t = Scrub.text("js timed out at http://127.0.0.1:40931/0a1b2c3d4e5f6a7b8c/js.html?n=3 for someone@example.com; token 0a1b2c3d4e5f6a7b8c; javascript.options.mem.gc_high_frequency_small_heap_growth=120")
         assertFalse(t, t.contains("127.0.0.1") || t.contains("0a1b2c3d4e5f6a7b8c") || t.contains("example.com"))
         assertTrue(t, t.contains("javascript.options.mem.gc_high_frequency_small_heap_growth=120") && t.contains("[address]") && t.contains("[mail]") && t.contains("[token]"))
+    }
+
+    /** ATV2d: the daily-browsing numbers are recorded and shown per setting, and NEVER move a decision: a real scored gain with a big loss on the unscored pages is still kept. */
+    @Test fun observedPagesAreShownButNeverDecide() {
+        val world = World(effects = mapOf("scroll0" to 0.10), observedFx = mapOf("scroll0" to -0.5, "gcpar" to 0.3), withObserved = true)
+        val end = Sim(world, only = setOf("scroll0", "gcpar", "stylo2")).run()
+        assertEquals(end.note, Status.DONE, end.status)
+        assertEquals("a scored gain is kept whatever the unscored pages say: ${d(end, "scroll0")?.why}", Verdict.ACCEPT, d(end, "scroll0")?.verdict)
+        assertTrue("an unscored gain alone is never kept", d(end, "gcpar")?.verdict != Verdict.ACCEPT)
+        val fx = AiBrief.observedEffects(end)
+        val load = fx["scroll0"]?.get(Metrics.APP_LOAD); assertNotNull(load)
+        assertTrue("the loss shows: ${load!!.first}", exp(load.first) - 1 < -0.3 && load.second >= 3)
+        val md = AiBrief.markdown(end, mapOf("model" to "x"))
+        assertTrue(md.contains("Daily-browsing pages (RECORDED, NOT SCORED") && md.contains("| `scroll0` |") && md.contains("`app_load_ms`"))
+        val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
+        assertTrue(json.contains("\"observed\":[\"app_load_ms\"") && json.contains("\"ramp_cap\":"))
     }
 }
