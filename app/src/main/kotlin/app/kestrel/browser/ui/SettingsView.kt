@@ -257,7 +257,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
             section("Auto-tune") {
                 button("Auto-tune: find the best settings for this tablet", "Starts Kestrel again and again with your settings or with one speed setting changed, measures every start with fixed test pages and keeps a setting only when it is proven better and better again on fresh starts. Snapshot (about 5 minutes, changes nothing), Standard (about 2 hours) or Overnight (on the charger). You can pause or stop, and your own settings come back; if anything goes wrong, close Kestrel and open it again: it starts with your own settings. Every run writes a full report for an AI helper (saved in Downloads, and sent to your private repository if diagnostics sending is on).") { l.openAutoTune() }
                 // ATV2h (Muse B9): what Auto-tune applied, read from the one place it writes engine settings (Undo is on the Auto-tune screen; a result belongs to one engine version, so it is not in the backup)
-                info("What Auto-tune applied", prefs.optPrefs.split(';').filter { it.startsWith("p:") }.map { it.removePrefix("p:").replace("=", " = ") }.ifEmpty { listOf("no engine setting: the engine runs Kestrel's own settings") }.joinToString("\n"))
+                info("What Auto-tune applied", prefs.optPrefs.lines().filter { it.contains('=') }.map { it.trim().replace("=", " = ") }.ifEmpty { listOf("no engine setting: the engine runs Kestrel's own settings") }.joinToString("\n"))
             }
         }
 
