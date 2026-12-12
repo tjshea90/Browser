@@ -18,6 +18,7 @@ class ReleaseCheckJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         if (!Prefs.get(app).autoUpdateCheck) { jobFinished(params, false); return false }
+        if (app.kestrel.browser.diag.AutoTuneQuiet.active(app)) { app.kestrel.browser.diag.Health.log("update", "release-job-wait", "auto-tune measuring"); return false }   // ATV2h
         UpdateManager.init(app)
         UpdateManager.check(app, manual = false)
         // check() runs on its own thread and may start the download; give it a moment, then let the process go if nothing needs it.

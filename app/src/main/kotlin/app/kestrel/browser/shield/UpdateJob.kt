@@ -11,6 +11,8 @@ import app.kestrel.browser.data.Prefs
 /** Periodic, battery-friendly filter refresh. Runs in the regular process only (the private window never does network housekeeping). */
 class UpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        // ATV2h: an Auto-tune run that is measuring is left alone (its numbers compare engine starts); the look at the next launch catches up
+        if (app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext)) { app.kestrel.browser.diag.Health.log("update", "job-wait", "auto-tune measuring"); return false }
         Thread({
             val r = FilterUpdater.run(applicationContext, manual = false)
             jobFinished(params, r is FilterUpdater.Result.Failed) // retry later (with the system's back-off) only after a failure

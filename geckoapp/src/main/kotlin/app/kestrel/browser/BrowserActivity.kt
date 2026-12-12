@@ -706,7 +706,7 @@ open class BrowserActivity : Activity(), DockListener {
         // (see launchLooks): the release look used to start at 0 ms, with the first page.
         Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 2500) // news the background look found while the app was closed
         app.kestrel.browser.diag.LiveDiag.setExtraFacts(diagFacts)
-        app.kestrel.browser.diag.LiveDiag.onFront(diagSnap)  // LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
+        if (!app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext)) app.kestrel.browser.diag.LiveDiag.onFront(diagSnap)  // ATV2h: not while Auto-tune measures; LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
         Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS); Health.count("looks.armed")   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
         if (!decodersWarmed) { Io.main.removeCallbacks(decodersWarmRunnable); Io.main.postDelayed(decodersWarmRunnable, 20_000) }     // ANS60d: the first film of a run does not pay for the codec list
         if (!artNoted) { Io.main.removeCallbacks(artNoteRunnable); Io.main.postDelayed(artNoteRunnable, 30_000) }  // LAB5: is this install compiled with the baseline profile yet? (one Health line per run)
@@ -776,6 +776,7 @@ open class BrowserActivity : Activity(), DockListener {
      */
     private fun launchLooks() {
         if (isFinishing || isDestroyed || !ProcessLife.uiVisible) return
+        if (app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext)) { Health.log("update", "looks-wait", "auto-tune measuring"); return }   // ATV2h
         if (current?.loading == true && launchLooksDeferred < 8) { launchLooksDeferred++; Io.main.postDelayed(launchLooksRunnable, 15_000L); return }
         launchLooksDeferred = 0
         Health.count("looks.ran")   // AUD6 (Muse Z2): the denominator of looks.cancelledByLeave

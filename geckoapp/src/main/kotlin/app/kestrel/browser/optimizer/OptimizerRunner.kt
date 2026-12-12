@@ -38,6 +38,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import app.kestrel.browser.update.UpdateManager
 import app.kestrel.core.optimizer.VideoLabRow
 import app.kestrel.core.optimizer.VideoLabReport
 import java.util.TimeZone
@@ -96,6 +97,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     fun startRun(mode: RunMode, priority: Priority, retestAll: Boolean, quick: Boolean = false) {
         if (PrivateGuard.active()) { ui.say("Close your private tabs first: Auto-tune never runs while one is open."); return }
         if (mode == RunMode.OVERNIGHT && !charging()) { ui.say("Plug the tablet in first: an Overnight run only runs on the charger."); return }
+        // ATV2h: an update that is downloading or being installed would share the processor, the disk and the hotspot with the first measured starts
+        if (UpdateManager.busy() || UpdateManager.state.phase == UpdateManager.Phase.DOWNLOADING) { ui.say("Kestrel is downloading or installing an update. Start Auto-tune when it is done."); return }
         val base = OptimizerApply.snapshot(prefs)
         val skip = (if (retestAll) emptySet() else OptReport.settledIds(OptimizerStore.history(ctx), Flavor.engineVersion, Catalog.VERSION)) + Catalog.RETIRED
         val runId = (if (quick) "q-" else "") + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
