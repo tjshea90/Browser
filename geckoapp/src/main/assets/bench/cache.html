@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bench cache</title><script src="common.js"></script></head>
+<body><p id="st">cache and Back</p>
+<script>
+// ATV2d (B10, research/AUTOTUNE_V2_VERIFICATION.md): the engine's caches as a browsing day uses them. 20 resources from a CACHEABLE route of the app's server (c/<k>.js: max-age and an ETag; the
+// start number in the address makes them new for every engine start): fetched cold, again warm (from the engine's cache), and again with a revalidation (304, no body). Then Back: the page goes to
+// cache2.html, which goes Back at once; a page restored whole from the back-forward cache says so (pageshow persisted), a page loaded again runs from the top and finds its note in sessionStorage.
+// Recorded, not scored yet.
+K.run('cache', function () {
+  var key = 'kb_cache_' + K.n, R = K.fast ? 8 : 20;
+  function all(opts) {
+    var t0 = K.now(), list = [];
+    for (var i = 0; i < R; i++) list.push(fetch('c/' + i + '.js?s=' + K.n, opts).then(function (r) { if (!r.ok) throw new Error('cache route answered ' + r.status); return r.text(); }));
+    return Promise.all(list).then(function (bodies) { if (bodies[0].length < 1000) throw new Error('cache route body too short'); return K.round(K.now() - t0); });
+  }
+  var back = null;
+  try { back = sessionStorage.getItem(key); } catch (e) { back = null; }
+  if (back) {
+    // loaded again (no back-forward cache): the numbers from before are in the note
+    var saved = JSON.parse(back); sessionStorage.removeItem(key);
+    saved.bf_ok = 0; saved.bf_back_ms = K.round(Date.now() - saved.t); delete saved.t;
+    return Promise.resolve(saved);
+  }
+  var m = {};
+  document.title = 'bench-at cold';
+  return all({}).then(function (ms) { m.cache_cold_ms = ms; document.title = 'bench-at warm'; return all({}); })
+    .then(function (ms) { m.cache_warm_ms = ms; document.title = 'bench-at revalidate'; return all({ cache: 'no-cache' }); })
+    .then(function (ms) {
+      m.cache_304_ms = ms;
+      document.title = 'bench-at back';
+      return new Promise(function (resolve) {
+        var t;
+        window.addEventListener('pageshow', function (e) { if (e.persisted && t) { try { sessionStorage.removeItem(key); } catch (x) { /* none */ } m.bf_ok = 1; m.bf_back_ms = K.round(Date.now() - t); resolve(m); } });
+        setTimeout(function () {
+          t = Date.now(); m.t = t;
+          try { sessionStorage.setItem(key, JSON.stringify(m)); } catch (x) { delete m.t; m.bf_ok = 0; return resolve(m); }
+          delete m.t;
+          location.href = 'cache2.html?n=' + K.n;
+        }, 50);
+      });
+    });
+});
+</script></body></html>
