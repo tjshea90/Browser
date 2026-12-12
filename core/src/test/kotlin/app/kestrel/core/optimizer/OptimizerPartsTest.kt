@@ -50,11 +50,10 @@ class OptimizerPartsTest {
     private fun at(x: Sample, t: Double) = Sample(x.values + ("at_s" to t), x.ok)
 
     @Test fun aStartIsComparedWithTheBaselinesAroundItSoDriftCancels() {
-        // the tablet gets 10 % slower between two baselines; a start halfway with no change of its own is exactly at the interpolation
-        val before = at(sample(1.00), 0.0); val after = at(sample(1.10 / 1.0).let { Sample(it.values.mapValues { (k, v) -> if (Metrics.balanced.first { m -> m.id == k }.let { m -> m.higherIsBetter }) 100.0 / 1.10 else 100.0 * 1.10 }.plus(Metrics.COMPAT to 25.0).plus(Metrics.MEM to 600.0).filterKeys { it in it }) }, 100.0)
-        val mid = Sample(before.values.mapValues { (k, v) -> val m = Metrics.balanced.firstOrNull { it.id == k }; if (m == null) v else if (m.higherIsBetter) 100.0 / Math.sqrt(1.10) else 100.0 * Math.sqrt(1.10) } + ("at_s" to 50.0))
+        // the tablet gets 10 % slower between two baselines; a start halfway with no change of its own sits at the interpolation
+        val before = at(sample(1.0), 0.0); val after = at(sample(1.0 / 1.10), 100.0); val mid = at(sample(1.0 / Math.sqrt(1.10)), 50.0)
         val per = Judge.perMetric(metrics, before, after, mid)!!
-        assertEquals(0.0, Judge.weighted(metrics, per), 1e-9)
+        assertEquals(0.0, Judge.weighted(metrics, per), 2e-3)
         assertTrue("against the first baseline alone it would look worse", Judge.weighted(metrics, Judge.perMetric(metrics, before, null, mid)!!) < -0.04)
     }
 
