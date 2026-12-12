@@ -1,13 +1,13 @@
-# CHECKPOINT 6665 — read me first, then TASKS.md
+# CHECKPOINT 6674 — read me first, then TASKS.md
 
-**Written:** 2026-12-11T23:21:25Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/aud9-alpha151-audits` · **builds on:** `ec3f4f92` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T00:01:50Z · **tests:** 1 RED: test_handoff.sh (0 green)
+**Branch:** `claude/aud9-alpha151-audits` · **builds on:** `e9388aa9` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-g-v0.3.0-alpha152 (code 253) and kestrel-courier-v0.1.0-alpha5 (code 5), pushed; core suite 2488 green here, web background suite green, handoff green. NOT yet built.
+AUD9 done: kestrel-g-v0.3.0-alpha152 and kestrel-courier-v0.1.0-alpha5 released and recorded; nothing left on AUD9 but owner device checks
 
 ## Do this next
-dispatch android.yml on claude/aud9-alpha151-audits: app=gecko full_build=true note=/tmp/note_g.txt text (copy in research/AUD9_VERIFICATION Done section), then app=courier; when green: verify tags + assets, bash tools/record-release.sh <tag> with the identical note; tick AUD9d
+see the first unticked box in TASKS.md
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,8 @@ dispatch android.yml on claude/aud9-alpha151-audits: app=gecko full_build=true n
 
 ## Last ten checkpoints
 ```
+  ade15907 ckpt 6665: gated kestrel-g-v0.3.0-alpha152 (code 253) and kestrel-courier-v0.1.0-alpha5
+  2c0c2690 ckpt 6664: HWA1a: Muse/Gemini prompt written (docs/handoff/HWA1_AUDIT_PROMPT.md, paste-
   b3b9cb73 ckpt 6661: HWA1: owner request written down (RAM / 4 cores / GPU audit; prompt for Muse
   a7417ae9 ckpt 6659: AUD9: all but C6 and A11 done
   3c258bf0 ckpt 6653: AUD9: R3-12 R3-13 R3-02 R3-04 R3-08 A1 A2 done
@@ -24,6 +26,7 @@ dispatch android.yml on claude/aud9-alpha151-audits: app=gecko full_build=true n
   13ed18f0 ckpt 6650: Saved the Android SDK install as the setup script of the owner's personal en
   39e90be1 ckpt 6648: AUD8 shipped: Kestrel G alpha151 (run 48882576989) and Courier alpha4 (run 4
   3795f105 ckpt 6644: gated kestrel-courier-v0.1.0-alpha4 (courier code 4) by hand: ship.sh courie
-  fd3869a9 ckpt 6643: pre-ship: Courier alpha4 (phone): two fixes from the audits of Kestrel G alp
-  9f99a55e ckpt 6642: gated kestrel-g-v0.3.0-alpha151 (gecko code 252) by hand: ship.sh's own test
 ```
+
+(2 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)

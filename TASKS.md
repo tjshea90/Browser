@@ -1653,7 +1653,7 @@ Two reports on alpha151 (13ed18f0), saved word for word: research/EXTERNAL_AUDIT
 - [x] AUD9a check every R3-01..R3-13 claim against the code, verdict per claim
 - [x] AUD9b check every C1-C7 claim and the residual rows against the code
 - [x] AUD9c fix the agreed claims, with tests where the repo has a harness (this session has NO Android SDK: dl.google.com and maven.mozilla.org are refused; web tests run here, Kotlin compiles and JVM/Robolectric suites run on GitHub)
-- [ ] AUD9d ship (geckoapp + courier version bump if Courier changes, ship.sh, workflow, record) and answer the owner with the verdict counts and what was NOT run on the tablet or phone
+- [x] AUD9d ship: Kestrel G alpha152 (code 253, after one rebuild: a parameter named app shadowed the app.kestrel package in BrowserActivity, caught by CI) and Courier alpha5 (code 5) released and recorded (geckoapp + courier version bump if Courier changes, ship.sh, workflow, record) and answer the owner with the verdict counts and what was NOT run on the tablet or phone
 
 ## Owner message 2026-12-11 (after alpha151; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any work) {HWA1}
 "Do an audit of the browser to see if it is taking maximum advantage of as much ram as needed and using all 4 processor  cores when needed and when they can be used to improve speed and it is taking full advantage of the gpu for speed. First give me a prompt i can send to muse and gemini to also do this same audit and send a report file that i can attach to claude code"
