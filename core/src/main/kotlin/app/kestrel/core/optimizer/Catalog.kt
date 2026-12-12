@@ -38,8 +38,10 @@ object Catalog {
      * hw2 (hardware drawing without the helper process): 3.5 times the processor time (25 s against 7 s per pass) and WebGL stopped working (first real run, 2026-11-25).
      * fps30 (calmer redrawing, 30 a second): REJECTED in both real runs (-29.8 % on 2026-11-25, -13.7 % on 2026-11-28: "gradient and blur smoothness 53 % worse"); the digest said "drop for good" (ND7).
      * fontations (Rust font reader): the engine we ship (161) has no readable `gfx.font_rendering.fontations.enabled`, so its step FAILED on 2026-11-28 ("the engine's own value of that setting could not be read") and can never run (ND7).
+     * jitoff: its title said "off the main thread" but strategy 0 is the opposite: the engine's own list says 0 "disables OMT baseline compilation entirely" (StaticPrefList.yaml; Muse C3 / Gemini C3, HWA1d). Its old results
+     * measured that opposite; jit3 tests the real idea.
      */
-    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations")
+    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff")
 
     private fun p(n: String, v: String) = Change.Pref(n, v)
 
@@ -54,12 +56,26 @@ object Catalog {
         Experiment("wrpaths_swgl", "New path drawing in the processor renderer (161)", "The software-renderer switch of the same feature.", Group.DRAW, listOf(Change.Flip("gfx.webrender.paths.swgl")), restart = true, prior = 0.25, needsSoftware = true),
         Experiment("fontations", "Rust font reader (161)", "Firefox 161's font reader: possibly cheaper text layout.", Group.DRAW, listOf(Change.Flip("gfx.font_rendering.fontations.enabled")), restart = true, prior = 0.15),
         Experiment("defer_decode", "No decoding of hidden pictures (161)", "Pictures that are not on screen are not decoded: less work and memory while scrolling.", Group.DRAW, listOf(Change.Flip("image.decode.defer_if_not_visible")), restart = true, prior = 0.3),
+        // HWA1d (Gemini G1/G2, Muse G1/G3, own audit G2/G3): what the graphics-chip mode switches off or pays at every start, one at a time, only while the chip draws, each with the glitch question (bands of
+        // missing text were the reason for all of them). GeckoPrefs.drawLines leaves out every name an Auto-tune run sets, so a value here is never a second YAML key.
+        Experiment("shaders_lazy", "Drawing programs compiled when needed", "The graphics chip's programs are compiled when a page first needs them, not all of them at every start (nothing is kept between starts with the fixes).", Group.DRAW,
+            listOf(p("gfx.webrender.precache-shaders", "false")), restart = true, prior = 0.3, hardwareOnly = true, askGlitch = true),
+        Experiment("shaders_disk", "Keep the compiled drawing programs", "The graphics chip's compiled programs are saved and used again at the next start (one of the three Mali fixes switched this off).", Group.DRAW,
+            listOf(p("gfx.webrender.program-binary-disk", "true")), restart = true, prior = 0.25, hardwareOnly = true, askGlitch = true),
+        Experiment("wr_partial", "Redraw only what changed", "The graphics chip redraws only the changed part of the screen (a caret, a spinner) instead of all of it.", Group.DRAW,
+            listOf(p("gfx.webrender.max-partial-present-rects", "1"), p("gfx.webrender.allow-partial-present-buffer-age", "true")), restart = true, prior = 0.3, hardwareOnly = true, askGlitch = true),
+        Experiment("wr_pbo", "Picture uploads through upload buffers", "Pictures and text reach the graphics chip without the drawing thread waiting for each upload.", Group.DRAW,
+            listOf(p("gfx.webrender.pbo-uploads", "true")), restart = true, prior = 0.25, hardwareOnly = true, askGlitch = true),
+        Experiment("wr_scissor", "Clear only the changed part of a cache", "The graphics chip clears only the changed part of a drawing cache.", Group.DRAW,
+            listOf(p("gfx.webrender.scissored-cache-clears.enabled", "true")), restart = true, prior = 0.2, hardwareOnly = true, askGlitch = true),
         Experiment("bytecode", "Compile scripts on first sight", "The compiled form of a script is saved the first time, not the second.", Group.SCRIPT, listOf(Change.Setting("lab_bytecode", 1, true)), restart = true, prior = 0.3),
         Experiment("gcpar", "Parallel script clean-up", "The script engine's memory clean-up may use more than one core.", Group.SCRIPT, listOf(Change.Setting("lab_gcpar", 1, true)), restart = true, prior = 0.3),
         Experiment("gcsmall", "Small-device script memory growth", "Mozilla's own growth factors for devices with under 512 MB: less memory held, more clean-up work.", Group.SCRIPT,
             listOf(p("javascript.options.mem.gc_high_frequency_small_heap_growth", "120"), p("javascript.options.mem.gc_high_frequency_large_heap_growth", "110"), p("javascript.options.mem.gc_low_frequency_heap_growth", "110")), restart = true, prior = 0.25),
         Experiment("nursery", "Smaller script nursery", "A smaller young-object area: less memory, more frequent small clean-ups.", Group.SCRIPT, listOf(p("javascript.options.mem.nursery.max_kb", "16384")), restart = true, prior = 0.2),
-        Experiment("jitoff", "Compile scripts off the main thread (strategy 0)", "The first-level compiler runs on a helper thread.", Group.SCRIPT, listOf(p("javascript.options.baselinejit.offthread_compilation_strategy", "0")), restart = true, prior = 0.15),
+        Experiment("jitoff", "No off-thread first-level compiling (strategy 0, retired)", "The opposite of its old title: strategy 0 keeps the first-level compiler on the main thread.", Group.SCRIPT, listOf(p("javascript.options.baselinejit.offthread_compilation_strategy", "0")), restart = true, prior = 0.15),
+        // HWA1d (research/HWA1_VERIFICATION_2026-12-11.md): the engine's own default is 2 (ahead of time only); 3 also compiles on a helper core when a running script needs it
+        Experiment("jit3", "Compile scripts off the main thread (strategy 3)", "The first-level compiler also works on a helper core when a running script needs it, not only ahead of time.", Group.SCRIPT, listOf(p("javascript.options.baselinejit.offthread_compilation_strategy", "3")), restart = true, prior = 0.2),
         Experiment("stylo2", "Two style threads", "Fewer threads fighting for four slow cores.", Group.CPU, listOf(p("layout.css.stylo-threads", "2")), restart = true, prior = 0.3),
         Experiment("nocaptchaobs", "No captcha-frame watchers", "A Mozilla observer that only feeds counters runs inside every captcha and bot-check frame.", Group.CPU, listOf(p("captchadetection.actor.enabled", "false")), restart = true, prior = 0.25),
         Experiment("noformfill", "No password and form-history work", "Kestrel keeps no logins; the engine's per-keystroke form work is not needed.", Group.CPU, listOf(p("signon.rememberSignons", "false"), p("browser.formfill.enable", "false")), restart = true, prior = 0.2),
