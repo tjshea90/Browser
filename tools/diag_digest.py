@@ -848,6 +848,22 @@ def drawing_analysis(batches):
         print('  "Parts of the page are missing" taps by mode: ' + ', '.join('%s x%d' % (k, v) for k, v in reports.most_common()))
     else:
         print('  "Parts of the page are missing" taps: none yet (the menu tile exists from alpha109)')
+    # DSW1 (owner 2026-12-12: "I never changed drawing to the processor"; research/SELF_SWITCH_2026-12-12.md): who changed the drawing / page-accessibility choice, and when
+    prev = None
+    for b in batches:
+        st = b.get('settings', {}) if isinstance(b.get('settings'), dict) else {}
+        cur = tuple(str(st.get(k, '?')) for k in ('lab_soft', 'draw_trial', 'a11y_mode'))
+        if prev is not None and cur != prev and '?' not in cur + prev:
+            print('  CHOICES CHANGED before the %s upload: lab_soft/draw_trial/a11y_mode %s -> %s' % (str(b.get('at', ''))[:19], '/'.join(prev), '/'.join(cur)))
+        prev = cur
+    choice_ev = (' engine draw-trial reverted', ' engine a11y gave up', ' engine self-switch', ' engine draw-choice', ' engine a11y-choice', ' paint fallback', ' engine draw-guard')
+    for b in batches[-6:]:
+        for e in b.get('events', []):
+            if isinstance(e, str) and any(k in e for k in choice_ev):
+                print('  %s %s' % (str(b.get('at', ''))[:19], e[:220]))
+    last_choice = [x for x in batches[-1].get('snapshot', []) if isinstance(x, str) and x.startswith('Choices:')] if batches else []
+    if last_choice:
+        print('  newest: ' + last_choice[0][:300] + ('  <-- SWITCHED BY ITSELF: the browser asks the owner once (DSW1a)' if 'switched by itself' in last_choice[0] else ''))
 
 
 def self_checks(batches):
