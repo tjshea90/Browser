@@ -15,13 +15,14 @@ object ProcessRestart {
     /** [who] names what asked for the restart in the notification that is the way back if the automatic start fails (Auto-tune, or the person's own Restart button in Settings). */
     fun restartInto(ctx: Context, target: Intent, closing: Activity? = null, who: String = "Auto-tune") {
         // VF2h: a restart on purpose (the person's button or an Auto-tune step) is never a failed start of the drawing trial or of the page-accessibility choice
-        try { val p = app.kestrel.browser.data.Prefs.get(ctx); p.drawTrialStart = 0L; p.a11yStart = 0L } catch (e: Exception) { /* the restart itself matters more */ }
+        // DSW1c: written to disk before the kill (commit): an apply still on its way when the process died left the mark, and the next start counted this restart as a start that never settled
+        try { app.kestrel.browser.data.Prefs.get(ctx).endStartMarksNow() } catch (e: Exception) { /* the restart itself matters more */ }
         postFallback(ctx, target, who)
         val i = Intent(ctx, RestartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra("target", target).putExtra("pid", Process.myPid())
         ctx.startActivity(i)
         // the trampoline is on its way: now end every screen of this task, so the system has no old browser screen to bring back in the new process (the emulator lab saw one come back and end the run)
         try { closing?.finishAffinity() } catch (e: Exception) { /* the kill below ends it anyway */ }
-        app.kestrel.browser.Io.main.postDelayed({ Process.killProcess(Process.myPid()) }, 400)
+        app.kestrel.browser.Io.main.postDelayed({ app.kestrel.browser.diag.LiveDiag.saveNow(); Process.killProcess(Process.myPid()) }, 400)   // DSW1b: this process's last lines are kept
     }
 
     fun clearFallback(ctx: Context) { try { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTE_ID) } catch (e: Exception) { /* none */ } }
