@@ -56,6 +56,17 @@ object Catalog {
      */
     val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff", "nocaptchaobs", "noformfill", "defer_decode", "gcsmall", "scroll0", "scroll2", "shaders_lazy")
 
+    /**
+     * ATV4b (owner 2026-12-12; research/AUTOTUNE_V4_FOCUS.md section 2): arms that the owner's own runs on this tablet already MEASURED (2025-11-25, 11-28, 12-12 Snapshot + Standard), every
+     * result inside the noise: a Focused run never plans them (Standard and Overnight still may). bytecode -1.0/+0.6 %, dither -1.3/-0.2 %, gcpar -2.3 %, nursery -1.1/-0.8 %, proc2 -0.4/+3.3 %,
+     * stylo2 -3.0/-0.2/+1.1 %, wrpaths +0.8/0.0 %, wrpaths_swgl +0.4 % (processor drawing only), wr_partial +0.4 %, clips_free +0.5 %, hw1 = the owner's own setting since 2026-12-05.
+     * Arms measured from now on are remembered by the tablet itself ([OptReport.measuredIds]).
+     */
+    val MEASURED: Set<String> = setOf("bytecode", "dither", "gcpar", "nursery", "proc2", "stylo2", "wrpaths", "wrpaths_swgl", "wr_partial", "clips_free", "hw1")
+
+    /** ATV4b: what one arm changes, as one number (the tablet's history remembers an arm as measured only for exactly these changes: a later catalog that changes its value makes it new again). */
+    fun armHash(e: Experiment): Int = e.changes.joinToString(",") { c -> when (c) { is Change.Pref -> "p:${c.name}=${c.value}"; is Change.Flip -> "f:${c.name}"; is Change.Setting -> "s:${c.prefKey}=${c.value}" } }.hashCode()
+
     private fun p(n: String, v: String) = Change.Pref(n, v)
 
     val all: List<Experiment> = listOf(
