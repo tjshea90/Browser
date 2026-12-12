@@ -84,6 +84,8 @@ class BenchServer(private val ctx: Context) {
                 } catch (e: Exception) { /* a malformed report is ignored: the page times out and the sample fails with a reason */ }
                 return respond(out, 200, "text/plain", "ok".toByteArray())
             }
+            if (method == "GET" && parts.size == 3 && parts[1] == "m") return module(out, parts[2], rawPath.substringAfter('?', ""))
+            if (method == "GET" && parts.size == 3 && parts[1] == "c") return cacheable(out, parts[2], headers["if-none-match"])
             if (method != "GET" || parts.size != 2) return respond(out, 404, "text/plain", "no".toByteArray())
             val name = parts[1]
             if (!name.matches(Regex("[a-z0-9_]+\\.(html|js|mp4)"))) return respond(out, 404, "text/plain", "no".toByteArray())
@@ -96,14 +98,47 @@ class BenchServer(private val ctx: Context) {
                 val from = a.coerceIn(0, data.size - 1); val to = b.coerceIn(from, data.size - 1)
                 return respond(out, 206, type, data.copyOfRange(from, to + 1), "Content-Range: bytes $from-$to/${data.size}\r\n")
             }
-            respond(out, 200, type, data)
+            // ATV2d: the Back test's two pages may go into the back-forward cache (a no-store page never does); their addresses are new for every start, so nothing stale is ever shown
+            respond(out, 200, type, data, cache = if (name == "cache.html" || name == "cache2.html") "private, max-age=0" else "no-store")
         } catch (e: Exception) { /* a dropped connection */ } finally { try { c.close() } catch (e: Exception) { /* closed */ } }
     }
 
-    private fun respond(out: java.io.OutputStream, code: Int, type: String, body: ByteArray, extra: String = "") {
-        val status = when (code) { 200 -> "OK"; 206 -> "Partial Content"; 400 -> "Bad Request"; 404 -> "Not Found"; else -> "Error" }
-        out.write(("HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nAccept-Ranges: bytes\r\n${extra}Connection: close\r\n\r\n").toByteArray())
+    private fun respond(out: java.io.OutputStream, code: Int, type: String, body: ByteArray, extra: String = "", cache: String = "no-store") {
+        val status = when (code) { 200 -> "OK"; 206 -> "Partial Content"; 304 -> "Not Modified"; 400 -> "Bad Request"; 404 -> "Not Found"; else -> "Error" }
+        out.write(("HTTP/1.1 $code $status\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nCache-Control: $cache\r\nAccept-Ranges: bytes\r\n${extra}Connection: close\r\n\r\n").toByteArray())
         out.write(body); out.flush()
+    }
+
+    /**
+     * ATV2d (B10): module `i` of app.html's generated graph (`m/<i>.js?n=<count>&s=<start>`): it imports modules 2i+1 and 2i+2 (a tree of `n` modules, discovered in waves like a real app's chunks),
+     * carries a dozen small functions and a data array (about 2 KB, so parsing costs something), and the root writes the result where the page reads it. Never cached.
+     */
+    private fun module(out: java.io.OutputStream, file: String, query: String) {
+        val i = Regex("([0-9]{1,4})\\.js").matchEntire(file)?.groupValues?.get(1)?.toIntOrNull() ?: return respond(out, 404, "text/plain", "no".toByteArray())
+        val n = Regex("(?:^|&)n=([0-9]{1,4})").find(query)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 2000) ?: 240
+        if (i >= n) return respond(out, 404, "text/plain", "no".toByteArray())
+        val sTag = Regex("(?:^|&)s=([0-9]{1,9})").find(query)?.groupValues?.get(1) ?: "0"
+        out.let { respond(it, 200, "text/javascript; charset=utf-8", moduleText(i, n, sTag).toByteArray()) }
+    }
+
+    internal fun moduleText(i: Int, n: Int, sTag: String): String = buildString {
+        val kids = listOf(2 * i + 1, 2 * i + 2).filter { it < n }
+        for ((k, c) in kids.withIndex()) append("import { f as k$k } from './$c.js?n=$n&s=$sTag';\n")
+        append("const data$i = [").append((0 until 40).joinToString(",") { ((it * 7919 + i * 104729) % 1000).toString() }).append("];\n")
+        for (j in 0 until 12) append("function h$j(x) { let a = x + $j; for (let q = 0; q < 4; q++) a = (a * 31 + data$i[(q + $j) % data$i.length]) % 1000003; return a; }\n")
+        append("export function f(x) { let r = ").append((0 until 12).joinToString(" + ") { "h$it(x)" })
+        for (k in kids.indices) append(" + k$k(x)")
+        append("; return r % 1000003; }\n")
+        if (i == 0) append("window.__kbGraph = f(3);\n")
+    }
+
+    /** ATV2d (B10): a cacheable resource for cache.html (`c/<k>.js`): about 8 KB, `max-age=600` and an ETag; a request that brings the same ETag back gets a 304 with no body. */
+    private fun cacheable(out: java.io.OutputStream, file: String, ifNoneMatch: String?) {
+        val k = Regex("([0-9]{1,3})\\.js").matchEntire(file)?.groupValues?.get(1)?.toIntOrNull() ?: return respond(out, 404, "text/plain", "no".toByteArray())
+        val etag = "\"kb-$k-v1\""
+        if (ifNoneMatch != null && ifNoneMatch.split(',').any { it.trim().removePrefix("W/") == etag }) return respond(out, 304, "text/javascript; charset=utf-8", ByteArray(0), "ETag: $etag\r\n", "max-age=600")
+        val body = buildString { append("// cacheable resource $k\n"); while (length < 8192) append("var r${k}_$length = '").append("abcdefghij".repeat(6)).append("';\n") }
+        respond(out, 200, "text/javascript; charset=utf-8", body.toByteArray(), "ETag: $etag\r\n", "max-age=600")
     }
 
     /** Reads up to the blank line that ends the request head (at most 8 KB); bytes after it that came in the same read are kept for [readBody]. */
