@@ -126,6 +126,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         for ((i, l) in lines.withIndex()) panelBody.addView(tv(l, if (i == 0) 17f else 13f, i == 0, if (i == 0) Color.WHITE else Color.parseColor("#d3dbe3")))
         if (restartNeeded) { panelBody.addView(tv("Kestrel must restart once to use the new settings.", 14f, true, Color.parseColor("#ffd27d"))); panelBody.addView(btn("Apply and restart Kestrel now") { runner.restartIntoBrowser() }) }
         else panelBody.addView(btn("Open the browser") { startActivity(Intent(this, app.kestrel.browser.MainActivity::class.java)); finish() })
+        panelBody.addView(btn("Share the AI report (Downloads/Kestrel)") { runner.shareLast() })
         panelBody.addView(btn("Send the results to Claude") { runner.sendLast() })
         if (canUndo) panelBody.addView(btn("Undo: put my earlier settings back") { runner.undo() })
         panelBody.addView(btn("Close") { finish() })

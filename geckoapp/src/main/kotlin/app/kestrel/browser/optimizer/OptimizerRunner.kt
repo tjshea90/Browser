@@ -138,7 +138,15 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
 
     fun sendLast() {
         val json = OptimizerStore.lastJson(ctx) ?: return ui.say("There is nothing to send yet.")
-        upload(json, force = true)
+        upload(json, OptimizerStore.lastBrief(ctx), force = true)
+    }
+
+    /** ATV2g: the share sheet with the AI brief and the JSON of the last run. */
+    fun shareLast() {
+        Io.exec {
+            val i = try { AiExport.shareIntent(ctx) } catch (e: Exception) { null }
+            Io.main.post { if (i == null) ui.say("There is no report to share yet.") else try { act.startActivity(i) } catch (e: Exception) { ui.say("No app can take the report.") } }
+        }
     }
 
     /**
@@ -454,28 +462,38 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val st = state ?: return
         val finalCfg = if (status == Status.DONE) (st.finalConfig ?: st.base) else st.base
         OptimizerApply.write(prefs, finalCfg); applyLive()
-        val json = OptReport.json(st, deviceFacts(), mapOf("answers" to st.answers.entries.joinToString(",") { it.key + "=" + it.value }))
-        OptimizerStore.archive(ctx, st, json)
+        val device = deviceFacts()
+        val json = OptReport.json(st, device, mapOf("answers" to st.answers.entries.joinToString(",") { it.key + "=" + it.value }))
+        val brief = app.kestrel.core.optimizer.AiBrief.markdown(st, device)
+        OptimizerStore.archive(ctx, st, json, brief)
+        // ATV2g: the AI report goes to Downloads/Kestrel by itself (never while a private tab is open: the owner's rule is that nothing is saved then; Share saves it later)
+        if (!PrivateGuard.active()) Io.exec { val msg = AiExport.save(ctx, st.runId, json, brief); Io.main.post { ui.say(msg) } }
         OptimizerStore.clearActive(ctx)
         Health.log("opt", "finish", "status=$status final=${finalCfg.canonical().take(160)}")
         val restartNeeded = finalCfg.enginePart() != (st.running?.enginePart() ?: "")
         state = null
-        upload(json, force = false)
+        upload(json, brief, force = false)
         ui.report(OptReport.words(st), canUndo = finalCfg != st.base, restartNeeded = restartNeeded)
     }
 
-    private fun upload(json: String, force: Boolean) {
+    private fun upload(json: String, brief: String?, force: Boolean) {
         if (!LiveDiag.isEnabled() || !LiveDiag.hasToken()) { if (force) ui.say("Diagnostics sending is off or has no token (Settings > Diagnostics): the results stay on this tablet."); return }
         val run = OptimizerStore.last(ctx)?.runId ?: "run"
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         val time = SimpleDateFormat("HHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-        LiveDiag.sendFile("optimizer/$day/$time-$run.json", json) { msg -> Io.main.post { ui.say(msg) } }
+        // ATV2g: version 2 runs live under optimizer/v2/ (tools/optimizer_digest.py reads both), the brief next to its JSON
+        LiveDiag.sendFile("optimizer/v2/$day/$time-$run.json", json) { msg -> Io.main.post { ui.say(msg) } }
+        if (brief != null) LiveDiag.sendFile("optimizer/v2/$day/$time-$run.md", brief) { msg -> if (!msg.startsWith("Sent")) Io.main.post { ui.say(msg) } }
     }
 
     private fun deviceFacts(): Map<String, String> {
         val m = LinkedHashMap<String, String>()
         val am = ctx.getSystemService(ActivityManager::class.java); val mi = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mi)
-        m["model"] = Build.MODEL ?: "?"; m["sdk"] = Build.VERSION.SDK_INT.toString(); m["cores"] = Runtime.getRuntime().availableProcessors().toString()
+        m["model"] = Build.MODEL ?: "?"; m["hardware"] = Build.HARDWARE ?: "?"; m["sdk"] = Build.VERSION.SDK_INT.toString(); m["cores"] = Runtime.getRuntime().availableProcessors().toString()
+        m["abi"] = Build.SUPPORTED_ABIS.joinToString("/"); m["heap_class_mb"] = (ctx.getSystemService(ActivityManager::class.java)?.memoryClass ?: 0).toString()
+        m["screen"] = ctx.resources.displayMetrics.let { "${it.widthPixels}x${it.heightPixels}@${it.densityDpi}dpi" }; m["font_scale"] = ctx.resources.configuration.fontScale.toString()
+        readKhz("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")?.let { m["cpu_max_mhz"] = it.toInt().toString() }
+        m["draw_mode"] = if ((prefs.drawTrial) > 0) "graphics chip (trial ${prefs.drawTrial})" else "processor"
         m["ram_mb"] = (mi.totalMem / 1048576).toString(); m["avail_mb"] = (mi.availMem / 1048576).toString(); m["lowram"] = (am?.isLowRamDevice == true).toString()
         try { val pm = ctx.getSystemService(PowerManager::class.java); m["power_save"] = (pm?.isPowerSaveMode == true).toString(); if (Build.VERSION.SDK_INT >= 29) m["thermal"] = (pm?.currentThermalStatus ?: -1).toString() } catch (e: Exception) { /* none */ }
         try { val b = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); m["battery_pct"] = (b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1).toString(); m["plugged"] = ((b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0).toString() } catch (e: Exception) { /* none */ }
