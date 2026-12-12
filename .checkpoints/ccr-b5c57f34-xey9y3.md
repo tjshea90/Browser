@@ -1,13 +1,13 @@
-# CHECKPOINT 6770 — read me first, then TASKS.md
+# CHECKPOINT 6780 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T02:16:02Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `2ce09ba2` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T02:19:44Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `3aad14e9` (this checkpoint is the commit after it)
 
 ## Just done
-tools/optimizer_digest.py reads v2 runs (show_run_v2: decisions with 95 % range/p/MDE, null pairs, baselines); core test writes core/build/autotune-sample-v2.json
+ATV2g core+app done: AiBrief.markdown + Scrub (core), OptReport.json v2 scrubbed, AiExport (MediaStore Downloads/Kestrel + share sheet), upload optimizer/v2 json+md, OptimizerStore.lastBrief, report screen Share button, tools/autotune_brief.py checker, OwnerRulesTest atv2g; core tests + geckoapp compile green
 
 ## Do this next
-ATV2g: core AiBrief.kt (markdown brief + scrub), geckoapp AiExport (MediaStore Downloads/Kestrel, share), upload optimizer/v2/<day>/ json+md via LiveDiag.sendFile, tools/autotune_brief.py checker. Heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
+ATV2e video lab (VideoLab.kt: PictureSurface forced modes SHARP/SMOOTH/OWN, bundled 720p30+720p60 clips made with ffmpeg testsrc2 into bench/, dropped frames via DecoderCounters, FrameMetrics late frames, GlStats, CPU) feeding AiBrief sections; then ATV2d bench pages; ATV2h quiet jobs; ship alpha155. Heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ ATV2g: core AiBrief.kt (markdown brief + scrub), geckoapp AiExport (MediaStore D
 
 ## Last ten checkpoints
 ```
+  8acf3f6a ckpt 6770: tools/optimizer_digest.py reads v2 runs (show_run_v2: decisions with 95 % ra
   4c7b707f ckpt 6767: ATV2b done + ATV2c runner wired (RunMode in OptimizerActivity preflight, sta
   44d5518a ckpt 6760: ATV2c core done: Judge.kt (StatsV2 t/Holm, pairs interpolated by time, guard
   78d2b996 ckpt 6747: ATV2c design written to research/AUTOTUNE_V2_VERIFICATION.md section 4
@@ -25,8 +26,7 @@ ATV2g: core AiBrief.kt (markdown brief + scrub), geckoapp AiExport (MediaStore D
   b0ce409a ckpt 6734: BRV2 alpha154 gates green, dispatched run 48911448623
   33485684 ckpt 6733: gated kestrel-g-v0.3.0-alpha154 (gecko code 255) and pushed it: handoff self
   40f945a2 ckpt 6729: BRV2: smooth scroll follows Calm pages (gecko-prefs v12, GeckoEngine.applyVi
-  f6bbdaf8 ckpt 6721: BRV2 written down (owner: Brave runs claude.ai much smoother)
 ```
 
-(2 automatic checkpoint(s) since the last deliberate one — the
+(9 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
