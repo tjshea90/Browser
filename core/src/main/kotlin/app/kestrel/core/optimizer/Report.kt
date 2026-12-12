@@ -73,8 +73,8 @@ object OptReport {
     /** Free text, scrubbed of any address or token (ATV2g: the file goes to an AI agent and the private repository). */
     private fun jt(x: String) = js(Scrub.text(x))
 
-    /** The whole run as one JSON object (the private repo and the AI report): every start with its numbers and context, every decision with its interval, the events. [device] and [extra] come from the Android side. */
-    fun json(s: RunState, device: Map<String, String>, extra: Map<String, String>): String {
+    /** The whole run as one JSON object (the private repo and the AI report): every start with its numbers and context, every decision with its interval, the events. [device] and [extra] come from the Android side, [raw] = ready JSON values (the video lab). */
+    fun json(s: RunState, device: Map<String, String>, extra: Map<String, String>, raw: Map<String, String> = emptyMap()): String {
         val b = StringBuilder("{")
         b.append("\"kind\":\"kestrel-autotune\",\"version\":2,\"run\":").append(js(s.runId)).append(",\"startedAt\":").append(s.startedAt)
         b.append(",\"status\":").append(js(s.status.name)).append(",\"note\":").append(jt(s.note)).append(",\"mode\":").append(js(s.mode.name)).append(",\"priority\":").append(js(s.priority.name))
@@ -102,6 +102,7 @@ object OptReport {
                 (if (x == null) ",\"measured\":false" else ",\"ok\":" + x.ok + ",\"note\":" + jt(x.note) + ",\"m\":{" + x.values.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + num(it.value) } + "}") + "}" })
         b.append("]")
         b.append(",\"events\":[").append(s.events.joinToString(",") { jt(it) }).append("]")
+        for ((k, v) in raw) b.append(",").append(js(k)).append(":").append(v)          // ready JSON from the Android side (ATV2e: "videoLab")
         b.append("}")
         return b.toString()
     }
