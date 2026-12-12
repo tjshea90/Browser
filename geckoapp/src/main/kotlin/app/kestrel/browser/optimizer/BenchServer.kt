@@ -118,7 +118,7 @@ class BenchServer(private val ctx: Context) {
         val n = Regex("(?:^|&)n=([0-9]{1,4})").find(query)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 2000) ?: 240
         if (i >= n) return respond(out, 404, "text/plain", "no".toByteArray())
         val sTag = Regex("(?:^|&)s=([0-9]{1,9})").find(query)?.groupValues?.get(1) ?: "0"
-        out.let { respond(it, 200, "text/javascript; charset=utf-8", moduleText(i, n, sTag).toByteArray()) }
+        respond(out, 200, "text/javascript; charset=utf-8", moduleText(i, n, sTag).toByteArray())
     }
 
     internal fun moduleText(i: Int, n: Int, sTag: String): String = buildString {

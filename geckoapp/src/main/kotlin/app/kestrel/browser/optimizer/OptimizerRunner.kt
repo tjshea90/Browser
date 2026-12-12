@@ -179,7 +179,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 lastTitle = title ?: ""
-                if (title == "bench-ready scroll" && currentPage == "scroll") startScroll()
+                if ((title == "bench-ready scroll" && currentPage == "scroll") || (title == "bench-ready feed" && currentPage == "feed")) startScroll()
                 if (title != null && title.startsWith("bench-done")) scrollPulses = 0
             }
             override fun onCrash(session: GeckoSession) { pageDied("the page process crashed") }
@@ -325,7 +325,13 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private fun fastPages() = state?.runId?.startsWith("q-") == true
 
     private val pages = listOf("js", "layout", "anim", "scroll", "input", "compat")
-    private val limits = mapOf("js" to 150_000L, "layout" to 90_000L, "anim" to 90_000L, "scroll" to 120_000L, "input" to 90_000L, "compat" to 60_000L, "gl" to 25_000L)
+    /**
+     * ATV2d (B10): the daily-browsing pages (a heavy web app's module graph and transcript, cache and Back, an image feed, a capacity ramp). Recorded, NOT scored (Metrics.observed): their noise on the
+     * tablet is not known yet. They run after the scored pages, after the memory and processor numbers are taken (so they can never tilt a guard), on every BASELINE start, and in an Overnight run on
+     * every start (then the brief shows their paired effect per setting). A failure or a hang is a note, never a failed sample.
+     */
+    private val dailyPages = listOf("app", "cache", "feed", "ramp")
+    private val limits = mapOf("js" to 150_000L, "layout" to 90_000L, "anim" to 90_000L, "scroll" to 120_000L, "input" to 90_000L, "compat" to 60_000L, "gl" to 25_000L, "app" to 70_000L, "cache" to 40_000L, "feed" to 70_000L, "ramp" to 60_000L)
     /** Pages that may fail without spoiling the sample: WebGL on its own page (a machine whose drawing path is broken wedges the page process there). */
     private val optionalPages = setOf("gl")
 
@@ -340,6 +346,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val runId = state?.runId ?: ""
         val glPrefs = ctx.getSharedPreferences("optimizer_run", Context.MODE_PRIVATE)
         val withGl = !fastPages() && glPrefs.getString("gl_hung_run", "") != runId
+        val withDaily = !fastPages() && state?.let { st -> st.mode == RunMode.OVERNIGHT || st.slots.getOrNull(st.cursor)?.kind == app.kestrel.core.optimizer.SlotKind.BASE } == true
         Thread({
             // binder calls (battery, process list) stay OFF the screen thread: a system service that answers late must never freeze the run (lab v5: the screen thread went silent right after the second sample)
             val why = pauseReason()
@@ -372,6 +379,24 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 val kinds = pssByKind(); metrics[Metrics.MEM] = kinds.values.sum(); for ((k, v) in kinds) metrics["ctx_pss_$k"] = v
                 metrics["suite_s"] = (SystemClock.elapsedRealtime() - t0) / 1000.0
             }
+            if (ok && withDaily && !wedged) {
+                val cpuD = cpuTicks(); val tD = SystemClock.elapsedRealtime()
+                for (p in dailyPages) {
+                    if (gen != generation) return@Thread
+                    val my = synchronized(this) { ++seq }
+                    Io.main.post { currentPage = p; scrollPulses = 0; Health.log("opt", "load", p); session?.loadUri(server.url(p, my)) }
+                    val pageT0 = SystemClock.elapsedRealtime()
+                    val r = server.await(p, my, limits.getValue(p))
+                    if (gen != generation) return@Thread
+                    Health.log("opt", "page", "$p ${if (r == null) "timed out (last title: ${lastTitle.take(40)})" else if (r.err.isNotEmpty()) "error " + r.err.take(80) else "ok"} in ${(SystemClock.elapsedRealtime() - pageT0) / 1000}s")
+                    when {
+                        r == null -> { notes.append("$p hung; "); wedged = true; break }   // a hung page: the next start is a fresh process anyway
+                        r.err.isNotEmpty() -> notes.append("$p: ${r.err.take(60)}; ")
+                        else -> { metrics.putAll(r.m); if (r.note.isNotEmpty()) notes.append(r.note).append("; ") }
+                    }
+                }
+                metrics["daily_cpu_ms"] = (cpuTicks() - cpuD) * 1000.0 / ticksPerSecond(); metrics["daily_s"] = (SystemClock.elapsedRealtime() - tD) / 1000.0
+            }
             metrics["ctx_start_idx"] = passesThisProcess.toDouble()
             metrics.putAll(context())
             val sample = Sample(metrics, ok, notes.toString().trim().take(200)); val wedgedNow = wedged
@@ -389,7 +414,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private fun startScroll() {
         scrollPulses = 0
         val pulse = object : Runnable { override fun run() {
-            if (currentPage != "scroll" || scrollPulses >= 14) return
+            if ((currentPage != "scroll" && currentPage != "feed") || scrollPulses >= 14) return
             scrollPulses++
             try { view.panZoomController.scrollBy(ScreenLength.zero(), ScreenLength.fromVisualViewportHeight(0.9), PanZoomController.SCROLL_BEHAVIOR_SMOOTH) } catch (e: Exception) { return }
             Io.main.postDelayed(this, 380)
