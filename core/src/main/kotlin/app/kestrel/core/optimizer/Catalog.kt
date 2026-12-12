@@ -68,6 +68,10 @@ object Catalog {
             listOf(p("gfx.webrender.pbo-uploads", "true")), restart = true, prior = 0.25, hardwareOnly = true, askGlitch = true),
         Experiment("wr_scissor", "Clear only the changed part of a cache", "The graphics chip clears only the changed part of a drawing cache.", Group.DRAW,
             listOf(p("gfx.webrender.scissored-cache-clears.enabled", "true")), restart = true, prior = 0.2, hardwareOnly = true, askGlitch = true),
+        // BRV2 (owner 2026-12-12: "Brave browser runs claude.ai sites much smoother"; research/BRAVE_SMOOTH.md section 7): Mozilla's own default is the OPTIMIZED shader variants (blocked only on Mali-T6xx,
+        // bug 1689064); the graphics-chip mode switched them off together with two other paths as a guess against the bands, and no run ever tested that switch alone. The unoptimized ones cost the chip more per pixel.
+        Experiment("wr_optshaders", "Optimized drawing programs", "The graphics chip uses Mozilla's optimized versions of its drawing programs (Firefox's own default); one of the three Mali fixes switched them off as a guess against the bands of missing text.", Group.DRAW,
+            listOf(p("gfx.webrender.use-optimized-shaders", "true")), restart = true, prior = 0.3, hardwareOnly = true, askGlitch = true),
         Experiment("bytecode", "Compile scripts on first sight", "The compiled form of a script is saved the first time, not the second.", Group.SCRIPT, listOf(Change.Setting("lab_bytecode", 1, true)), restart = true, prior = 0.3),
         Experiment("gcpar", "Parallel script clean-up", "The script engine's memory clean-up may use more than one core.", Group.SCRIPT, listOf(Change.Setting("lab_gcpar", 1, true)), restart = true, prior = 0.3),
         Experiment("gcsmall", "Small-device script memory growth", "Mozilla's own growth factors for devices with under 512 MB: less memory held, more clean-up work.", Group.SCRIPT,
