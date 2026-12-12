@@ -1714,3 +1714,4 @@ Attached: research/EXTERNAL_AUTOTUNE_RESULTS_muse_alpha155_2026-12-12.md, resear
 - [ ] ATV5d Focused stopped at its 4 rounds after 26 of 50 min with ranges of +-5 %: use the budget (more rounds), and count an arm as measured only when it cannot reach 2 % or has enough pairs; never-measured arms first
 - [ ] ATV5e video lab: test 4 again least smooth; the panel reports ONE mode 600x1024@65.11 Hz (no 60 Hz mode): record in research, fix the panel text
 - [ ] ATV5f ship, answer in plain words, say what was NOT run on the tablet
+- [ ] ATV5g (owner 2026-12-12 ~15:5x, screenshot of the Focused run's animation page at Round 0 start 1, verbatim) "This test used to be very smooth on all settings but now it is laggy" -> cause: the tablet draws with the PROCESSOR since 05:05-05:43 UTC (ATV5b); numbers + a one-tap way back to the graphics chip on the Auto-tune screen + a warning in the brief

@@ -1,13 +1,13 @@
-# CHECKPOINT 6868 — read me first, then TASKS.md
+# CHECKPOINT 6874 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T15:48:24Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `c82f323e` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T15:54:20Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `df62a9c9` (this checkpoint is the commit after it)
 
 ## Just done
-ATV5: owner's first Focused run (alpha157) received; written into TASKS.md as ATV5a-f; findings so far: processor drawing since 05:05-05:43 (no auto-switch log), dp_expiry blocked by pinned 180000, Focused hit maxRounds 4 at 26/50 min, panel 65.11 Hz single mode
+ATV5c/d code + tests green (optimizer 52/52): dp_expiry retired (applyScrollFeel sets 180000 live), wr_tiles512 measured, FOCUSED 8 rounds/50 min, history hi field + measured/partial rules, never-measured first (Machine.start later), Settings draw-choice Health log, Focused preview chip note; owner message ATV5g (animation test laggy) written
 
 ## Do this next
-ATV5c: grep apz.displayport_expiry_ms in geckoapp/src/main/assets/gecko-prefs.txt and how GeckoPrefs writes optPrefs vs pinned lines; then ATV5d Machine/RunMode FOCUSED rounds + Report.measuredIds hi field; ATV5b Health log in SettingsView draw choice
+ATV5g: AiBrief warning when device draw_mode=processor + OptimizerActivity button to draw with the graphics chip again (DrawGuard.valuesOf); then full ship gates, alpha158
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ ATV5c: grep apz.displayport_expiry_ms in geckoapp/src/main/assets/gecko-prefs.tx
 
 ## Last ten checkpoints
 ```
+  1796bc61 ckpt 6868: ATV5: owner's first Focused run (alpha157) received; written into TASKS.md a
   c82f323e ckpt 6867: alpha157 SHIPPED and recorded: run 48945263654 green, Release https://github
   f992d5a9 ckpt 6865: alpha157 build DISPATCHED: run 48945263654, ref ccr-a0764b69-0eplqm sha aa20
   aa204ddd ckpt 6864: gated kestrel-g-v0.3.0-alpha157 (gecko code 258) and pushed it: handoff self
@@ -25,5 +26,7 @@ ATV5c: grep apz.displayport_expiry_ms in geckoapp/src/main/assets/gecko-prefs.tx
   ff2bace2 ckpt 6849: ATV4: owner message 2026-12-12 written into TASKS.md (focused short Auto-tun
   9a54785e ckpt 6848: alpha156 SHIPPED and recorded: run 48940308908 green (check, test-jvm, test-
   bf2a7f0d ckpt 6846: alpha156 build DISPATCHED from ccr-a0764b69-0eplqm (the gating session ccr-b
-  296cee25 ckpt 6845: gated kestrel-g-v0.3.0-alpha156 (gecko code 257) and pushed it: handoff self
 ```
+
+(5 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
