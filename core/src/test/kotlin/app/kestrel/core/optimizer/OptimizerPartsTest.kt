@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val CATALOG_FINGERPRINT = -2082089766
+private const val CATALOG_FINGERPRINT = -1104196957
 
 class OptimizerPartsTest {
     private fun sample(scale: Double = 1.0, compat: Double = 25.0, mem: Double = 600.0, ok: Boolean = true): Sample {
@@ -23,10 +23,10 @@ class OptimizerPartsTest {
     }
 
     @Test fun aMetricGainIsSignedByItsDirection() {
-        val fps = Metrics.balanced.first { it.id == Metrics.FPS_CSS }; val ms = Metrics.balanced.first { it.id == Metrics.SCRIPT }
+        val fps = Metrics.balanced.first { it.id == Metrics.FPS_CLIPS }; val ms = Metrics.balanced.first { it.id == Metrics.SCRIPT }
         assertTrue(fps.gain(30.0, 36.0) > 0); assertTrue(fps.gain(30.0, 24.0) < 0)
         assertTrue(ms.gain(2000.0, 1800.0) > 0); assertTrue(ms.gain(2000.0, 2300.0) < 0)
-        assertEquals("a value at zero stays defined", 0.0, Metrics.balanced.first { it.id == Metrics.LATE }.gain(0.0, 0.0), 1e-12)
+        assertEquals("a value at zero stays defined", 0.0, Metrics.observed.first { it.id == Metrics.LATE }.gain(0.0, 0.0), 1e-12)
     }
 
     // ---------------------------------------------------------------- ATV2c statistics (research/AUTOTUNE_V2_VERIFICATION.md section 4)
@@ -121,7 +121,7 @@ class OptimizerPartsTest {
 
     /** B3 (Muse): the catalog's content is pinned next to its version. Changed an experiment? Raise Catalog.VERSION and put the new fingerprint here (the history then re-tests everything). */
     @Test fun theCatalogVersionMovesWithItsContent() {
-        assertEquals("Catalog changed: raise Catalog.VERSION and update this pin", 3 to CATALOG_FINGERPRINT, Catalog.VERSION to Catalog.fingerprint())
+        assertEquals("Catalog changed: raise Catalog.VERSION and update this pin", 4 to CATALOG_FINGERPRINT, Catalog.VERSION to Catalog.fingerprint())
     }
 
     /** ATV2a / B11: the two pinned no-ops are retired; the new arms exist, are allowed and are in the names tools/check-gecko-prefs.sh checks. */
@@ -150,7 +150,8 @@ class OptimizerPartsTest {
         val jit3 = Catalog.byId("jit3")!!
         val c = jit3.changes.single() as Change.Pref
         assertEquals("javascript.options.baselinejit.offthread_compilation_strategy", c.name); assertEquals("3", c.value)
-        for (id in listOf("shaders_lazy", "shaders_disk", "wr_partial", "wr_pbo", "wr_scissor")) {
+        assertTrue("shaders_lazy retired in catalog 4 (ATV3: -0.1 %, no upside)", "shaders_lazy" in Catalog.RETIRED)
+        for (id in listOf("shaders_disk", "wr_partial", "wr_pbo", "wr_scissor")) {
             val e = Catalog.byId(id)!!
             assertTrue(id, e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && id !in Catalog.RETIRED)
         }

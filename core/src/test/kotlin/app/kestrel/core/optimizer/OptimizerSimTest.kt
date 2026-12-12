@@ -26,7 +26,9 @@ class World(
 ) {
     val defaults: Map<String, String> = Catalog.all.flatMap { it.changes }.mapNotNull { c -> when (c) { is Change.Flip -> c.name to flipDefault; is Change.Pref -> c.name to "engine-own"; else -> null } }.toMap() + engineValues
     private val base = mapOf(Metrics.SCRIPT to 2000.0, Metrics.LAYOUT to 500.0, Metrics.FPS_CSS to 30.0, Metrics.FPS_BLUR to 25.0, Metrics.FPS_CLIPS to 20.0, Metrics.LATE to 40.0,
-        Metrics.SCROLL to 60.0, Metrics.INPUT to 120.0, Metrics.START to 4000.0, Metrics.CPU to 30000.0, Metrics.COMPAT to 25.0, Metrics.MEM to 600.0)
+        Metrics.SCROLL to 60.0, Metrics.INPUT to 120.0, Metrics.START to 4000.0, Metrics.CPU to 30000.0, Metrics.COMPAT to 25.0, Metrics.MEM to 600.0,
+        // ATV3d (catalog 4): the daily-page numbers that are scored now
+        Metrics.APP_LOAD to 3400.0, Metrics.APP_RENDER to 184.0, Metrics.APP_TYPE to 29.0, Metrics.RAMP_64 to 29.0, Metrics.CACHE_WARM to 234.0, Metrics.CACHE_304 to 290.0, Metrics.BF_BACK to 241.0)
 
     fun active(c: Config): List<Experiment> = Catalog.all.filter { e ->
         e.changes.all { ch -> when (ch) {
@@ -110,14 +112,14 @@ class Sim(val world: World, mode: RunMode = RunMode.STANDARD, priority: Priority
 
 class OptimizerSimTest {
     private fun d(s: RunState, id: String) = s.decisions[id]
-    private val eight = setOf("scroll0", "gcpar", "stylo2", "dither", "hw1", "wrpaths", "bytecode", "nursery")
+    private val eight = setOf("clips_free", "gcpar", "stylo2", "dither", "hw1", "wrpaths", "bytecode", "nursery")
 
     @Test fun aCleanRunFindsTheRealGainsConfirmsThemAndLeavesTheRestAlone() {
-        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "stylo2" to 0.08, "dither" to -0.12), crashing = setOf("hw1"), compatBreak = setOf("wrpaths"))
+        val world = World(effects = mapOf("clips_free" to 0.10, "gcpar" to 0.09, "stylo2" to 0.08, "dither" to -0.12), crashing = setOf("hw1"), compatBreak = setOf("wrpaths"))
         val sim = Sim(world, only = eight)
         val end = sim.run()
         assertEquals(end.note, Status.DONE, end.status)
-        for (id in listOf("scroll0", "gcpar", "stylo2")) assertEquals("$id should be kept: ${d(end, id)?.why}", Verdict.ACCEPT, d(end, id)?.verdict)
+        for (id in listOf("clips_free", "gcpar", "stylo2")) assertEquals("$id should be kept: ${d(end, id)?.why}", Verdict.ACCEPT, d(end, id)?.verdict)
         assertEquals(d(end, "dither")?.why, Verdict.REJECT, d(end, "dither")?.verdict)
         assertEquals("a feature test that fails rejects it", Verdict.REJECT, d(end, "wrpaths")?.verdict)
         assertEquals("the app died at start: failed, not rejected", Verdict.FAILED, d(end, "hw1")?.verdict)
@@ -126,15 +128,15 @@ class OptimizerSimTest {
         assertTrue("several rounds ran: ${end.round}", end.round >= 3)
         assertTrue("a Standard run fits its time: ${end.doneMin}", end.doneMin <= RunMode.STANDARD.budgetMin * 1.15)
         val fin = end.finalConfig!!
-        assertEquals("scroll feel Standard is kept", 0, fin.settings["scroll_feel"])
+        assertEquals("the clip limiter switched off is kept", 0, fin.settings["limit_clips"])
         assertEquals("parallel GC is kept", 1, fin.settings["lab_gcpar"])
         assertEquals("the harmful setting is not in the final configuration", 0, fin.settings["lab_dither"])
-        assertTrue("every kept arm has at least three pairs and a 95 % range", listOf("scroll0", "gcpar", "stylo2").all { d(end, it)!!.n >= 3 && !d(end, it)!!.lo.isNaN() })
+        assertTrue("every kept arm has at least three pairs and a 95 % range", listOf("clips_free", "gcpar", "stylo2").all { d(end, it)!!.n >= 3 && !d(end, it)!!.lo.isNaN() })
         assertTrue("every measured pass had an engine start of its own", end.samples.size <= sim.restarts + 1)
     }
 
     @Test fun anEveryStepKillAndRestoreGivesTheSameRun() {
-        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "dither" to -0.12), crashing = setOf("wrpaths"))
+        val world = World(effects = mapOf("clips_free" to 0.10, "gcpar" to 0.09, "dither" to -0.12), crashing = setOf("wrpaths"))
         val a = Sim(world, only = eight).run(persist = false)
         val b = Sim(world, only = eight).run(persist = true)
         assertEquals(a.decisions.keys, b.decisions.keys)
@@ -163,7 +165,7 @@ class OptimizerSimTest {
     }
 
     @Test fun aSmallRealGainIsStillFoundWhenTheTabletIsQuiet() {
-        val end = Sim(World(effects = mapOf("stylo2" to 0.05), noise = 0.02), only = setOf("stylo2", "scroll0", "gcpar")).run()
+        val end = Sim(World(effects = mapOf("stylo2" to 0.05), noise = 0.02), only = setOf("stylo2", "clips_free", "gcpar")).run()
         assertEquals(end.decisions["stylo2"]!!.why, Verdict.ACCEPT, end.decisions["stylo2"]!!.verdict)
         assertEquals("p:layout.css.stylo-threads=2", end.finalConfig!!.enginePart().split(';').first { it.contains("stylo") })
     }
@@ -199,15 +201,15 @@ class OptimizerSimTest {
 
     @Test fun aGainThatDoesNotRepeatOnFreshStartsIsNotApplied() {
         // the effect is there for the screening (3 rounds of 3 arms = 15 measured starts and the opening baseline) and gone for the confirmation
-        val end = Sim(World(effects = mapOf("gcpar" to 0.10, "scroll0" to 0.10), noise = 0.02, fadeAfter = 16), only = setOf("gcpar", "scroll0", "nursery"), mode = RunMode.STANDARD).run()
+        val end = Sim(World(effects = mapOf("gcpar" to 0.10, "clips_free" to 0.10), noise = 0.02, fadeAfter = 16), only = setOf("gcpar", "clips_free", "nursery"), mode = RunMode.STANDARD).run()
         assertEquals(end.base, end.finalConfig)
         assertTrue("the screening winners are not remembered as settled: " + end.decisions, OptReport.settledLines(end).none { it.startsWith("gcpar|ACCEPT") || it.startsWith("scroll0|ACCEPT") })
         assertTrue(end.finalNote.contains("fresh starts"))
     }
 
     @Test fun twoConflictingVariantsNeverEndUpTogether() {
-        val end = Sim(World(effects = mapOf("scroll0" to 0.1, "scroll2" to 0.12, "stylo1" to 0.08, "stylo2" to 0.09)), only = setOf("scroll0", "scroll2", "stylo1", "stylo2")).run()
-        assertTrue("only one scroll feel is applied", end.accepted.count { it == "scroll0" || it == "scroll2" } <= 1)
+        // catalog 4 retired the scroll-feel pair (the bench cannot see scroll feel); the style-thread pair is the conflicting pair left
+        val end = Sim(World(effects = mapOf("clips_free" to 0.1, "stylo1" to 0.08, "stylo2" to 0.09)), only = setOf("clips_free", "stylo1", "stylo2")).run()
         assertTrue("only one style-thread count is applied", end.accepted.count { it == "stylo1" || it == "stylo2" } <= 1)
     }
 
@@ -226,7 +228,7 @@ class OptimizerSimTest {
     }
 
     @Test fun aFailedTestStartIsFollowedByABaselineStart() {
-        val sim = Sim(World(crashing = setOf("gcpar")), only = setOf("gcpar", "scroll0", "nursery", "bytecode"))
+        val sim = Sim(World(crashing = setOf("gcpar")), only = setOf("gcpar", "clips_free", "nursery", "bytecode"))
         val end = sim.run()
         assertEquals(Verdict.FAILED, d(end, "gcpar")?.verdict)
         val i = end.slots.indexOfFirst { it.kind == SlotKind.ARM && it.armId == "gcpar" }
@@ -235,7 +237,7 @@ class OptimizerSimTest {
     }
 
     @Test fun theTimeBudgetLeavesTheRestForTheNextRun() {
-        val end = Sim(World(effects = mapOf("scroll0" to 0.1)), budgetMin = 45).run()
+        val end = Sim(World(effects = mapOf("clips_free" to 0.1)), budgetMin = 45).run()
         assertEquals(Status.DONE, end.status)
         assertTrue("some experiments were left for next time", end.decisions.values.count { it.why.startsWith("skipped: out of time") } >= 3)
         assertTrue("the real minutes stayed near the budget: ${end.doneMin}", end.doneMin <= 45 * 1.2)
@@ -263,8 +265,8 @@ class OptimizerSimTest {
     }
 
     @Test fun anExperimentSettledEarlierIsNotRepeated() {
-        val end = Sim(World(), skip = setOf("scroll0", "hw1")).run()
-        assertFalse(end.slots.any { it.armId == "scroll0" || it.armId == "hw1" })
+        val end = Sim(World(), skip = setOf("clips_free", "hw1")).run()
+        assertFalse(end.slots.any { it.armId == "clips_free" || it.armId == "hw1" })
         assertFalse(end.arms.any { it in Catalog.RETIRED })
     }
 
@@ -288,7 +290,7 @@ class OptimizerSimTest {
     }
 
     @Test fun theStateTextRoundTripsExactly() {
-        val sim = Sim(World(effects = mapOf("scroll0" to 0.1)), only = eight)
+        val sim = Sim(World(effects = mapOf("clips_free" to 0.1)), only = eight)
         val end = sim.run()
         val text = RunStateCodec.encode(end)
         val back = RunStateCodec.decode(text)
@@ -313,7 +315,7 @@ class OptimizerSimTest {
     }
 
     @Test fun theReportAndTheJsonSayWhatHappened() {
-        val end = Sim(World(effects = mapOf("scroll0" to 0.1, "gcpar" to 0.08)), only = setOf("scroll0", "gcpar", "nursery")).run()
+        val end = Sim(World(effects = mapOf("clips_free" to 0.1, "gcpar" to 0.08)), only = setOf("clips_free", "gcpar", "nursery")).run()
         val words = OptReport.words(end).joinToString("\n")
         assertTrue(words, words.contains("fresh starts") && words.contains("95 % range") && words.contains("wobble"))
         val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
@@ -321,7 +323,7 @@ class OptimizerSimTest {
         java.io.File("build/autotune-sample-v2.json").writeText(json)          // tools/optimizer_digest.py and tools/autotune_brief.py are tried on this file (never committed: build/)
         val brief = AiBrief.markdown(end, mapOf("model" to "x"), mapOf("Video lab" to "| mode | fps |\n| own | 59 |"))
         java.io.File("build/autotune-sample-v2.md").writeText(brief)
-        for (k in listOf("## 1. Result", "## 2. Every tested setting", "## 3. The tablet during the run", "## 4. How the numbers were made", "## 7. Ready prompt", "## Video lab", "`ctx_", "`scroll0`", "`confirm`")) assertTrue(k, brief.contains(k))
+        for (k in listOf("## 1. Result", "## 2. Every tested setting", "## 3. The tablet during the run", "## 4. How the numbers were made", "## 7. Ready prompt", "## Video lab", "`ctx_", "`clips_free`", "`confirm`")) assertTrue(k, brief.contains(k))
         for (id in end.decisions.keys.filter { Catalog.byId(it) != null }) assertTrue("$id is in the brief", brief.contains("`$id`"))
     }
 
@@ -334,17 +336,17 @@ class OptimizerSimTest {
 
     /** ATV2d: the daily-browsing numbers are recorded and shown per setting, and NEVER move a decision: a real scored gain with a big loss on the unscored pages is still kept. */
     @Test fun observedPagesAreShownButNeverDecide() {
-        val world = World(effects = mapOf("scroll0" to 0.10), observedFx = mapOf("scroll0" to -0.5, "gcpar" to 0.3), withObserved = true)
-        val end = Sim(world, only = setOf("scroll0", "gcpar", "stylo2")).run()
+        val world = World(effects = mapOf("clips_free" to 0.10), observedFx = mapOf("clips_free" to -0.5, "gcpar" to 0.3), withObserved = true)
+        val end = Sim(world, only = setOf("clips_free", "gcpar", "stylo2")).run()
         assertEquals(end.note, Status.DONE, end.status)
-        assertEquals("a scored gain is kept whatever the unscored pages say: ${d(end, "scroll0")?.why}", Verdict.ACCEPT, d(end, "scroll0")?.verdict)
+        assertEquals("a scored gain is kept whatever the unscored pages say: ${d(end, "clips_free")?.why}", Verdict.ACCEPT, d(end, "clips_free")?.verdict)
         assertTrue("an unscored gain alone is never kept", d(end, "gcpar")?.verdict != Verdict.ACCEPT)
         val fx = AiBrief.observedEffects(end)
-        val load = fx["scroll0"]?.get(Metrics.APP_LOAD); assertNotNull(load)
+        val load = fx["clips_free"]?.get(Metrics.FEED_DECODE); assertNotNull(load)
         assertTrue("the loss shows: ${load!!.first}", exp(load.first) - 1 < -0.3 && load.second >= 3)
         val md = AiBrief.markdown(end, mapOf("model" to "x"))
-        assertTrue(md.contains("Daily-browsing pages (RECORDED, NOT SCORED") && md.contains("| `scroll0` |") && md.contains("`app_load_ms`"))
+        assertTrue(md.contains("Recorded, not scored (they moved no decision)") && md.contains("| `clips_free` |") && md.contains("`feed_decode_ms`"))
         val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
-        assertTrue(json.contains("\"observed\":[\"app_load_ms\"") && json.contains("\"ramp_cap\":"))
+        assertTrue(json.contains("\"observed\":[\"fps_css\"") && json.contains("\"ramp_cap\":"))
     }
 }
