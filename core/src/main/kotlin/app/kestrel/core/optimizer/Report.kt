@@ -110,8 +110,34 @@ object OptReport {
         return b.toString()
     }
 
-    /** `id|VERDICT|engine|catalog` for every experiment that has a verdict: what the next run may skip. */
-    fun settledLines(s: RunState): List<String> = s.decisions.filter { Catalog.byId(it.key) != null }.map { "${it.key}|${it.value.verdict.name}|${s.engineVersion}|${s.catalogVersion}" }
+    /**
+     * `id|VERDICT|engine|catalog|pairs|armHash` for every experiment the run measured or decided: what the next run may skip. ATV4b added the last two fields (older lines have four and still
+     * count for [settledIds]); an arm that was only skipped (no pairs and no verdict) writes no line, so it never replaces what an earlier run measured.
+     */
+    fun settledLines(s: RunState): List<String> = s.decisions.mapNotNull { (id, d) ->
+        val e = Catalog.byId(id) ?: return@mapNotNull null
+        if (d.n <= 0 && d.verdict == Verdict.INCONCLUSIVE) null else "$id|${d.verdict.name}|${s.engineVersion}|${s.catalogVersion}|${d.n}|${Catalog.armHash(e)}"
+    }
+
+    /** ATV4b: pairs an earlier run must have measured before a Focused run counts an arm as measured. */
+    const val MIN_MEASURED_PAIRS = 3
+
+    /** ATV4b: arms an earlier run on this tablet measured with at least [MIN_MEASURED_PAIRS] pairs and exactly the changes the catalog has now (any verdict, any engine). */
+    fun measuredIds(lines: List<String>): Set<String> = lines.mapNotNull { l ->
+        val f = l.split('|'); val e = Catalog.byId(f[0])
+        if (e != null && f.size >= 6 && (f[4].toIntOrNull() ?: 0) >= MIN_MEASURED_PAIRS && f[5] == Catalog.armHash(e).toString()) f[0] else null
+    }.toSet()
+
+    /** ATV4b: what a Focused run leaves out besides the settled and retired arms: measured by the owner's earlier runs ([Catalog.MEASURED]) or by this tablet's own history. */
+    fun focusedSkip(lines: List<String>): Set<String> = Catalog.MEASURED + measuredIds(lines)
+
+    /**
+     * ATV4b: the arms a Focused run would test, best first, for the screen before the start. The engine's own values are read only at the run's first start, so an arm the engine already runs
+     * may still give its place to the next one there (RunMachine.chooseArms).
+     */
+    fun focusedPlan(skip: Set<String>, hardwareDrawing: Boolean): List<Experiment> = PlanBuilder.order(Catalog.all.filter { e ->
+        e.id !in skip && e.id !in Catalog.RETIRED && !(e.hardwareOnly && !hardwareDrawing) && !(e.needsSoftware && hardwareDrawing)
+    })
 
     /** Experiments proven (kept or dropped) for this engine and catalog: not repeated unless the person asks for everything again. */
     fun settledIds(lines: List<String>, engineVersion: String, catalogVersion: Int): Set<String> =
