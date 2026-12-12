@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val CATALOG_FINGERPRINT = 0
+private const val CATALOG_FINGERPRINT = -2082089766
 
 class OptimizerPartsTest {
     private fun sample(scale: Double = 1.0, compat: Double = 25.0, mem: Double = 600.0, ok: Boolean = true): Sample {
@@ -43,7 +43,7 @@ class OptimizerPartsTest {
 
     @Test fun holmStepsDownAndStopsAtTheFirstMiss() {
         assertEquals(setOf("a", "b"), StatsV2.holm(mapOf("a" to 0.001, "b" to 0.012, "c" to 0.04, "d" to 0.5), 0.05))   // 0.001<=0.0125, 0.012<=0.0167, 0.04>0.025
-        assertEquals(emptySet<String>(), StatsV2.holm(mapOf("a" to 0.02, "b" to 0.03), 0.05))
+        assertEquals(emptySet<String>(), StatsV2.holm(mapOf("a" to 0.03, "b" to 0.04), 0.05))
         assertEquals(setOf("a"), StatsV2.holm(mapOf("a" to 0.04), 0.05))
     }
 
