@@ -1,21 +1,22 @@
-# CHECKPOINT 6736 — read me first, then TASKS.md
+# CHECKPOINT 6741 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T01:37:21Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `8ae94574` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T01:41:56Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `88032b59` (this checkpoint is the commit after it)
 
 ## Just done
-ATV2 written down (owner: Auto-tune v2 + AI report + SurfaceView with GL video), 3 reports saved in research/
+ATV2a verified the 3 reports: research/AUTOTUNE_V2_VERIFICATION.md (build list B1-B14, deferred list)
 
 ## Do this next
-ATV2a: verify the three reports against the code into research/AUTOTUNE_V2_VERIFICATION.md (read BenchServer.kt, bench/*.html, OptimizerActivity.kt, gecko-prefs.txt 57-59, Catalog.kt), then build ATV2f + ATV2b + ATV2g first (stage 1), ATV2c-e stage 2
+ATV2f: VideoPicture.AUTO prefers own GL renderer (useOwn), persistent give-up pref vid_own_broken in Prefs, PictureSurface.modeReset sets it, SettingsView text, VideoPictureTest; then ATV2b P0 fixes in Catalog/Machine/OptimizerRunner
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
+  393b5b2d ckpt 6736: ATV2 written down (owner: Auto-tune v2 + AI report + SurfaceView with GL vid
   b0ce409a ckpt 6734: BRV2 alpha154 gates green, dispatched run 48911448623
   33485684 ckpt 6733: gated kestrel-g-v0.3.0-alpha154 (gecko code 255) and pushed it: handoff self
   40f945a2 ckpt 6729: BRV2: smooth scroll follows Calm pages (gecko-prefs v12, GeckoEngine.applyVi
@@ -25,8 +26,7 @@ ATV2a: verify the three reports against the code into research/AUTOTUNE_V2_VERIF
   9d685051 ckpt 6714: gated kestrel-g-v0.3.0-alpha153 (gecko code 254) and pushed it: handoff self
   002bcbb3 ckpt 6707: HWA1d: two core test fixes (Catalog.isAllowed exact exception for gfx.webren
   a5df8fd7 ckpt 6674: AUD9 done: kestrel-g-v0.3.0-alpha152 and kestrel-courier-v0.1.0-alpha5 relea
-  ee269b8d ckpt 6703: HWA1d code written: keep-ready page priority (BrowserActivity.holdPagePriori
 ```
 
-(1 automatic checkpoint(s) since the last deliberate one — the
+(4 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
