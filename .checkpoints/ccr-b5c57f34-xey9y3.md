@@ -1,21 +1,22 @@
-# CHECKPOINT 6746 — read me first, then TASKS.md
+# CHECKPOINT 6747 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T01:58:26Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `c2c16a0a` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T02:00:39Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `9b2e8a81` (this checkpoint is the commit after it)
 
 ## Just done
-ATV2f done: Automatic video picture = GPU (own GL renderer) on SurfaceView first, give-up flag after an app stop, Settings text; core tests + geckoapp compile green
+ATV2c design written to research/AUTOTUNE_V2_VERIFICATION.md section 4
 
 ## Do this next
-ATV2b P0 honesty fixes: Catalog retire nocaptchaobs+noformfill, VERSION 3, generic readback no-op check (OptimizerRunner.engineReady reads all Catalog.engineNames), start_ms first-sample only + ctx_start_idx, resume re-checks PrivateGuard in OptimizerRunner.cont, real budget incl restart/warm-up, SettingsView:257 stale subtitle. Heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
+ATV2b+c: write core StatsV2 (tCdf, holm), Pairs, RoundPlanner, rewrite RunState v2 + codec + RunMachine per section 4; then OptimizerSimTest rewrite. Heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M research/AUTOTUNE_V2_VERIFICATION.md
 
 ## Last ten checkpoints
 ```
+  9b2e8a81 ckpt 6746: ATV2f done: Automatic video picture = GPU (own GL renderer) on SurfaceView f
   033f1887 ckpt 6741: ATV2a verified the 3 reports: research/AUTOTUNE_V2_VERIFICATION.md (build li
   393b5b2d ckpt 6736: ATV2 written down (owner: Auto-tune v2 + AI report + SurfaceView with GL vid
   b0ce409a ckpt 6734: BRV2 alpha154 gates green, dispatched run 48911448623
@@ -25,8 +26,4 @@ ATV2b P0 honesty fixes: Catalog retire nocaptchaobs+noformfill, VERSION 3, gener
   298fb334 ckpt 6720: alpha153 shipped and recorded (run 48905788174 green, tag kestrel-g-v0.3.0-a
   2aefce4f ckpt 6717: HWA1c+HWA1d alpha153 gates green (test_handoff 118/118 after --days fix of 3
   9d685051 ckpt 6714: gated kestrel-g-v0.3.0-alpha153 (gecko code 254) and pushed it: handoff self
-  002bcbb3 ckpt 6707: HWA1d: two core test fixes (Catalog.isAllowed exact exception for gfx.webren
 ```
-
-(4 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)
