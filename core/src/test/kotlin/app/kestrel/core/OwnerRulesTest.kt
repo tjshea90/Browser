@@ -1091,6 +1091,19 @@ class OwnerRulesTest {
         assertTrue("Settings shows what Auto-tune applied", settings.contains("info(\"What Auto-tune applied\""))
     }
 
+    /** ATV2g (owner 2026-12-12: "a very comprehensive file for ai agents"): the AI report is written for every run, scrubbed, saved to Downloads (never while a private tab is open) and sent only to the private repository. */
+    @Test fun atv2gTheAiReportIsWrittenScrubbedAndKeptPrivate() {
+        val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
+        assertTrue("every finished run writes the brief next to the JSON", runner.contains("app.kestrel.core.optimizer.AiBrief.markdown(st, device)") && runner.contains("OptimizerStore.archive(ctx, st, json, brief)"))
+        assertTrue("Downloads only without a private tab", runner.contains("if (!PrivateGuard.active()) Io.exec { val msg = AiExport.save(ctx, st.runId, json, brief)"))
+        assertTrue("uploads go through LiveDiag.sendFile (private repo, owner's switch and token)", runner.contains("LiveDiag.sendFile(\"optimizer/v2/\$day/\$time-\$run.json\", json)") && runner.contains("LiveDiag.sendFile(\"optimizer/v2/\$day/\$time-\$run.md\", brief)"))
+        val report = source("core/src/main/kotlin/app/kestrel/core/optimizer/Report.kt")
+        assertTrue("free text in the JSON is scrubbed", report.contains("private fun jt(x: String) = js(Scrub.text(x))") && report.contains("\"why\\\":\" + jt(d.why)"))
+        assertTrue("the brief scrubs its cells", source("core/src/main/kotlin/app/kestrel/core/optimizer/AiBrief.kt").contains("private fun cell(s: String) = Scrub.text(s)"))
+        assertTrue("the export uses MediaStore Downloads (no storage permission)", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/AiExport.kt").contains("MediaStore.Downloads.EXTERNAL_CONTENT_URI"))
+        assertTrue("a checker for the pair exists", source("tools/autotune_brief.py").contains("def check(j, md)"))
+    }
+
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
     @Test fun gl2ThePlainGraphicsChipModeIsUnreachableAndTheReportButtonFallsBackToTheProcessor() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
