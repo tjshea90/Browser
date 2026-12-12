@@ -1402,15 +1402,23 @@ class OwnerRulesTest {
         assertTrue("Automatic never gives a TextureView to a film above 30 fps or of unknown rate, and the owner's choice is a setting that defaults to Automatic", source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt").contains("else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
     }
 
-    // YL3 (owner 2026-12-05, TASKS.md YL3): the own renderer (ported from YT Lite 1.15.0, never run in Kestrel) is an OPT-IN fourth picture choice. It must never become what Automatic does, must be reachable only through PictureSurface,
-    // must put the choice back to Automatic after an app stop inside it, and the film's stock renderers factory must stay untouched when it is not wanted.
-    @Test fun yl3TheOwnRendererIsOnlyEverTheOwnersChoice() {
+    // YL3 (owner 2026-12-05) made the own renderer (ported from YT Lite 1.15.0) an opt-in fourth picture choice. ATV2f (owner 2026-12-12, TASKS.md ATV2f, supersedes YL3's "never Automatic"): "Textureview looks better on this tablet,
+    // but it is probably better to use surfaceview but force opengl rendering": Automatic now tries it FIRST where it can be used. It must stay reachable only through PictureSurface, an app stop inside it must make
+    // Automatic give it up for good on this install (a flag the owner's explicit choice clears), and the film's stock renderers factory must stay untouched when it is not wanted.
+    @Test fun atv2fAutomaticTriesTheOwnRendererFirstAndGivesItUpForGoodAfterAnAppStop() {
         val vp = source("core/src/main/kotlin/app/kestrel/core/media/VideoPicture.kt")
-        assertTrue("only the choice OWN, and only where it can be used, gives the own renderer", vp.contains("fun useOwn(mode: Int, ownPossible: Boolean): Boolean = mode == OWN && ownPossible"))
-        assertTrue("the pref default stays Automatic", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("sp.getInt(\"vid_picture\", 0)"))
+        assertTrue("the choice OWN, and Automatic unless it gave up, give the own renderer, both only where it can be used", vp.contains("fun useOwn(mode: Int, ownPossible: Boolean, gaveUp: Boolean = false): Boolean = when (mode) { OWN -> ownPossible; AUTO -> ownPossible && !gaveUp; else -> false }"))
+        val pr = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("the pref default stays Automatic and the give-up flag starts off", pr.contains("sp.getInt(\"vid_picture\", 0)") && pr.contains("bool(\"vid_own_gave_up\", false)"))
         val ps = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/PictureSurface.kt")
-        assertTrue("PictureSurface starts it only through the core rule, behind the marker check, and puts the choice back to Automatic", ps.contains("VideoPicture.useOwn(mode(),") && ps.contains("GlPicture.crashedBefore(d)") && ps.contains("modeReset()") && ps.contains("VideoPicture.OWN_MAX_SDK"))
+        assertTrue("PictureSurface starts it only through the core rule with the give-up flag, behind the marker check, and records the app stop", ps.contains("VideoPicture.useOwn(mode(), dir != null && !glBroken && Build.VERSION.SDK_INT <= VideoPicture.OWN_MAX_SDK, gaveUp())") && ps.contains("GlPicture.crashedBefore(d)") && ps.contains("modeReset()"))
+        assertTrue("the first view is always a SurfaceView, so Automatic can start the own renderer before the frame rate is known", ps.contains("var view: View = make(false)") && ps.contains("val v = view as? SurfaceView ?: return false"))
         assertTrue("a failure puts the film on the plain SurfaceView", ps.contains("private fun glFailed") && ps.contains("setVideoSurfaceView(sv)"))
+        for (path in listOf("geckoapp/src/main/kotlin/app/kestrel/browser/NativePlayerActivity.kt", "geckoapp/src/main/kotlin/app/kestrel/browser/web/InlinePlayer.kt")) {
+            val c = source(path)
+            assertTrue("$path: an app stop inside the renderer sets the give-up flag (and an explicit OWN choice goes back to Automatic), and the flag is read for every film", c.contains("pp.vidOwnGaveUp = true; if (pp.videoPicture == app.kestrel.core.media.VideoPicture.OWN) pp.videoPicture = app.kestrel.core.media.VideoPicture.AUTO") && c.contains(".vidOwnGaveUp }"))
+        }
+        assertTrue("picking the own renderer by hand in Settings clears the give-up flag", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("if (it == app.kestrel.core.media.VideoPicture.OWN) prefs.vidOwnGaveUp = false"))
         for ((path, code) in codeUnder("app/src/main") + codeUnder("geckoapp/src/main")) {
             if (path.endsWith("GlPicture.kt") || path.endsWith("PictureSurface.kt")) continue
             assertFalse("$path makes the own renderer: only web/PictureSurface may", code.contains("GlPicture("))
