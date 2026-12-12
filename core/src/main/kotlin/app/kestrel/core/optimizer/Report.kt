@@ -85,6 +85,7 @@ object OptReport {
         b.append(",\"stats\":{\"mew\":").append(num(Judge.MEW)).append(",\"alpha\":").append(num(Judge.ALPHA)).append(",\"dFloor\":").append(num(Judge.D_FLOOR)).append(",\"earlyP\":").append(num(Judge.EARLY_P))
             .append(",\"confirmP\":").append(num(Judge.CONFIRM_P)).append(",\"nullPairs\":[").append(Judge.nullPairs(s).joinToString(",") { num(it) }).append("]}")
         b.append(",\"weights\":{").append(s.metrics.joinToString(",") { js(it.id) + ":" + num(it.weight) }).append("}")
+        b.append(",\"observed\":[").append(Metrics.observed.joinToString(",") { js(it.id) }).append("]")   // ATV2d: recorded, never scored
         b.append(",\"device\":{").append(device.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
         b.append(",\"extra\":{").append(extra.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
         b.append(",\"answers\":{").append(s.answers.entries.joinToString(",") { js(it.key) + ":" + it.value }).append("}")
