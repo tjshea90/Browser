@@ -118,27 +118,15 @@ class BenchServer(private val ctx: Context) {
         val n = Regex("(?:^|&)n=([0-9]{1,4})").find(query)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 2000) ?: 240
         if (i >= n) return respond(out, 404, "text/plain", "no".toByteArray())
         val sTag = Regex("(?:^|&)s=([0-9]{1,9})").find(query)?.groupValues?.get(1) ?: "0"
-        respond(out, 200, "text/javascript; charset=utf-8", moduleText(i, n, sTag).toByteArray())
-    }
-
-    internal fun moduleText(i: Int, n: Int, sTag: String): String = buildString {
-        val kids = listOf(2 * i + 1, 2 * i + 2).filter { it < n }
-        for ((k, c) in kids.withIndex()) append("import { f as k$k } from './$c.js?n=$n&s=$sTag';\n")
-        append("const data$i = [").append((0 until 40).joinToString(",") { ((it * 7919 + i * 104729) % 1000).toString() }).append("];\n")
-        for (j in 0 until 12) append("function h$j(x) { let a = x + $j; for (let q = 0; q < 4; q++) a = (a * 31 + data$i[(q + $j) % data$i.length]) % 1000003; return a; }\n")
-        append("export function f(x) { let r = ").append((0 until 12).joinToString(" + ") { "h$it(x)" })
-        for (k in kids.indices) append(" + k$k(x)")
-        append("; return r % 1000003; }\n")
-        if (i == 0) append("window.__kbGraph = f(3);\n")
+        respond(out, 200, "text/javascript; charset=utf-8", app.kestrel.core.optimizer.BenchGen.moduleText(i, n, sTag).toByteArray())
     }
 
     /** ATV2d (B10): a cacheable resource for cache.html (`c/<k>.js`): about 8 KB, `max-age=600` and an ETag; a request that brings the same ETag back gets a 304 with no body. */
     private fun cacheable(out: java.io.OutputStream, file: String, ifNoneMatch: String?) {
         val k = Regex("([0-9]{1,3})\\.js").matchEntire(file)?.groupValues?.get(1)?.toIntOrNull() ?: return respond(out, 404, "text/plain", "no".toByteArray())
-        val etag = "\"kb-$k-v1\""
+        val etag = app.kestrel.core.optimizer.BenchGen.etag(k)
         if (ifNoneMatch != null && ifNoneMatch.split(',').any { it.trim().removePrefix("W/") == etag }) return respond(out, 304, "text/javascript; charset=utf-8", ByteArray(0), "ETag: $etag\r\n", "max-age=600")
-        val body = buildString { append("// cacheable resource $k\n"); while (length < 8192) append("var r${k}_$length = '").append("abcdefghij".repeat(6)).append("';\n") }
-        respond(out, 200, "text/javascript; charset=utf-8", body.toByteArray(), "ETag: $etag\r\n", "max-age=600")
+        respond(out, 200, "text/javascript; charset=utf-8", app.kestrel.core.optimizer.BenchGen.cacheBody(k).toByteArray(), "ETag: $etag\r\n", "max-age=600")
     }
 
     /** Reads up to the blank line that ends the request head (at most 8 KB); bytes after it that came in the same read are kept for [readBody]. */
