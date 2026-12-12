@@ -52,7 +52,7 @@ def load_runs(clone, days):
     limit = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     runs, bad = [], 0
     for path in sorted(names.split('\n')):
-        m = re.match(r'^optimizer/(\d{4}-\d{2}-\d{2})/[^/]+\.json$', path)
+        m = re.match(r'^optimizer/(?:v2/)?(\d{4}-\d{2}-\d{2})/[^/]+\.json$', path)          # ATV2g: version 2 runs live under optimizer/v2/ (with a .md brief next to them)
         if not m or m.group(1) < limit:
             continue
         rc, txt = git(clone, ['show', REF + ':' + path])
@@ -79,6 +79,8 @@ def median(xs):
 
 
 def show_run(path, j, full):
+    if j.get('version', 1) >= 2:
+        return show_run_v2(path, j, full)
     d = j.get('device', {})
     print('== run %s  (%s)' % (j.get('run'), path))
     print('   status %s%s | priority %s | app %s | engine %s | catalog v%s | budget %s min' % (j.get('status'), (' (' + j['note'] + ')') if j.get('note') else '', j.get('priority'), j.get('app'), j.get('engine'), j.get('catalog'), j.get('budgetMin')))
@@ -107,6 +109,47 @@ def show_run(path, j, full):
             for i, s in enumerate(st.get('samples', [])):
                 print('   sample %s #%d ok=%s %s' % (st.get('id') or st.get('kind'), i, s.get('ok'), s.get('note', '')))
                 print('      ' + ', '.join('%s=%s' % (k, round(v, 2)) for k, v in sorted(s.get('m', {}).items())))
+
+
+def show_run_v2(path, j, full):
+    """ATV2c: one start = one sample, paired with the baselines around it; every decision has a 95 % range, a p-value and the smallest effect the run could see."""
+    d = j.get('device', {})
+    print('== run %s  (%s)  [v2]' % (j.get('run'), path))
+    print('   status %s%s | mode %s | priority %s | app %s | engine %s | catalog v%s | %s of %s min | rounds %s' % (j.get('status'), (' (' + j['note'] + ')') if j.get('note') else '', j.get('mode'), j.get('priority'), j.get('app'), j.get('engine'), j.get('catalog'), int(j.get('doneMin') or 0), j.get('budgetMin'), j.get('rounds')))
+    print('   device: %s' % ', '.join('%s=%s' % kv for kv in sorted(d.items())))
+    st = j.get('stats', {})
+    nulls = st.get('nullPairs') or []
+    if len(nulls) >= 2:
+        m = sum(nulls) / len(nulls)
+        sd = (sum((x - m) ** 2 for x in nulls) / (len(nulls) - 1)) ** 0.5
+        print('   null pairs (baseline vs baselines around it): %d, mean %s, sd %s (log units)' % (len(nulls), pct(m, 2), pct(sd, 2)))
+    print('   rules: smallest worthwhile %s, family alpha %s (Holm), early stop p < %s, confirm p < %s' % (pct(st.get('mew')), st.get('alpha'), st.get('earlyP'), st.get('confirmP')))
+    print('   base  : %s' % (j.get('base') or '(nothing set)'))
+    print('   final : %s' % (j.get('final') or '(nothing set)'))
+    if j.get('finalNote'):
+        print('   why   : %s' % j['finalNote'])
+    ans = j.get('answers') or {}
+    if ans:
+        print('   owner answers (True = looks right; sham:N = a baseline start): %s' % ', '.join('%s=%s' % kv for kv in sorted(ans.items())))
+    print('   %-14s %-13s %8s %17s %3s %8s %8s  %s' % ('experiment', 'verdict', 'gain', '95 % range', 'n', 'p', 'mde', 'why'))
+    for dec in j.get('decisions', []):
+        rng = '%s..%s' % (pct(dec.get('lo')), pct(dec.get('hi'))) if dec.get('lo') is not None else ''
+        print('   %-14s %-13s %8s %17s %3s %8s %8s  %s' % (dec.get('id'), dec.get('verdict'), pct(dec.get('gain')), rng, dec.get('n', ''), ('%.4f' % dec['p']) if isinstance(dec.get('p'), (int, float)) else '', pct(dec.get('mde')) if dec.get('mde') is not None else '', dec.get('why')))
+    starts = j.get('starts', [])
+    base = [x for x in starts if x.get('kind') == 'BASE' and x.get('ok')]
+    if base:
+        print('   baseline starts (%d): metric, median, lowest, highest' % len(base))
+        for k in sorted({k for x in base for k in x.get('m', {})}):
+            v = [x['m'][k] for x in base if k in x.get('m', {})]
+            if not k.startswith('ctx_') and k != 'at_s':
+                print('      %-16s %10.1f %10.1f %10.1f' % (k, median(v), min(v), max(v)))
+    if full:
+        for x in starts:
+            print('   start %3d %-4s %-14s r%-3s %s d=%s %s' % (x.get('i'), x.get('kind'), x.get('id') or '', x.get('round'), 'measured' if x.get('m') else 'not measured', pct(x.get('d'), 2) if x.get('d') is not None else '-', x.get('note', '')))
+            if x.get('m'):
+                print('      ' + ', '.join('%s=%s' % (k, round(v, 2)) for k, v in sorted(x['m'].items())))
+        for e in j.get('events', []):
+            print('   event ' + e)
 
 
 def advice(runs):
