@@ -1698,4 +1698,11 @@ Attached: research/EXTERNAL_AUTOTUNE_RESULTS_muse_alpha155_2026-12-12.md, resear
 - [x] ATV3f Standard uses its budget (it stopped at 45 of 130 min), the result line shows MDE against the 2 % threshold, a second Standard run tests what the first did not (history-aware order) - DONE: Standard maxRounds 8 (budget still caps), Overnight 12; result line prints the provable change vs the 2 % keep line; order by re-ranked priors (minPerStart was already measured, not a bug)
 - [x] ATV3g catalog: retire what the data settled, re-rank, new engine arms only when name AND meaning are verified in GeckoView 162 - DONE: retired defer_decode, gcsmall, scroll0, scroll2, shaders_lazy; priors: wr_optshaders, jit3, shaders_disk, wr_batched, wr_pbo first; reviewer 2's six new prefs NOT added (meaning unverified or bench cannot show them, see verification claims 22-27)
 - [x] ATV3h video: decide Automatic's order from the video lab rows (own GL vs SurfaceView vs TextureView) - DONE: Automatic keeps own GL first (video lab both runs: own GL 37.6-39.5 % / 62.7-66 % CPU vs TextureView 50.5-53 % / 72.5-74.3 %, 0 dropped everywhere), claim 21
-- [ ] ATV3i ship, say plainly what was NOT run on the tablet
+- [x] ATV3i ship, say plainly what was NOT run on the tablet - DONE: alpha156 run 48940308908 green, Release kestrel-g-v0.3.0-alpha156, recorded in BUILDLOG
+
+## Owner message 2026-12-12 ~06:4x (after alpha156; written down BEFORE any code) {ATV4}
+> "I don't want to do the 2 hour test again which is the same things. How can i run meaningful tests on only the things not adequately tested already and which may improve the browser the most. Also, i don't know what changed but one of the video tests is not as smooth"
+- [ ] ATV4a find what the owner's runs already settled vs what is still untested or unproven (read every optimizer run in Kestrel-Private main + the catalog); write research/AUTOTUNE_V4_FOCUS.md
+- [ ] ATV4b a short run that tests ONLY what is not adequately tested yet, most promising first, never repeats a settled arm (history-aware), and says before it starts what it will test and how long it takes
+- [ ] ATV4c "one of the video tests is not as smooth": find which video test, what changed (alpha155/156 video order, own GL on SurfaceView, the video lab page) and fix or explain with evidence
+- [ ] ATV4d ship, answer the owner in plain words (how to run the focused test), say what was NOT run on the tablet
