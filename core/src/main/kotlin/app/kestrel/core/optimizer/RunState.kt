@@ -15,7 +15,8 @@ enum class RunMode(val label: String, val maxRounds: Int, val budgetMin: Int, va
     // ATV4b (owner 2026-12-12: "I don't want to do the 2 hour test again which is the same things ... only the things not adequately tested already and which may improve the browser the most";
     // research/AUTOTUNE_V4_FOCUS.md section 3): only arms never measured on this tablet (Catalog.MEASURED + the tablet's own history), the 4 best first; baseline 1 + 4 rounds x (4 + 2) + 7 confirmation
     // starts = 32 starts, about 41 minutes at the 1.27 min a start of catalog 4 (daily pages on every start); an arm that cannot reach 2 % stops after round 2, so a run without a winner ends sooner
-    FOCUSED("Focused: only settings never measured on this tablet, the 4 most promising (about 45 minutes, a few questions)", 4, 50, 4, true),
+    // ATV5d: up to 8 rounds within the same 50 minutes (the first Focused run stopped at its 4 rounds after 26 of 50 minutes with 95 % ranges of +-5 %: more pairs = a smaller provable change)
+    FOCUSED("Focused: only settings not measured well on this tablet yet, the 4 most promising (about 45 minutes, a few questions)", 8, 50, 4, true),
     // ATV3f: 8 rounds, still capped by the 130 minutes (the first Standard run stopped at its 4 rounds after 46 of 130 minutes with every 95 % range wider than the 2 % keep line)
     STANDARD("Standard: the 8 most promising tests (about 2 hours, a few questions)", 8, 130, 8, true),
     // ATV3f: 12 rounds (was 8): catalog 4 retired five arms, so 8 rounds ended near 4.5 of the 8 hours; more pairs per arm = a smaller provable change, the 480 minutes still cap it

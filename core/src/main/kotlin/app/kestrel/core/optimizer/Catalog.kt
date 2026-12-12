@@ -53,16 +53,19 @@ object Catalog {
      * gcsmall: -2.5 % (95 % range -7.2..+2.3), scripts and processor time worse, 1-5 MB less memory: the expected trade on a slow processor, not worth testing for speed.
      * scroll0, scroll2: the bench's scroll hitches are 17 ms in every start: it cannot see scroll feel (blank edges are not measured). The Settings choice stays the owner's.
      * shaders_lazy: -0.1 %, the tightest arm of the run; compiling the drawing programs at start stays (no upside, first-page jank risk unmeasured).
+     * ATV5c (first Focused run 2026-12-12 151558, research/AUTOTUNE_V5_FOCUSED_RUN1.md): dp_expiry FAILED ("apz.displayport_expiry_ms is 180000, wanted 15000"): the Scroll feel the owner uses (Smoother)
+     * already keeps the pre-drawn edges for 180 s and GeckoEngine.applyScrollFeel sets that LIVE at every engine start, over the run's value; the arm's 15 s would be SHORTER than what Kestrel does.
      */
-    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff", "nocaptchaobs", "noformfill", "defer_decode", "gcsmall", "scroll0", "scroll2", "shaders_lazy")
+    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff", "nocaptchaobs", "noformfill", "defer_decode", "gcsmall", "scroll0", "scroll2", "shaders_lazy", "dp_expiry")
 
     /**
      * ATV4b (owner 2026-12-12; research/AUTOTUNE_V4_FOCUS.md section 2): arms that the owner's own runs on this tablet already MEASURED (2025-11-25, 11-28, 12-12 Snapshot + Standard), every
      * result inside the noise: a Focused run never plans them (Standard and Overnight still may). bytecode -1.0/+0.6 %, dither -1.3/-0.2 %, gcpar -2.3 %, nursery -1.1/-0.8 %, proc2 -0.4/+3.3 %,
      * stylo2 -3.0/-0.2/+1.1 %, wrpaths +0.8/0.0 %, wrpaths_swgl +0.4 % (processor drawing only), wr_partial +0.4 %, clips_free +0.5 %, hw1 = the owner's own setting since 2026-12-05.
+     * ATV5d: wr_tiles512 -2.1 % (95 % range -4.6..+0.5 %, stopped: cannot reach 2 %) in the first Focused run (2026-12-12 151558; its tablet history line has no upper bound yet).
      * Arms measured from now on are remembered by the tablet itself ([OptReport.measuredIds]).
      */
-    val MEASURED: Set<String> = setOf("bytecode", "dither", "gcpar", "nursery", "proc2", "stylo2", "wrpaths", "wrpaths_swgl", "wr_partial", "clips_free", "hw1")
+    val MEASURED: Set<String> = setOf("bytecode", "dither", "gcpar", "nursery", "proc2", "stylo2", "wrpaths", "wrpaths_swgl", "wr_partial", "clips_free", "hw1", "wr_tiles512")
 
     /** ATV4b: what one arm changes, as one number (the tablet's history remembers an arm as measured only for exactly these changes: a later catalog that changes its value makes it new again). */
     fun armHash(e: Experiment): Int = e.changes.joinToString(",") { c -> when (c) { is Change.Pref -> "p:${c.name}=${c.value}"; is Change.Flip -> "f:${c.name}"; is Change.Setting -> "s:${c.prefKey}=${c.value}" } }.hashCode()

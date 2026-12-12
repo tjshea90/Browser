@@ -40,7 +40,7 @@ object VideoLabReport {
     /** ATV4c: one sentence naming the least smooth test by its number on the screen ("Video test N of M"), with the numbers that say why, and what the lab cannot see. */
     fun leastSmooth(rows: List<VideoLabRow>): String {
         val played = rows.withIndex().filter { it.value.seconds > 0 && it.value.clipFps > 0 }
-        val limits = "The app cannot see how evenly a SurfaceView's pictures reach the panel, and the panel runs at about 66 Hz, so a 30 or 60 a second film is never perfectly even on any path."
+        val limits = "The app cannot see how evenly a SurfaceView's pictures reach the panel, and the panel runs at about 65 Hz with no 60 Hz mode (it reported one mode, 65.11 Hz, on 2026-12-12), so a 30 or 60 a second film is never perfectly even on any path."
         if (played.isEmpty()) return "Least smooth: no test played long enough to say. $limits"
         val worst = played.minByOrNull { onScreenFps(it.value) / it.value.clipFps }!!
         val r = worst.value; val shown = onScreenFps(r)

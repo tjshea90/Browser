@@ -111,33 +111,55 @@ object OptReport {
     }
 
     /**
-     * `id|VERDICT|engine|catalog|pairs|armHash` for every experiment the run measured or decided: what the next run may skip. ATV4b added the last two fields (older lines have four and still
-     * count for [settledIds]); an arm that was only skipped (no pairs and no verdict) writes no line, so it never replaces what an earlier run measured.
+     * `id|VERDICT|engine|catalog|pairs|armHash|hi` for every experiment the run measured or decided: what the next run may skip. ATV4b added pairs and armHash, ATV5d the 95 % upper bound `hi`
+     * (a fraction, `-` when none); older lines have fewer fields and still count for [settledIds]. An arm that was only skipped (no pairs and no verdict) writes no line, so it never replaces what an
+     * earlier run measured.
      */
     fun settledLines(s: RunState): List<String> = s.decisions.mapNotNull { (id, d) ->
         val e = Catalog.byId(id) ?: return@mapNotNull null
-        if (d.n <= 0 && d.verdict == Verdict.INCONCLUSIVE) null else "$id|${d.verdict.name}|${s.engineVersion}|${s.catalogVersion}|${d.n}|${Catalog.armHash(e)}"
+        val hi = if (d.hi.isNaN()) "-" else String.format(java.util.Locale.US, "%.4f", d.hi)
+        if (d.n <= 0 && d.verdict == Verdict.INCONCLUSIVE) null else "$id|${d.verdict.name}|${s.engineVersion}|${s.catalogVersion}|${d.n}|${Catalog.armHash(e)}|$hi"
     }
 
-    /** ATV4b: pairs an earlier run must have measured before a Focused run counts an arm as measured. */
+    /** ATV4b: pairs an earlier run must have measured before its upper bound counts. */
     const val MIN_MEASURED_PAIRS = 3
 
-    /** ATV4b: arms an earlier run on this tablet measured with at least [MIN_MEASURED_PAIRS] pairs and exactly the changes the catalog has now (any verdict, any engine). */
-    fun measuredIds(lines: List<String>): Set<String> = lines.mapNotNull { l ->
-        val f = l.split('|'); val e = Catalog.byId(f[0])
-        if (e != null && f.size >= 6 && (f[4].toIntOrNull() ?: 0) >= MIN_MEASURED_PAIRS && f[5] == Catalog.armHash(e).toString()) f[0] else null
-    }.toSet()
+    /** ATV5d: pairs that count as measured whatever the range (about two Focused runs of one arm). */
+    const val ENOUGH_PAIRS = 8
+
+    private class Hist(val id: String, val pairs: Int, val hi: Double?)
+
+    private fun hist(lines: List<String>): List<Hist> = lines.mapNotNull { l ->
+        val f = l.split('|'); val e = Catalog.byId(f[0]) ?: return@mapNotNull null
+        if (f.size < 6 || f[5] != Catalog.armHash(e).toString()) return@mapNotNull null
+        Hist(f[0], f[4].toIntOrNull() ?: 0, f.getOrNull(6)?.toDoubleOrNull())
+    }
+
+    /**
+     * ATV4b / ATV5d (owner: "only the things not adequately tested already"): arms an earlier run on this tablet measured ADEQUATELY with exactly the changes the catalog has now (any verdict, any
+     * engine): at least [MIN_MEASURED_PAIRS] pairs whose 95 % upper bound is under the 2 % keep line (it cannot be worth keeping), a REJECT with pairs, or [ENOUGH_PAIRS] pairs.
+     */
+    fun measuredIds(lines: List<String>): Set<String> {
+        val rejected = lines.mapNotNull { l -> val f = l.split('|'); if (f.size >= 6 && f[1] == "REJECT" && (f[4].toIntOrNull() ?: 0) > 0) f[0] else null }.toSet()
+        return hist(lines).filter { h -> h.pairs >= ENOUGH_PAIRS || (h.pairs >= MIN_MEASURED_PAIRS && (h.id in rejected || (h.hi != null && h.hi < Judge.MEW))) }.map { it.id }.toSet()
+    }
+
+    /** ATV5d: arms an earlier run measured only partly (pairs, but not [measuredIds]): a Focused run tests them after the arms never measured. */
+    fun partialIds(lines: List<String>): Set<String> = hist(lines).filter { it.pairs > 0 }.map { it.id }.toSet() - measuredIds(lines)
 
     /** ATV4b: what a Focused run leaves out besides the settled and retired arms: measured by the owner's earlier runs ([Catalog.MEASURED]) or by this tablet's own history. */
     fun focusedSkip(lines: List<String>): Set<String> = Catalog.MEASURED + measuredIds(lines)
 
     /**
-     * ATV4b: the arms a Focused run would test, best first, for the screen before the start. The engine's own values are read only at the run's first start, so an arm the engine already runs
-     * may still give its place to the next one there (RunMachine.chooseArms).
+     * ATV4b: the arms a Focused run would test, best first (never measured before [later], the partly measured), for the screen before the start. The engine's own values are read only at the
+     * run's first start, so an arm the engine already runs may still give its place to the next one there (RunMachine.chooseArms).
      */
-    fun focusedPlan(skip: Set<String>, hardwareDrawing: Boolean): List<Experiment> = PlanBuilder.order(Catalog.all.filter { e ->
+    fun focusedPlan(skip: Set<String>, hardwareDrawing: Boolean, later: Set<String> = emptySet()): List<Experiment> = PlanBuilder.order(Catalog.all.filter { e ->
         e.id !in skip && e.id !in Catalog.RETIRED && !(e.hardwareOnly && !hardwareDrawing) && !(e.needsSoftware && hardwareDrawing)
-    })
+    }).sortedBy { it.id in later }
+
+    /** ATV5b: arms a Focused run could test only while the graphics chip draws (the tablet draws with the processor now). */
+    fun waitingForChip(skip: Set<String>): List<Experiment> = Catalog.all.filter { e -> e.hardwareOnly && e.id !in skip && e.id !in Catalog.RETIRED }
 
     /** Experiments proven (kept or dropped) for this engine and catalog: not repeated unless the person asks for everything again. */
     fun settledIds(lines: List<String>, engineVersion: String, catalogVersion: Int): Set<String> =

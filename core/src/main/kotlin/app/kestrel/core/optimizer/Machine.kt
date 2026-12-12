@@ -49,8 +49,9 @@ const val RESTART_MIN = 0.4
 class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
     private fun exp(id: String?) = catalog.firstOrNull { it.id == id }
 
-    fun start(runId: String, now: Long, mode: RunMode, priority: Priority, base: Config, skip: Set<String>, engineVersion: String, appVersion: String, only: Set<String> = emptySet(), budgetMin: Int = mode.budgetMin): RunState {
-        val arms = if (mode == RunMode.SNAPSHOT) emptyList() else PlanBuilder.order(catalog.filter { it.id !in skip && it.id !in Catalog.RETIRED && (only.isEmpty() || it.id in only) }).map { it.id }
+    /** [later] = ATV5d: arms an earlier run measured only partly: planned after every arm never measured (a Focused run), each group in the usual order. */
+    fun start(runId: String, now: Long, mode: RunMode, priority: Priority, base: Config, skip: Set<String>, engineVersion: String, appVersion: String, only: Set<String> = emptySet(), budgetMin: Int = mode.budgetMin, later: Set<String> = emptySet()): RunState {
+        val arms = if (mode == RunMode.SNAPSHOT) emptyList() else PlanBuilder.order(catalog.filter { it.id !in skip && it.id !in Catalog.RETIRED && (only.isEmpty() || it.id in only) }).map { it.id }.sortedBy { it in later }
         val s = RunState(runId, now, mode, priority, budgetMin, now xor runId.hashCode().toLong(), base, arms, bootConfig = base, engineVersion = engineVersion, appVersion = appVersion)
         return ev(s, now, "start mode=${mode.name} priority=${priority.name} budget=${budgetMin}min arms=${arms.size} skipped=${skip.size}")
     }
