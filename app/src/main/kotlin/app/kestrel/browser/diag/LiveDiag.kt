@@ -238,7 +238,8 @@ object LiveDiag {
                 }
                 var code: Int; var attempt = 0
                 while (true) {
-                    val name = if (attempt == 0) path else path.removeSuffix(".json") + "-" + attempt + ".json"
+                    val dot = path.lastIndexOf('.').takeIf { it > path.lastIndexOf('/') } ?: path.length
+                    val name = if (attempt == 0) path else path.substring(0, dot) + "-" + attempt + path.substring(dot)     // ATV2g: the .md brief keeps its ending too
                     code = put(name, json, token)
                     if (code == 422 && attempt < 2) { attempt++; continue }
                     break
