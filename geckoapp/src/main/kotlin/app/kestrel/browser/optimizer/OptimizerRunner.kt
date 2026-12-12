@@ -38,6 +38,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import app.kestrel.core.optimizer.VideoLabRow
+import app.kestrel.core.optimizer.VideoLabReport
 import java.util.TimeZone
 
 /**
@@ -116,6 +118,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
 
     /** The person left the app or pressed pause: nothing is lost, the run waits. */
     fun pause(reason: String) {
+        lab?.let { it.stop(); labStopNote = "the video test was cut short: $reason" }
         val st = state ?: return
         if (restarting || st.status != Status.RUNNING) return
         generation++
@@ -162,7 +165,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
 
     fun restartIntoBrowser() { restartQuietly(Intent(ctx, app.kestrel.browser.MainActivity::class.java)) }
 
-    fun close() { generation++; server.stop(); try { view.releaseSession() } catch (e: Exception) { /* none */ }; try { session?.close() } catch (e: Exception) { /* closed */ }; session = null }
+    fun close() { lab?.stop(); generation++; server.stop(); try { view.releaseSession() } catch (e: Exception) { /* none */ }; try { session?.close() } catch (e: Exception) { /* closed */ }; session = null }
 
     // ---------------------------------------------------------------------------------------------------- the engine session
 
@@ -458,13 +461,44 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
 
     // ---------------------------------------------------------------------------------------------------- the end
 
-    private fun finish(status: Status) {
+    // ATV2e: the video lab runs once a run is DONE, before the report is written; [labRows] null = not run yet
+    private var lab: VideoLab? = null
+    private var labStopNote = ""
+
+    private fun labPrefs() = ctx.getSharedPreferences("optimizer_lab", android.content.Context.MODE_PRIVATE)
+
+    /** ATV2e: plays the bundled clips through every picture path, then calls [finish] again with the rows. False = the lab is skipped (the report says why in [labNote]). */
+    private fun runLab(st: RunState, status: Status): Boolean {
+        val parent = view.parent as? android.widget.FrameLayout ?: return false
+        val lp = labPrefs()
+        // an app stop (or a crash) in the middle of the lab: the next start finds the run still DONE and the lab started but not ended, and does not try it again
+        if (lp.getString("started", "") == st.runId && lp.getString("ended", "") != st.runId) { labSkipped = "the video test stopped the app last time, so it was skipped"; return false }
+        lp.edit().putString("started", st.runId).commit()
+        try { session?.loadUri("about:blank") } catch (e: Exception) { /* nothing showing */ }
+        labStopNote = ""
+        ui.status("Video test: which picture path plays video best", "Kestrel's own player plays a short test film several ways (about 90 seconds). Leave the screen on.", 0.97, 1.0)
+        val l = VideoLab(act, parent, server, { cpuTicks() }, ticksPerSecond())
+        lab = l
+        l.run { rows ->
+            lab = null
+            lp.edit().putString("ended", st.runId).apply()
+            finish(status, rows, listOf(l.skipNote, labStopNote).filter { it.isNotEmpty() }.joinToString("; "))
+        }
+        return true
+    }
+    private var labSkipped = ""
+
+    private fun finish(status: Status, labRows: List<VideoLabRow>? = null, labNote: String = "") {
         val st = state ?: return
+        if (status == Status.DONE && labRows == null && lab == null) { labSkipped = ""; if (runLab(st, status)) return }
+        if (lab != null) return
+        val sections = LinkedHashMap<String, String>()
+        if (status == Status.DONE) sections["Video lab"] = VideoLabReport.markdown(labRows ?: emptyList(), listOf(labNote, labSkipped).filter { it.isNotEmpty() }.joinToString("; ").ifEmpty { if (labRows == null) "the video test did not run" else "" })
         val finalCfg = if (status == Status.DONE) (st.finalConfig ?: st.base) else st.base
         OptimizerApply.write(prefs, finalCfg); applyLive()
         val device = deviceFacts()
-        val json = OptReport.json(st, device, mapOf("answers" to st.answers.entries.joinToString(",") { it.key + "=" + it.value }))
-        val brief = app.kestrel.core.optimizer.AiBrief.markdown(st, device)
+        val json = OptReport.json(st, device, mapOf("answers" to st.answers.entries.joinToString(",") { it.key + "=" + it.value }), if (labRows != null) mapOf("videoLab" to VideoLabReport.json(labRows)) else emptyMap())
+        val brief = app.kestrel.core.optimizer.AiBrief.markdown(st, device, sections)
         OptimizerStore.archive(ctx, st, json, brief)
         // ATV2g: the AI report goes to Downloads/Kestrel by itself (never while a private tab is open: the owner's rule is that nothing is saved then; Share saves it later)
         if (!PrivateGuard.active()) Io.exec { val msg = AiExport.save(ctx, st.runId, json, brief); Io.main.post { ui.say(msg) } }
