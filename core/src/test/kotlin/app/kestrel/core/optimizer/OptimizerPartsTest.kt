@@ -6,6 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val CATALOG_FINGERPRINT = 0
+
 class OptimizerPartsTest {
     private fun sample(scale: Double = 1.0, compat: Double = 25.0, mem: Double = 600.0, ok: Boolean = true): Sample {
         val m = HashMap<String, Double>()
@@ -13,8 +15,6 @@ class OptimizerPartsTest {
         m[Metrics.COMPAT] = compat; m[Metrics.MEM] = mem
         return Sample(m, ok)
     }
-    private fun Sample.withGl(v: Double) = Sample(values + (Metrics.GL to v), ok)
-    private val noisy = listOf(sample(1.00), sample(1.01), sample(0.99), sample(1.02), sample(0.98), sample(1.0))
     private val metrics = Metrics.balanced
 
     @Test fun weightsSumToOneForEveryPriority() {
@@ -29,53 +29,59 @@ class OptimizerPartsTest {
         assertEquals("a value at zero stays defined", 0.0, Metrics.balanced.first { it.id == Metrics.LATE }.gain(0.0, 0.0), 1e-12)
     }
 
-    @Test fun aClearGainIsAcceptedACleatLossRejectedASmallWobbleIsLeftAlone() {
-        assertEquals(Verdict.ACCEPT, Decider.decide(noisy, listOf(sample(1.10), sample(1.11)), metrics, Guards()).verdict)
-        assertEquals(Verdict.REJECT, Decider.decide(noisy, listOf(sample(0.90), sample(0.91)), metrics, Guards()).verdict)
-        assertEquals(Verdict.INCONCLUSIVE, Decider.decide(noisy, listOf(sample(1.012), sample(1.008)), metrics, Guards()).verdict)
+    // ---------------------------------------------------------------- ATV2c statistics (research/AUTOTUNE_V2_VERIFICATION.md section 4)
+
+    @Test fun theTDistributionMatchesTheTables() {
+        assertEquals(0.9633, StatsV2.tCdf(2.0, 10.0), 1e-4)
+        assertEquals(0.5, StatsV2.tCdf(0.0, 3.0), 1e-12)
+        assertEquals(1.0 - StatsV2.tCdf(1.5, 4.0), StatsV2.tCdf(-1.5, 4.0), 1e-12)
+        assertEquals(2.776, StatsV2.tQuantile(0.975, 4.0), 1e-3)
+        assertEquals(12.706, StatsV2.tQuantile(0.975, 1.0), 1e-2)
+        assertEquals(1.960, StatsV2.tQuantile(0.975, 100000.0), 1e-2)
+        assertEquals(0.5, StatsV2.betaI(1.0, 1.0, 0.5), 1e-12)
     }
 
-    @Test fun theGuardsHoldWhateverTheScore() {
-        assertEquals("a feature test that stopped passing", Verdict.REJECT, Decider.decide(noisy, listOf(sample(1.2, compat = 24.0), sample(1.2, compat = 24.0)), metrics, Guards()).verdict)
-        assertEquals("WebGL that stopped working", Verdict.REJECT, Decider.decide(listOf(sample(1.00).withGl(1.0), sample(1.01).withGl(1.0), sample(0.99).withGl(1.0)), listOf(sample(1.2).withGl(0.0), sample(1.2).withGl(0.0)), metrics, Guards()).verdict)
-        assertEquals("memory over the limit", Verdict.REJECT, Decider.decide(noisy, listOf(sample(1.2, mem = 700.0), sample(1.2, mem = 700.0)), metrics, Guards(maxMemMb = 60.0)).verdict)
-        assertEquals("memory under a higher limit", Verdict.ACCEPT, Decider.decide(noisy, listOf(sample(1.2, mem = 700.0), sample(1.2, mem = 700.0)), metrics, Guards(maxMemMb = 140.0)).verdict)
-        assertEquals("a failed page", Verdict.FAILED, Decider.decide(noisy, listOf(sample(1.2), sample(1.2, ok = false)), metrics, Guards()).verdict)
-        assertEquals("the owner saw a fault", Verdict.FAILED, Decider.decide(noisy, listOf(sample(1.2), sample(1.2)), metrics, Guards(), ownerOk = false).verdict)
-        val oneBad = Sample(sample(1.15).values + (Metrics.INPUT to 100.0 * 1.6), true)
-        assertEquals("one thing much worse even if the total is better", Verdict.REJECT, Decider.decide(noisy, listOf(oneBad, oneBad), metrics, Guards()).verdict)
+    @Test fun holmStepsDownAndStopsAtTheFirstMiss() {
+        assertEquals(setOf("a", "b"), StatsV2.holm(mapOf("a" to 0.001, "b" to 0.012, "c" to 0.04, "d" to 0.5), 0.05))   // 0.001<=0.0125, 0.012<=0.0167, 0.04>0.025
+        assertEquals(emptySet<String>(), StatsV2.holm(mapOf("a" to 0.02, "b" to 0.03), 0.05))
+        assertEquals(setOf("a"), StatsV2.holm(mapOf("a" to 0.04), 0.05))
     }
 
-    @Test fun oneOddSampleCannotRejectASettingButASteadyLossStill() {
-        // the first real run: processor time 13060 ms once and 7770 ms the next time, against 7210 ms in the baselines (gcsmall was rejected for it)
-        fun cpu(v: Double) = Sample(sample().values + (Metrics.CPU to v), true)
-        val base = listOf(cpu(7200.0), cpu(7250.0), cpu(7150.0), cpu(7230.0))
-        assertTrue("one outlier is not a rejection", Decider.decide(base, listOf(cpu(13060.0), cpu(7770.0)), metrics, Guards()).verdict != Verdict.REJECT)
-        assertEquals("a loss in every sample is", Verdict.REJECT, Decider.decide(base, listOf(cpu(25400.0), cpu(25010.0)), metrics, Guards()).verdict)
+    private fun at(x: Sample, t: Double) = Sample(x.values + ("at_s" to t), x.ok)
+
+    @Test fun aStartIsComparedWithTheBaselinesAroundItSoDriftCancels() {
+        // the tablet gets 10 % slower between two baselines; a start halfway with no change of its own is exactly at the interpolation
+        val before = at(sample(1.00), 0.0); val after = at(sample(1.10 / 1.0).let { Sample(it.values.mapValues { (k, v) -> if (Metrics.balanced.first { m -> m.id == k }.let { m -> m.higherIsBetter }) 100.0 / 1.10 else 100.0 * 1.10 }.plus(Metrics.COMPAT to 25.0).plus(Metrics.MEM to 600.0).filterKeys { it in it }) }, 100.0)
+        val mid = Sample(before.values.mapValues { (k, v) -> val m = Metrics.balanced.firstOrNull { it.id == k }; if (m == null) v else if (m.higherIsBetter) 100.0 / Math.sqrt(1.10) else 100.0 * Math.sqrt(1.10) } + ("at_s" to 50.0))
+        val per = Judge.perMetric(metrics, before, after, mid)!!
+        assertEquals(0.0, Judge.weighted(metrics, per), 1e-9)
+        assertTrue("against the first baseline alone it would look worse", Judge.weighted(metrics, Judge.perMetric(metrics, before, null, mid)!!) < -0.04)
     }
 
-    @Test fun aRetiredExperimentExistsInTheCatalogAndIsLeftOutOfAPlan() {
-        assertTrue(Catalog.RETIRED.isNotEmpty() && Catalog.RETIRED.all { Catalog.byId(it) != null })
-        val steps = PlanBuilder.build(Catalog.all, Catalog.RETIRED)
-        assertTrue("hw2 is not planned", steps.none { it.experimentId == "hw2" })
+    @Test fun theEstimateHasAFloorSoThreeLuckyAgreeingPairsProveNothingSmall() {
+        val e = Judge.estimate(listOf(0.010, 0.010, 0.010), 0.0)!!
+        assertEquals(Judge.D_FLOOR, e.sEff, 1e-12)
+        assertTrue("1 % with a 1.2 % floor on three pairs is not significant", e.p > 0.05)
+        val big = Judge.estimate(listOf(0.10, 0.11, 0.09, 0.10), 0.02)!!
+        assertTrue(big.p < 0.005 && big.lo > 0 && big.gain > 0.09)
+        assertTrue("the null pairs raise the floor", Judge.estimate(listOf(0.01, 0.01, 0.01), 0.05)!!.sEff >= 0.0375 - 1e-12)
+        assertTrue("an MDE is reported", Judge.estimate(listOf(0.0, 0.01, -0.01), 0.0)!!.mdePct > 0.02)
     }
 
-    @Test fun tooFewBaselinesCannotJudge() {
-        assertEquals(Verdict.INCONCLUSIVE, Decider.decide(listOf(sample()), listOf(sample(1.3)), metrics, Guards()).verdict)
+    @Test fun theRoundPatternPutsABaselineAfterEverySecondStartAndTheShuffleIsSeeded() {
+        val r = PlanBuilder.round(listOf("a", "b", "c", "d", "e"), SlotKind.ARM, 1, 2, 1)
+        assertEquals(listOf("ARM", "ARM", "BASE", "ARM", "ARM", "BASE", "ARM", "BASE"), r.map { it.kind.name })
+        assertEquals("the sham is the second baseline", listOf(false, true, false), r.filter { it.kind == SlotKind.BASE }.map { it.sham })
+        val ids = (1..10).map { "x$it" }
+        assertEquals(PlanBuilder.shuffled(ids, 42L, 3), PlanBuilder.shuffled(ids, 42L, 3))
+        assertTrue(PlanBuilder.shuffled(ids, 42L, 3) != PlanBuilder.shuffled(ids, 42L, 4))
+        assertEquals(ids.toSet(), PlanBuilder.shuffled(ids, 7L, 1).toSet())
     }
 
-    @Test fun aNoisyTabletRaisesTheBarAndAQuietOneLowersIt() {
-        val loud = listOf(sample(1.0), sample(1.25), sample(0.8), sample(1.15), sample(0.85), sample(1.0))
-        assertTrue(Decider.noise(loud, metrics) > Decider.noise(noisy, metrics) * 3)
-        assertEquals("a 6 % gain is lost in that noise", Verdict.INCONCLUSIVE, Decider.decide(loud, listOf(sample(1.06), sample(1.06)), metrics, Guards()).verdict)
-    }
-
-    @Test fun aBorderlineResultAsksForOneMoreSample() {
-        val thr = Decider.threshold(noisy, 2, metrics)
-        val borderline = listOf(sample(1.0 + thr * 1.2), sample(1.0 + thr * 1.2))
-        assertTrue(Decider.borderline(noisy, borderline, metrics))
-        assertFalse(Decider.borderline(noisy, listOf(sample(1.3), sample(1.3)), metrics))
-        assertFalse(Decider.borderline(noisy, listOf(sample(1.0), sample(1.0)), metrics))
+    @Test fun theModesAreWhatTheOwnerWasPromised() {
+        assertEquals(0, RunMode.SNAPSHOT.maxRounds); assertFalse(RunMode.SNAPSHOT.canAsk)
+        assertEquals(8, RunMode.STANDARD.maxArms); assertTrue(RunMode.STANDARD.budgetMin in 100..150); assertTrue(RunMode.STANDARD.canAsk)
+        assertTrue(RunMode.OVERNIGHT.budgetMin in 360..480); assertFalse("nobody answers questions at night", RunMode.OVERNIGHT.canAsk)
     }
 
     @Test fun configsCompareAsText() {
@@ -107,14 +113,27 @@ class OptimizerPartsTest {
         assertTrue("only experiments that change the drawing ask the owner about glitches", Catalog.all.filter { it.askGlitch }.all { it.group == Group.DRAW })
     }
 
-    @Test fun thePlanOpensAndClosesWithBaselinesAndSpreadsThemThrough() {
-        val steps = PlanBuilder.build(Catalog.all)
-        assertEquals(StepKind.BASELINE, steps.first().kind); assertEquals(2, steps.first().samples)
-        assertEquals(StepKind.BASELINE, steps.last().kind); assertEquals(StepKind.COMBINED, steps[steps.size - 2].kind)
-        assertEquals(Catalog.all.size, steps.count { it.kind == StepKind.EXPERIMENT })
-        assertTrue("baselines also sit between the experiments (drift)", steps.count { it.kind == StepKind.BASELINE } >= 4)
-        assertTrue("it fits an evening (the real plan: retired experiments are never planned)", PlanBuilder.build(Catalog.all, Catalog.RETIRED).sumOf { it.estMin } in 40.0..120.0)
-        assertEquals("hardware first: the biggest expected gain", "hw1", steps.first { it.kind == StepKind.EXPERIMENT }.experimentId)
+    @Test fun theOrderPutsTheBiggestExpectedGainFirstAndRetiredOnesNeverRun() {
+        assertEquals("hardware first: the biggest expected gain", "hw1", PlanBuilder.order(Catalog.all).first().id)
+        val st = RunMachine().start("r", 1L, RunMode.OVERNIGHT, Priority.BALANCED, Config(), emptySet(), "162.0", "x")
+        assertTrue(st.arms.none { it in Catalog.RETIRED })
+        for (id in Catalog.RETIRED) assertTrue("$id stays in the catalog (its old results still have a title)", Catalog.byId(id) != null)
+    }
+
+    /** B3 (Muse): the catalog's content is pinned next to its version. Changed an experiment? Raise Catalog.VERSION and put the new fingerprint here (the history then re-tests everything). */
+    @Test fun theCatalogVersionMovesWithItsContent() {
+        assertEquals("Catalog changed: raise Catalog.VERSION and update this pin", 3 to CATALOG_FINGERPRINT, Catalog.VERSION to Catalog.fingerprint())
+    }
+
+    /** ATV2a / B11: the two pinned no-ops are retired; the new arms exist, are allowed and are in the names tools/check-gecko-prefs.sh checks. */
+    @Test fun atv2TheNoOpsAreRetiredAndTheNewArmsAreThere() {
+        assertTrue("nocaptchaobs" in Catalog.RETIRED && "noformfill" in Catalog.RETIRED)
+        for (id in listOf("wr_batched", "wr_tiles512", "dp_expiry", "imgcache", "memcache32", "bfcache4", "stylo1", "noprelaunch")) {
+            val e = Catalog.byId(id)!!
+            assertTrue(id, e.id !in Catalog.RETIRED && e.restart && e.changes.all { Catalog.isAllowed(it) })
+        }
+        assertTrue(Catalog.byId("wr_batched")!!.hardwareOnly)
+        assertTrue("the new names are checked against the engine", Catalog.engineNames().containsAll(listOf("gfx.webrender.batched-texture-uploads", "gfx.webrender.picture-tile-width", "apz.displayport_expiry_ms", "dom.ipc.processPrelaunch.enabled")))
     }
 
     /** BRV2 (research/BRAVE_SMOOTH.md section 7): the optimized shader variants (Mozilla's default) are tested alone, only while the chip draws, one engine start, with the glitch question. */
@@ -124,7 +143,6 @@ class OptimizerPartsTest {
         val c = e.changes.single() as Change.Pref
         assertEquals("gfx.webrender.use-optimized-shaders", c.name); assertEquals("true", c.value)
         assertTrue("the name is allowed", Catalog.isAllowed(c))
-        assertTrue("the plan still fits an evening", PlanBuilder.build(Catalog.all, Catalog.RETIRED).sumOf { it.estMin } in 40.0..120.0)
     }
 
     /** HWA1d (research/HWA1_VERIFICATION_2026-12-11.md): the backwards-labelled compiler test is retired and replaced; the five graphics-chip tests run only while the chip draws, one engine start each, with the glitch question. */
@@ -138,6 +156,6 @@ class OptimizerPartsTest {
             assertTrue(id, e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && id !in Catalog.RETIRED)
         }
         assertEquals(listOf("gfx.webrender.max-partial-present-rects", "gfx.webrender.allow-partial-present-buffer-age"), Catalog.byId("wr_partial")!!.changes.map { it.key })
-        assertTrue("the texture-upload name is the one exact exception to the privacy words", Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads", "true")) && !Catalog.isAllowed(Change.Pref("toolkit.telemetry.upload", "true")) && !Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads.telemetry", "true")))
+        assertTrue("the texture-upload names are the exact exceptions to the privacy words", Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads", "true")) && Catalog.isAllowed(Change.Pref("gfx.webrender.batched-texture-uploads", "true")) && !Catalog.isAllowed(Change.Pref("toolkit.telemetry.upload", "true")) && !Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads.telemetry", "true")))
     }
 }

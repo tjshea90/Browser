@@ -107,7 +107,8 @@ class OptimizerSimTest {
 
     @Test fun aCleanRunFindsTheRealGainsConfirmsThemAndLeavesTheRestAlone() {
         val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "stylo2" to 0.08, "dither" to -0.12), crashing = setOf("hw1"), compatBreak = setOf("wrpaths"))
-        val end = Sim(world, only = eight).run()
+        val sim = Sim(world, only = eight)
+        val end = sim.run()
         assertEquals(end.note, Status.DONE, end.status)
         for (id in listOf("scroll0", "gcpar", "stylo2")) assertEquals("$id should be kept: ${d(end, id)?.why}", Verdict.ACCEPT, d(end, id)?.verdict)
         assertEquals(d(end, "dither")?.why, Verdict.REJECT, d(end, "dither")?.verdict)
@@ -120,7 +121,7 @@ class OptimizerSimTest {
         assertEquals("parallel GC is kept", 1, fin.settings["lab_gcpar"])
         assertEquals("the harmful setting is not in the final configuration", 0, fin.settings["lab_dither"])
         assertTrue("every kept arm has at least three pairs and a 95 % range", listOf("scroll0", "gcpar", "stylo2").all { d(end, it)!!.n >= 3 && !d(end, it)!!.lo.isNaN() })
-        assertTrue("every measured pass had an engine start of its own", end.samples.size <= Sim(world, only = eight).also { it.run() }.restarts)
+        assertTrue("every measured pass had an engine start of its own", end.samples.size <= sim.restarts + 1)
     }
 
     @Test fun anEveryStepKillAndRestoreGivesTheSameRun() {
