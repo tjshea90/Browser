@@ -70,36 +70,38 @@ object OptReport {
         return b.append('"').toString()
     }
     private fun num(d: Double) = if (d.isNaN() || d.isInfinite()) "null" else java.lang.Double.toString(d)
+    /** Free text, scrubbed of any address or token (ATV2g: the file goes to an AI agent and the private repository). */
+    private fun jt(x: String) = js(Scrub.text(x))
 
     /** The whole run as one JSON object (the private repo and the AI report): every start with its numbers and context, every decision with its interval, the events. [device] and [extra] come from the Android side. */
     fun json(s: RunState, device: Map<String, String>, extra: Map<String, String>): String {
         val b = StringBuilder("{")
         b.append("\"kind\":\"kestrel-autotune\",\"version\":2,\"run\":").append(js(s.runId)).append(",\"startedAt\":").append(s.startedAt)
-        b.append(",\"status\":").append(js(s.status.name)).append(",\"note\":").append(js(s.note)).append(",\"mode\":").append(js(s.mode.name)).append(",\"priority\":").append(js(s.priority.name))
+        b.append(",\"status\":").append(js(s.status.name)).append(",\"note\":").append(jt(s.note)).append(",\"mode\":").append(js(s.mode.name)).append(",\"priority\":").append(js(s.priority.name))
         b.append(",\"engine\":").append(js(s.engineVersion)).append(",\"app\":").append(js(s.appVersion)).append(",\"catalog\":").append(s.catalogVersion).append(",\"budgetMin\":").append(s.budgetMin)
         b.append(",\"doneMin\":").append(num(s.doneMin)).append(",\"seed\":").append(s.seed).append(",\"rounds\":").append(s.round)
-        b.append(",\"base\":").append(js(s.base.canonical())).append(",\"final\":").append(js(s.finalConfig?.canonical() ?: "")).append(",\"finalNote\":").append(js(s.finalNote))
+        b.append(",\"base\":").append(js(s.base.canonical())).append(",\"final\":").append(js(s.finalConfig?.canonical() ?: "")).append(",\"finalNote\":").append(jt(s.finalNote))
         b.append(",\"accepted\":[").append(s.accepted.joinToString(",") { js(it) }).append("]")
         b.append(",\"stats\":{\"mew\":").append(num(Judge.MEW)).append(",\"alpha\":").append(num(Judge.ALPHA)).append(",\"dFloor\":").append(num(Judge.D_FLOOR)).append(",\"earlyP\":").append(num(Judge.EARLY_P))
             .append(",\"confirmP\":").append(num(Judge.CONFIRM_P)).append(",\"nullPairs\":[").append(Judge.nullPairs(s).joinToString(",") { num(it) }).append("]}")
         b.append(",\"weights\":{").append(s.metrics.joinToString(",") { js(it.id) + ":" + num(it.weight) }).append("}")
-        b.append(",\"device\":{").append(device.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
-        b.append(",\"extra\":{").append(extra.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
+        b.append(",\"device\":{").append(device.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
+        b.append(",\"extra\":{").append(extra.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
         b.append(",\"answers\":{").append(s.answers.entries.joinToString(",") { js(it.key) + ":" + it.value }).append("}")
         b.append(",\"engineValues\":{").append(s.defaults.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
-        b.append(",\"stops\":{").append(s.stops.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
+        b.append(",\"stops\":{").append(s.stops.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
         b.append(",\"decisions\":[").append(s.decisions.entries.joinToString(",") { (id, d) ->
             "{\"id\":" + js(id) + ",\"title\":" + js(title(id)) + ",\"verdict\":" + js(d.verdict.name) + ",\"gain\":" + num(d.gain) + ",\"lo\":" + num(d.lo) + ",\"hi\":" + num(d.hi) + ",\"p\":" + num(d.p) +
-                ",\"mde\":" + num(d.mde) + ",\"n\":" + d.n + ",\"noise\":" + num(d.noise) + ",\"why\":" + js(d.why) + "}" }).append("]")
+                ",\"mde\":" + num(d.mde) + ",\"n\":" + d.n + ",\"noise\":" + num(d.noise) + ",\"why\":" + jt(d.why) + "}" }).append("]")
         b.append(",\"starts\":[")
         b.append(s.slots.withIndex().joinToString(",") { (i, sl) ->
             val x = s.samples[i]
             val pr = if (sl.kind == SlotKind.BASE) null else Judge.paired(s, i)
             "{\"i\":" + i + ",\"kind\":" + js(sl.kind.name) + ",\"id\":" + js(sl.armId ?: "") + ",\"round\":" + sl.round + ",\"sham\":" + sl.sham +
                 (if (pr != null) ",\"d\":" + num(pr.d) else "") +
-                (if (x == null) ",\"measured\":false" else ",\"ok\":" + x.ok + ",\"note\":" + js(x.note) + ",\"m\":{" + x.values.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + num(it.value) } + "}") + "}" })
+                (if (x == null) ",\"measured\":false" else ",\"ok\":" + x.ok + ",\"note\":" + jt(x.note) + ",\"m\":{" + x.values.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + num(it.value) } + "}") + "}" })
         b.append("]")
-        b.append(",\"events\":[").append(s.events.joinToString(",") { js(it) }).append("]")
+        b.append(",\"events\":[").append(s.events.joinToString(",") { jt(it) }).append("]")
         b.append("}")
         return b.toString()
     }
