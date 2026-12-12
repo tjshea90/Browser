@@ -1,21 +1,22 @@
-# CHECKPOINT 6849 — read me first, then TASKS.md
+# CHECKPOINT 6851 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T06:45:06Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `9a54785e` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T06:49:37Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `b7bd232e` (this checkpoint is the commit after it)
 
 ## Just done
-ATV4: owner message 2026-12-12 written into TASKS.md (focused short Auto-tune run on untested arms only + one video test less smooth); ATV3i ticked
+ATV4a research/AUTOTUNE_V4_FOCUS.md: measured vs never-measured arms from the owner's 4 runs, Focused mode design (4 arms, 4 rounds, 50 min), video lab test 4 (60 fps TextureView ~53 window frames/s) is the least smooth by numbers; alpha156 changed nothing in video code
 
 ## Do this next
-ATV4a: read optimizer runs in ../Kestrel-Private origin/main (tools/optimizer_digest.py, tools/autotune_brief.py) + core optimizer catalog; find which arms are settled/untested; then ATV4c video smoothness evidence
+ATV4b code: core RunMode.FOCUSED (4 rounds, 50 min, 4 arms, canAsk) + Catalog.MEASURED + history n/armHash (Report.settledLines/measuredIds) + OptimizerRunner.startRun skip for FOCUSED + OptimizerActivity preview text + default; then ATV4c device fact display_modes + least-smooth line in VideoLabReport; tests in core OptimizerPartsTest
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    (nothing — the tree is clean as of this checkpoint)
 
 ## Last ten checkpoints
 ```
+  ff2bace2 ckpt 6849: ATV4: owner message 2026-12-12 written into TASKS.md (focused short Auto-tun
   9a54785e ckpt 6848: alpha156 SHIPPED and recorded: run 48940308908 green (check, test-jvm, test-
   bf2a7f0d ckpt 6846: alpha156 build DISPATCHED from ccr-a0764b69-0eplqm (the gating session ccr-b
   296cee25 ckpt 6845: gated kestrel-g-v0.3.0-alpha156 (gecko code 257) and pushed it: handoff self
@@ -25,5 +26,7 @@ ATV4a: read optimizer runs in ../Kestrel-Private origin/main (tools/optimizer_di
   f9505045 ckpt 6826: owner sent two reviews of the first Auto-tune v2 runs + run files: written d
   f00421b0 ckpt 6824: ATV2 shipped: kestrel-g-v0.3.0-alpha155 (code 256), run 48922135115 green, r
   534f8d70 ckpt 6821: alpha155 gated by ship.sh (unit suites green, 3076 tests + lint + web-tests 
-  3ef03649 ckpt 6820: gated kestrel-g-v0.3.0-alpha155 (gecko code 256) and pushed it: handoff self
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
