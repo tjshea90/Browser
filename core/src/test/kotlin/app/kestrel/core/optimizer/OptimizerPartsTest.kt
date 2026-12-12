@@ -127,7 +127,7 @@ class OptimizerPartsTest {
     /** ATV2a / B11: the two pinned no-ops are retired; the new arms exist, are allowed and are in the names tools/check-gecko-prefs.sh checks. */
     @Test fun atv2TheNoOpsAreRetiredAndTheNewArmsAreThere() {
         assertTrue("nocaptchaobs" in Catalog.RETIRED && "noformfill" in Catalog.RETIRED)
-        for (id in listOf("wr_batched", "wr_tiles512", "dp_expiry", "imgcache", "memcache32", "bfcache4", "stylo1", "noprelaunch")) {
+        for (id in listOf("wr_batched", "wr_tiles512", "imgcache", "memcache32", "bfcache4", "stylo1", "noprelaunch")) {      // dp_expiry: retired in ATV5c
             val e = Catalog.byId(id)!!
             assertTrue(id, e.id !in Catalog.RETIRED && e.restart && e.changes.all { Catalog.isAllowed(it) })
         }
@@ -235,7 +235,7 @@ class OptimizerPartsTest {
         assertTrue(Catalog.MEASURED.all { Catalog.byId(it) != null && it !in Catalog.RETIRED })
         val plan = OptReport.focusedPlan(Catalog.MEASURED + Catalog.RETIRED, true).map { it.id }
         assertEquals(listOf("wr_optshaders", "jit3", "shaders_disk", "wr_batched"), plan.take(4))
-        assertEquals("13 arms were never measured on the tablet", 13, plan.size)
+        assertEquals("11 arms are left (ATV5: dp_expiry retired, wr_tiles512 measured by the first Focused run)", 11, plan.size)
         assertTrue("processor drawing leaves out the graphics-chip arms", OptReport.focusedPlan(Catalog.MEASURED + Catalog.RETIRED, false).none { it.hardwareOnly })
         assertEquals("the hash is the arm's changes, not its title", Catalog.armHash(Catalog.byId("stylo1")!!), Catalog.armHash(Experiment("x", "y", "z", Group.CPU, listOf(Change.Pref("layout.css.stylo-threads", "1")), true, 0.1)))
     }
@@ -252,9 +252,22 @@ class OptimizerPartsTest {
         )
         val s = VideoLabReport.leastSmooth(rows)
         assertTrue(s, s.startsWith("Least smooth by these numbers: video test 4 of 6 (60 a second, TextureView): about 53 of 60 pictures a second"))
-        assertTrue(s, s.contains("231 of those frames") && s.contains("66 Hz"))
+        assertTrue(s, s.contains("231 of those frames") && s.contains("65 Hz") && s.contains("no 60 Hz mode"))
         assertTrue(VideoLabReport.markdown(rows).contains("video test 4 of 6"))
         assertTrue(VideoLabReport.leastSmooth(rows.filter { it.path != "TextureView" }).startsWith("Least smooth: none by these numbers"))
         assertTrue(VideoLabReport.leastSmooth(emptyList()).startsWith("Least smooth: no test"))
+    }
+
+    /**
+     * ATV5c (first Focused run: dp_expiry FAILED, "apz.displayport_expiry_ms is 180000, wanted 15000"): an engine preference the app itself sets LIVE (setGeckoPref at every engine start, e.g. the
+     * Scroll feel) overwrites what a run wrote into the config file, so no active arm may change one of those names.
+     */
+    @Test fun atv5cNoActiveArmChangesAPreferenceTheAppSetsLive() {
+        assertTrue("dp_expiry" in Catalog.RETIRED)
+        val root = listOf(java.io.File("../geckoapp/src/main/kotlin"), java.io.File("geckoapp/src/main/kotlin")).first { it.isDirectory }
+        val live = root.walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }.flatMap { f -> Regex("setGeckoPref\\(\"([a-z0-9_.\\-]+)\"").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
+        assertTrue("the scan finds the live names: $live", "apz.displayport_expiry_ms" in live)
+        val clash = Catalog.all.filter { it.id !in Catalog.RETIRED }.flatMap { e -> e.engineChanges().map { e.id to it.key } }.filter { it.second in live }
+        assertTrue("arms whose value the app overwrites live: $clash", clash.isEmpty())
     }
 }

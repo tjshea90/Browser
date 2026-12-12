@@ -364,7 +364,7 @@ class OptimizerSimTest {
         assertEquals("the most promising never-measured arms, in order", expected, chosen)
         assertTrue("the run asks the drawing question (the owner is there)", sim.asks > 0)
         assertTrue("about 45 minutes, never far past its 50: ${end.doneMin}", end.doneMin <= RunMode.FOCUSED.budgetMin * 1.15)
-        assertTrue(RunMode.FOCUSED.maxRounds < RunMode.STANDARD.maxRounds && RunMode.FOCUSED.budgetMin < RunMode.STANDARD.budgetMin)
+        assertTrue(RunMode.FOCUSED.budgetMin < RunMode.STANDARD.budgetMin)
     }
 
     /** ATV4b: the tablet remembers what a run MEASURED (pairs and the arm's own changes), never a mere skip, and a Focused run then moves on to the next arms. */
@@ -374,14 +374,40 @@ class OptimizerSimTest {
         val lines = OptReport.settledLines(first)
         assertTrue("no line for an arm that was only skipped: $lines", lines.none { l -> val f = l.split('|'); f[1] == "INCONCLUSIVE" && f[4] == "0" })
         val measured = OptReport.measuredIds(lines)
-        assertTrue("the arms with 3 or more pairs are remembered: $measured / ${first.armsTested}", measured.isNotEmpty() && measured.all { it in first.armsTested })
+        assertTrue("every line carries pairs, the arm's hash and its upper bound: $lines", lines.all { it.split('|').size == 7 })
+        assertTrue("adequately measured arms are remembered: $measured / ${first.armsTested}", measured.isNotEmpty() && measured.all { it in first.armsTested })
         val second = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(lines), runId = "t2").run()
         assertTrue("the second Focused run tests other arms: ${second.armsTested} after $measured", second.armsTested.none { it in measured })
         // an old four-field line still settles (ACCEPT/REJECT) but is not "measured"; a line whose arm changed since is not "measured" either
         val e = Catalog.byId("jit3")!!
         assertEquals(setOf("jit3"), OptReport.settledIds(listOf("jit3|REJECT|162.0|${Catalog.VERSION}"), "162.0", Catalog.VERSION))
         assertTrue(OptReport.measuredIds(listOf("jit3|REJECT|162.0|${Catalog.VERSION}")).isEmpty())
-        assertEquals(setOf("jit3"), OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(e)}")))
-        assertTrue(OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(e) + 1}", "jit3|INCONCLUSIVE|162.0|4|2|${Catalog.armHash(e)}")).isEmpty())
+        val h = Catalog.armHash(e)
+        // ATV5d: measured ADEQUATELY = it cannot reach the 2 % keep line, or a rejection with pairs, or 8 pairs; a wide range after 4 pairs is only partly measured (tested again after the new arms)
+        assertEquals(setOf("jit3"), OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|$h|0.0050")))
+        assertEquals(setOf("jit3"), OptReport.measuredIds(listOf("jit3|REJECT|162.0|4|4|$h|0.0100")))
+        assertEquals(setOf("jit3"), OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|8|$h")))
+        assertTrue(OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|$h|0.0490")).isEmpty())
+        assertTrue("an alpha157 line (no upper bound) with 4 pairs is partly measured", OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|$h")).isEmpty())
+        assertEquals(setOf("jit3"), OptReport.partialIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|$h", "stylo1|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(Catalog.byId("stylo1")!!)}|0.0010")))
+        assertTrue(OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|${h + 1}|0.0050", "jit3|INCONCLUSIVE|162.0|4|2|$h|0.0050")).isEmpty())
+    }
+
+    /** ATV5d: a Focused run plans the arms never measured first and the partly measured ones after them, and uses more rounds than its old 4 when the time allows. */
+    @Test fun atv5dNeverMeasuredFirstThenThePartlyMeasuredAndTheBudgetIsUsed() {
+        val proc = Config(emptyMap(), World.BASE_SETTINGS)          // the processor draws (draw_trial 0), as on the owner's tablet in the first Focused run
+        val history = listOf("jit3|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(Catalog.byId("jit3")!!)}", "stylo1|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(Catalog.byId("stylo1")!!)}")
+        val skip = OptReport.focusedSkip(history) + Catalog.RETIRED
+        val later = OptReport.partialIds(history)
+        assertEquals(setOf("jit3", "stylo1"), later)
+        val plan = OptReport.focusedPlan(skip, false, later).map { it.id }
+        assertEquals("the four never-measured memory arms, then the two partly measured", listOf("memcache32", "noprelaunch", "imgcache", "bfcache4", "jit3", "stylo1"), plan)
+        val st = RunMachine().start("f", Sim.T0, RunMode.FOCUSED, Priority.BALANCED, proc, skip, "162.0", "x", later = later)
+        assertEquals(plan, st.arms.filter { Catalog.byId(it)?.hardwareOnly != true })
+        assertEquals("seven graphics-chip arms wait while the processor draws", 7, OptReport.waitingForChip(skip).size)
+        val sim = Sim(World(effects = mapOf("memcache32" to 0.01)), mode = RunMode.FOCUSED, base = proc, skip = skip)
+        val end = sim.run()
+        assertTrue("more than the old 4 rounds when the time allows: round ${end.round}", end.round > 4 || end.armsTested.all { end.stops.containsKey(it) })
+        assertTrue("within the 50 minutes: ${end.doneMin}", end.doneMin <= RunMode.FOCUSED.budgetMin * 1.15)
     }
 }
