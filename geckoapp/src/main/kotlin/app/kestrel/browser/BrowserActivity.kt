@@ -705,6 +705,7 @@ open class BrowserActivity : Activity(), DockListener {
         // lists and the app release) start together AutoUpdate.LISTS_DELAY_MS after the app came to the front, once the network monitor has its answer and not while the page in front is still loading
         // (see launchLooks): the release look used to start at 0 ms, with the first page.
         Io.main.removeCallbacks(updateNoticeRunnable); Io.main.postDelayed(updateNoticeRunnable, 2500) // news the background look found while the app was closed
+        Io.main.removeCallbacks(selfSwitchRunnable); Io.main.postDelayed(selfSwitchRunnable, 4000)   // DSW1a: a choice a start safety net changed by itself is told once
         app.kestrel.browser.diag.LiveDiag.setExtraFacts(diagFacts)
         if (!app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext)) app.kestrel.browser.diag.LiveDiag.onFront(diagSnap)  // ATV2h: not while Auto-tune measures; LD1: 2 minutes after the app is in front, IF the switch is on, a token is saved and the schedule allows (<= 4 a day)
         Io.main.removeCallbacks(launchLooksRunnable); launchLooksDeferred = 0; Io.main.postDelayed(launchLooksRunnable, app.kestrel.core.update.AutoUpdate.LISTS_DELAY_MS); Health.count("looks.armed")   // AUD1f: after start-up (the page the owner opened first comes first), then the lists and site fixes look for news (it was 90 s and only when 30 hours old)
@@ -766,6 +767,7 @@ open class BrowserActivity : Activity(), DockListener {
     private var launchLooksDeferred = 0
     // AUD3: the start-up jobs of onResume as named runnables, so onStop can cancel them (a job posted when the app came to the front must not run once it was left)
     private val updateNoticeRunnable = Runnable { maybeShowUpdateNotice() }
+    private val selfSwitchRunnable = Runnable { maybeShowSelfSwitch() }
     private val decodersWarmRunnable = Runnable { if (!decodersWarmed) { decodersWarmed = true; Io.exec { app.kestrel.browser.web.PlayerFactory.warm() } } }
     private val artNoteRunnable = Runnable { if (!artNoted) noteArtStatus() }
     private val launchLooksRunnable = Runnable { launchLooks() }
@@ -838,7 +840,7 @@ open class BrowserActivity : Activity(), DockListener {
             if (app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, System.currentTimeMillis(), app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS)) Health.count("looks.cancelledByLeave.due")
         }
         if (Io.main.hasCallbacks(tidyRunnable)) { Health.count("tidy.cancelledByLeave"); val c = applicationContext; Io.exec { if (app.kestrel.browser.diag.StorageTidy.due(c)) Health.count("tidy.cancelledByLeave.due") } }   // AUD6 Z2 (due asks the package manager: off the UI thread)
-        for (r in arrayOf(updateNoticeRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
+        for (r in arrayOf(updateNoticeRunnable, selfSwitchRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
         if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
         else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
@@ -3078,6 +3080,51 @@ open class BrowserActivity : Activity(), DockListener {
      * What switching apps and coming back does to the page, on demand: re-send the focus and keyboard state (R0), toggle the session's active state (R1),
      * then ask GeckoView for a brand-new rendering surface (R2). Logged so a report shows which step cured it.
      */
+    /** VF2d-4c: the person's own restart (Settings' bar, DSW1a's put-back); the trampoline kills this process (the keep-ready hold with it), then opens the browser again. */
+    private fun restartKestrel(why: String, marksWhy: String) {
+        Health.log("life", "restart-now", why)
+        endStartMarks(marksWhy)      // VF2h: a restart on purpose, within seconds of the start or not, is not a failed start
+        flushCounters(); saveSessionNow()
+        current?.takeIf { !it.isPrivateTab }?.session?.let { try { it.flushSessionState(); flushStateWanted = true } catch (e: Throwable) { /* the periodic state is what there is */ } }
+        Toast.makeText(this@BrowserActivity, "Restarting Kestrel...", Toast.LENGTH_SHORT).show()
+        Io.main.postDelayed({   // the engine answers the state flush within a few hundred ms, and that answer is written on the UI thread
+            KeepReadyService.stop(applicationContext, "restart")
+            app.kestrel.browser.optimizer.ProcessRestart.restartInto(applicationContext, Intent(this@BrowserActivity, MainActivity::class.java), this@BrowserActivity, "Kestrel")
+        }, 900)
+    }
+
+    private var selfSwitchShowing = false
+    /** DSW1a: closed without an answer: not asked again in this process (the next start asks again). */
+    private var selfSwitchLater = false
+
+    /**
+     * DSW1a (owner 2026-12-12: "I never changed drawing to the processor"; core SelfSwitch): when a start safety net (or two "parts of the page are missing" taps) changed how pages are drawn or the page
+     * accessibility by itself, the browser says so ONCE, with the reason, and offers to put the choices back (one restart). Before, only a line deep in Settings said it, and the tablet ran at half the
+     * animation speed for 10 hours unnoticed. Never during an Auto-tune run (the run owns those settings) and never over typing, a sheet, the tab grid, full screen or another dialog.
+     */
+    private fun maybeShowSelfSwitch() {
+        if (isFinishing || isDestroyed || selfSwitchShowing || selfSwitchLater || !ProcessLife.uiVisible || GeckoPrefs.autoTuneActive(applicationContext)) return
+        val n = app.kestrel.core.gfx.SelfSwitch.notice(prefs.labSoft, prefs.drawTrial, prefs.drawTrialWhy, prefs.drawNote, prefs.a11yMode, prefs.a11yWhy, prefs.selfSwitchAt, prefs.selfSwitchTold) ?: return
+        if (urlTyping || sheet.isShowing || tabGrid.visibility == View.VISIBLE || fullscreenOn || updateNoticeShowing) { Io.main.removeCallbacks(selfSwitchRunnable); Io.main.postDelayed(selfSwitchRunnable, 20_000); return }
+        selfSwitchShowing = true
+        Health.log("engine", "self-switch-shown", "drawing=${n.drawing} a11y=${n.a11y}")
+        var answered = false
+        AlertDialog.Builder(this).setTitle(n.title).setMessage(n.lines.joinToString("\n\n"))
+            .setPositiveButton("Put my choices back") { _, _ -> answered = true; putBackSelfSwitch(n) }
+            .setNegativeButton("Keep it this way") { _, _ -> answered = true; prefs.selfSwitchTold = n.key; Health.log("engine", "self-switch-kept", "drawing=${n.drawing} a11y=${n.a11y}") }
+            .setOnDismissListener { selfSwitchShowing = false; if (!answered) selfSwitchLater = true }
+            .show()
+    }
+
+    private fun putBackSelfSwitch(n: app.kestrel.core.gfx.SelfSwitch.Notice) {
+        val b = app.kestrel.core.gfx.SelfSwitch.putBack(n, prefs.a11yBefore)
+        if (n.drawing) { prefs.labSoft = b.labSoft; prefs.drawTrial = b.trial; prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L; prefs.drawTrialWhy = ""; prefs.drawNote = ""; prefs.paintReports = "" }
+        b.a11yMode?.let { prefs.a11yMode = it; prefs.a11yStart = 0L; prefs.a11yFails = 0L; prefs.a11yWhy = ""; prefs.a11yBefore = -1 }
+        prefs.selfSwitchTold = ""      // nothing is pending now; a later switch has a new time and asks again
+        Health.log("engine", "draw-choice", "put back after a self-switch: " + (if (n.drawing) "the graphics chip, trial ${b.trial}" else "drawing unchanged") + "; page accessibility " + (b.a11yMode?.let { app.kestrel.core.a11y.PageA11y.modeName(it) } ?: "unchanged"))
+        restartKestrel("the person put back the choices Kestrel had changed by itself", "the person put back the choices Kestrel had changed by itself")
+    }
+
     /**
      * GL2c (owner 2026-11-26: "undrawn cut off pictures and text"; core DrawGuard / PaintReports): one tap says "a part of this page is not drawn". It is written down with the drawing mode in force (so the next
      * review knows which mode lost the part), the screen is redrawn (the existing Refresh screen steps), and a second tap within 3 days while the graphics chip draws moves the tablet to the processor from the
@@ -3162,17 +3209,7 @@ open class BrowserActivity : Activity(), DockListener {
         override fun keepReadyOff() { KeepReadyService.stop(applicationContext, "off") }   // KR1
         override fun drawModeRunning() = GeckoPrefs.startedMode   // VF2d-4c
         override fun restartWaiting() = GeckoPrefs.changedSinceStart(prefs)   // VF2e-1
-        override fun restartNow() {   // VF2d-4c: the person's own button; the trampoline kills this process (the keep-ready hold with it), then opens the browser again
-            Health.log("life", "restart-now", "asked in Settings (a setting that is read once per process)")
-            endStartMarks("the person restarted Kestrel from Settings")      // VF2h: a restart on purpose, within seconds of the start or not, is not a failed start
-            flushCounters(); saveSessionNow()
-            current?.takeIf { !it.isPrivateTab }?.session?.let { try { it.flushSessionState(); flushStateWanted = true } catch (e: Throwable) { /* the periodic state is what there is */ } }
-            Toast.makeText(this@BrowserActivity, "Restarting Kestrel...", Toast.LENGTH_SHORT).show()
-            Io.main.postDelayed({   // the engine answers the state flush within a few hundred ms, and that answer is written on the UI thread
-                KeepReadyService.stop(applicationContext, "restart")
-                app.kestrel.browser.optimizer.ProcessRestart.restartInto(applicationContext, Intent(this@BrowserActivity, MainActivity::class.java), this@BrowserActivity, "Kestrel")
-            }, 900)
-        }
+        override fun restartNow() { restartKestrel("asked in Settings (a setting that is read once per process)", "the person restarted Kestrel from Settings") }   // VF2d-4c
         override fun recordProfile(load: Boolean) { closeSettings(); PageProfiler.start(this@BrowserActivity, current, load) }   // ND1d: only these two Settings buttons start a recording
         override fun closeSettings() { this@BrowserActivity.closeSettings() }
         override fun prefsChanged() {
