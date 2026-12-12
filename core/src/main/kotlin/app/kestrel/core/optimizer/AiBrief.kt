@@ -32,9 +32,39 @@ object AiBrief {
         Metrics.COMPAT to "compat.html: web features that work (a guard: never scored, a drop rejects a setting).",
         Metrics.MEM to "PSS of all app processes in MB at the end of the suite (a guard against extra memory; ctx_pss_* split it by process kind).",
         Metrics.GL to "gl.html: WebGL works, 1 or 0 (a guard).",
+        // ATV2d: recorded, not scored (weight 0)
+        Metrics.APP_LOAD to "app.html (recorded, not scored): load of a generated tree of small ES modules (240 on the tablet) through one module script, the start shape of a heavy chat web app. ms, lower is better.",
+        Metrics.APP_RENDER to "app.html (recorded, not scored): build and lay out a 300-message transcript with code blocks. ms, lower is better.",
+        Metrics.APP_TYPE to "app.html (recorded, not scored): 95th percentile wait from a typed character to the next frame, in a field under the long transcript. ms, lower is better.",
+        Metrics.STREAM_LATE to "app.html (recorded, not scored): share of frame gaps over 50 ms while text streams into the last message and the view follows it. %, lower is better.",
+        Metrics.CACHE_COLD to "cache.html (recorded, not scored): 20 x 8 KB from a cacheable route, first time this start. ms, lower is better.",
+        Metrics.CACHE_WARM to "cache.html (recorded, not scored): the same 20 again, from the engine's cache. ms, lower is better.",
+        Metrics.CACHE_304 to "cache.html (recorded, not scored): the same 20 with revalidation (ETag, 304, no body). ms, lower is better.",
+        Metrics.BF_OK to "cache.html (recorded, not scored): Back to the page restored it whole from the back-forward cache (1) or loaded it again (0).",
+        Metrics.BF_BACK to "cache.html (recorded, not scored): from leaving the page to it being shown again after Back. ms, lower is better.",
+        Metrics.FEED_DECODE to "feed.html (recorded, not scored): the first 4 of 40 JPEG pictures decoded (the page makes them itself). ms, lower is better.",
+        Metrics.FEED_GAP to "feed.html (recorded, not scored): 95th percentile frame gap while the ENGINE scrolls the picture feed. ms, lower is better.",
+        Metrics.RAMP_CAP to "ramp.html (recorded, not scored): the most animated tiles (8, 16, ... 512) that still ran at 50 fps with under 5 % late frames; capacity above the 60 Hz ceiling. Higher is better.",
     )
 
     private fun pct(x: Double) = if (x.isNaN()) "-" else Judge.signed(x)
+
+    /** ATV2d: per tested setting, the mean paired log gain and the pair count of every observed (unscored) metric its starts carry. */
+    fun observedEffects(s: RunState): Map<String, Map<String, kotlin.Pair<Double, Int>>> {
+        val out = LinkedHashMap<String, Map<String, kotlin.Pair<Double, Int>>>()
+        for (id in s.arms.filter { it in s.decisions }) {
+            val acc = LinkedHashMap<String, MutableList<Double>>()
+            for (i in s.slots.indices) {
+                if (s.slots[i].kind != SlotKind.ARM || s.slots[i].armId != id) continue
+                val c = s.samples[i]?.takeIf { it.ok } ?: continue
+                val (b, a) = Judge.neighbours(s, i)
+                val per = Judge.perMetric(Metrics.observed, b?.let { s.samples[it] }, a?.let { s.samples[it] }, c) ?: continue
+                for ((k, v) in per) if (!v.isNaN() && !v.isInfinite()) acc.getOrPut(k) { ArrayList() }.add(v)
+            }
+            if (acc.isNotEmpty()) out[id] = acc.mapValues { (_, v) -> v.average() to v.size }
+        }
+        return out
+    }
     private fun f1(x: Double) = if (x.isNaN()) "-" else String.format(java.util.Locale.US, "%.1f", x)
     private fun cell(s: String) = Scrub.text(s).replace('|', '/').replace('\n', ' ')
 
@@ -76,6 +106,15 @@ object AiBrief {
             val d = s.decisions.getValue(id); val e = Catalog.byId(id)
             l("| `$id` | ${cell(OptReport.title(id))} | ${e?.group?.label ?: "-"} | ${d.verdict.name} | ${if (d.n > 0) pct(d.gain) else "-"} | ${if (d.lo.isNaN()) "-" else pct(d.lo) + " .. " + pct(d.hi)} | ${d.n} | ${if (d.p.isNaN()) "-" else String.format(java.util.Locale.US, "%.4f", d.p)} | ${if (d.mde.isNaN()) "-" else Judge.pct(d.mde)} | ${cell(d.why + (s.stops[id]?.let { "; stopped early: $it" } ?: ""))} |")
         }
+        val obs = observedEffects(s)
+        if (obs.isNotEmpty()) {
+            l()
+            l("Daily-browsing pages (RECORDED, NOT SCORED: they moved no decision): mean paired effect per tested setting, + = better, (n) = pairs:")
+            l()
+            val ids2 = Metrics.observed.filter { m -> obs.values.any { m.id in it } }
+            l("| id | " + ids2.joinToString(" | ") { "`${it.id}`" } + " |"); l("| :- |" + ids2.joinToString("") { " -: |" })
+            for ((id, per) in obs) l("| `$id` | " + ids2.joinToString(" | ") { m -> per[m.id]?.let { (g, n) -> "${pct(exp(g) - 1)} ($n)" } ?: "-" } + " |")
+        }
         l()
         l("What each tested setting changes (engine preference names are GeckoView ${s.engineVersion}'s; `s:` keys are app settings):")
         l()
@@ -93,7 +132,7 @@ object AiBrief {
         l()
         l("| metric | median | lowest | highest | what it is |"); l("| :- | -: | -: | -: | :- |")
         for ((id, help) in metricHelp) {
-            val v = base.mapNotNull { it.values[id] }
+            val v = base.mapNotNull { it.values[id] }.filter { !it.isNaN() }
             if (v.isEmpty()) continue
             l("| `$id` | ${f1(Stats.median(v))} | ${f1(v.min())} | ${f1(v.max())} | ${cell(help)} |")
         }
@@ -125,7 +164,8 @@ object AiBrief {
         l()
         l("## 4. How the numbers were made (so you can judge them)")
         l()
-        l("- One sample = one engine START: the app restarts its process into the configuration, loads a warm-up page (not measured), then runs the suite once (js, layout, anim, scroll, input, compat, WebGL). Pages are served by the app on 127.0.0.1 (no network, no cache: `Cache-Control: no-store`).")
+        l("- One sample = one engine START: the app restarts its process into the configuration, loads a warm-up page (not measured), then runs the suite once (js, layout, anim, scroll, input, compat, WebGL). Pages are served by the app on 127.0.0.1 (no network; every page and module `Cache-Control: no-store`, except cache.html's resources, cacheable on purpose under an address new for every start).")
+        l("- Daily-browsing pages (app, cache, feed, ramp) run AFTER the scored pages and after memory and processor time are read, on every baseline start (every start in an Overnight run). Their numbers are recorded and shown, never scored or used by a guard yet: their noise on this tablet is not known. `daily_s` / `daily_cpu_ms` = their time and processor cost.")
         l("- Plan: an opening baseline start, then rounds: the tested settings in a seeded shuffle with a baseline start after every second one and at the end. A tested start is compared with the baseline starts before and after it, interpolated by time in log space (drift cancels).")
         l("- Pair number d = weighted mean of the per-metric log gains (weights for priority ${s.priority.name}: " + s.metrics.joinToString(", ") { "`${it.id}` ${String.format(java.util.Locale.US, "%.2f", it.weight)}" } + ").")
         l("- Per setting: mean of d, t interval with the spread floored at ${Judge.D_FLOOR} and at 0.75 x the null-pair sd. Kept in the screening only if: Holm-corrected (family alpha ${Judge.ALPHA}, one-sided) AND gain >= ${(Judge.MEW * 100).toInt()} % AND >= ${Judge.MIN_PAIRS_ACCEPT} starts AND (a drawing setting) the owner said the page looks right. Early stop: p < ${Judge.EARLY_P}; futility: 95 % upper bound under ${(Judge.MEW * 100).toInt()} %.")
