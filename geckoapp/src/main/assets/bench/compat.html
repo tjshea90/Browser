@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bench compat</title><script src="common.js"></script></head>
 <body><canvas id="cv" width="64" height="32"></canvas><video id="v" muted></video>
 <script>
-// Compatibility guard: 26 things pages rely on. A setting that breaks one of them can never be kept, however fast it is. compat_pass counts the ones that work; the names of the ones that do not go in the error text.
+// Compatibility guard: 35 things pages rely on (ATV2d added 9). A setting that breaks one of them can never be kept, however fast it is. compat_pass counts the ones that work; the names of the ones that do not go in the error text.
 K.run('compat', function () {
   var tests = [], failed = [];
   function t(name, fn) { tests.push([name, fn]); }
@@ -31,6 +31,16 @@ K.run('compat', function () {
   t('websocket', function () { return typeof WebSocket === 'function'; });
   t('pointer-events', function () { return typeof PointerEvent === 'function'; });
   t('custom-elements', function () { return typeof customElements === 'object' && typeof customElements.define === 'function'; });
+  // ATV2d (B10): what modern app-like sites lean on as well
+  t('event-timing', function () { return typeof PerformanceEventTiming === 'function' && 'interactionId' in PerformanceEventTiming.prototype; });
+  t('lcp', function () { return typeof PerformanceObserver === 'function' && (PerformanceObserver.supportedEntryTypes || []).indexOf('largest-contentful-paint') >= 0; });
+  t('streams', function () { return typeof ReadableStream === 'function' && typeof TransformStream === 'function' && typeof new ReadableStream().pipeThrough === 'function'; });
+  t('import-maps', function () { return typeof HTMLScriptElement === 'function' && typeof HTMLScriptElement.supports === 'function' && HTMLScriptElement.supports('importmap'); });
+  t('module-script', function () { return 'noModule' in document.createElement('script'); });
+  t('compression-stream', function () { return typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'; });
+  t('abort-timeout', function () { return typeof AbortSignal === 'function' && typeof AbortSignal.timeout === 'function'; });
+  t('broadcast-channel', function () { return typeof BroadcastChannel === 'function'; });
+  t('array-at', function () { return typeof [].at === 'function' && [1, 2, 3].at(-1) === 3; });
   // one at a time, each with its name in the title (the app logs where a page that never answers stopped) and 4 s to answer: one probe that hangs is a failed probe, not a lost page
   var pass = 0, i = 0;
   function step() {
