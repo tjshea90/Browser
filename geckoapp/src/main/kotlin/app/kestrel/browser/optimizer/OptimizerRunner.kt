@@ -94,6 +94,20 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         }
     }
 
+    /** ATV5g: true while pages are drawn with the processor (the start screen offers the way back to the graphics chip). */
+    fun processorDraws(): Boolean = app.kestrel.core.gfx.DrawGuard.mode(prefs.labSoft, prefs.drawTrial) == app.kestrel.core.gfx.DrawGuard.Mode.PROCESSOR
+
+    /**
+     * ATV5g (owner 2026-12-12, after the first Focused run drew with the processor: "This test used to be very smooth on all settings but now it is laggy"): the owner's tap puts Kestrel's default drawing back,
+     * exactly as Settings > How pages are drawn > the graphics chip does; the run's own clean restart (or the next start) applies it. Never done without the tap.
+     */
+    fun useChip() {
+        val (soft, trial) = app.kestrel.core.gfx.DrawGuard.valuesOf(1)
+        prefs.labSoft = soft; prefs.drawTrial = trial; prefs.drawTrialStart = 0L; prefs.drawTrialFails = 0L; prefs.drawTrialWhy = ""; prefs.drawNote = ""
+        Health.log("engine", "draw-choice", "set on the Auto-tune screen: the graphics chip, trial $trial")
+        ui.preflight(OptimizerStore.last(ctx)?.let { OptReport.words(it) }, focusedPreview())
+    }
+
     /** ATV4b (owner 2026-12-12): what a Focused run would test now, in words, for the start screen (the engine's own values are read at the first start: an arm it already runs gives its place to the next). */
     private fun focusedPreview(): String = try {
         val history = OptimizerStore.history(ctx)
@@ -103,7 +117,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val plan = OptReport.focusedPlan(skip, chip, OptReport.partialIds(history))
         // ATV5b: while the processor draws, the graphics-chip arms cannot run: the screen says how many wait and where the switch is
         val waiting = if (chip) 0 else OptReport.waitingForChip(skip).size
-        val chipNote = if (waiting > 0) " $waiting more can only be tested while the graphics chip draws (Settings > Network lab > How pages are drawn); Kestrel draws with the processor now." else ""
+        val chipNote = if (waiting > 0) " $waiting more can only be tested while the graphics chip draws; Kestrel draws with the processor now (about half the animation speed on this tablet)." else ""
         if (plan.isEmpty()) "Focused: every setting that can run now has been measured well on this tablet. Standard or Overnight tests the closest ones again.$chipNote"
         else {
             val first = plan.take(RunMode.FOCUSED.maxArms)

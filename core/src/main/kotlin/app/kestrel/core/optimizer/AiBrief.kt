@@ -96,6 +96,8 @@ object AiBrief {
         if (mdes.isNotEmpty()) l("- Smallest change these starts could prove: ${Judge.pct(mdes.min())} to ${Judge.pct(mdes.max())} (80 % power); the keep line is ${(Judge.MEW * 100).toInt()} %.${if (mdes.min() > Judge.MEW) " No setting had enough starts to prove a gain of the keep line: INCONCLUSIVE here means \"not measurable in this run\", not \"no effect\"." else ""}")
         val plugged = s.samples.values.mapNotNull { it.values["ctx_plugged"] }
         if (plugged.isNotEmpty() && plugged.any { it < 0.5 }) l("- WARNING: ${plugged.count { it < 0.5 }} of ${plugged.size} starts ran on battery: clocks and heat can drift more than on the charger.")
+        // ATV5g (owner 2026-12-12: "This test used to be very smooth on all settings but now it is laggy"): the run drew with the processor, not Kestrel's default graphics chip
+        if (device["draw_mode"] == "processor") l("- WARNING: pages were drawn with the PROCESSOR (Settings > Network lab > How pages are drawn), not Kestrel's default graphics chip: on this tablet the animation pages run at about half the rate (2026-12-12: CSS animation 33 against 64 a second, 8 moving tiles 40 against 67) and the graphics-chip settings cannot be tested.")
         l("- Settings before: `${s.base.canonical().ifEmpty { "(Kestrel's own)" }}`")
         l("- Settings after:  `${(s.finalConfig ?: s.base).canonical().ifEmpty { "(Kestrel's own)" }}`")
         val fx = OptReport.effects(s)

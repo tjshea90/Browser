@@ -144,6 +144,11 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         for (m in RunMode.values()) { val r = RadioButton(this).apply { text = m.label; setTextColor(Color.WHITE); id = View.generateViewId() }; modeIds[r.id] = m; modes.addView(r); if (m == RunMode.FOCUSED) r.isChecked = true }
         panelBody.addView(modes)
         if (focused.isNotEmpty()) panelBody.addView(tv(focused, 13f, false, Color.parseColor("#b8c4d0")))
+        // ATV5g (owner 2026-12-12: "This test used to be very smooth on all settings but now it is laggy": the tablet had moved to processor drawing): one tap puts the default drawing back
+        if (runner.processorDraws()) {
+            panelBody.addView(tv("Kestrel draws pages with the processor right now, not with the graphics chip (its default). That is why the moving test pages look laggy: about half as many pictures a second on this tablet.", 13f, true, Color.parseColor("#ffd27d")))
+            panelBody.addView(btn("Draw with the graphics chip again (default)") { runner.useChip() })
+        }
         panelBody.addView(tv("What matters most to you?", 15f, true))
         val group = RadioGroup(this)
         val ids = HashMap<Int, Priority>()
