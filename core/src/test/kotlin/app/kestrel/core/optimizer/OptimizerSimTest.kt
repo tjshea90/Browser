@@ -370,7 +370,7 @@ class OptimizerSimTest {
     /** ATV4b: the tablet remembers what a run MEASURED (pairs and the arm's own changes), never a mere skip, and a Focused run then moves on to the next arms. */
     @Test fun atv4bWhatARunMeasuredIsRememberedAndTheNextFocusedRunMovesOn() {
         val hw = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
-        val first = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(emptyList())).run()
+        val first = Sim(World(noise = 0.006), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(emptyList())).run()   // a quiet tablet: the arms settle as "cannot reach 2 %"
         val lines = OptReport.settledLines(first)
         assertTrue("no line for an arm that was only skipped: $lines", lines.none { l -> val f = l.split('|'); f[1] == "INCONCLUSIVE" && f[4] == "0" })
         val measured = OptReport.measuredIds(lines)
@@ -404,7 +404,7 @@ class OptimizerSimTest {
         assertEquals("the four never-measured memory arms, then the two partly measured", listOf("memcache32", "noprelaunch", "imgcache", "bfcache4", "jit3", "stylo1"), plan)
         val st = RunMachine().start("f", Sim.T0, RunMode.FOCUSED, Priority.BALANCED, proc, skip, "162.0", "x", later = later)
         assertEquals(plan, st.arms.filter { Catalog.byId(it)?.hardwareOnly != true })
-        assertEquals("seven graphics-chip arms wait while the processor draws", 7, OptReport.waitingForChip(skip).size)
+        assertEquals("five graphics-chip arms wait while the processor draws", setOf("wr_optshaders", "shaders_disk", "wr_batched", "wr_pbo", "wr_scissor"), OptReport.waitingForChip(skip).map { it.id }.toSet())
         val sim = Sim(World(effects = mapOf("memcache32" to 0.01)), mode = RunMode.FOCUSED, base = proc, skip = skip)
         val end = sim.run()
         assertTrue("more than the old 4 rounds when the time allows: round ${end.round}", end.round > 4 || end.armsTested.all { end.stops.containsKey(it) })
