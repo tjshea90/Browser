@@ -31,7 +31,13 @@ class Experiment(
 
 object Catalog {
     /** Bumped whenever the list changes: the history only trusts results of the same catalog version. */
-    const val VERSION = 2          // 2 (alpha108): the clip test really plays its clips now, the outlier guard and the real-clock budget changed: every setting is measured again
+    const val VERSION = 3          // 3 (ATV2, alpha155): statistics v2 (one start = one sample, paired, Holm, confirmation), 6 arms added in alpha153/154 and 8 in ATV2, two pinned no-ops retired. 2 (alpha108): the clip test plays its clips
+
+    /**
+     * B3 (Muse): what the catalog holds, as one number. OptimizerPartsTest pins it next to [VERSION]: a change to any experiment fails that test until VERSION is raised too (alpha153 and alpha154
+     * changed the catalog and VERSION stayed 2, so the history trusted results of a different catalog).
+     */
+    fun fingerprint(): Int = all.joinToString("\n") { e -> e.id + "|" + e.restart + "|" + e.hardwareOnly + "|" + e.needsSoftware + "|" + e.askGlitch + "|" + e.memLimitMb + "|" + e.changes.joinToString(",") { c -> when (c) { is Change.Pref -> "p:${c.name}=${c.value}"; is Change.Flip -> "f:${c.name}"; is Change.Setting -> "s:${c.prefKey}=${c.value}" } } }.hashCode()
 
     /**
      * Experiments that were measured on the owner's tablet and are dropped for good (never planned, not even by 'test everything again'):
@@ -40,8 +46,10 @@ object Catalog {
      * fontations (Rust font reader): the engine we ship (161) has no readable `gfx.font_rendering.fontations.enabled`, so its step FAILED on 2026-11-28 ("the engine's own value of that setting could not be read") and can never run (ND7).
      * jitoff: its title said "off the main thread" but strategy 0 is the opposite: the engine's own list says 0 "disables OMT baseline compilation entirely" (StaticPrefList.yaml; Muse C3 / Gemini C3, HWA1d). Its old results
      * measured that opposite; jit3 tests the real idea.
+     * nocaptchaobs, noformfill (ATV2a, Muse B2): they set exactly what gecko-prefs.txt already pins (captchadetection.actor.enabled, signon.rememberSignons, browser.formfill.enable = false): pure noise draws that
+     * could have been "kept". The run now also reads back what the engine runs and skips any such arm by itself.
      */
-    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff")
+    val RETIRED: Set<String> = setOf("hw2", "fps30", "fontations", "jitoff", "nocaptchaobs", "noformfill")
 
     private fun p(n: String, v: String) = Change.Pref(n, v)
 
@@ -88,6 +96,23 @@ object Catalog {
         Experiment("scroll2", "Scroll feel: Smoothest", "The most pre-drawing: fewer blank edges while scrolling.", Group.UI, listOf(Change.Setting("scroll_feel", 2)), restart = true, prior = 0.3, memLimitMb = 80),
         Experiment("clips_free", "No limit on looping clips", "Page clips play as the page wants (the limiter is switched off).", Group.UI, listOf(Change.Setting("limit_clips", 0, true)), restart = true, prior = 0.1),
         Experiment("proc2", "Second content process", "A second page process for the engine: more memory, possibly less waiting.", Group.MEMORY, listOf(p("dom.ipc.processCount", "2")), restart = true, prior = 0.2, memLimitMb = 140),
+        // ATV2 B11 (research/AUTOTUNE_V2_VERIFICATION.md: Muse B1/C4, Gemini; every name FOUND in GeckoView 162 and held by tools/check-gecko-prefs.sh). An arm whose value the engine already runs is skipped by the run itself.
+        Experiment("wr_batched", "Batched picture uploads", "The graphics chip gets many small pictures in one upload instead of one by one (one of the Mali fixes switched this off).", Group.DRAW,
+            listOf(p("gfx.webrender.batched-texture-uploads", "true")), restart = true, prior = 0.25, hardwareOnly = true, askGlitch = true),
+        Experiment("wr_tiles512", "Smaller picture-cache tiles", "The page is cached in 512-pixel tiles instead of the engine's own size: less redrawn when a small part changes.", Group.DRAW,
+            listOf(p("gfx.webrender.picture-tile-width", "512"), p("gfx.webrender.picture-tile-height", "512")), restart = true, prior = 0.2, askGlitch = true),
+        Experiment("dp_expiry", "Keep the pre-drawn edges for 15 s", "The area drawn around the screen for scrolling is kept for 15 seconds after the page stops moving, so a scroll back is not drawn again.", Group.UI,
+            listOf(p("apz.displayport_expiry_ms", "15000")), restart = true, prior = 0.15),
+        Experiment("imgcache", "Larger decoded-picture cache", "More decoded pictures kept (a twelfth of the memory instead of a twentieth) and only half of them thrown away when memory runs short.", Group.MEMORY,
+            listOf(p("image.mem.surfacecache.size_factor", "12"), p("image.mem.surfacecache.discard_factor", "2")), restart = true, prior = 0.15, memLimitMb = 100),
+        Experiment("memcache32", "Smaller page memory cache (32 MB)", "Half of Kestrel's 64 MB memory cache for page files: less memory held, more read from the disk cache.", Group.MEMORY,
+            listOf(p("browser.cache.memory.capacity", "32768")), restart = true, prior = 0.15),
+        Experiment("bfcache4", "Four pages kept for Back", "Four recent pages stay ready in memory for the Back button instead of six.", Group.MEMORY,
+            listOf(p("browser.sessionhistory.max_total_viewers", "4")), restart = true, prior = 0.1),
+        Experiment("stylo1", "One style thread", "Page styles are worked out on one thread: no thread pool fighting the page for four slow cores.", Group.CPU,
+            listOf(p("layout.css.stylo-threads", "1")), restart = true, prior = 0.25),
+        Experiment("noprelaunch", "No spare page process", "The engine does not start a spare page process ahead of time: less memory, a slower first page in a new process.", Group.MEMORY,
+            listOf(p("dom.ipc.processPrelaunch.enabled", "false")), restart = true, prior = 0.2),
     )
 
     fun byId(id: String): Experiment? = all.firstOrNull { it.id == id }
@@ -103,8 +128,8 @@ object Catalog {
      */
     private val denied = Regex("(shield|tracking|trackingprotection|https|upgrade|fingerprint|resistfingerprinting|cookie|cert|security|sandbox|trr|doh|dns|safebrowsing|permission|telemetry|geo|webrtc|referrer|proxy|ech|tls|ssl|pkcs|privacy|private|datareporting|healthreport|upload|crash|collect|consent|report)", RegexOption.IGNORE_CASE)
 
-    /** Exact names a word of [denied] catches by accident: `upload` is there for telemetry uploads, this is the graphics chip's texture upload path (HWA1d wr_pbo). Nothing else, never a pattern. */
-    private val notPrivacy = setOf("gfx.webrender.pbo-uploads")
+    /** Exact names a word of [denied] catches by accident: `upload` is there for telemetry uploads, these are the graphics chip's texture upload paths (HWA1d wr_pbo, ATV2 wr_batched). Nothing else, never a pattern. */
+    private val notPrivacy = setOf("gfx.webrender.pbo-uploads", "gfx.webrender.batched-texture-uploads")
 
     fun isAllowed(c: Change): Boolean = c.key in notPrivacy || !denied.containsMatchIn(c.key)
 
