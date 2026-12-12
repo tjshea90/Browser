@@ -1,13 +1,13 @@
-# CHECKPOINT 6741 — read me first, then TASKS.md
+# CHECKPOINT 6746 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T01:41:56Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `88032b59` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T01:58:26Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `c2c16a0a` (this checkpoint is the commit after it)
 
 ## Just done
-ATV2a verified the 3 reports: research/AUTOTUNE_V2_VERIFICATION.md (build list B1-B14, deferred list)
+ATV2f done: Automatic video picture = GPU (own GL renderer) on SurfaceView first, give-up flag after an app stop, Settings text; core tests + geckoapp compile green
 
 ## Do this next
-ATV2f: VideoPicture.AUTO prefers own GL renderer (useOwn), persistent give-up pref vid_own_broken in Prefs, PictureSurface.modeReset sets it, SettingsView text, VideoPictureTest; then ATV2b P0 fixes in Catalog/Machine/OptimizerRunner
+ATV2b P0 honesty fixes: Catalog retire nocaptchaobs+noformfill, VERSION 3, generic readback no-op check (OptimizerRunner.engineReady reads all Catalog.engineNames), start_ms first-sample only + ctx_start_idx, resume re-checks PrivateGuard in OptimizerRunner.cont, real budget incl restart/warm-up, SettingsView:257 stale subtitle. Heartbeat trig_01Nm4wBDE2sAksRujYmEpNag
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ ATV2f: VideoPicture.AUTO prefers own GL renderer (useOwn), persistent give-up pr
 
 ## Last ten checkpoints
 ```
+  033f1887 ckpt 6741: ATV2a verified the 3 reports: research/AUTOTUNE_V2_VERIFICATION.md (build li
   393b5b2d ckpt 6736: ATV2 written down (owner: Auto-tune v2 + AI report + SurfaceView with GL vid
   b0ce409a ckpt 6734: BRV2 alpha154 gates green, dispatched run 48911448623
   33485684 ckpt 6733: gated kestrel-g-v0.3.0-alpha154 (gecko code 255) and pushed it: handoff self
@@ -25,7 +26,6 @@ ATV2f: VideoPicture.AUTO prefers own GL renderer (useOwn), persistent give-up pr
   2aefce4f ckpt 6717: HWA1c+HWA1d alpha153 gates green (test_handoff 118/118 after --days fix of 3
   9d685051 ckpt 6714: gated kestrel-g-v0.3.0-alpha153 (gecko code 254) and pushed it: handoff self
   002bcbb3 ckpt 6707: HWA1d: two core test fixes (Catalog.isAllowed exact exception for gfx.webren
-  a5df8fd7 ckpt 6674: AUD9 done: kestrel-g-v0.3.0-alpha152 and kestrel-courier-v0.1.0-alpha5 relea
 ```
 
 (4 automatic checkpoint(s) since the last deliberate one — the
