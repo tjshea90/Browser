@@ -98,12 +98,17 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private fun focusedPreview(): String = try {
         val history = OptimizerStore.history(ctx)
         val left = OptReport.focusedSkip(history)
-        val plan = OptReport.focusedPlan(OptReport.settledIds(history, Flavor.engineVersion, Catalog.VERSION) + Catalog.RETIRED + left, prefs.drawTrial > 0)
-        if (plan.isEmpty()) "Focused: every setting has been measured on this tablet at least once. Standard or Overnight tests the closest ones again."
+        val skip = OptReport.settledIds(history, Flavor.engineVersion, Catalog.VERSION) + Catalog.RETIRED + left
+        val chip = prefs.drawTrial > 0
+        val plan = OptReport.focusedPlan(skip, chip, OptReport.partialIds(history))
+        // ATV5b: while the processor draws, the graphics-chip arms cannot run: the screen says how many wait and where the switch is
+        val waiting = if (chip) 0 else OptReport.waitingForChip(skip).size
+        val chipNote = if (waiting > 0) " $waiting more can only be tested while the graphics chip draws (Settings > Network lab > How pages are drawn); Kestrel draws with the processor now." else ""
+        if (plan.isEmpty()) "Focused: every setting that can run now has been measured well on this tablet. Standard or Overnight tests the closest ones again.$chipNote"
         else {
             val first = plan.take(RunMode.FOCUSED.maxArms)
-            "A Focused run tests settings never measured on this tablet, the most promising first: " + first.joinToString("; ") { it.title } + "." +
-                (if (plan.size > first.size) " ${plan.size - first.size} more wait for the next Focused runs." else "") + " Left out because they were measured before: ${left.size}."
+            "A Focused run tests settings not measured well on this tablet yet, the most promising first: " + first.joinToString("; ") { it.title } + "." +
+                (if (plan.size > first.size) " ${plan.size - first.size} more wait for the next Focused runs." else "") + " Left out because they were measured well before: ${left.size}." + chipNote
         }
     } catch (e: Exception) { "" }
 
@@ -118,9 +123,10 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val settled = (if (retestAll) emptySet() else OptReport.settledIds(history, Flavor.engineVersion, Catalog.VERSION)) + Catalog.RETIRED
         // ATV4b: a Focused run leaves out everything already measured on this tablet (the owner's earlier runs and this tablet's own history), whatever "test everything again" says
         val skip = if (mode == RunMode.FOCUSED) settled + OptReport.focusedSkip(history) else settled
+        val later = if (mode == RunMode.FOCUSED) OptReport.partialIds(history) else emptySet()   // ATV5d: never measured first, then the partly measured
         if (mode == RunMode.FOCUSED && OptReport.focusedPlan(skip, prefs.drawTrial > 0).isEmpty()) { ui.say("Every setting has been measured on this tablet at least once. Choose Standard or Overnight to test the closest ones again."); return }
         val runId = (if (quick) "q-" else "") + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-        state = machine.start(runId, System.currentTimeMillis(), mode, priority, base, skip, Flavor.engineVersion, appVersion(), if (quick) setOf("scroll0", "gcpar") else emptySet())
+        state = machine.start(runId, System.currentTimeMillis(), mode, priority, base, skip, Flavor.engineVersion, appVersion(), if (quick) setOf("scroll0", "gcpar") else emptySet(), later = later)
         persist(); Health.log("opt", "start", "run=$runId mode=$mode priority=$priority skip=${skip.size}")
         // a CLEAN process for the run: the browser's own tabs and pages must not share the tablet's 2 GB with the benchmarks, so the first step is a planned restart into this screen alone
         state = state!!.copy(bootMark = System.currentTimeMillis(), bootStarts = 0, running = null, bootConfig = base)
