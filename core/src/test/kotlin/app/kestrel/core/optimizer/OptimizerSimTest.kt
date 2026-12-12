@@ -111,6 +111,8 @@ class Sim(val world: World, mode: RunMode = RunMode.STANDARD, priority: Priority
 }
 
 class OptimizerSimTest {
+    /** ATV5d: 50 tablet minutes at 1.24 min a start (first Focused run) in the Sim's 1.67 min a start. */
+    private val TABLET_MIN = 67
     private fun d(s: RunState, id: String) = s.decisions[id]
     private val eight = setOf("clips_free", "gcpar", "stylo2", "dither", "hw1", "wrpaths", "bytecode", "nursery")
 
@@ -370,13 +372,14 @@ class OptimizerSimTest {
     /** ATV4b: the tablet remembers what a run MEASURED (pairs and the arm's own changes), never a mere skip, and a Focused run then moves on to the next arms. */
     @Test fun atv4bWhatARunMeasuredIsRememberedAndTheNextFocusedRunMovesOn() {
         val hw = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
-        val first = Sim(World(noise = 0.006), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(emptyList())).run()   // a quiet tablet: the arms settle as "cannot reach 2 %"
+        // a quiet tablet (the arms settle as "cannot reach 2 %"); TABLET_MIN: the Sim's start takes 1.67 min, the tablet's 1.24 (first Focused run: 26 min, 21 starts), so 67 Sim minutes stand for its 50
+        val first = Sim(World(noise = 0.006), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(emptyList()), budgetMin = TABLET_MIN).run()
         val lines = OptReport.settledLines(first)
         assertTrue("no line for an arm that was only skipped: $lines", lines.none { l -> val f = l.split('|'); f[1] == "INCONCLUSIVE" && f[4] == "0" })
         val measured = OptReport.measuredIds(lines)
         assertTrue("every line carries pairs, the arm's hash and its upper bound: $lines", lines.all { it.split('|').size == 7 })
         assertTrue("adequately measured arms are remembered: $measured / ${first.armsTested}", measured.isNotEmpty() && measured.all { it in first.armsTested })
-        val second = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(lines), runId = "t2").run()
+        val second = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(lines), runId = "t2", budgetMin = TABLET_MIN).run()
         assertTrue("the second Focused run tests other arms: ${second.armsTested} after $measured", second.armsTested.none { it in measured })
         // an old four-field line still settles (ACCEPT/REJECT) but is not "measured"; a line whose arm changed since is not "measured" either
         val e = Catalog.byId("jit3")!!
@@ -405,9 +408,8 @@ class OptimizerSimTest {
         val st = RunMachine().start("f", Sim.T0, RunMode.FOCUSED, Priority.BALANCED, proc, skip, "162.0", "x", later = later)
         assertEquals(plan, st.arms.filter { Catalog.byId(it)?.hardwareOnly != true })
         assertEquals("five graphics-chip arms wait while the processor draws", setOf("wr_optshaders", "shaders_disk", "wr_batched", "wr_pbo", "wr_scissor"), OptReport.waitingForChip(skip).map { it.id }.toSet())
-        val sim = Sim(World(effects = mapOf("memcache32" to 0.01)), mode = RunMode.FOCUSED, base = proc, skip = skip)
-        val end = sim.run()
+        val end = Sim(World(effects = mapOf("memcache32" to 0.01)), mode = RunMode.FOCUSED, base = proc, skip = skip, budgetMin = TABLET_MIN).run()
         assertTrue("more than the old 4 rounds when the time allows: round ${end.round}", end.round > 4 || end.armsTested.all { end.stops.containsKey(it) })
-        assertTrue("within the 50 minutes: ${end.doneMin}", end.doneMin <= RunMode.FOCUSED.budgetMin * 1.15)
+        assertTrue("within the budget: ${end.doneMin}", end.doneMin <= TABLET_MIN * 1.15)
     }
 }
