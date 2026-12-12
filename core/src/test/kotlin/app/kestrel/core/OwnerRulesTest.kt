@@ -1094,7 +1094,7 @@ class OwnerRulesTest {
     /** ATV2g (owner 2026-12-12: "a very comprehensive file for ai agents"): the AI report is written for every run, scrubbed, saved to Downloads (never while a private tab is open) and sent only to the private repository. */
     @Test fun atv2gTheAiReportIsWrittenScrubbedAndKeptPrivate() {
         val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
-        assertTrue("every finished run writes the brief next to the JSON", runner.contains("app.kestrel.core.optimizer.AiBrief.markdown(st, device)") && runner.contains("OptimizerStore.archive(ctx, st, json, brief)"))
+        assertTrue("every finished run writes the brief next to the JSON", runner.contains("app.kestrel.core.optimizer.AiBrief.markdown(st, device, sections)") && runner.contains("OptimizerStore.archive(ctx, st, json, brief)"))
         assertTrue("Downloads only without a private tab", runner.contains("if (!PrivateGuard.active()) Io.exec { val msg = AiExport.save(ctx, st.runId, json, brief)"))
         assertTrue("uploads go through LiveDiag.sendFile (private repo, owner's switch and token)", runner.contains("LiveDiag.sendFile(\"optimizer/v2/\$day/\$time-\$run.json\", json)") && runner.contains("LiveDiag.sendFile(\"optimizer/v2/\$day/\$time-\$run.md\", brief)"))
         val report = source("core/src/main/kotlin/app/kestrel/core/optimizer/Report.kt")
@@ -1102,6 +1102,19 @@ class OwnerRulesTest {
         assertTrue("the brief scrubs its cells", source("core/src/main/kotlin/app/kestrel/core/optimizer/AiBrief.kt").contains("private fun cell(s: String) = Scrub.text(s)"))
         assertTrue("the export uses MediaStore Downloads (no storage permission)", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/AiExport.kt").contains("MediaStore.Downloads.EXTERNAL_CONTENT_URI"))
         assertTrue("a checker for the pair exists", source("tools/autotune_brief.py").contains("def check(j, md)"))
+    }
+
+    /** ATV2e (owner 2026-12-12: "Textureview looks better on this tablet, but it is probably better to use surfaceview but force opengl rendering"): every finished run measures the picture paths with the REAL player parts, and never retries what stopped the app. */
+    @Test fun atv2eTheVideoLabMeasuresEveryPicturePathWithTheRealPlayer() {
+        val lab = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/VideoLab.kt")
+        assertTrue("the same picture surface and player factory as the real players", lab.contains("PictureSurface(box, false, { c.mode }") && lab.contains("PlayerFactory.create(act.applicationContext, server.file(\"lab\${c.clip}.mp4\")"))
+        assertTrue("TextureView, SurfaceView and the own GL renderer, at 30 and 60 fps", lab.contains("VideoPicture.SHARP") && lab.contains("VideoPicture.SMOOTH") && lab.contains("VideoPicture.OWN") && lab.contains("listOf(30, 60)"))
+        assertTrue("the own renderer is skipped once it gave up, and a crash in the lab makes it give up like in the real players", lab.contains("!prefs.vidOwnGaveUp") && lab.contains("{ prefs.vidOwnGaveUp = true;"))
+        assertTrue("dropped pictures from the decoder counters, late window frames from FrameMetrics", lab.contains("dc.droppedBufferCount - r0[1]") && lab.contains("FrameMetrics.TOTAL_DURATION"))
+        val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
+        assertTrue("only a DONE run, once per run, skipped after an app stop in the middle", runner.contains("if (status == Status.DONE && labRows == null && lab == null)") && runner.contains("lp.getString(\"started\", \"\") == st.runId && lp.getString(\"ended\", \"\") != st.runId"))
+        assertTrue("the rows go into both the brief and the JSON", runner.contains("sections[\"Video lab\"] = VideoLabReport.markdown(") && runner.contains("mapOf(\"videoLab\" to VideoLabReport.json(labRows))"))
+        for (c in listOf("lab30.mp4", "lab60.mp4")) assertTrue("bundled clip $c", java.io.File(root(), "geckoapp/src/main/assets/bench/$c").length() in 100_000L..2_000_000L)
     }
 
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
