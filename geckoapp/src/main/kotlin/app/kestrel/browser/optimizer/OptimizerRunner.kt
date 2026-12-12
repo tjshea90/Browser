@@ -393,7 +393,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 when {
                     r == null -> { if (optional) { metrics[Metrics.GL] = 0.0; notes.append("webgl hung; "); glPrefs.edit().putString("gl_hung_run", runId).apply() } else { ok = false; notes.append("$p timed out; ") }; wedged = true; Health.log("opt", "wedged", "$p never answered: the engine restarts before the next sample") }
                     r.err.isNotEmpty() -> { if (optional) { metrics[Metrics.GL] = 0.0; notes.append("webgl: ${r.err.take(40)}; ") } else { ok = false; notes.append("$p: ${r.err}; ") } }
-                    else -> { metrics.putAll(r.m); if (r.note.isNotEmpty()) notes.append(r.note).append("; ") }
+                    else -> { metrics.putAll(r.m); if (r.note.isNotEmpty()) notes.append(r.note).append("; "); if (!startSettled) { startSettled = true; app.kestrel.browser.GeckoPrefs.startSettled(prefs, "the Auto-tune screen drew a test page") } }   // DSW1c
                 }
                 if (!ok) break
             }
@@ -544,6 +544,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         return true
     }
     private var labSkipped = ""
+    /** DSW1c: this process has taken its start marks away (once is enough). */
+    @Volatile private var startSettled = false
 
     private fun finish(status: Status, labRows: List<VideoLabRow>? = null, labNote: String = "") {
         val st = state ?: return

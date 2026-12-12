@@ -185,6 +185,16 @@ object GeckoPrefs {
         }
     }
 
+    /**
+     * DSW1c: the engine drew a whole test page on the Auto-tune screen, so this start settled, exactly like 15 s of drawing in the browser (BrowserActivity.drawTrialSteadyNow). Before, only the browser screen
+     * took the start marks away: a process that showed only the Auto-tune screen (its restarts, the video test, the report) and then ended kept them, and two of those in a row looked like a graphics driver
+     * that stops the app from opening.
+     */
+    internal fun startSettled(p: app.kestrel.browser.data.Prefs, why: String) {
+        if (p.drawTrialStart != 0L) { p.drawTrialStart = 0L; p.drawTrialFails = 0L; app.kestrel.browser.diag.Health.log("engine", "draw-trial", "steady: $why") }
+        if (p.a11yStart != 0L) { p.a11yStart = 0L; p.a11yFails = 0L; app.kestrel.browser.diag.Health.log("engine", "a11y", "steady: $why") }
+    }
+
     /** An Auto-tune run that has not finished owns the drawing configuration of its steps. */
     internal fun autoTuneActive(ctx: Context): Boolean =
         try { app.kestrel.browser.optimizer.OptimizerStore.load(ctx)?.let { it.status != app.kestrel.core.optimizer.Status.DONE } == true } catch (e: Exception) { false }
