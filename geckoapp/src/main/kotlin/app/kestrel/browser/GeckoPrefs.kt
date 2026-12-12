@@ -113,8 +113,10 @@ object GeckoPrefs {
             val want = app.kestrel.core.a11y.PageA11y.forceOff(p.a11yMode, q.screenReader)      // AX1c: Automatic does not ask which services are on (GeckoView follows Android's accessibility state live)
             val plan = app.kestrel.core.a11y.PageA11y.atStart(want, markLeft = p.a11yStart != 0L, fails = p.a11yFails.toInt())
             if (plan.gaveUp) {
+                p.a11yBefore = p.a11yMode      // DSW1a: the browser's message can put this choice back
                 p.a11yMode = app.kestrel.core.a11y.PageA11y.ON; p.a11yWhy = app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE
-                app.kestrel.browser.diag.Health.log("engine", "a11y", "gave up: " + app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE)
+                app.kestrel.browser.diag.Health.log("engine", "a11y", "gave up: " + app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE + " (was " + app.kestrel.core.a11y.PageA11y.modeName(p.a11yBefore) + ")")
+                app.kestrel.browser.diag.LiveDiag.saveSoon()   // DSW1b
             }
             p.a11yFails = plan.fails.toLong()
             p.a11yStart = if (plan.forceOff) System.currentTimeMillis() else 0L
@@ -198,7 +200,8 @@ object GeckoPrefs {
             p.labSoft = app.kestrel.core.gfx.DrawGuard.TRIAL_FALLBACK_SOFT
             p.drawNote = "the graphics chip stopped drawing steadily ($why); Kestrel draws with the processor until you choose the graphics chip again in Settings"
         }
-        app.kestrel.browser.diag.Health.log("engine", "draw-trial", "reverted: $why")
+        app.kestrel.browser.diag.Health.log("engine", "draw-trial", "reverted: $why" + (if (autoTuneActive(ctx)) " (an Auto-tune run is active: only the trial number went back)" else " (now the processor draws)"))
+        app.kestrel.browser.diag.LiveDiag.saveSoon()   // DSW1b: the line that explains a self-switch is never left to the next 25-line flush
     }
 
     /**

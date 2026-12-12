@@ -3098,6 +3098,7 @@ open class BrowserActivity : Activity(), DockListener {
             prefs.labSoft = true; prefs.drawTrial = 0; prefs.drawTrialStart = 0L; prefs.drawTrialWhy = ""; prefs.paintReports = ""
             prefs.drawNote = "you reported parts of pages missing twice in 3 days while the graphics chip drew, so Kestrel draws with the processor from the next start"
             Health.log("paint", "fallback", "to the processor after " + app.kestrel.core.gfx.PaintReports.LIMIT + " reports in 3 days; was " + mode.label.replace(' ', '-'))
+            app.kestrel.browser.diag.LiveDiag.saveSoon()   // DSW1b
         } else refreshScreen("paint-report")
         Toast.makeText(this, app.kestrel.core.gfx.PaintReports.answer(mode, list, now), Toast.LENGTH_LONG).show()
     }
