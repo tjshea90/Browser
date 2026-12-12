@@ -45,3 +45,9 @@ Tests added: background.test.js (R3-12, A1, A2), player.test.js (R3-02), youtube
 
 ## Not run on the tablet
 Nothing here was run on the tablet or the phone. Device checks for Tj: install alpha152 in-app (dm=attached, compiled=yes in the first diagnostics); full-screen video controls and hidden player chrome on a site with its own controls; Courier "New code" while a download runs; the address-bar pill glow after a rotation.
+
+## Release (2026-12-12)
+
+- Courier alpha5 (code 5): built green on the first run, released as kestrel-courier-v0.1.0-alpha5.
+- Kestrel G alpha152 (code 253): the first run failed to compile BrowserActivity.kt (the C4 helper's parameter was named `app`, which hid the `app.kestrel` package name; geckoapp cannot be compiled here). Renamed to `ctx` in e218e133, rebuilt green, released as kestrel-g-v0.3.0-alpha152 (APK, .sha256 and .dm attached). The failed run made no tag.
+- Not run on the tablet or the phone.
