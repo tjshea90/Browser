@@ -312,5 +312,16 @@ class OptimizerSimTest {
         val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
         for (k in listOf("\"version\":2", "\"starts\":[", "\"events\":[", "\"nullPairs\":[", "\"engineValues\":{", "\"lo\":")) assertTrue(k, json.contains(k))
         java.io.File("build/autotune-sample-v2.json").writeText(json)          // tools/optimizer_digest.py and tools/autotune_brief.py are tried on this file (never committed: build/)
+        val brief = AiBrief.markdown(end, mapOf("model" to "x"), mapOf("Video lab" to "| mode | fps |\n| own | 59 |"))
+        java.io.File("build/autotune-sample-v2.md").writeText(brief)
+        for (k in listOf("## 1. Result", "## 2. Every tested setting", "## 3. The tablet during the run", "## 4. How the numbers were made", "## 7. Ready prompt", "## Video lab", "`ctx_", "`scroll0`", "`confirm`")) assertTrue(k, brief.contains(k))
+        for (id in end.decisions.keys.filter { Catalog.byId(it) != null }) assertTrue("$id is in the brief", brief.contains("`$id`"))
+    }
+
+    /** ATV2g: the files go to an AI agent and the private repository: no address, mail address or the benchmark server's key survives in free text; preference names do. */
+    @Test fun theReportScrubsAddressesAndTokensButKeepsPreferenceNames() {
+        val t = Scrub.text("js timed out at http://127.0.0.1:40931/0a1b2c3d4e5f6a7b8c/js.html?n=3 for someone@example.com; token 0a1b2c3d4e5f6a7b8c; javascript.options.mem.gc_high_frequency_small_heap_growth=120")
+        assertFalse(t, t.contains("127.0.0.1") || t.contains("0a1b2c3d4e5f6a7b8c") || t.contains("example.com"))
+        assertTrue(t, t.contains("javascript.options.mem.gc_high_frequency_small_heap_growth=120") && t.contains("[address]") && t.contains("[mail]") && t.contains("[token]"))
     }
 }
