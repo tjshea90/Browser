@@ -311,5 +311,6 @@ class OptimizerSimTest {
         assertTrue(words, words.contains("fresh starts") && words.contains("95 % range") && words.contains("wobble"))
         val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
         for (k in listOf("\"version\":2", "\"starts\":[", "\"events\":[", "\"nullPairs\":[", "\"engineValues\":{", "\"lo\":")) assertTrue(k, json.contains(k))
+        java.io.File("build/autotune-sample-v2.json").writeText(json)          // tools/optimizer_digest.py and tools/autotune_brief.py are tried on this file (never committed: build/)
     }
 }
