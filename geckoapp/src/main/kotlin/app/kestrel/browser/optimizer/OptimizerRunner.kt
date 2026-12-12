@@ -25,6 +25,7 @@ import app.kestrel.core.optimizer.Metrics
 import app.kestrel.core.optimizer.OptReport
 import app.kestrel.core.optimizer.Priority
 import app.kestrel.core.optimizer.RunMachine
+import app.kestrel.core.optimizer.RunMode
 import app.kestrel.core.optimizer.RunState
 import app.kestrel.core.optimizer.Sample
 import app.kestrel.core.optimizer.Status
@@ -65,6 +66,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private var currentPage = ""
     private var scrollPulses = 0
     private var startMs = -1.0
+    /** measured passes in THIS process (ATV2c B4: start_ms belongs to the first one only; with one pass per start it is always 0, the field proves it) */
+    private var passesThisProcess = 0
     private var firstPaintAt = 0L
     @Volatile private var pageDied = false
     private var engineUp = false
@@ -87,14 +90,15 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         }
     }
 
-    /** [quick] = the emulator lab's short run (debuggable builds only): three experiments, fast pages. */
-    fun startRun(priority: Priority, retestAll: Boolean, quick: Boolean = false) {
+    /** [quick] = the emulator lab's short run (debuggable builds only): two experiments, fast pages. */
+    fun startRun(mode: RunMode, priority: Priority, retestAll: Boolean, quick: Boolean = false) {
         if (PrivateGuard.active()) { ui.say("Close your private tabs first: Auto-tune never runs while one is open."); return }
+        if (mode == RunMode.OVERNIGHT && !charging()) { ui.say("Plug the tablet in first: an Overnight run only runs on the charger."); return }
         val base = OptimizerApply.snapshot(prefs)
         val skip = (if (retestAll) emptySet() else OptReport.settledIds(OptimizerStore.history(ctx), Flavor.engineVersion, Catalog.VERSION)) + Catalog.RETIRED
         val runId = (if (quick) "q-" else "") + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
-        state = machine.start(runId, System.currentTimeMillis(), priority, 75, base, skip, Flavor.engineVersion, appVersion(), if (quick) setOf("scroll0", "gcpar") else emptySet())
-        persist(); Health.log("opt", "start", "run=$runId priority=$priority skip=${skip.size}")
+        state = machine.start(runId, System.currentTimeMillis(), mode, priority, base, skip, Flavor.engineVersion, appVersion(), if (quick) setOf("scroll0", "gcpar") else emptySet())
+        persist(); Health.log("opt", "start", "run=$runId mode=$mode priority=$priority skip=${skip.size}")
         // a CLEAN process for the run: the browser's own tabs and pages must not share the tablet's 2 GB with the benchmarks, so the first step is a planned restart into this screen alone
         state = state!!.copy(bootMark = System.currentTimeMillis(), bootStarts = 0, running = null, bootConfig = base)
         persist()
@@ -102,21 +106,27 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         restartQuietly(Intent(ctx, OptimizerActivity::class.java).putExtra("resume", true))
     }
 
-    fun cont() { val st = state ?: return; state = machine.onResume(st); persist(); engineReady() }
+    /** Continue a paused run. ATV2b (Muse): the private-tab rule is checked again here, not only at the start (a private tab opened while the run was paused). */
+    fun cont() {
+        val st = state ?: return
+        if (PrivateGuard.active()) { ui.say("Close your private tabs first: Auto-tune never runs while one is open."); return }
+        if (st.mode == RunMode.OVERNIGHT && !charging()) { ui.say("Plug the tablet in first: an Overnight run only runs on the charger."); return }
+        state = machine.onResume(st, System.currentTimeMillis()); persist(); engineReady()
+    }
 
     /** The person left the app or pressed pause: nothing is lost, the run waits. */
     fun pause(reason: String) {
         val st = state ?: return
         if (restarting || st.status != Status.RUNNING) return
         generation++
-        state = machine.onPause(st, reason); persist(); Health.log("opt", "pause", reason)
+        state = machine.onPause(st, reason, System.currentTimeMillis()); persist(); Health.log("opt", "pause", reason)
         ui.paused(reason)
     }
 
     fun stop() {
         val st = state ?: return
         generation++
-        state = machine.onAbort(st, "you stopped it"); persist(); finish(Status.ABORTED)
+        state = machine.onAbort(st, "you stopped it", System.currentTimeMillis()); persist(); finish(Status.ABORTED)
     }
 
     fun undo() {
@@ -191,17 +201,18 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         if (st.status != Status.RUNNING) return
         ProcessRestart.clearFallback(ctx)
         val actual = OptimizerApply.snapshot(prefs)
-        val flipNames = Catalog.all.flatMap { it.changes }.filterIsInstance<app.kestrel.core.optimizer.Change.Flip>().map { it.name }.filter { it !in actual.engine }
+        // B2 (Muse): what the RUNNING engine has for every name the catalog can change (the machine skips an arm that would change nothing, and a flip needs the engine's own value); the first reading of a run is taken with the owner's own settings
+        val catalogNames = Catalog.engineNames()
         val verify = verifyList(actual)
-        val names = (flipNames + verify.keys).distinct()
+        val names = (catalogNames + verify.keys).distinct()
         Io.main.post {
             try {
                 GeckoPreferenceController.getGeckoPrefs(names).accept({ list ->
                     val got = HashMap<String, String>(); list?.forEach { got[it.pref] = it.value?.toString() ?: "" }
-                    val defaults = flipNames.mapNotNull { n -> got[n]?.takeIf { it == "true" || it == "false" }?.let { n to it } }.toMap()
-                    var s = machine.onEngineUp(state ?: st, actual, defaults)
+                    val values = catalogNames.filter { it !in actual.engine }.mapNotNull { n -> got[n]?.takeIf { it.isNotEmpty() }?.let { n to it } }.toMap()
+                    var s = machine.onEngineUp(state ?: st, actual, values)
                     val bad = verify.entries.firstOrNull { got[it.key] != null && got[it.key] != it.value }
-                    if (bad != null) s = machine.onMismatch(s, "the setting did not reach the engine (${bad.key} is ${got[bad.key]}, wanted ${bad.value})")
+                    if (bad != null) s = machine.onMismatch(s, "the setting did not reach the engine (${bad.key} is ${got[bad.key]}, wanted ${bad.value})", System.currentTimeMillis())
                     state = s; persist(); engineUp = true; warmUpThenLoop()
                 }, { e -> Health.log("opt", "read-prefs-failed", e.toString().take(100)); state = machine.onEngineUp(state ?: st, actual, emptyMap()); persist(); engineUp = true; warmUpThenLoop() })
             } catch (e: Exception) { Health.log("opt", "read-prefs-failed", e.toString().take(100)); state = machine.onEngineUp(state ?: st, actual, emptyMap()); persist(); engineUp = true; warmUpThenLoop() }
@@ -248,7 +259,6 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         state = st1; persist(); showStatus(st1, action)
         when (action) {
             is Action.Restart -> { Health.log("opt", "restart", action.why.take(140)); OptimizerApply.write(prefs, action.config); persist(); restartQuietly(Intent(ctx, OptimizerActivity::class.java).putExtra("resume", true)) }
-            is Action.ApplySettings -> { OptimizerApply.write(prefs, action.config); applyLive(); loop() }
             is Action.Measure -> measure()
             is Action.Ask -> ask(action)
             is Action.Pause -> ui.paused(action.reason)
@@ -259,16 +269,16 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private fun applyLive() { try { GeckoEngine.applyScrollFeel(prefs.scrollFeel) } catch (e: Exception) { /* the next page start picks it up */ } }
 
     private fun showStatus(st: RunState, a: Action) {
-        val step = st.steps.getOrNull(st.cursor)
         val what = when (a) {
-            is Action.Restart -> "Restarting the engine for the next test"
+            is Action.Restart -> "Restarting the engine for the next start"
             is Action.Measure -> "Measuring"
             is Action.Ask -> "Asking you"
             else -> "Working"
         }
-        val name = step?.let { s -> s.experimentId?.let { Catalog.byId(it)?.title } ?: if (s.kind.name == "BASELINE") "baseline (your settings as they are)" else "all kept changes together" } ?: "finishing"
+        val phase = when (st.phase.name) { "SCREEN" -> if (st.mode == RunMode.SNAPSHOT) "Snapshot" else "Round ${st.round} of ${st.mode.maxRounds}"; "CONFIRM", "CONFIRM_SINGLE" -> "Fresh check"; else -> "Finishing" }
         val left = st.remainingEstMin.toInt()
-        ui.status("Test ${minOf(st.cursor + 1, st.steps.size)} of ${st.steps.size}: $name", "$what. About $left min left. Leave the tablet plugged in and the screen on; Kestrel needs to stay in front.", st.cursor.toDouble(), st.steps.size.toDouble())
+        val plug = if (st.mode == RunMode.OVERNIGHT) "Leave the tablet on the charger with the screen on; Kestrel needs to stay in front." else "Leave the tablet plugged in and the screen on; Kestrel needs to stay in front."
+        ui.status("$phase, start ${st.cursor + 1}: ${machine.publicLabel(st, st.cursor)}", "$what. About $left min left. $plug", st.startsDone.toDouble(), (st.startsDone + left / st.minPerStart.coerceAtLeast(0.5)).coerceAtLeast(1.0))
     }
 
     /** Battery, heat and Battery Saver: a reason to wait is a pause, never a stop. */
@@ -278,6 +288,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
             val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
             val charging = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 } ?: false
             if (!charging && pct < 20) return "the battery is at $pct % and not charging: plug the tablet in and continue"
+            if (!charging && state?.mode == RunMode.OVERNIGHT) return "an Overnight run only runs on the charger: plug the tablet in and continue"
             val pm = ctx.getSystemService(PowerManager::class.java)
             if (pm != null && pm.isPowerSaveMode) return "Battery Saver is on and slows the tablet: turn it off and continue"
             if (Build.VERSION.SDK_INT >= 29 && pm != null && pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) return "the tablet is hot: let it cool and continue"
@@ -290,7 +301,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     private fun ask(a: Action.Ask) {
         currentPage = "text"; seq++
         session?.loadUri(server.url("text", seq))
-        Io.main.postDelayed({ ui.ask(a.text, "Everything looks right", "Something is wrong") { ok -> val st = state ?: return@ask; state = machine.onAnswer(st, a.experimentId, ok); persist(); Health.log("opt", "answer", "${a.experimentId}=$ok"); loop() } }, 2500)
+        Io.main.postDelayed({ ui.ask(a.text, "Everything looks right", "Something is wrong") { ok -> val st = state ?: return@ask; state = machine.onAnswer(st, a.key, ok, System.currentTimeMillis()); persist(); Health.log("opt", "answer", "${a.key}=$ok"); loop() } }, 2500)
     }
 
     // ---------------------------------------------------------------------------------------------------- the benchmark suite
@@ -338,12 +349,21 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 if (!ok) break
             }
             val cpuMs = ((cpuTicks() - cpu0) * 1000.0 / ticksPerSecond())
-            if (ok) { metrics[Metrics.CPU] = cpuMs; if (startMs > 0) metrics[Metrics.START] = startMs; metrics[Metrics.MEM] = pssMb(); metrics["suite_s"] = (SystemClock.elapsedRealtime() - t0) / 1000.0 }
+            if (ok) {
+                metrics[Metrics.CPU] = cpuMs
+                // B4 (Muse): the start time belongs to the start, so only the first pass of a process carries it (v2 measures one pass per start; the index proves it)
+                if (startMs > 0 && passesThisProcess == 0) metrics[Metrics.START] = startMs
+                val kinds = pssByKind(); metrics[Metrics.MEM] = kinds.values.sum(); for ((k, v) in kinds) metrics["ctx_pss_$k"] = v
+                metrics["suite_s"] = (SystemClock.elapsedRealtime() - t0) / 1000.0
+            }
+            metrics["ctx_start_idx"] = passesThisProcess.toDouble()
+            metrics.putAll(context())
             val sample = Sample(metrics, ok, notes.toString().trim().take(200)); val wedgedNow = wedged
             Io.main.post {
                 if (gen != generation) return@post
                 val st = state ?: return@post
-                state = machine.onSample(st, sample).let { if (wedgedNow) it.copy(running = null) else it }; persist()
+                passesThisProcess++
+                state = machine.onSample(st, sample, System.currentTimeMillis()).let { if (wedgedNow) it.copy(running = null) else it }; persist()
                 Health.log("opt", "sample", "ok=$ok step=${st.cursor} ${metrics.entries.take(6).joinToString(" ") { it.key + "=" + String.format(Locale.US, "%.1f", it.value) }} ${sample.note}")
                 loop()
             }
@@ -377,9 +397,55 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         } catch (e: Exception) { /* a process that just ended */ }
         return sum
     }
-    private fun pssMb(): Double {
-        val am = ctx.getSystemService(ActivityManager::class.java) ?: return 0.0
-        return try { am.getProcessMemoryInfo(appPids().toIntArray()).sumOf { it.totalPss } / 1024.0 } catch (e: Exception) { 0.0 }
+    /** PSS in MB by process kind (parent, tab = the page processes, gpu, other): B5, the page process is invisible to everything else on Android 10. */
+    private fun pssByKind(): Map<String, Double> {
+        val am = ctx.getSystemService(ActivityManager::class.java) ?: return emptyMap()
+        val pkg = ctx.packageName
+        val procs = am.runningAppProcesses.orEmpty().filter { (it.processName == pkg || it.processName.startsWith("$pkg:")) && !it.processName.endsWith(":restart") }
+        return try {
+            val info = am.getProcessMemoryInfo(procs.map { it.pid }.toIntArray())
+            val out = LinkedHashMap<String, Double>()
+            for ((i, p) in procs.withIndex()) {
+                val k = app.kestrel.browser.diag.CpuMeter.short(p.processName).let { n -> when { n == "parent" -> "parent"; n.startsWith("tab") -> "tab"; n.startsWith("gpu") -> "gpu"; else -> "other" } }
+                out[k] = (out[k] ?: 0.0) + (info.getOrNull(i)?.totalPss ?: 0) / 1024.0
+            }
+            out
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    private fun charging(): Boolean = try { (ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0 } catch (e: Exception) { false }
+
+    private fun readKhz(path: String): Double? = try { File(path).readText().trim().toDoubleOrNull()?.let { it / 1000.0 } } catch (e: Exception) { null }
+
+    /**
+     * B5 (Muse, Gemini, P): the state of the tablet at the end of every pass, as `ctx_*` numbers next to the metrics (never scored): heat, battery, charger, Battery Saver, the four core clocks (MHz), free
+     * memory, the app heap, how long the run and this engine start have been going. The AI report reads them to tell a setting's effect from a hot or busy tablet. Device facts only, nothing about pages.
+     */
+    private fun context(): Map<String, Double> {
+        val m = LinkedHashMap<String, Double>()
+        try {
+            val pm = ctx.getSystemService(PowerManager::class.java)
+            if (Build.VERSION.SDK_INT >= 29 && pm != null) m["ctx_thermal"] = pm.currentThermalStatus.toDouble()
+            if (pm != null) m["ctx_power_save"] = if (pm.isPowerSaveMode) 1.0 else 0.0
+        } catch (e: Exception) { /* none */ }
+        try {
+            val b = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (b != null) {
+                val lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (lvl >= 0 && scale > 0) m["ctx_battery_pct"] = 100.0 * lvl / scale
+                b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }?.let { m["ctx_battery_c"] = it / 10.0 }
+                m["ctx_plugged"] = if (b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1.0 else 0.0
+            }
+        } catch (e: Exception) { /* none */ }
+        for (i in 0 until Runtime.getRuntime().availableProcessors().coerceAtMost(8)) readKhz("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq")?.let { m["ctx_cpu${i}_mhz"] = it }
+        try {
+            val am = ctx.getSystemService(ActivityManager::class.java); val mi = ActivityManager.MemoryInfo(); am?.getMemoryInfo(mi)
+            if (am != null) { m["ctx_avail_mb"] = mi.availMem / 1048576.0; m["ctx_low_memory"] = if (mi.lowMemory) 1.0 else 0.0 }
+        } catch (e: Exception) { /* none */ }
+        val rt = Runtime.getRuntime(); m["ctx_heap_mb"] = (rt.totalMemory() - rt.freeMemory()) / 1048576.0
+        state?.let { st -> m["ctx_run_s"] = (System.currentTimeMillis() - st.startedAt) / 1000.0 }
+        m["ctx_engine_s"] = (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()) / 1000.0
+        return m
     }
 
     // ---------------------------------------------------------------------------------------------------- the end
