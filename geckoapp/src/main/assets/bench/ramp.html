@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bench ramp</title><script src="common.js"></script>
+<style>
+body { margin: 0; overflow: hidden; }
+#box { position: relative; width: 100vw; height: 100vh; }
+.b { position: absolute; width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, #4a8, #48c 50%, #c84); background-size: 72px 72px; animation: kb 1.1s ease-in-out infinite alternate; }
+@keyframes kb { from { transform: translateX(0) rotate(0deg); background-position: 0 0; } to { transform: translateX(24px) rotate(90deg); background-position: 36px 36px; } }
+</style></head>
+<body><div id="box"></div>
+<script>
+// ATV2d (B10, research/AUTOTUNE_V2_VERIFICATION.md): capacity, not a 60 fps ceiling. Animated tiles are added in steps (each tile moves on the compositor AND repaints its gradient, so both the page
+// thread and the drawing path work); at every step the page's own frames are counted. ramp_cap = the most tiles that still ran at 50 fps or more with under 5 % late frames (0 = not even the first
+// step). Two settings that both reach 60 fps on a light page can differ here. Recorded, not scored yet.
+K.run('ramp', function () {
+  var steps = K.fast ? [8, 32, 128] : [8, 16, 32, 64, 128, 256, 512], box = document.getElementById('box'), have = 0, cap = 0, m = {}, i = 0;
+  var W = Math.max(200, window.innerWidth - 60), H = Math.max(200, window.innerHeight - 40);
+  function grow(to) {
+    var f = document.createDocumentFragment();
+    for (; have < to; have++) { var d = document.createElement('div'); d.className = 'b'; d.style.left = ((have * 53) % W) + 'px'; d.style.top = ((have * 37 + Math.floor(have / 9) * 11) % H) + 'px'; d.style.animationDelay = (-(have % 11) / 10) + 's'; f.appendChild(d); }
+    box.appendChild(f);
+  }
+  function step() {
+    if (i >= steps.length) return Promise.resolve();
+    var n = steps[i++];
+    grow(n);
+    document.title = 'bench-at ' + n;
+    return K.sleep(250).then(function () { return K.cadence(K.fast ? 500 : 1000); }).then(function (c) {
+      m['ramp_fps_' + n] = c.fps;
+      if (c.fps >= 50 && c.late < 5) cap = n;
+      m.ramp_last_fps = c.fps; m.ramp_last_n = n;
+      if (c.fps < 25) return;            // far past the edge: the next steps only cost time
+      return step();
+    });
+  }
+  return step().then(function () { m.ramp_cap = cap; box.innerHTML = ''; return m; });
+});
+</script></body></html>
