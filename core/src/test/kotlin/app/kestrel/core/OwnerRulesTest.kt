@@ -1117,6 +1117,15 @@ class OwnerRulesTest {
         for (c in listOf("lab30.mp4", "lab60.mp4")) assertTrue("bundled clip $c", listOf("geckoapp/src/main/assets/bench/$c", "../geckoapp/src/main/assets/bench/$c").map { File(it) }.firstOrNull { it.exists() }?.length() ?: 0L in 100_000L..2_000_000L)
     }
 
+    /** ATV2h: the app's own background work waits while Auto-tune measures (the daily jobs, the looks at launch, the diagnostics upload), and a run does not start over an update download. */
+    @Test fun atv2hBackgroundWorkWaitsWhileAutoTuneMeasures() {
+        assertTrue(source("app/src/main/kotlin/app/kestrel/browser/shield/UpdateJob.kt").contains("if (app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext))"))
+        assertTrue(source("app/src/main/kotlin/app/kestrel/browser/update/ReleaseCheckJob.kt").contains("if (AutoTuneQuiet.active(app))"))
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("diagnostics and the launch looks", act.contains("if (!app.kestrel.browser.diag.AutoTuneQuiet.active(applicationContext)) app.kestrel.browser.diag.LiveDiag.onFront(diagSnap)") && body(act, "private fun launchLooks()").contains("AutoTuneQuiet.active(applicationContext)"))
+        assertTrue("no start over an update download", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt").contains("UpdateManager.state.phase == UpdateManager.Phase.DOWNLOADING"))
+    }
+
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
     @Test fun gl2ThePlainGraphicsChipModeIsUnreachableAndTheReportButtonFallsBackToTheProcessor() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
