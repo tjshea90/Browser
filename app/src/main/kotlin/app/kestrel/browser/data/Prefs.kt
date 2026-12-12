@@ -135,7 +135,16 @@ class Prefs private constructor(ctx: Context) {
      * DSW1c: takes both start marks away and WAITS for the disk (commit, not apply): called right before the process ends on purpose (ProcessRestart, ProcessLife's own exit), where an apply that had not
      * reached the disk yet would leave the mark behind and the next start would count an ordinary end as a start that never settled (two of those switch the graphics chip off).
      */
-    fun endStartMarksNow() { try { sp.edit().putLong("draw_trial_start", 0L).putLong("a11y_start", 0L).commit() } catch (e: Exception) { /* the end matters more */ } }
+    fun endStartMarksNow(onlyThisProcess: Boolean = false) {
+        try {
+            // [onlyThisProcess]: a process that never started the engine (a daily job) must not wipe the mark an EARLIER start left: that mark is the evidence of a start that did not settle
+            val since = if (!onlyThisProcess) 0L else System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) - 2_000L
+            val e = sp.edit()
+            if (sp.getLong("draw_trial_start", 0L).let { it != 0L && it >= since }) e.putLong("draw_trial_start", 0L)
+            if (sp.getLong("a11y_start", 0L).let { it != 0L && it >= since }) e.putLong("a11y_start", 0L)
+            e.commit()
+        } catch (e: Exception) { /* the end matters more */ }
+    }
     /**
      * OPT1 (research/OPTIMIZER.md, Auto-tune): the engine preferences a run asked for, `name=value` per line (only names of core Catalog; written into the engine's start-up config by GeckoPrefs.labOverrides),
      * and typed access to the app settings the catalog can change, by key. Nothing outside the catalog's keys can be read or written through [optGet] / [optSet].

@@ -411,7 +411,15 @@ object LiveDiag {
         DiagScrub.line("$stamp run $why utc=${utc(System.currentTimeMillis())} build=$versionName code=$versionCode")?.let { journal.add("run $why", it) }
     }
 
-    private fun save() {
+    /**
+     * DSW1b: the journal is saved every [FLUSH_EVERY] lines, so a process that ends by a kill lost up to 24 of its last lines; on 2026-12-12 that hid which starts switched the graphics chip and the page
+     * accessibility off. [saveNow] runs right before a deliberate end (ProcessRestart, ProcessLife's own exit; synchronous: the process is about to go), [saveSoon] right after a line that explains a choice
+     * Kestrel changed by itself.
+     */
+    fun saveNow() { if (enabled) try { save() } catch (e: Throwable) { /* ending anyway */ } }
+    fun saveSoon() { if (enabled) Io.exec { save() } }
+
+    @Synchronized private fun save() {
         if (!enabled) return
         try {
             val f = file() ?: return

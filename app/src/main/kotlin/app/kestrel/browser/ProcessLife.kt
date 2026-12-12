@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import app.kestrel.browser.data.Prefs
 import app.kestrel.browser.diag.LastRun
+import app.kestrel.browser.diag.LiveDiag
 import app.kestrel.browser.download.DownloadController
 import app.kestrel.browser.shield.FilterUpdater
 import app.kestrel.browser.update.UpdateManager
@@ -48,6 +50,9 @@ object ProcessLife {
         }
         if (DownloadController.needsService()) return
         LastRun.markExit() // CR1: the next start must know this end was on purpose
+        // DSW1c: an exit on purpose with no screen left is an ordinary end, never a start that did not settle (the start marks of THIS process go; an older process's mark stays as the evidence it is)
+        app?.let { c -> try { Prefs.get(c).endStartMarksNow(onlyThisProcess = true) } catch (e: Exception) { /* ending anyway */ } }
+        LiveDiag.saveNow() // DSW1b: the last lines of this process (fewer than one flush) are kept
         endSiblings()
         Process.killProcess(Process.myPid())
     }
