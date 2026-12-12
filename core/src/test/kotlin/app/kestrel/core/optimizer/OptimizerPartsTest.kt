@@ -117,6 +117,16 @@ class OptimizerPartsTest {
         assertEquals("hardware first: the biggest expected gain", "hw1", steps.first { it.kind == StepKind.EXPERIMENT }.experimentId)
     }
 
+    /** BRV2 (research/BRAVE_SMOOTH.md section 7): the optimized shader variants (Mozilla's default) are tested alone, only while the chip draws, one engine start, with the glitch question. */
+    @Test fun brv2TheOptimizedDrawingProgramsAreTestedAlone() {
+        val e = Catalog.byId("wr_optshaders")!!
+        assertTrue(e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && e.id !in Catalog.RETIRED)
+        val c = e.changes.single() as Change.Pref
+        assertEquals("gfx.webrender.use-optimized-shaders", c.name); assertEquals("true", c.value)
+        assertTrue("the name is allowed", Catalog.isAllowed(c))
+        assertTrue("the plan still fits an evening", PlanBuilder.build(Catalog.all, Catalog.RETIRED).sumOf { it.estMin } in 40.0..120.0)
+    }
+
     /** HWA1d (research/HWA1_VERIFICATION_2026-12-11.md): the backwards-labelled compiler test is retired and replaced; the five graphics-chip tests run only while the chip draws, one engine start each, with the glitch question. */
     @Test fun hwa1dTheCompilerTestIsFixedAndTheGraphicsChipTestsAskAboutGlitches() {
         assertTrue("jitoff measured the opposite of its title", "jitoff" in Catalog.RETIRED)

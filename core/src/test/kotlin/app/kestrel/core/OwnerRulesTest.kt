@@ -669,8 +669,8 @@ class OwnerRulesTest {
         assertTrue("the baseline profile (from the lab's real ART profile) holds thousands of rules of this app, the engine's Java and the player", prof.lineSequence().count { it.isNotBlank() } > 8000 && prof.contains("Lapp/kestrel/browser/BrowserActivity;") && prof.contains("Lorg/mozilla/geckoview/GeckoSession;"))
         assertTrue("no comment lines in the rule file (profgen does not promise to accept them)", prof.lineSequence().none { it.startsWith("#") })
         val prefs = source("geckoapp/src/main/assets/gecko-prefs.txt")
-        assertTrue("config v11: the captcha telemetry actor, the login and the form-history machinery are off (nothing is stored; autofill is off in the GeckoView)",
-            prefs.contains("kestrel.config.version = 11") && prefs.contains("captchadetection.actor.enabled = false") && prefs.contains("signon.rememberSignons = false") && prefs.contains("browser.formfill.enable = false"))
+        assertTrue("config v11 (v12 since BRV2): the captcha telemetry actor, the login and the form-history machinery are off (nothing is stored; autofill is off in the GeckoView)",
+            prefs.contains("kestrel.config.version = 12") && prefs.contains("captchadetection.actor.enabled = false") && prefs.contains("signon.rememberSignons = false") && prefs.contains("browser.formfill.enable = false"))
         assertTrue("ST1 (owner 2026-12-02: Kestrel is over 1 GB): the HTTP disk cache follows the free space (the engine's smart size, capped at 512 MB on Android); a fixed capacity line pinned it at 500 MB on a tablet with 0.5-3 GB free",
             prefs.lineSequence().none { it.trim().startsWith("browser.cache.disk.capacity") || it.trim().startsWith("browser.cache.disk.smart_size.enabled") })
         val manifest = source("geckoapp/src/main/assets/kestrel-shields/manifest.json")
@@ -985,6 +985,20 @@ class OwnerRulesTest {
         assertTrue("the memory rule no longer lets a fixed Settings number override it", act.contains("LiveBudget.memoryLimit(avail, am?.isLowRamDevice != false, mi.lowMemory)"))
         assertTrue("the tab remembers what its last load cost", source("app/src/main/kotlin/app/kestrel/browser/web/Tab.kt").contains("var reloadMs = 0L") && source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").contains("if (success && tookMs > 0L) tab.reloadMs = tookMs"))
         assertTrue("a private tab is still never put to sleep", source("core/src/main/kotlin/app/kestrel/core/tabs/LiveBudget.kt").contains("fun mayHibernate(isCurrent: Boolean, hasLiveChild: Boolean, isPrivate: Boolean): Boolean = !isCurrent && !hasLiveChild && !isPrivate"))
+    }
+
+    /** BRV2 (owner 2026-12-12: "Brave browser runs claude.ai sites much smoother"; research/BRAVE_SMOOTH.md section 7): the engine's smooth-scroll check reads only general.smoothScroll, so a fixed false made every
+     *  scroll a PAGE asks to be smooth jump. It now follows Calm pages: on = false (no page motion), off = the engine's own default; Diagnostics reads it back. */
+    @Test fun brv2SmoothScrollingFollowsCalmPagesInsteadOfBeingFixedOff() {
+        val prefs = source("geckoapp/src/main/assets/gecko-prefs.txt")
+        assertTrue("no fixed general.smoothScroll line in the config file", prefs.lineSequence().none { it.trim().startsWith("general.smoothScroll") })
+        val engine = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        val calm = engine.substringAfter("if (prefs.calmPages) {").substringBefore("\n    }")
+        val on = calm.substringBefore("} else {"); val off = calm.substringAfter("} else {")
+        assertTrue("Calm pages on: smooth scrolling off", on.contains("setGeckoPref(\"general.smoothScroll\", false, u)"))
+        assertTrue("Calm pages off: the engine's own default", off.contains("clearGeckoUserPref(\"general.smoothScroll\")"))
+        assertTrue("Diagnostics reads it back", engine.contains("\"image.animation_mode\", \"general.smoothScroll\""))
+        assertTrue("Settings says what Calm pages does to scrolling", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("a scroll a page asks to be smooth jumps at once"))
     }
 
     /** PERF25 (owner 2026-11-24: "When i go to the parlayapi site in brave browser, it is smooth"; research/BRAVE_SMOOTH.md): a hardware drawing TRIAL that can never trap the person in a browser that will not start. */
