@@ -1667,3 +1667,9 @@ Two reports on alpha151 (13ed18f0), saved word for word: research/EXTERNAL_AUDIT
   - [x] HWA1d-3 Auto-tune: jitoff retired, jit3 added; shaders_lazy, shaders_disk, wr_partial, wr_pbo, wr_scissor (hardware only, restart, askGlitch); drawLines leaves out names an Auto-tune run sets; tests DONE: OptimizerPartsTest hwa1dTheCompilerTestIsFixedAndTheGraphicsChipTestsAskAboutGlitches; alpha153 run 48905788174
   - [x] HWA1d-4 gecko-prefs.txt memory-cache comment (memory-only pool: private tabs, no-store) DONE: comment only, check-gecko-prefs.sh green; alpha153
 - [x] HWA1d-orig when the owner attaches the Muse and Gemini reports: check each claim against the code (do not assume they are correct), fix the good ones, ship DONE: done as HWA1d, verdicts in research/HWA1_VERIFICATION_2026-12-11.md; alpha153
+
+## Owner message 2026-12-12 (after alpha153; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any work) {BRV2}
+"Brave browser runs claude.ai sites much smoother than kestrel. See if you can figure out why"
+- [ ] BRV2a read what is already known (research/BRAVE_SMOOTH.md, research/PROFILE_CLAUDE_AI.md, the newest diagnostics and profiles) before any new theory
+- [ ] BRV2b find the real causes on the tablet's own numbers (engine, our settings, our extension, memory), each claim checked in the code or the data, written to research/BRAVE_SMOOTH.md
+- [ ] BRV2c build what is proven to help (tests), ship, say what was NOT run on the tablet
