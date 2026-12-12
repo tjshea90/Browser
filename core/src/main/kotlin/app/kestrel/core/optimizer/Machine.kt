@@ -1,17 +1,13 @@
 package app.kestrel.core.optimizer
 
-import kotlin.math.max
-
 /** What the app must do next. Everything else (what the benchmark pages measure, how the restart is done) is the Android side's job. */
 sealed class Action {
-    /** Put the browser into [config]: write its engine preferences and settings, restart the engine process, and come back. */
+    /** Put the browser into [config]: write its engine preferences and settings, restart the engine process, and come back. Every measured pass has a start of its own (ATV2c: the unit is one start). */
     class Restart(val config: Config, val why: String) : Action()
-    /** Only app settings differ: apply them now. */
-    class ApplySettings(val config: Config) : Action()
     /** Run the benchmark suite once and report it with [RunMachine.onSample]. */
     object Measure : Action()
-    /** Show the text page and ask the owner whether anything is missing or covered. */
-    class Ask(val experimentId: String, val text: String) : Action()
+    /** Show the text page and ask the owner whether anything is missing or covered. [key] goes back in [RunMachine.onAnswer]; the screen never says which setting runs (B8: blind). */
+    class Ask(val key: String, val text: String) : Action()
     class Pause(val reason: String) : Action()
     class Finish(val status: Status) : Action()
 }
@@ -19,182 +15,314 @@ sealed class Action {
 object PlanBuilder {
     private fun cost(e: Experiment) = if (e.restart) 3.0 else 1.6
 
-    /** Experiments in the order they pay off: expected gain per minute, biggest first. */
+    /** Experiments in the order they pay off: expected gain per minute, biggest first (a Standard run takes the first 8 that are not settled or pointless). */
     fun order(catalog: List<Experiment>): List<Experiment> = catalog.sortedWith(compareByDescending<Experiment> { it.prior / cost(it) }.thenBy { it.id })
 
-    /**
-     * Baseline (2 samples), then the experiments in thirds with one baseline sample between the thirds (the drift of the tablet over the hour shows in them), the combination, and a closing baseline (2).
-     * [skip] = ids settled in an earlier run on this engine and app version.
-     */
-    fun build(catalog: List<Experiment>, skip: Set<String> = emptySet()): List<PlanStep> {
-        val exps = order(catalog.filter { it.id !in skip })
-        val third = max(1, (exps.size + 2) / 3)
-        val steps = ArrayList<PlanStep>()
-        steps.add(PlanStep(StepKind.BASELINE, null, 2, 2.6))
-        exps.forEachIndexed { i, e ->
-            if (i > 0 && i % third == 0) steps.add(PlanStep(StepKind.BASELINE, null, 1, 1.4))
-            steps.add(PlanStep(StepKind.EXPERIMENT, e.id, 2, cost(e) + 1.2))
-        }
-        steps.add(PlanStep(StepKind.COMBINED, null, 2, 4.2))
-        steps.add(PlanStep(StepKind.BASELINE, null, 2, 4.0))
-        return steps
+    /** The seeded shuffle of one round (Fisher-Yates written out: the order must be the same on every JVM and every Android version, so a resumed run plans the same round). */
+    fun shuffled(ids: List<String>, seed: Long, round: Int): List<String> {
+        val r = java.util.Random(seed * 31 + round)
+        val l = ids.toMutableList()
+        for (i in l.size - 1 downTo 1) { val j = r.nextInt(i + 1); val t = l[i]; l[i] = l[j]; l[j] = t }
+        return l
     }
+
+    /** One round: a baseline start after every second tested start and at the end (`E1 E2 BASE E3 E4 BASE`); the run's previous slot is always a baseline, so every tested start has one on each side. */
+    fun round(order: List<String>, kind: SlotKind, round: Int, perBase: Int, shamAt: Int?): List<Slot> {
+        val out = ArrayList<Slot>(); var since = 0; var bases = 0
+        fun base() { out.add(Slot(SlotKind.BASE, null, round, sham = shamAt == bases)); bases++ }
+        for (id in order) { out.add(Slot(kind, if (kind == SlotKind.ARM) id else null, round)); since++; if (since == perBase) { base(); since = 0 } }
+        if (since > 0) base()
+        return out
+    }
+
+    fun basesIn(n: Int, perBase: Int) = (n + perBase - 1) / perBase
 }
 
-/**
- * The whole decision logic of a run as pure functions on [RunState]: no clock, no files, no Android. The app feeds it events (process start, a sample, an answer) and does what [next] says; because
- * everything it needs is in the state, a run that is killed at ANY point resumes to the same decisions (core tests kill and restore it at every step).
- */
-/** What a planned restart costs in real time (stop, start, warm-up page): about 25 s on the tablet. */
+/** A planned restart's real cost is counted from the clock since ATV2c (activeSince); kept for the screen's first estimate. */
 const val RESTART_MIN = 0.4
 
+/**
+ * The whole decision logic of a run as pure functions on [RunState]: no clock of its own, no files, no Android. The app feeds it events (process start, engine up, a sample, an answer) and does what
+ * [next] says; because everything it needs is in the state, a run killed at ANY point resumes to the same decisions (core tests kill and restore it at every step).
+ * ATV2c design: research/AUTOTUNE_V2_VERIFICATION.md section 4.
+ */
 class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
     private fun exp(id: String?) = catalog.firstOrNull { it.id == id }
 
-    fun start(runId: String, now: Long, priority: Priority, budgetMin: Int, base: Config, skip: Set<String>, engineVersion: String, appVersion: String, only: Set<String> = emptySet()): RunState =
-        RunState(runId, now, priority, budgetMin, PlanBuilder.build(catalog.filter { only.isEmpty() || it.id in only }, skip), base, bootConfig = base, running = base, engineVersion = engineVersion, appVersion = appVersion)
+    fun start(runId: String, now: Long, mode: RunMode, priority: Priority, base: Config, skip: Set<String>, engineVersion: String, appVersion: String, only: Set<String> = emptySet(), budgetMin: Int = mode.budgetMin): RunState {
+        val arms = if (mode == RunMode.SNAPSHOT) emptyList() else PlanBuilder.order(catalog.filter { it.id !in skip && it.id !in Catalog.RETIRED && (only.isEmpty() || it.id in only) }).map { it.id }
+        val s = RunState(runId, now, mode, priority, budgetMin, now xor runId.hashCode().toLong(), base, arms, bootConfig = base, engineVersion = engineVersion, appVersion = appVersion)
+        return ev(s, now, "start mode=${mode.name} priority=${priority.name} budget=${budgetMin}min arms=${arms.size} skipped=${skip.size}")
+    }
+
+    private fun ev(s: RunState, now: Long, text: String): RunState {
+        val at = if (now > 0 && s.startedAt > 0) ((now - s.startedAt) / 1000).toString() else "-"
+        return s.copy(events = (s.events + "$at|$text").takeLast(600))
+    }
 
     // ---------------------------------------------------------------------------------------------------------------- events
 
     /**
-     * A NEW app process started (the guard calls this before the engine exists) and the answer's [RunState.bootConfig] is what the engine must start with.
+     * A NEW app process started (the guard calls this before the engine exists); the answer's [RunState.bootConfig] is what the engine must start with.
      *  - a start the run asked for (the mark is set) is normal the first time;
-     *  - a second process start while the mark is still set means the previous one never produced a sample: the step it was for FAILED and the next start uses the base configuration; two such
-     *    failures in a row stop the run;
-     *  - a start with NO restart asked for means the app was closed or died in the middle of a run: the run PAUSES and the browser starts with the person's own settings (never left in a test setting);
-     *  - a paused or aborted run always boots with the base configuration; a finished one leaves the settings as the run applied them.
+     *  - a second process start while the mark is still set means the previous one never produced a sample: that start FAILED (a tested setting is marked failed; after it a baseline start is put in
+     *    to prove the tablet is fine again) and this start uses the owner's own settings; two such failures in a row stop the run;
+     *  - a start with NO restart asked for means the app was closed or died in the middle of a run: the run PAUSES and the browser starts with the person's own settings (never a test setting);
+     *  - a paused or stopped run always boots with the owner's own settings; a finished one leaves the settings as the run applied them.
      */
-    fun onProcessStart(s: RunState): RunState {
+    fun onProcessStart(s: RunState, now: Long = 0L): RunState {
         if (s.status == Status.DONE) return s
-        if (s.status != Status.RUNNING) return s.copy(bootConfig = s.base, running = null)
-        if (s.bootMark == 0L) return s.copy(status = Status.PAUSED, note = "the app was closed in the middle of the run", bootConfig = s.base, running = null, samples = s.samples - s.cursor, taken = 0, extra = 0)
-        if (s.bootStarts == 0) return s.copy(bootStarts = 1)
+        if (s.status != Status.RUNNING) return s.copy(bootConfig = s.base, running = null, activeSince = 0L)
+        if (s.bootMark == 0L) return ev(s.copy(status = Status.PAUSED, note = "the app was closed in the middle of the run", bootConfig = s.base, running = null, activeSince = 0L), now, "pause: the app was closed")
+        if (s.bootStarts == 0) return s.copy(bootStarts = 1, running = null)
         val f = s.failures + 1
-        var t = s
-        if (s.cursor < s.steps.size) {
-            val step = s.steps[s.cursor]
-            t = when (step.kind) {
-                StepKind.BASELINE -> t.copy(note = "a start with the baseline settings did not finish")
-                else -> failStep(t, "the app died or hung while starting with this setting")
-            }
+        var t = s.copy(failedStarts = s.failedStarts + 1)
+        val slot = t.slots.getOrNull(t.cursor)
+        if (slot != null) t = when (slot.kind) {
+            SlotKind.BASE -> ev(t.copy(note = "a start with your own settings did not finish"), now, "a baseline start did not finish: it is tried again")
+            SlotKind.ARM -> insertBase(final(t, slot.armId!!, Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "the app died or hung while starting with this setting"), now).copy(cursor = t.cursor + 1))
+            SlotKind.SET -> t.copy(decisions = t.decisions + (confirmKey(t) to Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "the app died or hung while starting with these settings")), cursor = t.cursor + 1).let { ev(it, now, "the confirmation start died") }
         }
         t = t.copy(bootConfig = s.base, running = null, bootMark = 0L, bootStarts = 0, failures = f)
-        return if (f >= 2) t.copy(status = Status.ABORTED, note = "two starts in a row failed: the tablet is not stable enough to test, nothing was changed") else t
+        return if (f >= 2) ev(t.copy(status = Status.ABORTED, note = "two starts in a row failed: the tablet is not stable enough to test, nothing was changed"), now, "abort: two failed starts in a row") else t
     }
 
-    /** The engine is up with [actual] (the app read the preferences back) and [defaults] are the engine's own values of the names the catalog can flip. */
-    fun onEngineUp(s: RunState, actual: Config, defaults: Map<String, String>): RunState = s.copy(running = actual, defaults = defaults + s.defaults)
-
-    fun onSample(s: RunState, sample: Sample): RunState {
-        if (s.cursor >= s.steps.size) return s
-        val list = s.samples[s.cursor].orEmpty() + sample
-        // the budget is REAL work time: a sample adds the time its suite took (suite_s, about 44 s on the tablet; 45 s when a test does not say). The first real run was planned at 4 minutes a step and 75 in all, took 31, and skipped three experiments as 'out of time'.
-        val addMin = (sample.values["suite_s"] ?: 45.0) / 60.0
-        return s.copy(samples = s.samples + (s.cursor to list), taken = s.taken + 1, bootMark = 0L, bootStarts = 0, failures = if (sample.ok) 0 else s.failures, doneMin = s.doneMin + addMin)
+    /** After a failed tested start the next start is a baseline: it shows whether the tablet itself is fine (two failures in a row stop the run). */
+    private fun insertBase(s: RunState): RunState {
+        if (s.slots.getOrNull(s.cursor)?.kind == SlotKind.BASE) return s
+        val r = s.slots.getOrNull(s.cursor - 1)?.round ?: s.round
+        return s.copy(slots = s.slots.take(s.cursor) + Slot(SlotKind.BASE, null, r) + s.slots.drop(s.cursor))
     }
 
-    fun onAnswer(s: RunState, experimentId: String, ok: Boolean): RunState = s.copy(answers = s.answers + (experimentId to ok))
+    /** The engine is up with [actual] (the app read its settings back) and [values] are what the RUNNING engine reports for the names the catalog can change (B2): the first reading of the run wins (taken with the owner's own settings). */
+    fun onEngineUp(s: RunState, actual: Config, values: Map<String, String>): RunState = s.copy(running = actual, defaults = values + s.defaults)
+
+    fun onSample(s: RunState, sample: Sample, now: Long): RunState {
+        if (s.cursor >= s.slots.size || s.samples.containsKey(s.cursor)) return s
+        val at = if (s.startedAt > 0 && now > 0) (now - s.startedAt) / 1000.0 else s.cursor.toDouble()
+        val x = Sample(sample.values + ("at_s" to at), sample.ok, sample.note)
+        val add = if (s.activeSince > 0 && now > s.activeSince) (now - s.activeSince) / 60_000.0 else 0.0
+        return s.copy(samples = s.samples + (s.cursor to x), bootMark = 0L, bootStarts = 0, failures = if (sample.ok) 0 else s.failures, doneMin = s.doneMin + add, activeSince = if (now > 0) now else s.activeSince)
+    }
+
+    fun onAnswer(s: RunState, key: String, ok: Boolean, now: Long = 0L): RunState {
+        var t = ev(s.copy(answers = s.answers + (key to ok)), now, "answer $key=${if (ok) "looks right" else "something wrong"}")
+        if (!ok && exp(key) != null) t = final(t, key, Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "you saw something wrong on the screen"), now)
+        return t
+    }
 
     /** The engine did not run with the wanted preferences (read back after the start): the setting could not be tested. */
-    fun onMismatch(s: RunState, why: String): RunState = if (s.cursor < s.steps.size && s.steps[s.cursor].kind != StepKind.BASELINE) failStep(s, why) else s.copy(note = why)
+    fun onMismatch(s: RunState, why: String, now: Long = 0L): RunState {
+        val slot = s.slots.getOrNull(s.cursor) ?: return s.copy(note = why)
+        return when (slot.kind) {
+            SlotKind.ARM -> final(s, slot.armId!!, Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, why), now).copy(cursor = s.cursor + 1, running = null)
+            SlotKind.SET -> ev(s.copy(decisions = s.decisions + (confirmKey(s) to Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, why)), cursor = s.cursor + 1, running = null), now, "confirmation: $why")
+            SlotKind.BASE -> ev(s.copy(note = why), now, "baseline: $why")
+        }
+    }
 
-    fun onPause(s: RunState, reason: String): RunState = if (s.status == Status.RUNNING) s.copy(status = Status.PAUSED, note = reason) else s
-    fun onResume(s: RunState): RunState = if (s.status == Status.PAUSED) s.copy(status = Status.RUNNING, note = "") else s
-    fun onAbort(s: RunState, reason: String): RunState = if (s.status == Status.RUNNING || s.status == Status.PAUSED) s.copy(status = Status.ABORTED, note = reason) else s
+    fun onPause(s: RunState, reason: String, now: Long = 0L): RunState = if (s.status == Status.RUNNING) ev(s.copy(status = Status.PAUSED, note = reason, activeSince = 0L), now, "pause: $reason") else s
+    fun onResume(s: RunState, now: Long = 0L): RunState = if (s.status == Status.PAUSED) ev(s.copy(status = Status.RUNNING, note = "", activeSince = 0L), now, "resume") else s
+    fun onAbort(s: RunState, reason: String, now: Long = 0L): RunState = if (s.status == Status.RUNNING || s.status == Status.PAUSED) ev(s.copy(status = Status.ABORTED, note = reason), now, "abort: $reason") else s
 
     // ---------------------------------------------------------------------------------------------------------------- what is next
 
-    /** What the app should do now (and the state, possibly with steps skipped or decided along the way). Safe to call again after any interruption. */
-    fun next(s0: RunState, now: Long): Pair<RunState, Action> {
+    /** What the app should do now (and the state, with rounds planned and verdicts reached along the way). Safe to call again after any interruption. */
+    fun next(s0: RunState, now: Long): kotlin.Pair<RunState, Action> {
         var s = s0
-        for (guard in 0 until 1000) {
+        if (s.status == Status.RUNNING && s.activeSince == 0L && now > 0) s = s.copy(activeSince = now)
+        for (guard in 0 until 2000) {
             when (s.status) { Status.ABORTED -> return s to Action.Finish(Status.ABORTED); Status.DONE -> return s to Action.Finish(Status.DONE); Status.PAUSED -> return s to Action.Pause(s.note); else -> {} }
-            if (s.cursor >= s.steps.size) { s = finalizeRun(s); continue }
-            val step = s.steps[s.cursor]
-            val e = exp(step.experimentId)
-            if (step.kind == StepKind.EXPERIMENT) {
-                if (e == null) { s = skipStep(s, "unknown experiment"); continue }
-                if (s.taken == 0 && s.doneMin >= s.budgetMin) { s = skipStep(s, "out of time: it waits for the next run"); continue }
-                val r = skipReason(s, e); if (r != null) { s = skipStep(s, r); continue }
+            if (s.cursor >= s.slots.size) { s = planMore(s, now); continue }
+            val slot = s.slots[s.cursor]
+            if (slot.kind == SlotKind.ARM && slot.armId !in s.active) { s = s.copy(cursor = s.cursor + 1); continue }          // ended by a guard earlier in this round
+            if (slot.kind == SlotKind.SET && s.decisions[confirmKey(s)]?.verdict == Verdict.FAILED) { s = s.copy(cursor = s.cursor + 1); continue }
+            val want = configFor(s, slot)
+            if (want == null) {
+                s = if (slot.kind == SlotKind.ARM) final(s, slot.armId!!, Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "the engine's own value of that setting could not be read"), now).copy(cursor = s.cursor + 1)
+                    else s.copy(decisions = s.decisions + (confirmKey(s) to Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "the engine's own value of a setting could not be read")), cursor = s.cursor + 1)
+                continue
             }
-            if (step.kind == StepKind.COMBINED && s.taken == 0) {
-                s = redecideAll(s)
-                if (s.accepted.isEmpty()) { s = skipStep(s, "nothing was accepted, so there is nothing to combine"); continue }
+            val sample = s.samples[s.cursor]
+            if (sample == null) {
+                val running = s.running
+                if (s.bootMark != 0L && s.bootStarts >= 1 && running != null && running != want) { s = onMismatch(s, "the settings did not hold after the restart", now); if (slot.kind == SlotKind.BASE) s = s.copy(status = Status.ABORTED, note = "your own settings did not hold after a restart: nothing was changed"); continue }
+                // ATV2c: a measured pass needs a start of its own (bootMark: this process came from the restart asked for this slot)
+                if (s.bootMark == 0L || running == null || running != want)
+                    return s.copy(bootConfig = want, running = null, bootMark = now.coerceAtLeast(1L), bootStarts = 0) to Action.Restart(want, "the next start runs " + publicLabel(s, s.cursor))
+                return s to Action.Measure
             }
-            val want = wanted(s, step, e)
-            if (want == null) { s = failStep(s, "the engine's own value of that setting could not be read"); continue }
-            val running = s.running ?: return s.copy(bootConfig = want, bootMark = now, bootStarts = 0, doneMin = s.doneMin + RESTART_MIN) to Action.Restart(want, "the engine must start with: " + want.enginePart().ifEmpty { "its own settings" })
-            if (want.enginePart() != running.enginePart()) return s.copy(bootConfig = want, running = null, bootMark = now, bootStarts = 0, doneMin = s.doneMin + RESTART_MIN) to Action.Restart(want, "the next test needs the engine to start with: " + want.enginePart().ifEmpty { "its own settings" })
-            if (want.livePart() != running.livePart()) return s.copy(running = Config(running.engine, running.settings.filterKeys { it !in want.settings } + want.settings)) to Action.ApplySettings(want)
-            val needed = step.samples + s.extra
-            if (s.taken < needed) return s to Action.Measure
-            when (step.kind) {
-                StepKind.BASELINE -> { s = advance(s); continue }
-                StepKind.EXPERIMENT -> {
-                    val cand = s.samples[s.cursor].orEmpty()
-                    val pool = s.baselinePool()
-                    val g = Guards(maxMemMb = e!!.memLimitMb.toDouble())
-                    if (cand.any { !it.ok }) { s = decide(s, e.id, Decider.decide(pool, cand, s.metrics, g)); continue }
-                    if (Decider.borderline(pool, cand, s.metrics) && s.extra == 0) return s.copy(extra = 1) to Action.Measure
-                    val prelim = Decider.decide(pool, cand, s.metrics, g)
-                    if (e.askGlitch && e.id !in s.answers && prelim.verdict != Verdict.REJECT && prelim.verdict != Verdict.FAILED && prelim.gain > 0.0)
-                        return s to Action.Ask(e.id, "Look at the screen. Is any text cut off, missing or covered by a block, or does anything look wrong?")
-                    s = decide(s, e.id, Decider.decide(pool, cand, s.metrics, g, s.answers[e.id]))
-                    continue
-                }
-                StepKind.COMBINED -> { s = advance(finishCombined(s)); continue }
-            }
+            val q = question(s, s.cursor)
+            if (q != null && q !in s.answers) return s to Action.Ask(q, GLITCH_TEXT)
+            s = afterSlot(s, now)
         }
         return s.copy(status = Status.ABORTED, note = "internal loop guard") to Action.Finish(Status.ABORTED)
     }
 
     // ---------------------------------------------------------------------------------------------------------------- pieces
 
-    private fun advance(s: RunState): RunState {
-        val step = s.steps[s.cursor]
-        return s.copy(cursor = s.cursor + 1, taken = 0, extra = 0)      // (doneMin counts REAL minutes since alpha108: each sample and each restart adds its own, see onSample / next)
+    private fun confirmKey(s: RunState) = if (s.phase == Phase.CONFIRM_SINGLE) "confirm_single" else "confirm"
+    private fun confirmRound(s: RunState) = if (s.phase == Phase.CONFIRM_SINGLE) CONFIRM_SINGLE_ROUND else CONFIRM_ROUND
+
+    /** What the screen may say about a start: drawing tests and baselines are not named (the owner's answer to the drawing question stays blind). */
+    fun publicLabel(s: RunState, i: Int): String {
+        val slot = s.slots.getOrNull(i) ?: return "the end of the run"
+        return when (slot.kind) {
+            SlotKind.SET -> "the kept changes together (a fresh check)"
+            SlotKind.BASE -> if (s.mode.canAsk && s.phase == Phase.SCREEN && slot.round == 1) "a drawing test or your own settings (not named, so your answer stays fair)" else "your own settings (the reference)"
+            SlotKind.ARM -> exp(slot.armId)?.let { e -> if (e.askGlitch && s.mode.canAsk && slot.round == 1) "a drawing test or your own settings (not named, so your answer stays fair)" else e.title } ?: "?"
+        }
     }
-    private fun decide(s: RunState, id: String, d: Decision): RunState = advance(s.copy(decisions = s.decisions + (id to d)))
-    private fun failStep(s: RunState, why: String): RunState {
-        if (s.cursor >= s.steps.size) return s.copy(note = why)
-        val step = s.steps[s.cursor]
-        val id = step.experimentId ?: step.label
-        return advance(s.copy(decisions = s.decisions + (id to Decision(Verdict.FAILED, 0.0, Decider.MIN_THRESHOLD, 0.0, why))))
+
+    /** The question to ask after the start at [i], if any: the FIRST start of a drawing test (whatever it scored), the sham baseline of a round, the first start of a confirmation that holds a drawing test. */
+    private fun question(s: RunState, i: Int): String? {
+        if (!s.mode.canAsk) return null
+        val slot = s.slots[i]
+        if (s.samples[i]?.ok != true) return null
+        return when (slot.kind) {
+            SlotKind.ARM -> exp(slot.armId)?.takeIf { e -> e.askGlitch && s.slots.indices.first { s.slots[it].kind == SlotKind.ARM && s.slots[it].armId == e.id && s.samples[it]?.ok == true } == i }?.id
+            SlotKind.BASE -> if (slot.sham) "sham:$i" else null
+            SlotKind.SET -> if (s.confirmIds.any { exp(it)?.askGlitch == true } && s.slots.indices.first { s.slots[it].kind == SlotKind.SET && s.slots[it].round == slot.round } == i) "set:${slot.round}" else null
+        }
     }
-    private fun skipStep(s: RunState, why: String): RunState {
-        val step = s.steps[s.cursor]
-        val id = step.experimentId ?: step.label
-        return advance(s.copy(decisions = s.decisions + (id to Decision(Verdict.INCONCLUSIVE, 0.0, Decider.MIN_THRESHOLD, 0.0, "skipped: $why"))))
+
+    private fun afterSlot(s: RunState, now: Long): RunState {
+        val slot = s.slots[s.cursor]
+        val x = s.samples[s.cursor]!!
+        var t = s
+        if (!x.ok) when (slot.kind) {
+            SlotKind.ARM -> t = final(t, slot.armId!!, Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "a benchmark page failed: " + x.note.ifEmpty { "no reason given" }), now)
+            SlotKind.SET -> t = t.copy(decisions = t.decisions + (confirmKey(t) to Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "a benchmark page failed: " + x.note.ifEmpty { "no reason given" })))
+            SlotKind.BASE -> t = ev(t, now, "a baseline start had a failed page: it is left out")
+        }
+        return t.copy(cursor = t.cursor + 1, running = null)
     }
+
+    /** A verdict that ends an arm for this run (a guard, a failure, the owner's answer): it leaves the rounds at once. */
+    private fun final(s: RunState, id: String, d: Decision, now: Long): RunState =
+        ev(s.copy(decisions = s.decisions + (id to d), active = s.active - id), now, "end $id ${d.verdict.name}: ${d.why}")
+
+    private fun skipped(why: String) = Decision(Verdict.INCONCLUSIVE, 0.0, Judge.MEW, 0.0, "skipped: $why")
 
     private fun skipReason(s: RunState, e: Experiment): String? {
         val hardwareNow = (s.base.settings["draw_trial"] ?: 0) > 0
         if (e.needsSoftware && hardwareNow) return "it is for processor drawing and hardware drawing is on"
         if (e.hardwareOnly && !hardwareNow) return "it is for hardware drawing, which is off"
-        if (e.id == "hw2" && s.decisions["hw1"]?.let { it.verdict == Verdict.FAILED && it.why.contains("died") } == true) return "hardware drawing already stopped the app in the first test"
-        if (e.changes.all { c -> when (c) { is Change.Setting -> s.base.settings[c.prefKey] == c.value; is Change.Pref -> s.base.engine[c.name] == c.value; is Change.Flip -> false } }) return "you already have it this way"
+        // B2 (Muse): compared with what the engine REALLY runs (read back at this run's first start), not only with the run's own settings: an arm that changes nothing is noise that could be "kept"
+        if (e.changes.all { c -> when (c) { is Change.Setting -> s.base.settings[c.prefKey] == c.value; is Change.Pref -> (s.base.engine[c.name] ?: s.defaults[c.name]) == c.value; is Change.Flip -> false } })
+            return "the engine already runs it this way"
         return null
     }
 
-    private fun wanted(s: RunState, step: PlanStep, e: Experiment?): Config? = when (step.kind) {
-        StepKind.BASELINE -> s.base
-        StepKind.EXPERIMENT -> s.base.with(e!!.changes, s.defaults)
-        StepKind.COMBINED -> s.base.with(s.accepted.mapNotNull { exp(it) }.flatMap { it.changes }, s.defaults)
+    private fun configFor(s: RunState, slot: Slot): Config? = when (slot.kind) {
+        SlotKind.BASE -> s.base
+        SlotKind.ARM -> s.base.with(exp(slot.armId)!!.changes, s.defaults)
+        SlotKind.SET -> s.base.with(s.confirmIds.mapNotNull { exp(it) }.flatMap { it.changes }, s.defaults)
     }
 
-    /** Re-judge every measured experiment against ALL baseline samples taken so far (more samples = a fairer noise estimate), and list the accepted ones, best first, without two that change the same thing. */
-    private fun redecideAll(s: RunState): RunState {
-        val pool = s.baselinePool()
-        var dec = s.decisions
-        for ((i, step) in s.steps.withIndex()) {
-            if (step.kind != StepKind.EXPERIMENT) continue
-            val id = step.experimentId ?: continue
-            val cand = s.samples[i].orEmpty()
-            if (cand.isEmpty() || dec[id]?.why?.startsWith("skipped") == true) continue    // skipped, or failed before any sample (died, setting not reached): nothing to re-judge
-            val e = exp(id) ?: continue
-            dec = dec + (id to Decider.decide(pool, cand, s.metrics, Guards(maxMemMb = e.memLimitMb.toDouble()), s.answers[id]))
+    /** The cursor reached the end of the planned starts: plan the next round, end the screening, or judge the confirmation. */
+    private fun planMore(s: RunState, now: Long): RunState {
+        if (s.slots.isEmpty()) return ev(s.copy(slots = listOf(Slot(SlotKind.BASE, null, 0))), now, "plan: the opening baseline start")
+        return when (s.phase) {
+            Phase.SCREEN -> {
+                if (s.mode == RunMode.SNAPSHOT) {
+                    if (s.slots.size < 3) return s.copy(slots = s.slots + Slot(SlotKind.BASE, null, 0))
+                    return done(s.copy(finalConfig = s.base, finalNote = "a snapshot: your settings were measured three times and nothing was changed"), now)
+                }
+                var t = if (s.round == 0) chooseArms(s, now) else roundEnd(s, now)
+                if (t.active.isNotEmpty() && t.round < t.mode.maxRounds) {
+                    val r = t.round + 1
+                    val order = PlanBuilder.shuffled(t.active, t.seed, r)
+                    val bases = PlanBuilder.basesIn(order.size, 2)
+                    val asks = t.mode.canAsk && order.any { id -> exp(id)?.askGlitch == true && t.slots.none { it.kind == SlotKind.ARM && it.armId == id } }
+                    val sham = if (asks) java.util.Random(t.seed * 31 + r + 7).nextInt(bases) else null
+                    val plan = PlanBuilder.round(order, SlotKind.ARM, r, 2, sham)
+                    if (t.doneMin + plan.size * t.minPerStart + 7 * t.minPerStart <= t.budgetMin)
+                        return ev(t.copy(slots = t.slots + plan, round = r), now, "plan: round $r of ${t.mode.maxRounds}, ${order.size} tests: ${order.joinToString(",")}" + (if (sham != null) ", a sham question after baseline ${sham + 1}" else ""))
+                    t = ev(t, now, "plan: no time for round $r")
+                }
+                screenEnd(t, now)
+            }
+            Phase.CONFIRM, Phase.CONFIRM_SINGLE -> confirmEnd(s, now)
+            Phase.END -> done(s, now)
         }
-        val ranked = dec.entries.filter { it.value.verdict == Verdict.ACCEPT }.sortedByDescending { it.value.gain }.mapNotNull { exp(it.key) }
+    }
+
+    /** After the opening baseline (the engine's values are known now): which arms this run tests. Pointless ones are skipped (B2), a Standard run takes the 8 most promising, and only as many as three rounds and a confirmation fit into the time. */
+    private fun chooseArms(s: RunState, now: Long): RunState {
+        var dec = s.decisions
+        val eligible = ArrayList<String>()
+        for (id in s.arms) {
+            val e = exp(id) ?: continue
+            val r = skipReason(s, e)
+            if (r != null) dec = dec + (id to skipped(r)) else eligible.add(id)
+        }
+        val chosen = eligible.take(s.mode.maxArms).toMutableList()
+        for (id in eligible.drop(s.mode.maxArms)) dec = dec + (id to skipped("not among this run's ${s.mode.maxArms} most promising tests: the next run or an Overnight run tests it"))
+        val rounds = minOf(3, s.mode.maxRounds).coerceAtLeast(1)
+        fun cost(k: Int) = (rounds * (k + PlanBuilder.basesIn(k, 2)) + 7) * s.minPerStart
+        while (chosen.isNotEmpty() && s.doneMin + cost(chosen.size) > s.budgetMin) { val out = chosen.removeAt(chosen.size - 1); dec = dec + (out to skipped("out of time: it waits for the next run")) }
+        return ev(s.copy(decisions = dec, active = chosen), now, "chosen: ${chosen.joinToString(",").ifEmpty { "none" }}; skipped ${s.arms.size - chosen.size}")
+    }
+
+    /** The end of a screening round: guards, then the stopping rules for every arm with at least three pairs (clear win, clear loss, cannot reach the smallest worthwhile gain). */
+    private fun roundEnd(s: RunState, now: Long): RunState {
+        var t = s
+        val nullSd = Judge.nullSd(s)
+        for (id in s.active) {
+            val e = exp(id) ?: continue
+            val pairs = Judge.pairsFor(t, id)
+            val g = Judge.guard(t, armSamples(t, id), pairs, e.memLimitMb.toDouble())
+            if (g != null) { t = final(t, id, g, now); continue }
+            val est = Judge.estimate(pairs.map { it.d }, nullSd) ?: continue
+            if (est.n < Judge.MIN_PAIRS_ACCEPT) continue
+            val why = when {
+                est.p < Judge.EARLY_P && est.gain >= Judge.MEW -> "clearly better after ${est.n} starts"
+                est.hi99 < 0 -> "clearly worse after ${est.n} starts"
+                t.round * 2 >= t.mode.maxRounds && est.hi < Judge.MEW_LOG -> "cannot reach a ${(Judge.MEW * 100).toInt()} % gain (best case ${Judge.pct(est.hiPct)} after ${est.n} starts)"
+                else -> null
+            }
+            if (why != null) t = ev(t.copy(active = t.active - id, stops = t.stops + (id to why)), now, "stop $id: $why")
+        }
+        return t
+    }
+
+    private fun armSamples(s: RunState, id: String) = s.slots.indices.filter { s.slots[it].kind == SlotKind.ARM && s.slots[it].armId == id }.mapNotNull { s.samples[it] }
+
+    /** The screening is over: one verdict per tested arm, Holm across all of them, the conflict-free winners go to a confirmation on fresh starts. */
+    private fun screenEnd(s: RunState, now: Long): RunState {
+        var dec = s.decisions
+        val nullSd = Judge.nullSd(s)
+        val ests = LinkedHashMap<String, Estimate>()
+        for (id in s.armsTested) {
+            if (dec[id]?.verdict == Verdict.FAILED || dec[id]?.verdict == Verdict.REJECT) continue
+            val e = exp(id) ?: continue
+            val pairs = Judge.pairsFor(s, id)
+            val g = Judge.guard(s, armSamples(s, id), pairs, e.memLimitMb.toDouble())
+            if (g != null) { dec = dec + (id to g); continue }
+            val est = Judge.estimate(pairs.map { it.d }, nullSd)
+            if (est == null) { dec = dec + (id to Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "no start with it could be compared")); continue }
+            ests[id] = est
+        }
+        val holm = StatsV2.holm(ests.filterValues { it.n >= 2 }.mapValues { it.value.p }, Judge.ALPHA)
+        for ((id, est) in ests) {
+            val e = exp(id)!!
+            val range = "95 % range ${Judge.signed(est.loPct)} to ${Judge.signed(est.hiPct)}, ${est.n} starts"
+            val d = when {
+                est.n < 2 -> Decision(Verdict.INCONCLUSIVE, est.gain, Judge.MEW, est.sEff, "only ${est.n} start could be compared: not proven, left as it was", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                id in holm && est.gain >= Judge.MEW && est.n >= Judge.MIN_PAIRS_ACCEPT && e.askGlitch && !s.mode.canAsk ->
+                    Decision(Verdict.INCONCLUSIVE, est.gain, Judge.MEW, est.sEff, "better by ${Judge.pct(est.gain)} ($range), but it changes how pages are drawn and nobody could be asked whether the page looks right overnight: test it in a Standard run", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                id in holm && est.gain >= Judge.MEW && est.n >= Judge.MIN_PAIRS_ACCEPT && e.askGlitch && s.answers[id] != true ->
+                    Decision(Verdict.INCONCLUSIVE, est.gain, Judge.MEW, est.sEff, "better by ${Judge.pct(est.gain)} ($range), but your answer about the drawing is missing: not kept", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                id in holm && est.gain >= Judge.MEW && est.n >= Judge.MIN_PAIRS_ACCEPT ->
+                    Decision(Verdict.ACCEPT, est.gain, Judge.MEW, est.sEff, "better by ${Judge.pct(est.gain)} ($range; proven after the correction for ${ests.size} tests)", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                est.hi < 0 -> Decision(Verdict.REJECT, est.gain, Judge.MEW, est.sEff, "worse by ${Judge.pct(-est.gain)} ($range)", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                else -> Decision(Verdict.INCONCLUSIVE, est.gain, Judge.MEW, est.sEff, "${if (est.gain >= 0) "better" else "worse"} by ${Judge.pct(kotlin.math.abs(est.gain))} ($range): not proven, left as it was; the smallest change these starts could show is about ${Judge.pct(est.mdePct)}", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+            }
+            dec = dec + (id to d)
+        }
+        // the winners, best first, never two that change the same thing, never processor-only drawing next to hardware drawing
+        val ranked = dec.entries.filter { it.value.verdict == Verdict.ACCEPT }.sortedWith(compareByDescending<Map.Entry<String, Decision>> { it.value.gain }.thenBy { it.key }).mapNotNull { exp(it.key) }
         val claimed = HashSet<String>(); val chosen = ArrayList<String>()
         val hardware = ranked.any { it.id == "hw1" || it.id == "hw2" }
         for (e in ranked) {
@@ -202,37 +330,61 @@ class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
             if (e.changes.any { it.key in claimed }) continue
             chosen.add(e.id); e.changes.forEach { claimed.add(it.key) }
         }
-        return s.copy(decisions = dec, accepted = chosen)
+        var t = ev(s.copy(decisions = dec, accepted = chosen, active = emptyList()), now, "screening done: proven ${chosen.joinToString(",").ifEmpty { "none" }}")
+        if (chosen.isEmpty()) return done(t.copy(finalConfig = t.base, finalNote = "nothing was proven better: your settings stay as they are"), now)
+        if (t.doneMin + 7 * t.minPerStart > t.budgetMin * 1.15) return done(unconfirm(t, chosen, "proven in the screening, but no time was left to check it on fresh starts").copy(finalConfig = t.base,
+            finalNote = "${chosen.size} change${if (chosen.size == 1) "" else "s"} looked better but there was no time left to check ${if (chosen.size == 1) "it" else "them"} on fresh starts: nothing was changed; the next run checks ${if (chosen.size == 1) "it" else "them"} first"), now)
+        t = startConfirm(t, Phase.CONFIRM, chosen, now)
+        return t
     }
 
-    /** The combination was measured: keep it only if it is at least as good as the best single change (an interaction can cancel gains). */
-    private fun finishCombined(s: RunState): RunState {
-        val pool = s.baselinePool()
-        val cand = s.samples[s.cursor].orEmpty()
-        val d = Decider.decide(pool, cand, s.metrics, Guards(maxMemMb = 200.0), null)
-        val best = s.accepted.mapNotNull { id -> s.decisions[id]?.let { id to it } }.maxByOrNull { it.second.gain }
-        val combined = s.base.with(s.accepted.mapNotNull { exp(it) }.flatMap { it.changes }, s.defaults)
-        if (d.verdict == Verdict.ACCEPT && combined != null && (best == null || d.gain >= best.second.gain - d.threshold / 2))
-            return s.copy(decisions = s.decisions + ("combined" to d), finalConfig = combined, finalNote = "all ${s.accepted.size} accepted changes together: ${d.why}")
-        val single = best?.let { exp(it.first) }?.let { s.base.with(it.changes, s.defaults) }
-        return s.copy(decisions = s.decisions + ("combined" to d), finalConfig = single ?: s.base,
-            finalNote = if (single != null) "the changes did not add up (${d.why}): only '${best.first}' is kept" else "nothing is kept: ${d.why}")
+    private fun startConfirm(s: RunState, phase: Phase, ids: List<String>, now: Long): RunState {
+        val r = if (phase == Phase.CONFIRM) CONFIRM_ROUND else CONFIRM_SINGLE_ROUND
+        val sham = if (s.mode.canAsk && ids.any { exp(it)?.askGlitch == true }) java.util.Random(s.seed * 31 + r + 7).nextInt(3) else null
+        val plan = PlanBuilder.round(listOf("set", "set", "set"), SlotKind.SET, r, 1, sham)
+        return ev(s.copy(phase = phase, confirmIds = ids, slots = s.slots + plan), now, "confirm on fresh starts: ${ids.joinToString(",")}")
     }
 
-    private fun finalizeRun(s: RunState): RunState {
-        var t = redecideAll(s)
-        // the combined result stays valid only if the accepted set is still what was combined
-        val combinedIds = t.finalConfig
-        if (combinedIds == null) {
-            val single = t.accepted.firstOrNull()?.let { exp(it) }?.let { t.base.with(it.changes, t.defaults) }
-            t = t.copy(finalConfig = single ?: t.base, finalNote = if (single != null) "only '${t.accepted.first()}' is kept" else "nothing was proven better: your settings stay as they are")
-        } else {
-            val wantedSet = t.base.with(t.accepted.mapNotNull { exp(it) }.flatMap { it.changes }, t.defaults)
-            if (wantedSet != combinedIds && t.finalNote.startsWith("all ")) {
-                val single = t.accepted.firstOrNull()?.let { exp(it) }?.let { t.base.with(it.changes, t.defaults) }
-                t = t.copy(finalConfig = single ?: t.base, finalNote = if (single != null) "after the closing baseline only '${t.accepted.first()}' stayed proven" else "after the closing baseline nothing stayed proven")
+    /** Arms proven in the screening that the confirmation did not keep: their verdict goes back to "not proven" (the history must not remember them as settled). */
+    private fun unconfirm(s: RunState, ids: List<String>, why: String): RunState =
+        s.copy(decisions = s.decisions + ids.mapNotNull { id -> s.decisions[id]?.let { d -> id to Decision(Verdict.INCONCLUSIVE, d.gain, d.threshold, d.noise, "${d.why.substringBefore(" (")} in the screening, $why", d.n, d.lo, d.hi, d.p, d.mde) } })
+
+    /** The confirmation round is measured: keep the set only if it is better again on these FRESH starts (the screening number is not used: winner's curse). */
+    private fun confirmEnd(s: RunState, now: Long): RunState {
+        val key = confirmKey(s)
+        val round = confirmRound(s)
+        val pairs = Judge.pairsForSet(s, round)
+        val cand = s.slots.indices.filter { s.slots[it].kind == SlotKind.SET && s.slots[it].round == round }.mapNotNull { s.samples[it] }
+        val memLimit = s.confirmIds.sumOf { exp(it)?.memLimitMb ?: 60 }.coerceAtMost(200).toDouble()
+        val est = Judge.estimate(pairs.map { it.d }, Judge.nullSd(s))
+        val d: Decision = s.decisions[key]?.takeIf { it.verdict == Verdict.FAILED }
+            ?: s.answers["set:$round"]?.takeIf { !it }?.let { Decision(Verdict.FAILED, 0.0, Judge.MEW, 0.0, "you saw something wrong on the screen with these settings") }
+            ?: Judge.guard(s, cand, pairs, memLimit)
+            ?: when {
+                est == null || est.n < 2 -> Decision(Verdict.INCONCLUSIVE, est?.gain ?: 0.0, Judge.MEW, est?.sEff ?: 0.0, "too few fresh starts could be compared", est?.n ?: 0)
+                est.mean > 0 && est.p < Judge.CONFIRM_P -> Decision(Verdict.ACCEPT, est.gain, Judge.MEW, est.sEff, "better by ${Judge.pct(est.gain)} again on ${est.n} fresh starts (95 % range ${Judge.signed(est.loPct)} to ${Judge.signed(est.hiPct)})", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+                else -> Decision(Verdict.INCONCLUSIVE, est.gain, Judge.MEW, est.sEff, "on ${est.n} fresh starts it was ${if (est.gain >= 0) "better" else "worse"} by only ${Judge.pct(kotlin.math.abs(est.gain))} (95 % range ${Judge.signed(est.loPct)} to ${Judge.signed(est.hiPct)}): the screening gain did not repeat", est.n, est.loPct, est.hiPct, est.p, est.mdePct)
+            }
+        var t = ev(s.copy(decisions = s.decisions + (key to d)), now, "$key ${d.verdict.name}: ${d.why}")
+        val ids = s.confirmIds
+        if (d.verdict == Verdict.ACCEPT) {
+            val cfg = t.base.with(ids.mapNotNull { exp(it) }.flatMap { it.changes }, t.defaults)
+            if (cfg != null) {
+                val others = t.accepted - ids.toSet()
+                if (others.isNotEmpty()) t = unconfirm(t, others, "not kept: together with the others it did not repeat")
+                val what = if (ids.size == 1) "'${exp(ids[0])?.title ?: ids[0]}'" else "all ${ids.size} proven changes together"
+                return done(t.copy(accepted = ids, finalConfig = cfg, finalNote = "$what: ${d.why}"), now)
             }
         }
-        return t.copy(status = Status.DONE, note = "")
+        if (s.phase == Phase.CONFIRM && ids.size > 1 && t.doneMin + 7 * t.minPerStart <= t.budgetMin * 1.15)
+            return startConfirm(t, Phase.CONFIRM_SINGLE, listOf(ids[0]), now)
+        t = unconfirm(t, t.accepted, "the gain did not repeat on fresh starts")
+        return done(t.copy(accepted = emptyList(), finalConfig = t.base, finalNote = "what looked better did not hold up on fresh starts (${d.why}): nothing was changed"), now)
+    }
+
+    private fun done(s: RunState, now: Long): RunState = ev(s.copy(status = Status.DONE, phase = Phase.END, note = "", finalConfig = s.finalConfig ?: s.base), now, "done: ${s.finalNote}")
+
+    companion object {
+        const val GLITCH_TEXT = "Look at the screen. Is any text cut off, missing or covered by a block, or does anything look wrong?"
     }
 }
