@@ -412,4 +412,12 @@ class OptimizerSimTest {
         assertTrue("more than the old 4 rounds when the time allows: round ${end.round}", end.round > 4 || end.armsTested.all { end.stops.containsKey(it) })
         assertTrue("within the budget: ${end.doneMin}", end.doneMin <= TABLET_MIN * 1.15)
     }
+
+    /** ATV5g (owner 2026-12-12: "This test used to be very smooth on all settings but now it is laggy"): a run drawn with the processor says so at the top of the brief; one drawn by the graphics chip does not. */
+    @Test fun atv5gTheBriefWarnsWhenTheProcessorDrew() {
+        val end = Sim(World(), mode = RunMode.SNAPSHOT).run()
+        val proc = AiBrief.markdown(end, mapOf("draw_mode" to "processor"))
+        assertTrue(proc.contains("WARNING: pages were drawn with the PROCESSOR") && proc.contains("33 against 64"))
+        assertFalse(AiBrief.markdown(end, mapOf("draw_mode" to "graphics chip (trial 1)")).contains("drawn with the PROCESSOR"))
+    }
 }
