@@ -14,7 +14,8 @@ enum class RunMode(val label: String, val maxRounds: Int, val budgetMin: Int, va
     SNAPSHOT("Snapshot: measure your settings as they are and change nothing (about 5 minutes)", 0, 10, 0, false),
     // ATV3f: 8 rounds, still capped by the 130 minutes (the first Standard run stopped at its 4 rounds after 46 of 130 minutes with every 95 % range wider than the 2 % keep line)
     STANDARD("Standard: the 8 most promising tests (about 2 hours, a few questions)", 8, 130, 8, true),
-    OVERNIGHT("Overnight: every test, plugged in, no questions (6 to 8 hours)", 8, 480, 999, false),
+    // ATV3f: 12 rounds (was 8): catalog 4 retired five arms, so 8 rounds ended near 4.5 of the 8 hours; more pairs per arm = a smaller provable change, the 480 minutes still cap it
+    OVERNIGHT("Overnight: every test, plugged in, no questions (6 to 8 hours)", 12, 480, 999, false),
 }
 
 /** [round] 0 = the opening baseline, 1.. screening rounds, [CONFIRM_ROUND] / [CONFIRM_SINGLE_ROUND] the confirmations. [sham] = the drawing question is asked after this BASE start too (false alarms). */
