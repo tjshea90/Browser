@@ -93,7 +93,9 @@ object OptReport {
         b.append(",\"stops\":{").append(s.stops.entries.joinToString(",") { js(it.key) + ":" + jt(it.value) }).append("}")
         b.append(",\"decisions\":[").append(s.decisions.entries.joinToString(",") { (id, d) ->
             "{\"id\":" + js(id) + ",\"title\":" + js(title(id)) + ",\"verdict\":" + js(d.verdict.name) + ",\"gain\":" + num(d.gain) + ",\"lo\":" + num(d.lo) + ",\"hi\":" + num(d.hi) + ",\"p\":" + num(d.p) +
-                ",\"mde\":" + num(d.mde) + ",\"n\":" + d.n + ",\"noise\":" + num(d.noise) + ",\"why\":" + jt(d.why) + "}" }).append("]")
+                ",\"mde\":" + num(d.mde) + ",\"n\":" + d.n + ",\"noise\":" + num(d.noise) + ",\"why\":" + jt(d.why) +
+                // ATV3c: what the arm really set, flips resolved against the engine's own values (alpha155 printed only the arm's title, and a flip's title said the opposite of what ran)
+                (Catalog.byId(id)?.let { e -> ",\"tested\":[" + e.changes.joinToString(",") { c -> js(AiBrief.testedText(c, s.defaults).replace("`", "")) } + "]" } ?: "") + "}" }).append("]")
         b.append(",\"starts\":[")
         b.append(s.slots.withIndex().joinToString(",") { (i, sl) ->
             val x = s.samples[i]
