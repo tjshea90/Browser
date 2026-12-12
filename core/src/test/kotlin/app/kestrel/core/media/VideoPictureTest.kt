@@ -15,9 +15,15 @@ class VideoPictureTest {
         assertEquals(true, VideoPicture.useTexture(VideoPicture.SHARP, 60f)); assertEquals(true, VideoPicture.useTexture(VideoPicture.SHARP, -1f))
         assertEquals(false, VideoPicture.useTexture(VideoPicture.SMOOTH, 24f))
     }
-    @Test fun theOwnRendererIsOnlyEverTheOwnersChoiceAndOnlyWhereItCanBeUsed() {
-        // YL3: Automatic never picks it, whatever the frame rate
-        for (fps in listOf(-1f, 24f, 30f, 60f)) assertEquals("Automatic at $fps", false, VideoPicture.useOwn(VideoPicture.AUTO, true))
+    @Test fun atv2fAutomaticTriesTheOwnRendererFirstOnlyWhereItCanBeUsedAndNeverAfterItStoppedTheApp() {
+        // ATV2f (owner 2026-12-12: a SurfaceView with the GPU drawing every picture): Automatic picks it whatever the frame rate, where it can run
+        assertEquals(true, VideoPicture.useOwn(VideoPicture.AUTO, true))
+        assertEquals("not where it cannot be used", false, VideoPicture.useOwn(VideoPicture.AUTO, false))
+        assertEquals("never again by Automatic after it stopped the app once", false, VideoPicture.useOwn(VideoPicture.AUTO, true, gaveUp = true))
+        assertEquals("the owner's explicit choice still tries it", true, VideoPicture.useOwn(VideoPicture.OWN, true, gaveUp = true))
+        assertEquals("the owner's explicit plain choices never get it", false, VideoPicture.useOwn(VideoPicture.SHARP, true) || VideoPicture.useOwn(VideoPicture.SMOOTH, true))
+    }
+    @Test fun theOwnRendererIsOnlyUsedWhereItCanBeUsed() {
         assertEquals(true, VideoPicture.useOwn(VideoPicture.OWN, true))
         assertEquals("where it cannot be used the choice is not honoured", false, VideoPicture.useOwn(VideoPicture.OWN, false))
         assertEquals(false, VideoPicture.useOwn(VideoPicture.SHARP, true)); assertEquals(false, VideoPicture.useOwn(VideoPicture.SMOOTH, true))

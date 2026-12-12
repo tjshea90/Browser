@@ -8,6 +8,10 @@ package app.kestrel.core.media
  *  - smoothness: the YT Lite test on the same tablet (research/YTLITE_SAME_TABLET_2026-12-03.md section 2) measured a TextureView film of 720p60 making the GPU redraw the whole window per frame: 17 times
  *    the window frames, 97 % of them late, about 30 full-window frames a second at best. A film of 30 frames a second or less fits inside that, 50 and 60 do not.
  * So Automatic gives the sharp picture to films that can afford it and the layer picture to the rest. The switch in Settings overrides it either way (the owner's eyes decide, not this rule).
+ *
+ * ATV2f (owner 2026-12-12: "Textureview looks better on this tablet, but it is probably better to use surfaceview but force opengl rendering, which supposedly keeps the quality of video but is more
+ * efficient"): Automatic now tries the own renderer FIRST ([OWN]: the GPU draws every picture, bilinear like a TextureView, onto our own SurfaceView, so the window is not redrawn per picture) wherever it
+ * can run, and falls back to the rule above where it cannot or once it has stopped the app ([useOwn] `gaveUp`). research/AUTOTUNE_V2_VERIFICATION.md, last row of section 1.
  */
 object VideoPicture {
     const val AUTO = 0
@@ -16,7 +20,7 @@ object VideoPicture {
     /**
      * YL3 (the YT Lite app on the same tablet, research/YTLITE_SAME_TABLET_2026-12-03.md section 13): the film is decoded into a SurfaceTexture of ours and the GPU draws every picture, bilinear
      * as a TextureView does, onto an ordinary SurfaceView: the sharp look without the window being redrawn per picture (YT Lite: pixel-identical to the TextureView, 58 of 59 pictures a second of
-     * a 60 fps film). EXPERIMENTAL, only by this choice, never by Automatic; not run in Kestrel yet. Where it cannot be used ([ownPossible] false) the choice behaves like Automatic.
+     * a 60 fps film). Since ATV2f also Automatic's first choice. Where it cannot be used ([ownPossible] false) the choice behaves like Automatic.
      */
     const val OWN = 3
     const val LAST = OWN
@@ -31,8 +35,11 @@ object VideoPicture {
         else -> frameRate > 0f && frameRate <= MAX_SHARP_FPS
     }
 
-    /** Whether the own renderer is the picture: only for the choice [OWN], and only where it can be used (Android 13 or older: YT Lite never ran it on newer; a device without a place for its marker file: no). */
-    fun useOwn(mode: Int, ownPossible: Boolean): Boolean = mode == OWN && ownPossible
+    /**
+     * Whether the own renderer is the picture: for the choice [OWN], and (ATV2f) for Automatic, only where it can be used (Android 13 or older: YT Lite never ran it on newer; a device without a place for
+     * its marker file: no). [gaveUp] = it stopped the app once on this install: Automatic never tries it again (no loop through "back to Automatic"); only the owner's explicit [OWN] choice does.
+     */
+    fun useOwn(mode: Int, ownPossible: Boolean, gaveUp: Boolean = false): Boolean = when (mode) { OWN -> ownPossible; AUTO -> ownPossible && !gaveUp; else -> false }
 
     /** The rule for the plain views when the own renderer is not the picture: the choice [OWN] then follows Automatic. */
     fun plainMode(mode: Int): Int = if (mode == OWN) AUTO else mode
