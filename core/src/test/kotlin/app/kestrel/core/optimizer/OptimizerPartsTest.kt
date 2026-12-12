@@ -121,7 +121,8 @@ class OptimizerPartsTest {
     @Test fun hwa1dTheCompilerTestIsFixedAndTheGraphicsChipTestsAskAboutGlitches() {
         assertTrue("jitoff measured the opposite of its title", "jitoff" in Catalog.RETIRED)
         val jit3 = Catalog.byId("jit3")!!
-        assertEquals(Change.Pref("javascript.options.baselinejit.offthread_compilation_strategy", "3"), jit3.changes.single())
+        val c = jit3.changes.single() as Change.Pref
+        assertEquals("javascript.options.baselinejit.offthread_compilation_strategy", c.name); assertEquals("3", c.value)
         for (id in listOf("shaders_lazy", "shaders_disk", "wr_partial", "wr_pbo", "wr_scissor")) {
             val e = Catalog.byId(id)!!
             assertTrue(id, e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && id !in Catalog.RETIRED)
