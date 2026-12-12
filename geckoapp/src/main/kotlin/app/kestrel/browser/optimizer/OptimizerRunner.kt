@@ -127,6 +127,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
     }
 
     fun stop() {
+        // the run itself is already DONE while the video test plays: Stop only ends the test, the report follows with what it has
+        lab?.let { it.stop(); labStopNote = "you stopped the video test"; return }
         val st = state ?: return
         generation++
         state = machine.onAbort(st, "you stopped it", System.currentTimeMillis()); persist(); finish(Status.ABORTED)

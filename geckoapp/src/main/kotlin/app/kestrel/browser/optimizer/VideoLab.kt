@@ -60,6 +60,8 @@ class VideoLab(private val act: Activity, private val parent: FrameLayout, priva
         val box = FrameLayout(act).apply { setBackgroundColor(Color.BLACK) }
         parent.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val notes = ArrayList<String>()
+        box.addView(android.widget.TextView(act).apply { text = "Video test ${cases.indexOf(c) + 1} of ${cases.size}: ${c.clip} pictures a second, ${c.asked}"; setTextColor(Color.WHITE); textSize = 14f; setPadding(24, 16, 24, 16) },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val pic = PictureSurface(box, false, { c.mode }, act.applicationContext.filesDir,
             { prefs.vidOwnGaveUp = true; if (prefs.videoPicture == VideoPicture.OWN) prefs.videoPicture = VideoPicture.AUTO }, { line -> synchronized(notes) { notes.add(line) } }) { prefs.vidOwnGaveUp }
         val w = parent.width.coerceAtLeast(320); val h = w * 9 / 16
