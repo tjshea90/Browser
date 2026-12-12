@@ -229,4 +229,32 @@ class OptimizerPartsTest {
         assertEquals("\"kb-3-v1\"", BenchGen.etag(3))
         assertTrue("observed metrics never carry weight", Metrics.observed.all { it.weight == 0.0 } && Metrics.observed.none { o -> Metrics.balanced.any { it.id == o.id } })
     }
+
+    /** ATV4b: the measured list holds only real, active arms, and what is left for a Focused run starts with the arms the owner's runs never measured. */
+    @Test fun atv4bTheMeasuredListIsRealAndLeavesTheNeverMeasuredArmsFirst() {
+        assertTrue(Catalog.MEASURED.all { Catalog.byId(it) != null && it !in Catalog.RETIRED })
+        val plan = OptReport.focusedPlan(Catalog.MEASURED + Catalog.RETIRED, true).map { it.id }
+        assertEquals(listOf("wr_optshaders", "jit3", "shaders_disk", "wr_batched"), plan.take(4))
+        assertEquals("13 arms were never measured on the tablet", 13, plan.size)
+        assertTrue("processor drawing leaves out the graphics-chip arms", OptReport.focusedPlan(Catalog.MEASURED + Catalog.RETIRED, false).none { it.hardwareOnly })
+        assertEquals("the hash is the arm's changes, not its title", Catalog.armHash(Catalog.byId("stylo1")!!), Catalog.armHash(Experiment("x", "y", "z", Group.CPU, listOf(Change.Pref("layout.css.stylo-threads", "1")), true, 0.1)))
+    }
+
+    /** ATV4c (owner 2026-12-12: "one of the video tests is not as smooth"): on the owner's own alpha155 numbers the brief names video test 4 (60 a second, TextureView) and says what the lab cannot see. */
+    @Test fun atv4cTheBriefNamesTheLeastSmoothVideoTest() {
+        val rows = listOf(
+            VideoLabRow(30, "TextureView", "TextureView", 8.0, 240, 0, 0, 0, 240, 40, 0, 50.5, ""),
+            VideoLabRow(30, "SurfaceView", "SurfaceView", 8.0, 240, 0, 0, 0, 0, 0, 0, 19.5, ""),
+            VideoLabRow(30, "own GL on SurfaceView", "own GL on SurfaceView", 8.0, 241, 0, 0, 0, 0, 0, 0, 39.5, ""),
+            VideoLabRow(60, "TextureView", "TextureView", 8.004, 481, 0, 0, 0, 425, 231, 2, 74.3, ""),
+            VideoLabRow(60, "SurfaceView", "SurfaceView", 8.0, 480, 0, 0, 0, 0, 0, 0, 26.75, ""),
+            VideoLabRow(60, "own GL on SurfaceView", "own GL on SurfaceView", 8.003, 481, 0, 0, 0, 0, 0, 0, 62.7, ""),
+        )
+        val s = VideoLabReport.leastSmooth(rows)
+        assertTrue(s, s.startsWith("Least smooth by these numbers: video test 4 of 6 (60 a second, TextureView): about 53 of 60 pictures a second"))
+        assertTrue(s, s.contains("231 of those frames") && s.contains("66 Hz"))
+        assertTrue(VideoLabReport.markdown(rows).contains("video test 4 of 6"))
+        assertTrue(VideoLabReport.leastSmooth(rows.filter { it.path != "TextureView" }).startsWith("Least smooth: none by these numbers"))
+        assertTrue(VideoLabReport.leastSmooth(emptyList()).startsWith("Least smooth: no test"))
+    }
 }

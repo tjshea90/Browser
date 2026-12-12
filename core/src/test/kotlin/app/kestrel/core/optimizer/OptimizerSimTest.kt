@@ -349,4 +349,39 @@ class OptimizerSimTest {
         val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
         assertTrue(json.contains("\"observed\":[\"fps_css\"") && json.contains("\"ramp_cap\":"))
     }
+
+    /** ATV4b (owner 2026-12-12: "only the things not adequately tested already and which may improve the browser the most"): a Focused run plans only never-measured arms, the 4 best first, and fits its time. */
+    @Test fun atv4bAFocusedRunTestsOnlyNeverMeasuredArmsBestFirstAndFitsItsTime() {
+        val hw = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
+        val skip = OptReport.focusedSkip(emptyList())
+        val sim = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = skip)
+        val end = sim.run()
+        assertEquals(Status.DONE, end.status)
+        assertTrue("never a measured or retired arm: " + end.armsTested, end.armsTested.none { it in Catalog.MEASURED || it in Catalog.RETIRED })
+        assertTrue("at most 4 tests: " + end.armsTested, end.armsTested.size in 1..4)
+        val chosen = end.events.first { it.contains("|chosen: ") }.substringAfter("chosen: ").substringBefore(";").split(",")
+        val expected = OptReport.focusedPlan(skip + Catalog.RETIRED, true).map { it.id }.filter { d(end, it)?.why?.contains("already runs") != true }.take(4)
+        assertEquals("the most promising never-measured arms, in order", expected, chosen)
+        assertTrue("the run asks the drawing question (the owner is there)", sim.asks > 0)
+        assertTrue("about 45 minutes, never far past its 50: ${end.doneMin}", end.doneMin <= RunMode.FOCUSED.budgetMin * 1.15)
+        assertTrue(RunMode.FOCUSED.maxRounds < RunMode.STANDARD.maxRounds && RunMode.FOCUSED.budgetMin < RunMode.STANDARD.budgetMin)
+    }
+
+    /** ATV4b: the tablet remembers what a run MEASURED (pairs and the arm's own changes), never a mere skip, and a Focused run then moves on to the next arms. */
+    @Test fun atv4bWhatARunMeasuredIsRememberedAndTheNextFocusedRunMovesOn() {
+        val hw = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
+        val first = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(emptyList())).run()
+        val lines = OptReport.settledLines(first)
+        assertTrue("no line for an arm that was only skipped: $lines", lines.none { l -> val f = l.split('|'); f[1] == "INCONCLUSIVE" && f[4] == "0" })
+        val measured = OptReport.measuredIds(lines)
+        assertTrue("the arms with 3 or more pairs are remembered: $measured / ${first.armsTested}", measured.isNotEmpty() && measured.all { it in first.armsTested })
+        val second = Sim(World(), mode = RunMode.FOCUSED, base = hw, skip = OptReport.focusedSkip(lines), runId = "t2").run()
+        assertTrue("the second Focused run tests other arms: ${second.armsTested} after $measured", second.armsTested.none { it in measured })
+        // an old four-field line still settles (ACCEPT/REJECT) but is not "measured"; a line whose arm changed since is not "measured" either
+        val e = Catalog.byId("jit3")!!
+        assertEquals(setOf("jit3"), OptReport.settledIds(listOf("jit3|REJECT|162.0|${Catalog.VERSION}"), "162.0", Catalog.VERSION))
+        assertTrue(OptReport.measuredIds(listOf("jit3|REJECT|162.0|${Catalog.VERSION}")).isEmpty())
+        assertEquals(setOf("jit3"), OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(e)}")))
+        assertTrue(OptReport.measuredIds(listOf("jit3|INCONCLUSIVE|162.0|4|4|${Catalog.armHash(e) + 1}", "jit3|INCONCLUSIVE|162.0|4|2|${Catalog.armHash(e)}")).isEmpty())
+    }
 }
