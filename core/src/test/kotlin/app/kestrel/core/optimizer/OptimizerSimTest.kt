@@ -116,6 +116,8 @@ class OptimizerSimTest {
         assertEquals("the app died at start: failed, not rejected", Verdict.FAILED, d(end, "hw1")?.verdict)
         for (id in listOf("bytecode", "nursery")) assertTrue("$id has no effect: not kept", d(end, id)?.verdict != Verdict.ACCEPT)
         assertEquals("the set was confirmed on fresh starts", Verdict.ACCEPT, d(end, "confirm")?.verdict)
+        assertTrue("several rounds ran: ${end.round}", end.round >= 3)
+        assertTrue("a Standard run fits its time: ${end.doneMin}", end.doneMin <= RunMode.STANDARD.budgetMin * 1.15)
         val fin = end.finalConfig!!
         assertEquals("scroll feel Standard is kept", 0, fin.settings["scroll_feel"])
         assertEquals("parallel GC is kept", 1, fin.settings["lab_gcpar"])
@@ -141,6 +143,7 @@ class OptimizerSimTest {
             val end = Sim(World(noise = 0.05 + 0.002 * seed, seed = seed.toLong()), mode = RunMode.OVERNIGHT, runId = "null$seed").run()
             screenAccepts += end.decisions.filterKeys { Catalog.byId(it) != null }.values.count { it.verdict == Verdict.ACCEPT || it.why.contains("in the screening") }
             if (end.finalConfig != end.base) changed++
+            assertTrue("a real overnight run: ${end.armsTested.size} arms, ${end.round} rounds, ${end.doneMin.toInt()} min", end.armsTested.size >= 15 && end.round >= 3 && end.doneMin in 300.0..560.0)
         }
         assertTrue("12 runs of every test with no effect: $screenAccepts screening wins (limit 2)", screenAccepts <= 2)
         assertEquals("no run changed a setting", 0, changed)
