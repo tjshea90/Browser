@@ -19,7 +19,7 @@ object OptimizerGuard {
         try {
             val st = OptimizerStore.load(ctx) ?: return
             if (st.status == Status.DONE) return
-            val after = RunMachine().onProcessStart(st)
+            val after = RunMachine().onProcessStart(st, System.currentTimeMillis())
             OptimizerStore.save(ctx, after)
             val cfg = after.bootConfig ?: after.base
             OptimizerApply.write(Prefs.get(ctx), cfg)

@@ -21,6 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.kestrel.browser.ProcessLife
 import app.kestrel.core.optimizer.Priority
+import app.kestrel.core.optimizer.RunMode
 import org.mozilla.geckoview.GeckoView
 
 /**
@@ -68,7 +69,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         runner = OptimizerRunner(this, geckoView, this)
         runner.begin()
         // the emulator lab (debuggable builds only): `am start ... --es auto quick` runs the short plan by itself
-        if (intent.getStringExtra("auto") == "quick" && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && app.kestrel.browser.optimizer.OptimizerStore.load(this) == null) runner.startRun(Priority.BALANCED, true, true)
+        if (intent.getStringExtra("auto") == "quick" && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && app.kestrel.browser.optimizer.OptimizerStore.load(this) == null) runner.startRun(RunMode.STANDARD, Priority.BALANCED, true, true)
     }
 
     private var started = false
@@ -133,8 +134,13 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
     override fun preflight(last: List<String>?) = runOnUiThread {
         running = false; showPanel(true); askBar.visibility = View.GONE
         titleTv.text = "Auto-tune"; detailTv.text = "Finds the settings that make Kestrel fastest on this tablet"
-        panelBody.addView(tv("Auto-tune tries each speed setting one by one, measures it with fixed test pages, keeps only what is proven better and tells you what it kept.", 15f))
-        panelBody.addView(tv("It takes about an hour. Keep the tablet plugged in with Battery Saver off, leave this screen in front, and close your private tabs. Kestrel restarts itself several times; if it does not come back, tap the notification. You can pause or stop at any time and your own settings come back.", 13f, false, Color.parseColor("#b8c4d0")))
+        panelBody.addView(tv("Auto-tune starts Kestrel again and again, each time with your settings or with one speed setting changed, measures every start with fixed test pages, and keeps a setting only when it is proven better and is better AGAIN on fresh starts. Every run also writes a full report an AI helper can read.", 15f))
+        panelBody.addView(tv("Keep the tablet plugged in with Battery Saver off, leave this screen in front, and close your private tabs. Kestrel restarts itself many times; if it does not come back, tap the notification. You can pause or stop at any time and your own settings come back.", 13f, false, Color.parseColor("#b8c4d0")))
+        panelBody.addView(tv("How long may it take?", 15f, true))
+        val modes = RadioGroup(this)
+        val modeIds = HashMap<Int, RunMode>()
+        for (m in RunMode.values()) { val r = RadioButton(this).apply { text = m.label; setTextColor(Color.WHITE); id = View.generateViewId() }; modeIds[r.id] = m; modes.addView(r); if (m == RunMode.STANDARD) r.isChecked = true }
+        panelBody.addView(modes)
         panelBody.addView(tv("What matters most to you?", 15f, true))
         val group = RadioGroup(this)
         val ids = HashMap<Int, Priority>()
@@ -142,7 +148,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         panelBody.addView(group)
         val again = CheckBox(this).apply { text = "Test everything again (ignore what it settled before)"; setTextColor(Color.WHITE) }
         panelBody.addView(again)
-        panelBody.addView(btn("Start Auto-tune") { runner.startRun(ids[group.checkedRadioButtonId] ?: Priority.BALANCED, again.isChecked) })
+        panelBody.addView(btn("Start Auto-tune") { runner.startRun(modeIds[modes.checkedRadioButtonId] ?: RunMode.STANDARD, ids[group.checkedRadioButtonId] ?: Priority.BALANCED, again.isChecked) })
         panelBody.addView(btn("Close") { finish() })
         if (last != null) { panelBody.addView(tv("The last run:", 15f, true)); for (l in last.take(40)) panelBody.addView(tv(l, 12f, false, Color.parseColor("#d3dbe3"))) }
     }
