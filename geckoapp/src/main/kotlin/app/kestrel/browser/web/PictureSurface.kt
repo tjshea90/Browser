@@ -24,7 +24,7 @@ import java.io.File
  * YL3 (the YT Lite app, same tablet): the fourth choice [VideoPicture.OWN] puts the film on [GlPicture], our own renderer: ExoPlayer decodes into ITS surface and it draws every picture onto the Surface of
  * the SurfaceView this class already has, so the picture is as sharp as a TextureView's while the window is not redrawn per picture. It is only started by that choice, only where [VideoPicture.OWN_MAX_SDK]
  * allows, never when [dir] (where its marker file goes) is null; any failure puts the film on the plain SurfaceView ([glFailed]); an app stop while it starts is found by the marker on the next run
- * ([GlPicture.crashedBefore]) and the choice is put back to Automatic through [modeReset]. Not run in Kestrel yet.
+ * ([GlPicture.crashedBefore]) and [modeReset] records that Automatic must never try it again (ATV2f: Automatic tries it first since the owner asked for "surfaceview but force opengl rendering").
  */
 @OptIn(UnstableApi::class)
 class PictureSurface(
@@ -34,6 +34,8 @@ class PictureSurface(
     private val dir: File?,
     private val modeReset: () -> Unit,
     private val log: (String) -> Unit,
+    /** ATV2f: the own renderer stopped the app once on this install (Automatic never tries it again; the owner's explicit OWN choice still does) */
+    private val gaveUp: () -> Boolean = { false },
 ) {
     private companion object { val sharedEven = EvenRelease() }
 
@@ -70,7 +72,7 @@ class PictureSurface(
     private fun put(p: ExoPlayer, v: View) { if (v is TextureView) p.setVideoTextureView(v) else p.setVideoSurfaceView(v as SurfaceView) }
 
     /** whether the choice says "own renderer" AND it can be used here (Android 13 or older, a marker place, not given up on in this run) */
-    private fun wantOwn(): Boolean = VideoPicture.useOwn(mode(), dir != null && !glBroken && Build.VERSION.SDK_INT <= VideoPicture.OWN_MAX_SDK)
+    private fun wantOwn(): Boolean = VideoPicture.useOwn(mode(), dir != null && !glBroken && Build.VERSION.SDK_INT <= VideoPicture.OWN_MAX_SDK, gaveUp())
 
     /**
      * The codec factory for [PlayerFactory.create] when this film may be shown by the own renderer: [inner] (the stock one) wrapped so that fast films' pictures are released a little before their
@@ -94,7 +96,7 @@ class PictureSurface(
         if (GlPicture.crashedBefore(d)) {
             glBroken = true
             modeReset()
-            log("picture: the own renderer stopped the app on an earlier run: the choice is back to Automatic")
+            log("picture: the own renderer stopped the app on an earlier run: Automatic will not try it again on this install")
             return false
         }
         val g = gl ?: GlPicture(d) { r, why -> if (r === gl) glFailed(why) }.also { gl = it; it.start() }

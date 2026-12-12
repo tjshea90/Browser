@@ -129,7 +129,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         turner.enter()
 
         stage = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        pic = app.kestrel.browser.web.PictureSurface(stage, false, { Prefs.get(applicationContext).videoPicture }, applicationContext.filesDir, { Prefs.get(applicationContext).videoPicture = 0 }) { say("picture", it) }
+        pic = app.kestrel.browser.web.PictureSurface(stage, false, { Prefs.get(applicationContext).videoPicture }, applicationContext.filesDir, { Prefs.get(applicationContext).let { pp -> pp.vidOwnGaveUp = true; if (pp.videoPicture == app.kestrel.core.media.VideoPicture.OWN) pp.videoPicture = app.kestrel.core.media.VideoPicture.AUTO } }, { say("picture", it) }) { Prefs.get(applicationContext).vidOwnGaveUp }
         stage.addView(pic.view, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))              // ANS53f: a point until the shape of the picture is known (fit()): a surface that fills the screen first stretches the first frames
         controls = PlayerControlsView(this).apply { listener = this@NativePlayerActivity; showRotate = true }
         stage.addView(controls, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))

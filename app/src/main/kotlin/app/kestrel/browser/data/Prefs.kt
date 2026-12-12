@@ -198,6 +198,8 @@ class Prefs private constructor(ctx: Context) {
     var fsControls: Int get() = sp.getInt("fs_controls", 0).coerceIn(0, 1); set(v) = put("fs_controls", v.coerceIn(0, 1))
     /** TV1 (owner 2026-12-04: TextureView is "significantly sharper" than SurfaceView on his tablet): the picture of Kestrel's own player. 0 = Automatic (sharp up to 30 frames a second, the smooth layer above), 1 = always sharp, 2 = always smooth, 3 = YL3 the own renderer (sharp without redrawing the window, experimental). core/media/VideoPicture. */
     var videoPicture: Int get() = sp.getInt("vid_picture", 0).coerceIn(0, app.kestrel.core.media.VideoPicture.LAST); set(v) = put("vid_picture", v.coerceIn(0, app.kestrel.core.media.VideoPicture.LAST))
+    /** ATV2f: the own GL renderer stopped the app once on this install: Automatic never tries it again (core VideoPicture.useOwn gaveUp); picking it by hand in Settings clears this. */
+    var vidOwnGaveUp: Boolean get() = bool("vid_own_gave_up", false); set(v) = put("vid_own_gave_up", v)
     /** PDF1 (owner 2026-12-04: a statement from api.apexclearing.com "just hung" in Kestrel G and "automatically downloads" in Brave): OFF (default) = a PDF is downloaded like in Brave and Chrome on Android; ON = the engine's own PDF viewer (pdf.js) shows it in the page, which is heavy for this tablet. Kestrel G only (the system WebView has no viewer and always downloads). */
     var pdfInPage: Boolean get() = bool("pdf_in_page", false); set(v) = put("pdf_in_page", v)
     /** Calm pages: sites see "reduce motion" and GIFs play once (the owner's "have no animations", now for pages too). OFF since alpha27: a site that hides its loading symbol from an animation, or whose reduce-motion style leaves one frozen, kept it on screen. */

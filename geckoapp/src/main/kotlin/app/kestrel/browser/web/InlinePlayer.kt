@@ -50,7 +50,7 @@ class InlinePlayer(ctx: Context) : FrameLayout(ctx), PlayerModel.Host, PlayerCon
     var host: Listener? = null
     private val main = Handler(Looper.getMainLooper())
     private val recovery = PlayerRecovery(main) { e, t -> say(e, t) }     // RVW3 PB1: a link that drops in the middle of a film is tried again, the film does not end
-    private val pic = PictureSurface(this, true, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture }, ctx.applicationContext.filesDir, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture = 0 }) { say("picture", it) }   // TV1: a SurfaceView above the engine's own surface, or a TextureView for a film that can afford the sharper picture
+    private val pic = PictureSurface(this, true, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).videoPicture }, ctx.applicationContext.filesDir, { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).let { pp -> pp.vidOwnGaveUp = true; if (pp.videoPicture == app.kestrel.core.media.VideoPicture.OWN) pp.videoPicture = app.kestrel.core.media.VideoPicture.AUTO } }, { say("picture", it) }) { app.kestrel.browser.data.Prefs.get(ctx.applicationContext).vidOwnGaveUp }   // TV1: a SurfaceView above the engine's own surface, or a TextureView for a film that can afford the sharper picture
     private val controls = PlayerControlsView(ctx).apply { inline = true }
     private var player: ExoPlayer? = null
     private var quality: PlayerQuality? = null            // ANS60c: the quality list (the same rules as the full-screen player's)
