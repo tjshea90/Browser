@@ -30,6 +30,14 @@ class TrimGateTest {
         assertFalse(v(held = 5).forward)
     }
 
+    /** HWA1d-2 (Gemini R1): only an end of the engine that says memory is short opens the 6-hour pass-everything period; a cached-process kill while away does not. */
+    @Test fun onlyAKillThatShowsRealShortageOpensTheSixHours() {
+        assertTrue("a crash", TrimGate.killMeansShortage(crashed = true, away = true, keepReadyHeld = false))
+        assertTrue("a kill with the app in front", TrimGate.killMeansShortage(crashed = false, away = false, keepReadyHeld = false))
+        assertTrue("a kill in spite of the keep-ready hold", TrimGate.killMeansShortage(crashed = false, away = true, keepReadyHeld = true))
+        assertFalse("Android Go's ordinary kill of a cached app", TrimGate.killMeansShortage(crashed = false, away = true, keepReadyHeld = false))
+    }
+
     @Test fun theSwitchAndTheLevelsTheEngineIgnoresPassThroughUntouched() {
         assertTrue("switch off: exactly the old behaviour", v(on = false).forward)
         for (l in listOf(5, 10, 20)) assertTrue("level $l is a no-op in the engine anyway", v(level = l).forward)

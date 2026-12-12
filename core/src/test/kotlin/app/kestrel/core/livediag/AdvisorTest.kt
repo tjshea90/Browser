@@ -106,6 +106,17 @@ class AdvisorTest {
         for (x in all) if (x.key != null) assertTrue(x.id, Advisor.canApply(x.key, x.value))
     }
 
+    /** HWA1 G1 (research/HWA1_AUDIT_2026-12-11.md): Calmer redrawing was measured as a loss on this tablet (Auto-tune twice, typing +43 %), so the advisor offers to switch it off with one tap and says those numbers. */
+    @Test fun calmerRedrawingOnIsSuggestedOffWithTheTabletsOwnNumbers() {
+        val a = adv(s = mapOf("lab_fps30" to "true")).single()
+        assertEquals("calm-redraw-on", a.id); assertEquals(1, a.severity)
+        assertEquals("lab_fps30", a.key); assertEquals(false, a.value)
+        assertTrue(a.text(), a.text().startsWith("Settings > Network lab (for slow pages) > Calmer redrawing (experimental): change on to off"))
+        assertTrue(a.why, a.why.contains("30 pictures a second instead of 60") && a.why.contains("typing waited 43 %") && a.why.contains("Restart Kestrel now"))
+        assertTrue("a tap may change it, booleans only", Advisor.canApply("lab_fps30", false) && !Advisor.canApply("lab_fps30", 0))
+        assertTrue("off (the default, or saved off): nothing to say", adv(s = mapOf("lab_fps30" to "false")).isEmpty() && adv().isEmpty())
+    }
+
     @Test fun androidsBatterySaverIsNamedAsTheCauseOfLagWhenItWasOn() {
         val a = adv(f = mapOf("powerSave" to 1L, "ramAvailMb" to 600L, "storageFreeMb" to 4000L)).single()
         assertEquals("battery-saver", a.id); assertNull(a.key)

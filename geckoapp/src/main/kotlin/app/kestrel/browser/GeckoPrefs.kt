@@ -68,17 +68,20 @@ object GeckoPrefs {
      * texture upload at a time, no partial presents. A little more graphics work per frame (the picture is 600 x 973), no change to what a page does. Every name exists in the pinned GeckoView (tools/check-gecko-prefs.sh).
      */
     internal fun drawLines(p: app.kestrel.browser.data.Prefs): String = buildString {
+        // HWA1d (Muse G1): a name an Auto-tune run sets is left out here, so the run's value (an override in [labOverrides]) is the only line of that name (a second YAML key would be an error or a coin toss)
+        val opt = app.kestrel.browser.optimizer.OptimizerApply.parseEngine(p.optPrefs).keys
+        fun line(name: String, value: String) { if (name !in opt) append("  ").append(name).append(": ").append(value).append('\n') }
         // GL2b (owner 2026-11-26, research/PAINT_GLITCH.md): ALWAYS written, whatever the old "Safe drawing" switch says. The alpha108 uploads showed the tablet drawing with the switch OFF = every engine shortcut at its
         // default, the mode that cut text and pictures into bands; nothing measured says the shortcuts buy speed, and they cost nothing while the processor draws.
-        append("  gfx.webrender.scissored-cache-clears.enabled: false\n")
-        append("  gfx.webrender.batched-texture-uploads: false\n")
-        append("  gfx.webrender.max-partial-present-rects: 0\n")
-        append("  gfx.webrender.allow-partial-present-buffer-age: false\n")
+        line("gfx.webrender.scissored-cache-clears.enabled", "false")
+        line("gfx.webrender.batched-texture-uploads", "false")
+        line("gfx.webrender.max-partial-present-rects", "0")
+        line("gfx.webrender.allow-partial-present-buffer-age", "false")
         // PERF10b: the alpha94 uploads proved the four above reached the engine (engine draw-prefs line) and the bands stayed. Texture uploads through mapped upload buffers (PBO) are the next shortcut that can
         // leave some rows of a glyph or tile not yet written when the page is busy: plain uploads instead (research/PAINT_GLITCH.md, 2026-11-22).
-        append("  gfx.webrender.pbo-uploads: false\n")
+        line("gfx.webrender.pbo-uploads", "false")
         // PERF25: the hardware drawing TRIAL (core DrawTrial): the graphics chip draws with the Mali paths Mozilla's own bugs name switched off. A trial and CPU drawing exclude each other: while a trial runs, Software drawing is not written.
-        for ((name, value) in app.kestrel.core.gfx.DrawTrial.lines(p.drawTrial)) append("  ").append(name).append(": ").append(value).append('\n')
+        for ((name, value) in app.kestrel.core.gfx.DrawTrial.lines(p.drawTrial)) line(name, value)
         // PERF10b: CPU drawing (software WebRender). Mozilla's own text-band bug threads name it as the one switch that always removes this fault family; slower, so OFF unless the person turns it on.
         if (app.kestrel.core.gfx.DrawTrial.softwareDrawing(p.labSoft, p.drawTrial)) append("  gfx.webrender.software: true\n")
     }

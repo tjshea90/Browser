@@ -1,10 +1,25 @@
 package app.kestrel.browser
 
 import android.app.Application
+import android.content.ComponentCallbacks
 
 class GeckoApp : Application() {
+    /** HWA1d-2 (research/HWA1_VERIFICATION_2026-12-11.md): set in the engine's child processes only. The engine registers its memory handler there through this Application; the gate stands in front of it. */
+    private var childGate: app.kestrel.browser.mem.ChildTrimGate? = null
+
+    override fun registerComponentCallbacks(callback: ComponentCallbacks?) {
+        val g = childGate
+        super.registerComponentCallbacks(if (callback != null && g != null) g.wrap(callback) else callback)
+    }
+
+    override fun unregisterComponentCallbacks(callback: ComponentCallbacks?) {
+        val g = childGate
+        super.unregisterComponentCallbacks(if (callback != null && g != null) g.unwrap(callback) else callback)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        if (getProcessName() != packageName) childGate = app.kestrel.browser.mem.ChildTrimGate(this)      // before the engine's own start in this process (the service is bound after onCreate)
         // LAB5 (research/LAB5_STARTUP.md row 1): ask for the preference files the first screen reads NOW. Android parses a file on its own thread from the first request, so the XML is read while the activity is being built
         // instead of the UI thread waiting for the rest of it inside onCreate (kestrel = the settings, kestrel_update = the update check, kestrel_video = the decoder list). Only the UI process: the engine's child processes never read them.
         if (getProcessName() == packageName) for (n in arrayOf("kestrel", "kestrel_update", "kestrel_video")) getSharedPreferences(n, MODE_PRIVATE)

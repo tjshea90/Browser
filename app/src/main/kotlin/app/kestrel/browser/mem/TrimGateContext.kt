@@ -19,7 +19,7 @@ class TrimGateContext(base: Context, private val gate: Gate) : ContextWrapper(ba
         fun forward(level: Int): Boolean
     }
 
-    private class Gated(val inner: ComponentCallbacks, val gate: Gate) : ComponentCallbacks2 {
+    internal class Gated(val inner: ComponentCallbacks, val gate: Gate) : ComponentCallbacks2 {      // also used by ChildTrimGate (HWA1d-2) in the engine's child processes
         override fun onTrimMemory(level: Int) { if (gate.forward(level)) (inner as? ComponentCallbacks2)?.onTrimMemory(level) }
         override fun onConfigurationChanged(newConfig: Configuration) { inner.onConfigurationChanged(newConfig) }
         @Suppress("OVERRIDE_DEPRECATION")

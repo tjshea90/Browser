@@ -32,7 +32,7 @@ while IFS= read -r name; do
   [ -n "$name" ] || continue
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (written by GeckoPrefs.kt from a Settings switch, but not in this GeckoView)"; MISSING=$((MISSING+1)); fi
-done < <(grep -hoE 'append\("  [a-z0-9_.-]+:' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^append\("  //; s/:$//' | sort -u)
+done < <( { grep -hoE 'append\("  [a-z0-9_.-]+:' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^append\("  //; s/:$//'; grep -hoE '\bline\("[a-z0-9_.-]+"' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^line\("//; s/"$//'; } | sort -u)   # drawLines writes through line("name", "value") since HWA1d
 # the prefs the Network lab experiments override (GeckoPrefs.labOverrides: `add("name=value")`) are held to the same rule
 while IFS= read -r name; do
   [ -n "$name" ] || continue

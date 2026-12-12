@@ -116,4 +116,17 @@ class OptimizerPartsTest {
         assertTrue("it fits an evening", steps.sumOf { it.estMin } in 40.0..120.0)
         assertEquals("hardware first: the biggest expected gain", "hw1", steps.first { it.kind == StepKind.EXPERIMENT }.experimentId)
     }
+
+    /** HWA1d (research/HWA1_VERIFICATION_2026-12-11.md): the backwards-labelled compiler test is retired and replaced; the five graphics-chip tests run only while the chip draws, one engine start each, with the glitch question. */
+    @Test fun hwa1dTheCompilerTestIsFixedAndTheGraphicsChipTestsAskAboutGlitches() {
+        assertTrue("jitoff measured the opposite of its title", "jitoff" in Catalog.RETIRED)
+        val jit3 = Catalog.byId("jit3")!!
+        val c = jit3.changes.single() as Change.Pref
+        assertEquals("javascript.options.baselinejit.offthread_compilation_strategy", c.name); assertEquals("3", c.value)
+        for (id in listOf("shaders_lazy", "shaders_disk", "wr_partial", "wr_pbo", "wr_scissor")) {
+            val e = Catalog.byId(id)!!
+            assertTrue(id, e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && id !in Catalog.RETIRED)
+        }
+        assertEquals(listOf("gfx.webrender.max-partial-present-rects", "gfx.webrender.allow-partial-present-buffer-age"), Catalog.byId("wr_partial")!!.changes.map { it.key })
+    }
 }
