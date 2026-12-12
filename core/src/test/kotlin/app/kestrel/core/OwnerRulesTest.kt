@@ -1131,10 +1131,14 @@ class OwnerRulesTest {
         val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
         val mem = runner.indexOf("metrics[Metrics.MEM] = kinds.values.sum()"); val daily = runner.indexOf("if (ok && withDaily && !wedged)")
         assertTrue("memory and processor first, then the daily pages", mem in 1 until daily)
-        assertTrue("baseline starts, every start Overnight, never in the emulator's quick run", runner.contains("val withDaily = !fastPages() && state?.let { st -> st.mode == RunMode.OVERNIGHT || st.slots.getOrNull(st.cursor)?.kind == app.kestrel.core.optimizer.SlotKind.BASE } == true"))
+        // ATV3e (owner's review 2026-12-12, research/AUTOTUNE_V3_VERIFICATION.md claim 8): every start runs them now (the score uses seven of their numbers), still never in the emulator's quick run
+        assertTrue("every start, never in the emulator's quick run", runner.contains("val withDaily = !fastPages()   // ATV3e"))
+        val ctx = runner.indexOf("metrics.putAll(context())")
+        assertTrue("the context is read before the daily pages, at the same point of every start", ctx in mem until daily)
         assertTrue("a daily page that fails is a note, never a failed sample", !runner.substring(daily, runner.indexOf("metrics[\"daily_cpu_ms\"]")).contains("ok = false"))
         val metrics = source("core/src/main/kotlin/app/kestrel/core/optimizer/Metrics.kt")
-        assertTrue("weight 0 and outside the scored list", metrics.contains("val observed: List<Metric>") && !metrics.substring(metrics.indexOf("val balanced"), metrics.indexOf("private val boost")).contains("APP_LOAD"))
+        assertTrue("the unscored rest keeps weight 0", metrics.contains("val observed: List<Metric>") && !metrics.substring(metrics.indexOf("val observed")).contains("APP_LOAD"))
+        assertTrue("ATV3b: the verifier is the core one, the arm's values last", runner.contains("val verify = actual.expectedEngine()") && !runner.contains("fun verifyList("))
         val server = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/BenchServer.kt")
         assertTrue("only cache.html and its pair may be cached; everything else stays no-store", server.contains("cache = if (name == \"cache.html\" || name == \"cache2.html\") \"private, max-age=0\" else \"no-store\""))
     }

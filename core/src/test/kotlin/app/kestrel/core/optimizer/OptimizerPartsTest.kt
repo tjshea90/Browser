@@ -145,6 +145,39 @@ class OptimizerPartsTest {
     }
 
     /** HWA1d (research/HWA1_VERIFICATION_2026-12-11.md): the backwards-labelled compiler test is retired and replaced; the five graphics-chip tests run only while the chip draws, one engine start each, with the glitch question. */
+    /** ATV3b (research/AUTOTUNE_V3_VERIFICATION.md claim 2): the arm's own engine value wins over what an app setting implies (alpha155 failed wr_optshaders on its own correct value). */
+    @Test fun atv3bTheVerifierExpectsTheArmsValueNotTheDrawTrialsGuess() {
+        val arm = Config(mapOf("gfx.webrender.use-optimized-shaders" to "true"), mapOf("draw_trial" to 1)).expectedEngine()
+        assertEquals("true", arm["gfx.webrender.use-optimized-shaders"])
+        val base = Config(emptyMap(), mapOf("draw_trial" to 1, "lab_dither" to 1)).expectedEngine()
+        assertEquals("false", base["gfx.webrender.use-optimized-shaders"]); assertEquals("false", base["gfx.webrender.dithering"])
+        val wr = Catalog.byId("wr_optshaders")!!
+        val c = Config(emptyMap(), mapOf("draw_trial" to 1)).with(wr.changes, emptyMap())!!
+        assertEquals("the real arm, built the way a run builds it", "true", c.expectedEngine()["gfx.webrender.use-optimized-shaders"])
+    }
+
+    /** ATV3c/g: no active arm is a flip any more (a flip's title said the opposite of what ran), five measured no-gain arms are retired, and a flip is printed as the value it really tested. */
+    @Test fun atv3cTheCatalogSaysWhatItTestsAndRetiresWhatTheBenchCannotSee() {
+        val active = Catalog.all.filter { it.id !in Catalog.RETIRED }
+        assertTrue("no active flip: " + active.filter { e -> e.changes.any { it is Change.Flip } }.map { it.id }, active.none { e -> e.changes.any { it is Change.Flip } })
+        for (id in listOf("defer_decode", "gcsmall", "scroll0", "scroll2", "shaders_lazy")) assertTrue(id, id in Catalog.RETIRED)
+        assertEquals("false", (Catalog.byId("wrpaths")!!.changes.single() as Change.Pref).value)
+        assertEquals("`image.decode.defer_if_not_visible=false` (the engine's own value is true)", AiBrief.testedText(Change.Flip("image.decode.defer_if_not_visible"), mapOf("image.decode.defer_if_not_visible" to "true")))
+        val first = PlanBuilder.order(active).map { it.id }.filter { it !in setOf("hw1", "bytecode", "dither", "gcpar") }.take(5)
+        assertEquals("the arm that never ran comes first, then the untested script and drawing arms", listOf("wr_optshaders", "jit3", "shaders_disk", "wr_batched", "wr_pbo"), first)
+    }
+
+    /** ATV3d: the score holds no metric that was pinned or two-moded in the first Standard run, sums to 1 for every priority, and the brief says how small a change the run could prove. */
+    @Test fun atv3dTheScoreLeavesOutWhatHasNoSignal() {
+        val ids = Metrics.balanced.map { it.id }.toSet()
+        for (dead in listOf(Metrics.FPS_BLUR, Metrics.SCROLL, Metrics.FPS_CSS, Metrics.LATE)) { assertFalse(dead, dead in ids); assertTrue(dead, Metrics.observed.any { it.id == dead }) }
+        for (live in listOf(Metrics.APP_LOAD, Metrics.APP_RENDER, Metrics.APP_TYPE, Metrics.RAMP_64, Metrics.CACHE_WARM)) assertTrue(live, live in ids)
+        assertTrue("scored and observed never overlap", Metrics.observed.none { it.id in ids })
+        for (p in Priority.values()) assertEquals(p.name, 1.0, Metrics.forPriority(p).sumOf { it.weight }, 1e-9)
+        assertEquals(1.0, Metrics.balanced.sumOf { it.weight }, 1e-9)
+        assertEquals("Standard may run 8 rounds (its 130 minutes still cap it)", 8, RunMode.STANDARD.maxRounds)
+    }
+
     @Test fun hwa1dTheCompilerTestIsFixedAndTheGraphicsChipTestsAskAboutGlitches() {
         assertTrue("jitoff measured the opposite of its title", "jitoff" in Catalog.RETIRED)
         val jit3 = Catalog.byId("jit3")!!
