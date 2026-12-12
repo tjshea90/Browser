@@ -100,7 +100,11 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         // ATV2h: an update that is downloading or being installed would share the processor, the disk and the hotspot with the first measured starts
         if (UpdateManager.busy() || UpdateManager.state.phase == UpdateManager.Phase.DOWNLOADING) { ui.say("Kestrel is downloading or installing an update. Start Auto-tune when it is done."); return }
         val base = OptimizerApply.snapshot(prefs)
-        val skip = (if (retestAll) emptySet() else OptReport.settledIds(OptimizerStore.history(ctx), Flavor.engineVersion, Catalog.VERSION)) + Catalog.RETIRED
+        val history = OptimizerStore.history(ctx)
+        val settled = (if (retestAll) emptySet() else OptReport.settledIds(history, Flavor.engineVersion, Catalog.VERSION)) + Catalog.RETIRED
+        // ATV4b: a Focused run leaves out everything already measured on this tablet (the owner's earlier runs and this tablet's own history), whatever "test everything again" says
+        val skip = if (mode == RunMode.FOCUSED) settled + OptReport.focusedSkip(history) else settled
+        if (mode == RunMode.FOCUSED && OptReport.focusedPlan(skip, prefs.drawTrial > 0).isEmpty()) { ui.say("Every setting has been measured on this tablet at least once. Choose Standard or Overnight to test the closest ones again."); return }
         val runId = (if (quick) "q-" else "") + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         state = machine.start(runId, System.currentTimeMillis(), mode, priority, base, skip, Flavor.engineVersion, appVersion(), if (quick) setOf("scroll0", "gcpar") else emptySet())
         persist(); Health.log("opt", "start", "run=$runId mode=$mode priority=$priority skip=${skip.size}")
