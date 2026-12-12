@@ -1,21 +1,22 @@
-# CHECKPOINT 6821 — read me first, then TASKS.md
+# CHECKPOINT 6824 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T02:56:30Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `3ef03649` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T03:12:23Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `51fe8407` (this checkpoint is the commit after it)
 
 ## Just done
-alpha155 gated by ship.sh (unit suites green, 3076 tests + lint + web-tests 778/778 earlier) and dispatched: run 48922135115 (gecko, full_build)
+ATV2 shipped: kestrel-g-v0.3.0-alpha155 (code 256), run 48922135115 green, recorded; heartbeat trig_01Nm4wBDE2sAksRujYmEpNag deleted; ATV2a-i ticked
 
 ## Do this next
-wait for run 48922135115; when green: git ls-remote tag kestrel-g-v0.3.0-alpha155, release assets, bash tools/record-release.sh kestrel-g-v0.3.0-alpha155 with the note in docs/handoff/ALPHA155_RELEASE_NOTE.txt, give the owner the Release link, delete heartbeat trig_01Nm4wBDE2sAksRujYmEpNag, tick ATV2i. If red: read the job log, fix, NEVER dispatch the same tag twice without checking the tag does not exist
+Nothing open from the owner's 2026-12-12 Auto-tune message except ATV2j, which needs the owner's first v2 run on the tablet: then python3 -B -I tools/autotune_brief.py + tools/optimizer_digest.py on the newest optimizer/v2 pair in Kestrel-Private main (observed-metric noise, video lab rows, failed daily pages)
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  534f8d70 ckpt 6821: alpha155 gated by ship.sh (unit suites green, 3076 tests + lint + web-tests 
   3ef03649 ckpt 6820: gated kestrel-g-v0.3.0-alpha155 (gecko code 256) and pushed it: handoff self
   75ec9ba3 ckpt 6819: bumped Kestrel G to versionCode 256 / 0.3.0-alpha155, extension 1.0.256, rel
   7498e38f ckpt 6816: ATV2d daily-browsing bench pages (app/cache/feed/ramp + 9 compat probes), re
@@ -25,5 +26,7 @@ wait for run 48922135115; when green: git ls-remote tag kestrel-g-v0.3.0-alpha15
   8acf3f6a ckpt 6770: tools/optimizer_digest.py reads v2 runs (show_run_v2: decisions with 95 % ra
   4c7b707f ckpt 6767: ATV2b done + ATV2c runner wired (RunMode in OptimizerActivity preflight, sta
   44d5518a ckpt 6760: ATV2c core done: Judge.kt (StatsV2 t/Holm, pairs interpolated by time, guard
-  78d2b996 ckpt 6747: ATV2c design written to research/AUTOTUNE_V2_VERIFICATION.md section 4
 ```
+
+(1 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)
