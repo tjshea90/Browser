@@ -48,6 +48,7 @@ class World(
         }
         out[Metrics.COMPAT] = base.getValue(Metrics.COMPAT) - (if (on.any { it.id in compatBreak }) 2 else 0)
         out[Metrics.MEM] = base.getValue(Metrics.MEM) + on.sumOf { memDelta[it.id] ?: 0.0 } + rng.nextGaussian() * 5
+        out["ctx_thermal"] = 0.0; out["ctx_cpu0_mhz"] = 1500.0 - (n % 3) * 100.0                     // context is carried along, never scored
         return Sample(out)
     }
 
