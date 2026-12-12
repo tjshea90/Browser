@@ -1,0 +1,161 @@
+package app.kestrel.core.optimizer
+
+import kotlin.math.exp
+
+/**
+ * ATV2g (owner 2026-12-12: "I want it to produce a very comprehensive file for ai agents to review and improve the browser"; B13 in research/AUTOTUNE_V2_VERIFICATION.md).
+ * Every run writes two files: the whole run as JSON ([OptReport.json], every start with its numbers and the tablet's state, every decision with its interval, the events) and this brief: a Markdown text an
+ * AI agent (or the owner) reads first. It explains the method, puts every number in a table, names the repository files a reviewer would change, and ends with a ready prompt.
+ * Only device facts and benchmark numbers: no page address, title, text, cookie, account or host of the owner's browsing exists in a run, and [Scrub] removes any address or token from free text.
+ */
+object Scrub {
+    private val url = Regex("[A-Za-z][A-Za-z0-9+.-]{1,15}://[^\\s\"'<>|]+")
+    private val email = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    private val hex = Regex("\\b[0-9a-fA-F]{16,}\\b")
+    /** Free text with any address, mail address or long hex token (the benchmark server's key) replaced. */
+    fun text(s: String): String = hex.replace(email.replace(url.replace(s, "[address]"), "[mail]"), "[token]")
+}
+
+object AiBrief {
+    /** What each number is, where it comes from, which way is better: an agent cannot guess these. */
+    val metricHelp: Map<String, String> = linkedMapOf(
+        Metrics.SCRIPT to "js.html: a fixed script workload (strings, arrays, objects, regular expressions, JSON), each part 3 times, median, summed. ms, lower is better.",
+        Metrics.LAYOUT to "layout.html: style and layout of a large generated document, forced several times. ms, lower is better.",
+        Metrics.FPS_CSS to "anim.html: frames a second the page's own animation frames reach while CSS transforms animate. Capped by the 60 Hz panel. Higher is better.",
+        Metrics.FPS_BLUR to "anim.html: the same with gradients and a blur filter (the drawing cost). Higher is better.",
+        Metrics.FPS_CLIPS to "anim.html: the same with a strip of small looping video clips (the cost of many video layers). Higher is better.",
+        Metrics.LATE to "anim.html: the share of frame gaps over 50 ms across the animation tests, in %. Lower is better.",
+        Metrics.SCROLL to "scroll.html: the 95th percentile gap between frames while the ENGINE scrolls a long page (pan-zoom scrollBy pulses from the app). ms, lower is better.",
+        Metrics.INPUT to "input.html: the 95th percentile wait from a typed character to the next frame (synthetic input events, so the engine's own input path is only partly covered). ms, lower is better.",
+        Metrics.START to "The engine process start to the first contentful paint of the warm-up page (one value per engine start). ms, lower is better.",
+        Metrics.CPU to "Processor time of ALL app processes (parent, page, GPU) over the whole suite, from /proc. ms, lower is better.",
+        Metrics.COMPAT to "compat.html: web features that work (a guard: never scored, a drop rejects a setting).",
+        Metrics.MEM to "PSS of all app processes in MB at the end of the suite (a guard against extra memory; ctx_pss_* split it by process kind).",
+        Metrics.GL to "gl.html: WebGL works, 1 or 0 (a guard).",
+    )
+
+    private fun pct(x: Double) = if (x.isNaN()) "-" else Judge.signed(x)
+    private fun f1(x: Double) = if (x.isNaN()) "-" else String.format(java.util.Locale.US, "%.1f", x)
+    private fun cell(s: String) = Scrub.text(s).replace('|', '/').replace('\n', ' ')
+
+    /**
+     * The brief. [device] = facts from the Android side; [sections] = extra titled Markdown blocks (the video lab, the background jobs that were held); both are scrubbed.
+     */
+    fun markdown(s: RunState, device: Map<String, String>, sections: Map<String, String> = emptyMap()): String = buildString {
+        fun l(x: String = "") { append(x).append('\n') }
+        l("# Kestrel Auto-tune report for AI review: run ${s.runId}")
+        l()
+        l("Kestrel G is a private Android browser built on GeckoView ${s.engineVersion} for ONE tablet (MediaTek MT8168B, Mali-G52, Android 10 Go, 2 GB RAM, 32-bit, 600x973 at 170 dpi). This file and the JSON next to it")
+        l("(`kind: kestrel-autotune`, `version: 2`) are written by the app's Auto-tune at the end of every run. Read this brief first; every number in it is also in the JSON.")
+        l()
+        l("## 1. Result")
+        l()
+        l("- " + cell(OptReport.headline(s)))
+        if (s.finalNote.isNotEmpty()) l("- " + cell(s.finalNote))
+        l("- Mode: **${s.mode.name}** (${cell(s.mode.label)}); priority: ${s.priority.name}; app ${s.appVersion}; engine ${s.engineVersion}; catalog v${s.catalogVersion}")
+        l("- Real active time: ${s.doneMin.toInt()} of ${s.budgetMin} min; ${s.startsDone} engine starts (${s.failedStarts} failed); screening rounds: ${s.round}; status ${s.status.name}${if (s.note.isNotEmpty()) " (" + cell(s.note) + ")" else ""}")
+        l("- Settings before: `${s.base.canonical().ifEmpty { "(Kestrel's own)" }}`")
+        l("- Settings after:  `${(s.finalConfig ?: s.base).canonical().ifEmpty { "(Kestrel's own)" }}`")
+        val fx = OptReport.effects(s)
+        if (fx.isNotEmpty()) {
+            l()
+            l("Per-metric effect of the kept settings on the FRESH confirmation starts (+ = better):")
+            l()
+            l("| metric | effect |"); l("| :- | -: |")
+            for ((m, g) in fx) l("| ${m.label} (`${m.id}`) | ${pct(g)} |")
+        }
+        l()
+        l("## 2. Every tested setting")
+        l()
+        l("gain = geometric mean of the paired weighted gains (+ = better); range = 95 % t interval; p = one-sided p-value of \"better\" before the Holm correction; MDE = smallest gain these starts could have shown at 80 % power.")
+        l()
+        l("| id | setting | group | verdict | gain | 95 % range | starts | p | MDE | why |")
+        l("| :- | :- | :- | :- | -: | :- | -: | -: | -: | :- |")
+        val ids = s.arms.filter { it in s.decisions } + listOf("confirm", "confirm_single").filter { it in s.decisions }
+        for (id in ids) {
+            val d = s.decisions.getValue(id); val e = Catalog.byId(id)
+            l("| `$id` | ${cell(OptReport.title(id))} | ${e?.group?.label ?: "-"} | ${d.verdict.name} | ${if (d.n > 0) pct(d.gain) else "-"} | ${if (d.lo.isNaN()) "-" else pct(d.lo) + " .. " + pct(d.hi)} | ${d.n} | ${if (d.p.isNaN()) "-" else String.format(java.util.Locale.US, "%.4f", d.p)} | ${if (d.mde.isNaN()) "-" else Judge.pct(d.mde)} | ${cell(d.why + (s.stops[id]?.let { "; stopped early: $it" } ?: ""))} |")
+        }
+        l()
+        l("What each tested setting changes (engine preference names are GeckoView ${s.engineVersion}'s; `s:` keys are app settings):")
+        l()
+        for (id in s.arms.filter { it in s.decisions }) {
+            val e = Catalog.byId(id) ?: continue
+            l("- `$id`: " + e.changes.joinToString(", ") { c -> when (c) { is Change.Pref -> "`${c.name}=${c.value}`"; is Change.Flip -> "`${c.name}` = the opposite of the engine's own value"; is Change.Setting -> "`s:${c.prefKey}=${c.value}`" } } + ". " + cell(e.why))
+        }
+        l()
+        l("## 3. The tablet during the run")
+        l()
+        val nulls = Judge.nullPairs(s)
+        l("- Wobble between two starts with the SAME settings (null pairs: each inner baseline start against the baselines around it): ${nulls.size} pairs, sd ${if (nulls.size >= 2) Judge.pct(exp(Stats.stdev(nulls)) - 1) else "unknown"}.")
+        val base = s.baselineSamples
+        l("- Baseline starts (the owner's own settings): ${base.size}. Per metric: median, lowest, highest:")
+        l()
+        l("| metric | median | lowest | highest | what it is |"); l("| :- | -: | -: | -: | :- |")
+        for ((id, help) in metricHelp) {
+            val v = base.mapNotNull { it.values[id] }
+            if (v.isEmpty()) continue
+            l("| `$id` | ${f1(Stats.median(v))} | ${f1(v.min())} | ${f1(v.max())} | ${cell(help)} |")
+        }
+        val all = s.samples.values.filter { it.ok }
+        val ctxKeys = all.flatMap { it.values.keys }.filter { it.startsWith("ctx_") }.toSortedSet()
+        if (ctxKeys.isNotEmpty()) {
+            l()
+            l("Context of every measured start (`ctx_*` in the JSON; never scored): lowest, median, highest over all ${all.size} starts:")
+            l()
+            l("| context | lowest | median | highest |"); l("| :- | -: | -: | -: |")
+            for (k in ctxKeys) { val v = all.mapNotNull { it.values[k] }; if (v.isNotEmpty()) l("| `$k` | ${f1(v.min())} | ${f1(Stats.median(v))} | ${f1(v.max())} |") }
+        }
+        l()
+        l("Device: " + device.entries.joinToString(", ") { "${it.key}=${cell(it.value)}" })
+        if (s.defaults.isNotEmpty()) {
+            l()
+            l("What the RUNNING engine reported at the first start for every name the catalog can change (read through GeckoPreferenceController; an arm whose change equals this is skipped):")
+            l()
+            for ((k, v) in s.defaults.toSortedMap()) l("- `$k` = `${cell(v)}`")
+        }
+        val answers = s.answers
+        if (answers.isNotEmpty()) {
+            l()
+            l("Owner's answers to \"is any text cut off, missing or covered?\" (true = looks right; `sham:N` = asked after a start with the owner's OWN settings, a false-alarm check; the screen never named the setting):")
+            l()
+            for ((k, v) in answers.toSortedMap()) l("- `$k` = $v")
+        }
+        for ((title, body) in sections) { l(); l("## " + cell(title)); l(); l(Scrub.text(body)) }
+        l()
+        l("## 4. How the numbers were made (so you can judge them)")
+        l()
+        l("- One sample = one engine START: the app restarts its process into the configuration, loads a warm-up page (not measured), then runs the suite once (js, layout, anim, scroll, input, compat, WebGL). Pages are served by the app on 127.0.0.1 (no network, no cache: `Cache-Control: no-store`).")
+        l("- Plan: an opening baseline start, then rounds: the tested settings in a seeded shuffle with a baseline start after every second one and at the end. A tested start is compared with the baseline starts before and after it, interpolated by time in log space (drift cancels).")
+        l("- Pair number d = weighted mean of the per-metric log gains (weights for priority ${s.priority.name}: " + s.metrics.joinToString(", ") { "`${it.id}` ${String.format(java.util.Locale.US, "%.2f", it.weight)}" } + ").")
+        l("- Per setting: mean of d, t interval with the spread floored at ${Judge.D_FLOOR} and at 0.75 x the null-pair sd. Kept in the screening only if: Holm-corrected (family alpha ${Judge.ALPHA}, one-sided) AND gain >= ${(Judge.MEW * 100).toInt()} % AND >= ${Judge.MIN_PAIRS_ACCEPT} starts AND (a drawing setting) the owner said the page looks right. Early stop: p < ${Judge.EARLY_P}; futility: 95 % upper bound under ${(Judge.MEW * 100).toInt()} %.")
+        l("- Guards that reject whatever the score: a feature test that passed fails, WebGL stops, memory over the setting's limit, one metric > ${(Judge.MAX_SINGLE_LOSS * 100).toInt()} % worse in every start, a start that died, a setting that did not reach the engine.")
+        l("- The winners together are then measured again on FRESH starts (3 pairs) and applied only if better again (one-sided p < ${Judge.CONFIRM_P}); the number quoted is that confirmation, not the screening (winner's curse). If the set fails, the best single setting gets its own confirmation.")
+        l("- Known limits: the 60 Hz panel caps the fps metrics; input events are synthetic; nothing here measures the network, the hotspot, real sites, signed-in apps or Back/forward caching; page video is not measured (Kestrel's own player has its own lab when it runs).")
+        l()
+        l("## 5. Where to change things (repository tjshea90/Browser)")
+        l()
+        l("- `geckoapp/src/main/assets/gecko-prefs.txt`: the engine preferences Kestrel G pins for this tablet (YAML of GeckoView's runtime settings).")
+        l("- `core/src/main/kotlin/app/kestrel/core/optimizer/Catalog.kt`: Auto-tune's tested settings (a change needs `Catalog.VERSION` + the fingerprint pin in `OptimizerPartsTest`; names must exist in the pinned engine, `tools/check-gecko-prefs.sh`).")
+        l("- `core/.../optimizer/Judge.kt`, `Machine.kt`: the statistics and the run; `geckoapp/.../optimizer/OptimizerRunner.kt` and `geckoapp/src/main/assets/bench/*.html`: what is measured.")
+        l("- `research/AUTOTUNE_V2_VERIFICATION.md`: what earlier reviews claimed and what was verified; `research/OPTIMIZER.md`: the first version and the real runs.")
+        l()
+        l("## 6. Questions for the reviewer")
+        l()
+        l("1. Which kept or nearly-kept settings should become Kestrel's default in `gecko-prefs.txt`, and which should be retired from the catalog? Use the ranges and MDEs, not only the gains.")
+        l("2. Does the context table (heat, clocks, battery temperature, free memory) explain any outlier or a trend over the run?")
+        l("3. Which settings were not testable (FAILED, skipped, too few starts) and why? What would make them testable?")
+        l("4. Which engine preferences NOT in the catalog are worth a test on this hardware? Give the exact GeckoView ${s.engineVersion} name, the value, why, and how a benchmark page would show its effect.")
+        l("5. Is a benchmark page or metric misleading on this device (for example a cap, a synthetic input path)? Propose a concrete change.")
+        l()
+        l("## 7. Ready prompt")
+        l()
+        l("```")
+        l("You are reviewing an Auto-tune run of Kestrel G (GeckoView ${s.engineVersion}) on a MediaTek MT8168B tablet with Android 10 Go and 2 GB RAM. Attached: this brief and the run's JSON")
+        l("(kind kestrel-autotune, version 2). Do not assume any claim is right: check it against the numbers. Answer the five questions of section 6, quote the numbers you rely on,")
+        l("separate what the data proves from what you suspect, and give each proposed change as an exact preference name and value or an exact file and edit.")
+        l("```")
+        l()
+        l("Privacy: this file holds only device facts and benchmark numbers from the app's own test pages. No address, title or text of any page the owner visited, no cookie, account, history or search term exists in a run; private tabs block a run entirely.")
+    }
+}
