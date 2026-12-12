@@ -194,6 +194,8 @@ object Health {
         sb.append("Memory: total ").append(mi.totalMem shr 20).append(" MB, available ").append(mi.availMem shr 20).append(" MB, low=").append(mi.lowMemory)
             .append(", threshold ").append(mi.threshold shr 20).append(" MB; MemAvailable ").append(meminfo("MemAvailable") ?: "?").append("; low-RAM device=").append(am.isLowRamDevice)
             .append("; app heap ").append((rt.totalMemory() - rt.freeMemory()) shr 20).append('/').append(rt.maxMemory() shr 20).append(" MB\n")
+        // DSW1b: the drawing and page-accessibility choices saved now and, when one was changed by a start safety net, the sentence why (Kestrel's own words: no page, no name)
+        try { val p = app.kestrel.browser.data.Prefs.get(ctx); sb.append(app.kestrel.core.gfx.SelfSwitch.diagLine(p.labSoft, p.drawTrial, p.drawTrialWhy, p.drawNote, p.a11yMode, p.a11yWhy)).append('\n') } catch (e: Exception) { /* ignore */ }
         try { sb.append("Keyboard: ").append(Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: "?").append('\n') } catch (e: Exception) { /* ignore */ }
         try {
             val procs = am.runningAppProcesses?.filter { it.processName.startsWith(ctx.packageName) }?.joinToString(", ") { it.processName.removePrefix(ctx.packageName).ifEmpty { "main" } + "#" + it.pid }
