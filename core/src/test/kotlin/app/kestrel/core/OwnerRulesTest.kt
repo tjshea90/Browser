@@ -720,8 +720,10 @@ class OwnerRulesTest {
     /** PERF7c (owner 2026-11-22, screenshots of bands of text left undrawn on claude.ai and a cut loading circle) + GL2b (owner 2026-11-26: "undrawn cut off pictures and text"): the engine's partial-update shortcuts are ALWAYS written, the old Safe drawing switch is gone from Settings. */
     @Test fun perf7TheGraphicsShortcutsAreAlwaysOffAndTheSafeDrawingSwitchIsGone() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
-        for (name in listOf("gfx.webrender.scissored-cache-clears.enabled: false", "gfx.webrender.batched-texture-uploads: false", "gfx.webrender.max-partial-present-rects: 0", "gfx.webrender.allow-partial-present-buffer-age: false", "gfx.webrender.pbo-uploads: false"))
+        for (name in listOf("line(\"gfx.webrender.scissored-cache-clears.enabled\", \"false\")", "line(\"gfx.webrender.batched-texture-uploads\", \"false\")", "line(\"gfx.webrender.max-partial-present-rects\", \"0\")", "line(\"gfx.webrender.allow-partial-present-buffer-age\", \"false\")", "line(\"gfx.webrender.pbo-uploads\", \"false\")"))
             assertTrue("drawLines writes $name", gp.contains(name))
+        // HWA1d (Muse G1): the one exception is a name the owner's own Auto-tune run is testing (its value is then the only line of that name)
+        assertTrue("only an Auto-tune name is left out", gp.contains("val opt = app.kestrel.browser.optimizer.OptimizerApply.parseEngine(p.optPrefs).keys") && gp.contains("fun line(name: String, value: String) { if (name !in opt) append("))
         assertTrue("the config file gets them", gp.contains("+ drawLines(app.kestrel.browser.data.Prefs.get(ctx))"))
         assertTrue("GL2b: whatever the old switch says (alpha108 ran with it OFF = the mode that cut text and pictures)", !gp.contains("if (p.labDraw)") && !gp.contains("p.labDraw"))
         assertTrue("the old key stays so a backup still restores", source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"lab_draw\", T.BOOL)"))
