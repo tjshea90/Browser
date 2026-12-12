@@ -60,7 +60,8 @@ async function runPage(name, extra, init) {
   const context = await browser.newContext({ viewport: { width: 400, height: 700 } });
   const page = await context.newPage();
   if (init) await page.addInitScript(init);
-  page.on('request', (r) => { const h = new URL(r.url()).hostname; if (h !== '127.0.0.1') outside.push(r.url()); });
+  // blob: and data: addresses are the page's own memory (feed.html's pictures), never a request off the machine
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.protocol === 'blob:' || u.protocol === 'data:') return; if (u.hostname !== '127.0.0.1') outside.push(r.url()); });
   const before = results.length;
   await page.goto(`http://127.0.0.1:${port}/${TOKEN}/${name}.html?n=7&fast=1${extra || ''}`);
   const t0 = Date.now();
