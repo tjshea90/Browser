@@ -55,7 +55,8 @@ data class RunState(
     val remainingEstMin: Double get() {
         if (status == Status.DONE || status == Status.ABORTED) return 0.0
         val planned = (slots.size - cursor).coerceAtLeast(0)
-        val future = if (phase == Phase.SCREEN) (mode.maxRounds - round).coerceAtLeast(0) * (active.size * 3 / 2 + 1) + (if (mode == RunMode.SNAPSHOT) (3 - slots.size).coerceAtLeast(0) else 6) else 0
+        val k = if (round == 0) minOf(arms.size, mode.maxArms) else active.size
+        val future = if (phase == Phase.SCREEN) (mode.maxRounds - round).coerceAtLeast(0) * (k * 3 / 2 + 1) + (if (mode == RunMode.SNAPSHOT) (3 - slots.size).coerceAtLeast(0) else 6) else 0
         return ((planned + future) * minPerStart).coerceAtMost((budgetMin - doneMin).coerceAtLeast(0.0) + planned * minPerStart)
     }
 }
