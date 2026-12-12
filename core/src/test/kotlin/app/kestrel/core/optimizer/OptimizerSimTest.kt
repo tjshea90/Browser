@@ -17,8 +17,12 @@ class World(
     private val glitch: Set<String> = emptySet(),                 // experiments where the owner would see a drawing fault
     private val noise: Double = 0.05,
     private val flipDefault: String = "false",
+    private val drift: Double = 0.0,                              // the whole tablet gets this much slower per measured start (heat, a background job)
+    private val fadeAfter: Int = Int.MAX_VALUE,                   // effects vanish from this measured start on (a gain that does not repeat)
+    engineValues: Map<String, String> = emptyMap(),               // what the running engine reports for a catalog name (default: a value no arm uses)
+    private val seed: Long = 0L,
 ) {
-    val defaults: Map<String, String> = Catalog.engineNames().associateWith { flipDefault }
+    val defaults: Map<String, String> = Catalog.all.flatMap { it.changes }.mapNotNull { c -> when (c) { is Change.Flip -> c.name to flipDefault; is Change.Pref -> c.name to "engine-own"; else -> null } }.toMap() + engineValues
     private val base = mapOf(Metrics.SCRIPT to 2000.0, Metrics.LAYOUT to 500.0, Metrics.FPS_CSS to 30.0, Metrics.FPS_BLUR to 25.0, Metrics.FPS_CLIPS to 20.0, Metrics.LATE to 40.0,
         Metrics.SCROLL to 60.0, Metrics.INPUT to 120.0, Metrics.START to 4000.0, Metrics.CPU to 30000.0, Metrics.COMPAT to 25.0, Metrics.MEM to 600.0)
 
@@ -35,8 +39,8 @@ class World(
 
     fun measure(c: Config, n: Int): Sample {
         val on = active(c)
-        val gain = on.sumOf { effects[it.id] ?: 0.0 }
-        val rng = Random(mix(c.canonical().hashCode().toLong(), n.toLong()))
+        val gain = (if (n < fadeAfter) on.sumOf { effects[it.id] ?: 0.0 } else 0.0) - drift * n
+        val rng = Random(mix(c.canonical().hashCode().toLong() + seed * 7919, n.toLong()))
         val out = HashMap<String, Double>()
         for (m in Metrics.balanced) {
             val dir = if (m.higherIsBetter) 1.0 else -1.0
@@ -57,160 +61,223 @@ class World(
     companion object { val BASE_SETTINGS = mapOf("draw_trial" to 0, "lab_fps30" to 0, "lab_dither" to 0, "lab_bytecode" to 0, "lab_gcpar" to 0, "scroll_feel" to 1, "limit_clips" to 1) }
 }
 
-class Sim(val world: World, priority: Priority = Priority.BALANCED, budgetMin: Int = 10_000, skip: Set<String> = emptySet()) {
+/** The app around the machine: restarts take 40 s, a measured pass 60 s, a question 10 s (so the budget behaves like on the tablet). */
+class Sim(val world: World, mode: RunMode = RunMode.STANDARD, priority: Priority = Priority.BALANCED, budgetMin: Int? = null, skip: Set<String> = emptySet(), only: Set<String> = emptySet(),
+          val base: Config = Config(emptyMap(), World.BASE_SETTINGS), runId: String = "t1") {
     val machine = RunMachine()
-    var st: RunState = machine.start("t1", 0L, priority, budgetMin, Config(emptyMap(), World.BASE_SETTINGS), skip, "161.0", "0.3.0-alpha107")
+    var st: RunState = machine.start(runId, T0, mode, priority, base, skip, "162.0", "0.3.0-alpha155", only, budgetMin ?: mode.budgetMin)
     var samples = 0; var restarts = 0; var asks = 0
+    val askedKeys = ArrayList<String>()
 
     /** Runs to the end. [persist] true = after every step the state goes through its disk text and back (a kill at every possible point). */
-    fun run(persist: Boolean = false, maxIter: Int = 20_000): RunState {
-        var now = 1000L
-        st = machine.onEngineUp(st, Config(emptyMap(), World.BASE_SETTINGS), world.defaults)
+    fun run(persist: Boolean = false, maxIter: Int = 200_000): RunState {
+        var now = T0
+        st = st.copy(bootMark = now)                                                         // the runner's clean restart into the Auto-tune screen
+        st = machine.onProcessStart(st, now)
+        st = machine.onEngineUp(st, base, world.defaults)
         for (i in 0 until maxIter) {
             if (persist) st = RunStateCodec.decode(RunStateCodec.encode(st))!!
-            val (s2, a) = machine.next(st, now); st = s2; now += 1000
+            val (s2, a) = machine.next(st, now); st = s2
             when (a) {
                 is Action.Restart -> {
-                    restarts++
-                    st = machine.onProcessStart(st)                                           // the process the run asked for starts
-                    if (world.crashes(a.config)) st = machine.onProcessStart(st)             // ... and dies before a sample: the next start finds the mark
+                    restarts++; now += 40_000
+                    st = machine.onProcessStart(st, now)                                     // the process the run asked for starts
+                    if (world.crashes(a.config)) { now += 30_000; st = machine.onProcessStart(st, now) }   // ... and dies before a sample: the next start finds the mark
                     st = machine.onEngineUp(st, st.bootConfig!!, world.defaults)
                 }
-                is Action.ApplySettings -> {}
-                is Action.Measure -> { st = machine.onSample(st, world.measure(st.running!!, samples++)) }
-                is Action.Ask -> { asks++; st = machine.onAnswer(st, a.experimentId, !world.glitch(a.experimentId)) }
+                is Action.Measure -> { now += 60_000; st = machine.onSample(st, world.measure(st.running!!, samples++), now) }
+                is Action.Ask -> {
+                    asks++; askedKeys.add(a.key); now += 10_000
+                    val seesFault = when { a.key.startsWith("set:") -> st.confirmIds.any { world.glitch(it) }; a.key.startsWith("sham:") -> false; else -> world.glitch(a.key) }
+                    st = machine.onAnswer(st, a.key, !seesFault, now)
+                }
                 is Action.Pause -> throw AssertionError("unexpected pause: " + a.reason)
                 is Action.Finish -> return st
             }
         }
         throw AssertionError("did not finish")
     }
+
+    companion object { const val T0 = 1_700_000_000_000L }
 }
 
 class OptimizerSimTest {
     private fun d(s: RunState, id: String) = s.decisions[id]
+    private val eight = setOf("scroll0", "gcpar", "stylo2", "dither", "hw1", "wrpaths", "bytecode", "nursery")
 
-    @Test fun aCleanRunFindsTheRealGainsAndLeavesTheRestAlone() {
-        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "stylo2" to 0.08, "fps30" to -0.12, "dither" to 0.0, "bytecode" to 0.0), crashing = setOf("hw1"), compatBreak = setOf("nocaptchaobs"))
-        val sim = Sim(world); val end = sim.run()
-        assertEquals(Status.DONE, end.status)
-        for (id in listOf("scroll0", "gcpar", "stylo2")) assertEquals("$id should be accepted: ${d(end, id)?.why}", Verdict.ACCEPT, d(end, id)?.verdict)
-        assertEquals(Verdict.REJECT, d(end, "fps30")?.verdict)
-        assertEquals("a feature test that fails rejects it", Verdict.REJECT, d(end, "nocaptchaobs")?.verdict)
+    @Test fun aCleanRunFindsTheRealGainsConfirmsThemAndLeavesTheRestAlone() {
+        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "stylo2" to 0.08, "dither" to -0.12), crashing = setOf("hw1"), compatBreak = setOf("wrpaths"))
+        val end = Sim(world, only = eight).run()
+        assertEquals(end.note, Status.DONE, end.status)
+        for (id in listOf("scroll0", "gcpar", "stylo2")) assertEquals("$id should be kept: ${d(end, id)?.why}", Verdict.ACCEPT, d(end, id)?.verdict)
+        assertEquals(d(end, "dither")?.why, Verdict.REJECT, d(end, "dither")?.verdict)
+        assertEquals("a feature test that fails rejects it", Verdict.REJECT, d(end, "wrpaths")?.verdict)
         assertEquals("the app died at start: failed, not rejected", Verdict.FAILED, d(end, "hw1")?.verdict)
-        for (id in listOf("dither", "bytecode")) assertTrue("$id has no effect: not accepted", d(end, id)?.verdict != Verdict.ACCEPT)
+        for (id in listOf("bytecode", "nursery")) assertTrue("$id has no effect: not kept", d(end, id)?.verdict != Verdict.ACCEPT)
+        assertEquals("the set was confirmed on fresh starts", Verdict.ACCEPT, d(end, "confirm")?.verdict)
         val fin = end.finalConfig!!
         assertEquals("scroll feel Standard is kept", 0, fin.settings["scroll_feel"])
-        assertEquals("parallel GC is kept", "true", fin.engine["javascript.options.mem.gc_parallel_marking"] ?: (if (fin.settings["lab_gcpar"] == 1) "true" else null))
-        assertEquals("the harmful setting is not in the final configuration", 0, fin.settings["lab_fps30"])
-        assertEquals("a crash in one experiment does not stop the run", 0, end.failures)
+        assertEquals("parallel GC is kept", 1, fin.settings["lab_gcpar"])
+        assertEquals("the harmful setting is not in the final configuration", 0, fin.settings["lab_dither"])
+        assertTrue("every kept arm has at least three pairs and a 95 % range", listOf("scroll0", "gcpar", "stylo2").all { d(end, it)!!.n >= 3 && !d(end, it)!!.lo.isNaN() })
+        assertTrue("every measured pass had an engine start of its own", end.samples.size <= Sim(world, only = eight).also { it.run() }.restarts)
     }
 
     @Test fun anEveryStepKillAndRestoreGivesTheSameRun() {
-        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "fps30" to -0.12), crashing = setOf("hw2"))
-        val a = Sim(world).run(persist = false)
-        val b = Sim(world).run(persist = true)
+        val world = World(effects = mapOf("scroll0" to 0.10, "gcpar" to 0.09, "dither" to -0.12), crashing = setOf("wrpaths"))
+        val a = Sim(world, only = eight).run(persist = false)
+        val b = Sim(world, only = eight).run(persist = true)
         assertEquals(a.decisions.keys, b.decisions.keys)
         for (k in a.decisions.keys) { assertEquals(k, a.decisions[k]!!.verdict, b.decisions[k]!!.verdict); assertEquals(k, a.decisions[k]!!.gain, b.decisions[k]!!.gain, 1e-12) }
         assertEquals(a.finalConfig, b.finalConfig)
+        assertEquals(a.slots.map { it.kind.name + it.armId + it.round }, b.slots.map { it.kind.name + it.armId + it.round })
     }
 
+    /** The point of v2 (Muse, P): with no real effect anywhere, a run of every test must (almost) never change a setting. */
     @Test fun noRealEffectsMeansNothingIsChanged() {
-        var accepted = 0
+        var screenAccepts = 0; var changed = 0
         for (seed in 1..12) {
-            val end = Sim(World(noise = 0.05 + 0.002 * seed, effects = emptyMap())).also { it.samples = seed * 1000 }.run()
-            accepted += end.decisions.values.count { it.verdict == Verdict.ACCEPT }
+            val end = Sim(World(noise = 0.05 + 0.002 * seed, seed = seed.toLong()), mode = RunMode.OVERNIGHT, runId = "null$seed").run()
+            screenAccepts += end.decisions.filterKeys { Catalog.byId(it) != null }.values.count { it.verdict == Verdict.ACCEPT || it.why.contains("in the screening") }
+            if (end.finalConfig != end.base) changed++
         }
-        assertTrue("false accepts over 12 runs of 20 experiments with no effect: $accepted (limit 4)", accepted <= 4)
+        assertTrue("12 runs of every test with no effect: $screenAccepts screening wins (limit 2)", screenAccepts <= 2)
+        assertEquals("no run changed a setting", 0, changed)
+    }
+
+    /** A tablet that slows down all evening (heat): the baselines around each start cancel it; no setting looks better or worse because it ran later. */
+    @Test fun aDriftingTabletIsNotMistakenForAnEffect() {
+        val end = Sim(World(noise = 0.03, drift = 0.004), only = eight).run()
+        assertTrue("no arm proven better or worse by drift: " + end.decisions.filter { it.value.verdict == Verdict.ACCEPT || it.value.verdict == Verdict.REJECT }.keys, end.decisions.filterKeys { Catalog.byId(it) != null }.values.none { it.verdict == Verdict.ACCEPT || it.verdict == Verdict.REJECT })
     }
 
     @Test fun aSmallRealGainIsStillFoundWhenTheTabletIsQuiet() {
-        val end = Sim(World(effects = mapOf("stylo2" to 0.06), noise = 0.02)).run()
+        val end = Sim(World(effects = mapOf("stylo2" to 0.05), noise = 0.02), only = setOf("stylo2", "scroll0", "gcpar")).run()
         assertEquals(end.decisions["stylo2"]!!.why, Verdict.ACCEPT, end.decisions["stylo2"]!!.verdict)
+        assertEquals("p:layout.css.stylo-threads=2", end.finalConfig!!.enginePart().split(';').first { it.contains("stylo") })
     }
 
-    @Test fun theHardwareTrialNeedsTheOwnersAnswerAndAGlitchRejectsIt() {
-        val sim = Sim(World(effects = mapOf("hw1" to 0.30, "hw2" to 0.30), glitch = setOf("hw1")))
+    @Test fun aClearWinStopsEarlyAndANoEffectArmIsToldTheSmallestChangeItCouldSee() {
+        val end = Sim(World(effects = mapOf("gcpar" to 0.30), noise = 0.03), only = setOf("gcpar", "bytecode", "nursery")).run()
+        assertTrue("a 30 % gain stops early: ${end.stops}", end.stops["gcpar"]?.contains("clearly better") == true)
+        assertTrue(d(end, "bytecode")!!.why.contains("smallest change"))
+        assertFalse(d(end, "bytecode")!!.mde.isNaN())
+    }
+
+    @Test fun theDrawingQuestionIsBlindAskedWhateverTheScoreAndAGlitchFailsIt() {
+        val base = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
+        val sim = Sim(World(effects = mapOf("wr_partial" to 0.0, "wr_pbo" to 0.20), glitch = setOf("wr_pbo")), base = base, only = setOf("wr_partial", "wr_pbo", "gcpar"))
         val end = sim.run()
-        assertTrue("it asked the owner", sim.asks >= 1)
-        assertEquals("a glitch the owner saw fails the experiment", Verdict.FAILED, d(end, "hw1")?.verdict)
-        assertEquals("the second variant is a separate question and passes", Verdict.ACCEPT, d(end, "hw2")?.verdict)
-        assertEquals("hardware drawing variant 2 is in the final configuration", 2, end.finalConfig!!.settings["draw_trial"])
+        assertTrue("asked about the arm with no gain too", "wr_partial" in sim.askedKeys)
+        assertTrue("a sham question on a baseline start", sim.askedKeys.any { it.startsWith("sham:") })
+        assertEquals("a glitch the owner saw fails the experiment", Verdict.FAILED, d(end, "wr_pbo")?.verdict)
+        val st = sim.st
+        val armSlot = st.slots.indexOfFirst { it.kind == SlotKind.ARM && it.armId == "wr_pbo" }
+        assertFalse("the screen does not name a drawing test while it is asked about", sim.machine.publicLabel(st, armSlot).contains(Catalog.byId("wr_pbo")!!.title))
+    }
+
+    @Test fun overnightNeverAsksAndNeverKeepsADrawingChange() {
+        val base = Config(emptyMap(), World.BASE_SETTINGS + ("draw_trial" to 1))
+        val sim = Sim(World(effects = mapOf("wr_pbo" to 0.15, "gcpar" to 0.10), noise = 0.03), mode = RunMode.OVERNIGHT, base = base, only = setOf("wr_pbo", "gcpar"))
+        val end = sim.run()
+        assertEquals(0, sim.asks)
+        assertEquals(Verdict.INCONCLUSIVE, d(end, "wr_pbo")?.verdict)
+        assertTrue(d(end, "wr_pbo")!!.why.contains("Standard run"))
+        assertEquals(Verdict.ACCEPT, d(end, "gcpar")?.verdict)
+    }
+
+    @Test fun aGainThatDoesNotRepeatOnFreshStartsIsNotApplied() {
+        // the effect is there for the screening (3 rounds of 3 arms = 15 measured starts and the opening baseline) and gone for the confirmation
+        val end = Sim(World(effects = mapOf("gcpar" to 0.10, "scroll0" to 0.10), noise = 0.02, fadeAfter = 16), only = setOf("gcpar", "scroll0", "nursery"), mode = RunMode.STANDARD).run()
+        assertEquals(end.base, end.finalConfig)
+        assertTrue("the screening winners are not remembered as settled: " + end.decisions, OptReport.settledLines(end).none { it.startsWith("gcpar|ACCEPT") || it.startsWith("scroll0|ACCEPT") })
+        assertTrue(end.finalNote.contains("fresh starts"))
     }
 
     @Test fun twoConflictingVariantsNeverEndUpTogether() {
-        val end = Sim(World(effects = mapOf("hw1" to 0.20, "hw2" to 0.25, "scroll0" to 0.1, "scroll2" to 0.12))).run()
-        val fin = end.finalConfig!!
-        assertTrue("draw_trial is one value", fin.settings["draw_trial"] in listOf(0, 1, 2))
-        assertTrue("only one of the two accepted draw variants is applied", end.accepted.count { it == "hw1" || it == "hw2" } <= 1)
+        val end = Sim(World(effects = mapOf("scroll0" to 0.1, "scroll2" to 0.12, "stylo1" to 0.08, "stylo2" to 0.09)), only = setOf("scroll0", "scroll2", "stylo1", "stylo2")).run()
         assertTrue("only one scroll feel is applied", end.accepted.count { it == "scroll0" || it == "scroll2" } <= 1)
+        assertTrue("only one style-thread count is applied", end.accepted.count { it == "stylo1" || it == "stylo2" } <= 1)
     }
 
     @Test fun extraMemoryBeyondTheLimitRejectsAFastSetting() {
-        val end = Sim(World(effects = mapOf("proc2" to 0.2), memDelta = mapOf("proc2" to 200.0))).run()
+        val end = Sim(World(effects = mapOf("proc2" to 0.2), memDelta = mapOf("proc2" to 200.0)), only = setOf("proc2", "gcpar")).run()
         assertEquals(Verdict.REJECT, d(end, "proc2")?.verdict)
         assertTrue(d(end, "proc2")!!.why.contains("memory"))
     }
 
     @Test fun twoFailedStartsInARowStopTheRunAndRestoreTheBase() {
-        val world = World(crashing = setOf("hw1", "hw2", "fps30", "dither", "wrpaths", "wrpaths_swgl", "fontations", "defer_decode", "bytecode", "gcpar", "gcsmall", "nursery", "jitoff", "stylo2", "nocaptchaobs", "noformfill", "proc2"))
-        val end = Sim(world).run()
-        // the live-only experiments (scroll feel, clips) can still be measured; every restart-experiment crashes. Failures are consecutive only when no sample lands between them.
+        val world = World(crashing = Catalog.all.map { it.id }.toSet())
+        val end = Sim(world, only = eight).run()
         assertTrue(end.status == Status.DONE || end.status == Status.ABORTED)
         if (end.status == Status.ABORTED) assertEquals(Config(emptyMap(), World.BASE_SETTINGS), end.bootConfig)
+        assertEquals(end.base, end.finalConfig ?: end.base)
+    }
+
+    @Test fun aFailedTestStartIsFollowedByABaselineStart() {
+        val sim = Sim(World(crashing = setOf("gcpar")), only = setOf("gcpar", "scroll0", "nursery", "bytecode"))
+        val end = sim.run()
+        assertEquals(Verdict.FAILED, d(end, "gcpar")?.verdict)
+        val i = end.slots.indexOfFirst { it.kind == SlotKind.ARM && it.armId == "gcpar" }
+        assertEquals(SlotKind.BASE, end.slots[i + 1].kind)
+        assertEquals(Status.DONE, end.status)
     }
 
     @Test fun theTimeBudgetLeavesTheRestForTheNextRun() {
-        val end = Sim(World(effects = mapOf("scroll0" to 0.1)), budgetMin = 12).run()
+        val end = Sim(World(effects = mapOf("scroll0" to 0.1)), budgetMin = 45).run()
         assertEquals(Status.DONE, end.status)
-        assertTrue("some experiments were left for next time", end.decisions.values.count { it.why.startsWith("skipped: out of time") } >= 5)
+        assertTrue("some experiments were left for next time", end.decisions.values.count { it.why.startsWith("skipped: out of time") } >= 3)
+        assertTrue("the real minutes stayed near the budget: ${end.doneMin}", end.doneMin <= 45 * 1.2)
+    }
+
+    @Test fun aStandardRunTestsTheEightMostPromisingAndSaysSoForTheRest() {
+        val end = Sim(World()).run()
+        assertEquals(8, end.armsTested.size)
+        assertTrue(end.decisions.values.any { it.why.contains("most promising") })
+    }
+
+    @Test fun anArmTheEngineAlreadyRunsIsSkippedNotMeasured() {
+        val end = Sim(World(engineValues = mapOf("layout.css.stylo-threads" to "2")), only = setOf("stylo2", "gcpar")).run()
+        assertTrue(d(end, "stylo2")!!.why.contains("already runs"))
+        assertFalse(end.slots.any { it.armId == "stylo2" })
+    }
+
+    @Test fun aSnapshotMeasuresThreeStartsAndChangesNothing() {
+        val sim = Sim(World(), mode = RunMode.SNAPSHOT)
+        val end = sim.run()
+        assertEquals(Status.DONE, end.status)
+        assertEquals(3, end.samples.size); assertTrue(end.slots.all { it.kind == SlotKind.BASE })
+        assertEquals(end.base, end.finalConfig); assertEquals(0, sim.asks)
+        assertTrue(OptReport.headline(end).contains("snapshot"))
     }
 
     @Test fun anExperimentSettledEarlierIsNotRepeated() {
         val end = Sim(World(), skip = setOf("scroll0", "hw1")).run()
-        assertFalse(end.steps.any { it.experimentId == "scroll0" || it.experimentId == "hw1" })
+        assertFalse(end.slots.any { it.armId == "scroll0" || it.armId == "hw1" })
+        assertFalse(end.arms.any { it in Catalog.RETIRED })
     }
 
     @Test fun aClosedAppPausesTheRunAndBootsWithTheOwnersSettings() {
         val m = RunMachine()
         val base = Config(emptyMap(), World.BASE_SETTINGS)
-        var s = m.start("r", 0L, Priority.BALANCED, 75, base, emptySet(), "161.0", "x")
-        s = m.onEngineUp(s, base, emptyMap())
-        s = m.onSample(s, Sample(mapOf(Metrics.SCRIPT to 1.0)))
-        val after = m.onProcessStart(s)                      // no restart was asked for: the app was closed
+        var s = m.start("r", 1L, RunMode.STANDARD, Priority.BALANCED, base, emptySet(), "162.0", "x").copy(bootMark = 5L)
+        s = m.onProcessStart(s, 5L); s = m.onEngineUp(s, base, emptyMap())
+        val (s2, a) = m.next(s, 10L); s = s2
+        assertTrue(a is Action.Measure)
+        s = m.onSample(s, Sample(mapOf(Metrics.SCRIPT to 1.0)), 70_000L)
+        val after = m.onProcessStart(s, 80_000L)                      // no restart was asked for: the app was closed
         assertEquals(Status.PAUSED, after.status)
         assertEquals(base, after.bootConfig)
         assertTrue(after.note.contains("closed"))
+        assertEquals("the closed time is not counted", 0L, after.activeSince)
         val back = m.onResume(after)
         assertEquals(Status.RUNNING, back.status)
-    }
-
-    @Test fun aRestartThatNeverSteadiesIsAFailureAndTheNextStartIsTheBase() {
-        val m = RunMachine()
-        val base = Config(emptyMap(), World.BASE_SETTINGS)
-        var s = m.onEngineUp(m.start("r", 0L, Priority.BALANCED, 75, base, emptySet(), "161.0", "x"), base, World(effects = emptyMap()).defaults)
-        // run until the first Restart is asked
-        var n = 0
-        var restartAsked = false
-        for (i in 0 until 2000) {
-            val (s2, a) = m.next(s, 1000L); s = s2
-            if (a is Action.Restart) { restartAsked = true; break }
-            if (a is Action.Measure) s = m.onSample(s, World().measure(s.running!!, n++))
-            if (a is Action.Finish) throw AssertionError("no restart came")
-        }
-        assertTrue("a restart was asked for", restartAsked)
-        assertTrue(s.bootMark != 0L)
-        s = m.onProcessStart(s)                              // the requested start
-        assertEquals(1, s.bootStarts)
-        s = m.onProcessStart(s)                              // another start: the first never produced a sample
-        assertEquals(1, s.failures)
-        assertEquals(base, s.bootConfig)
-        assertEquals(0L, s.bootMark)
-        assertTrue(s.decisions.values.any { it.verdict == Verdict.FAILED })
+        val (_, a2) = m.next(m.onEngineUp(back, base, emptyMap()), 9_000_000L)
+        assertTrue("after a resume the next pass gets a fresh start", a2 is Action.Restart)
     }
 
     @Test fun theStateTextRoundTripsExactly() {
-        val sim = Sim(World(effects = mapOf("scroll0" to 0.1)))
+        val sim = Sim(World(effects = mapOf("scroll0" to 0.1)), only = eight)
         val end = sim.run()
         val text = RunStateCodec.encode(end)
         val back = RunStateCodec.decode(text)
@@ -218,10 +285,27 @@ class OptimizerSimTest {
         assertEquals(text, RunStateCodec.encode(back!!))
         assertEquals(end.finalConfig, back.finalConfig)
         assertEquals(end.accepted, back.accepted)
+        assertTrue(end.events.size > 10)
+    }
+
+    @Test fun aRunOfTheOldVersionIsClosedAndBootsTheOwnersSettings() {
+        val old = "v|1\nrun|20261201-1\nstarted|5\npriority|BALANCED\nbudget|75\nbase|s:scroll_feel=1\ncursor|3\nstatus|RUNNING\nstep|BASELINE||2|2.6\n"
+        val s = RunStateCodec.decode(old)!!
+        assertEquals(Status.ABORTED, s.status)
+        assertEquals(Config.parse("s:scroll_feel=1"), s.bootConfig)
+        assertEquals(Status.ABORTED, RunMachine().onProcessStart(s).status)
     }
 
     @Test fun anUnreadableStateIsNoRun() {
         assertEquals(null, RunStateCodec.decode(""))
         assertEquals(null, RunStateCodec.decode("garbage\nmore garbage"))
+    }
+
+    @Test fun theReportAndTheJsonSayWhatHappened() {
+        val end = Sim(World(effects = mapOf("scroll0" to 0.1, "gcpar" to 0.08)), only = setOf("scroll0", "gcpar", "nursery")).run()
+        val words = OptReport.words(end).joinToString("\n")
+        assertTrue(words, words.contains("fresh starts") && words.contains("95 % range") && words.contains("wobble"))
+        val json = OptReport.json(end, mapOf("model" to "x"), emptyMap())
+        for (k in listOf("\"version\":2", "\"starts\":[", "\"events\":[", "\"nullPairs\":[", "\"engineValues\":{", "\"lo\":")) assertTrue(k, json.contains(k))
     }
 }
