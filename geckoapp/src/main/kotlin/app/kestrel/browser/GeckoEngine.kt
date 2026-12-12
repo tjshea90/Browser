@@ -359,12 +359,16 @@ object GeckoEngine {
         // PDF1: the engine opens a PDF in its own viewer (pdf.js) unless `pdfjs.disabled` is true; then (on Android there is no embed fallback: pdfjs.sys.mjs StreamConverterFactory throws) the response goes to
         // onExternalResponse and the download manager, which is what Chrome and Brave on Android do. Default = download; the Settings switch clears the pref (the engine's own "viewer on").
         tri("pdfjs.disabled", if (prefs.pdfInPage) null else true)
+        // BRV2 (owner 2026-12-12: "Brave browser runs claude.ai sites much smoother"): general.smoothScroll goes with Calm pages. The engine's smooth-scroll check reads only this pref, and every scroll a
+        // PAGE asks to be smooth (scrollTo / scrollIntoView behavior smooth, CSS scroll-behavior) jumped while it was fixed false in gecko-prefs.txt; Brave animates them. Calm on = no page motion at all.
         if (prefs.calmPages) {
             pref("ui.prefersReducedMotion") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("ui.prefersReducedMotion", 1, u) }
             pref("image.animation_mode") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("image.animation_mode", "once", u) }
+            pref("general.smoothScroll") { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("general.smoothScroll", false, u) }
         } else {
             pref("ui.prefersReducedMotion") { org.mozilla.geckoview.GeckoPreferenceController.clearGeckoUserPref("ui.prefersReducedMotion") }
             pref("image.animation_mode") { org.mozilla.geckoview.GeckoPreferenceController.clearGeckoUserPref("image.animation_mode") }
+            pref("general.smoothScroll") { org.mozilla.geckoview.GeckoPreferenceController.clearGeckoUserPref("general.smoothScroll") }
         }
     }
 
