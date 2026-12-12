@@ -166,11 +166,15 @@ object GeckoPrefs {
     private fun guardTrial(ctx: Context, p: app.kestrel.browser.data.Prefs) {
         if (trialGuarded) return
         trialGuarded = true
-        // GL2b: a tablet found drawing with the plain graphics chip (trial off, Software drawing off: an old setting or an old backup) is moved to the trial with the fixes, once per start. Not while an Auto-tune run
-        // is active: the run owns the configuration of its steps and puts the person's own back by itself.
-        if (!autoTuneActive(ctx)) app.kestrel.core.gfx.DrawGuard.leavePlain(p.labSoft, p.drawTrial)?.let { to ->
-            p.drawTrial = to; p.drawTrialStart = 0L; p.drawNote = app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE
-            app.kestrel.browser.diag.Health.log("engine", "draw-guard", "left plain mode: " + app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE)
+        // GL2b: a tablet found drawing with the plain graphics chip (trial off, Software drawing off: an old setting or an old backup) is moved to the trial with the fixes, once per start.
+        // DSW1e (tablet upload 2026-12-12 17:07 UTC: alpha158 started the engine in the PLAIN mode): this used to be skipped while an Auto-tune run was unfinished, a PAUSED one included. A run only writes
+        // the trial number (its base), never Software drawing, so a run whose base had the processor (trial 0) plus the person's own choice of the graphics chip (Software drawing off) IS the plain mode, and a
+        // paused run writes its base at every start. No run ever means the plain mode (Settings offers only the processor or the chip with the fixes), so it is left during a run too.
+        app.kestrel.core.gfx.DrawGuard.leavePlain(p.labSoft, p.drawTrial)?.let { to ->
+            val run = autoTuneActive(ctx)
+            p.drawTrial = to; p.drawTrialStart = 0L; if (!run) p.drawNote = app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE
+            app.kestrel.browser.diag.Health.log("engine", "draw-guard", "left plain mode" + (if (run) " (an unfinished Auto-tune run wrote trial 0 while Software drawing was off)" else "") + ": " + app.kestrel.core.gfx.DrawGuard.LEFT_PLAIN_NOTE)
+            app.kestrel.browser.diag.LiveDiag.saveSoon()
         }
         val trial = p.drawTrial
         if (trial == 0) { if (p.drawTrialStart != 0L) p.drawTrialStart = 0L; p.drawTrialFails = 0L; return }

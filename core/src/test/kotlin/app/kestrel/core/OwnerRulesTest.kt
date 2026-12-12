@@ -1147,7 +1147,8 @@ class OwnerRulesTest {
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
     @Test fun gl2ThePlainGraphicsChipModeIsUnreachableAndTheReportButtonFallsBackToTheProcessor() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
-        assertTrue("a start moves the plain mode to the trial with the fixes (not while an Auto-tune run is active)", gp.contains("DrawGuard.leavePlain(p.labSoft, p.drawTrial)") && gp.contains("if (!autoTuneActive(ctx))"))
+        // DSW1e: also while an Auto-tune run is unfinished (a paused run's base trial 0 + the person's Software drawing off was the plain mode on the tablet, 2026-12-12 17:05 UTC)
+        assertTrue("a start moves the plain mode to the trial with the fixes, during an Auto-tune run too", gp.contains("        app.kestrel.core.gfx.DrawGuard.leavePlain(p.labSoft, p.drawTrial)?.let { to ->") && !gp.contains("if (!autoTuneActive(ctx)) app.kestrel.core.gfx.DrawGuard.leavePlain"))
         assertTrue("a trial that switches itself off lands on the processor", gp.contains("fun trialSwitchedOff(") && gp.contains("p.labSoft = app.kestrel.core.gfx.DrawGuard.TRIAL_FALLBACK_SOFT"))
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertTrue("the early crash of the page process uses the same fallback", act.contains("GeckoPrefs.trialSwitchedOff(applicationContext, prefs,"))
