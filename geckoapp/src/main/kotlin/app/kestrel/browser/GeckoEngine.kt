@@ -250,7 +250,7 @@ object GeckoEngine {
             // video, graphics and JavaScript (research/VIDEO_AUDIT.md): what the engine really runs with on this device; a name this engine does not have is simply left out of the line
             "media.mediasource.vp9.enabled", "media.hevc.enabled", "media.android-media-codec.enabled", "media.android-media-codec.preferred", "media.hls.enabled", "media.eme.enabled", "media.eme.require-app-approval",
             "media.autoplay.default", "media.autoplay.blocking_policy", "media.geckoview.autoplay.request", "media.rdd-process.enabled", "media.utility-process.enabled", "media.video-queue.default-size",
-            "media.suspend-background-video.enabled", "ui.prefersReducedMotion", "image.animation_mode", "gfx.webrender.all", "gfx.webrender.compositor", "gfx.canvas.accelerated", "webgl.disabled",
+            "media.suspend-background-video.enabled", "ui.prefersReducedMotion", "image.animation_mode", "general.smoothScroll", "gfx.webrender.all", "gfx.webrender.compositor", "gfx.canvas.accelerated", "webgl.disabled",
             "javascript.options.ion", "javascript.options.baselinejit", "javascript.options.blinterp", "javascript.options.wasm", "javascript.options.wasm_optimizingjit", "network.early-hints.enabled",
             "network.dns.echconfig.enabled", "security.tls.enable_kyber", "network.http.http2.enabled",
             // Firefox's own tracking protection: which lists block (content-track-digest256 = the CDN / player category), and the allow-lists Mozilla's service would fill
