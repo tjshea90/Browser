@@ -21,33 +21,41 @@ object AiBrief {
     val metricHelp: Map<String, String> = linkedMapOf(
         Metrics.SCRIPT to "js.html: a fixed script workload (strings, arrays, objects, regular expressions, JSON), each part 3 times, median, summed. ms, lower is better.",
         Metrics.LAYOUT to "layout.html: style and layout of a large generated document, forced several times. ms, lower is better.",
-        Metrics.FPS_CSS to "anim.html: frames a second the page's own animation frames reach while CSS transforms animate. Capped by the 60 Hz panel. Higher is better.",
-        Metrics.FPS_BLUR to "anim.html: the same with gradients and a blur filter (the drawing cost). Higher is better.",
-        Metrics.FPS_CLIPS to "anim.html: the same with a strip of small looping video clips (the cost of many video layers). Higher is better.",
-        Metrics.LATE to "anim.html: the share of frame gaps over 50 ms across the animation tests, in %. Lower is better.",
-        Metrics.SCROLL to "scroll.html: the 95th percentile gap between frames while the ENGINE scrolls a long page (pan-zoom scrollBy pulses from the app). ms, lower is better.",
-        Metrics.INPUT to "input.html: the 95th percentile wait from a typed character to the next frame (synthetic input events, so the engine's own input path is only partly covered). ms, lower is better.",
+        Metrics.FPS_CSS to "anim.html: frames a second the page's own animation frames reach while CSS transforms animate. Capped by the panel (about 66.3 Hz on this tablet); NOT SCORED since catalog 4: it falls into a 2/3-rate mode (about 44) in random starts. Higher is better.",
+        Metrics.FPS_BLUR to "anim.html: the same with gradients and a blur filter (the drawing cost). NOT SCORED since catalog 4: pinned at the panel rate in every start. Higher is better.",
+        Metrics.FPS_CLIPS to "anim.html: the same with a strip of 8 small looping video clips; with the clip limiter on (Kestrel's default) ONE clip plays and 7 show their poster (`clips_playing`). Higher is better.",
+        Metrics.LATE to "anim.html: the share of frame gaps over 50 ms across the animation tests, in %. NOT SCORED since catalog 4 (0.2-1.2 %: one frame moves it by 15 %). Lower is better.",
+        Metrics.SCROLL to "scroll.html: the 95th percentile gap between frames while the ENGINE scrolls a long page (pan-zoom scrollBy pulses from the app). NOT SCORED since catalog 4: 17 ms (one frame) in every start. ms, lower is better.",
+        Metrics.INPUT to "input.html: the 95th percentile wait from a typed character to the next frame (synthetic input events, so the engine's own input path is only partly covered; moves in whole frames, 32 ms in most starts). ms, lower is better.",
         Metrics.START to "The engine process start to the first contentful paint of the warm-up page (one value per engine start). ms, lower is better.",
         Metrics.CPU to "Processor time of ALL app processes (parent, page, GPU) over the whole suite, from /proc. ms, lower is better.",
         Metrics.COMPAT to "compat.html: web features that work (a guard: never scored, a drop rejects a setting).",
         Metrics.MEM to "PSS of all app processes in MB at the end of the suite (a guard against extra memory; ctx_pss_* split it by process kind).",
         Metrics.GL to "gl.html: WebGL works, 1 or 0 (a guard).",
-        // ATV2d: recorded, not scored (weight 0)
-        Metrics.APP_LOAD to "app.html (recorded, not scored): load of a generated tree of small ES modules (240 on the tablet) through one module script, the start shape of a heavy chat web app. ms, lower is better.",
-        Metrics.APP_RENDER to "app.html (recorded, not scored): build and lay out a 300-message transcript with code blocks. ms, lower is better.",
-        Metrics.APP_TYPE to "app.html (recorded, not scored): 95th percentile wait from a typed character to the next frame, in a field under the long transcript. ms, lower is better.",
+        // ATV2d: the daily-browsing pages; ATV3d (catalog 4) scores app_load, app_render, app_type_p95, cache_warm, cache_304, bf_back and ramp_fps_64, the rest is recorded only
+        Metrics.APP_LOAD to "app.html: load of a generated tree of small ES modules (240 on the tablet) through one module script, the start shape of a heavy chat web app. ms, lower is better.",
+        Metrics.APP_RENDER to "app.html: build and lay out a 300-message transcript with code blocks. ms, lower is better.",
+        Metrics.APP_TYPE to "app.html: 95th percentile wait from a typed character to the next frame, in a field under the long transcript. ms, lower is better.",
         Metrics.STREAM_LATE to "app.html (recorded, not scored): share of frame gaps over 50 ms while text streams into the last message and the view follows it. %, lower is better.",
         Metrics.CACHE_COLD to "cache.html (recorded, not scored): 20 x 8 KB from a cacheable route, first time this start. ms, lower is better.",
-        Metrics.CACHE_WARM to "cache.html (recorded, not scored): the same 20 again, from the engine's cache. ms, lower is better.",
-        Metrics.CACHE_304 to "cache.html (recorded, not scored): the same 20 with revalidation (ETag, 304, no body). ms, lower is better.",
+        Metrics.CACHE_WARM to "cache.html: the same 20 again, from the engine's cache. ms, lower is better.",
+        Metrics.CACHE_304 to "cache.html: the same 20 with revalidation (ETag, 304, no body). ms, lower is better.",
         Metrics.BF_OK to "cache.html (recorded, not scored): Back to the page restored it whole from the back-forward cache (1) or loaded it again (0).",
-        Metrics.BF_BACK to "cache.html (recorded, not scored): from leaving the page to it being shown again after Back. ms, lower is better.",
+        Metrics.BF_BACK to "cache.html: from leaving the page to it being shown again after Back. ms, lower is better.",
         Metrics.FEED_DECODE to "feed.html (recorded, not scored): the first 4 of 40 JPEG pictures decoded (the page makes them itself). ms, lower is better.",
         Metrics.FEED_GAP to "feed.html (recorded, not scored): 95th percentile frame gap while the ENGINE scrolls the picture feed. ms, lower is better.",
-        Metrics.RAMP_CAP to "ramp.html (recorded, not scored): the most animated tiles (8, 16, ... 512) that still ran at 50 fps with under 5 % late frames; capacity above the 60 Hz ceiling. Higher is better.",
+        Metrics.RAMP_CAP to "ramp.html (recorded, not scored): the most animated tiles (8, 16, ... 512) that still ran at 50 fps with under 5 % late frames; capacity above the panel's ceiling (only 8 or 16 on this tablet: too coarse to score). Higher is better.",
+        Metrics.RAMP_64 to "ramp.html: frames a second with 64 animated tiles (under the panel rate, so it shows the drawing capacity). Higher is better.",
     )
 
     private fun pct(x: Double) = if (x.isNaN()) "-" else Judge.signed(x)
+
+    /** ATV3c (R1 4.2): the value a change really tested. A flip is printed as the value it resolved to against the engine's own value read at the run's start, never as "the opposite". */
+    fun testedText(c: Change, defaults: Map<String, String>): String = when (c) {
+        is Change.Pref -> "`${c.name}=${c.value}`"
+        is Change.Flip -> when (val d = defaults[c.name]) { "true" -> "`${c.name}=false` (the engine's own value is true)"; "false" -> "`${c.name}=true` (the engine's own value is false)"; else -> "`${c.name}`: not set up (the engine's own value could not be read)" }
+        is Change.Setting -> "`s:${c.prefKey}=${c.value}`"
+    }
 
     /** ATV2d: per tested setting, the mean paired log gain and the pair count of every observed (unscored) metric its starts carry. */
     fun observedEffects(s: RunState): Map<String, Map<String, kotlin.Pair<Double, Int>>> {
@@ -84,6 +92,10 @@ object AiBrief {
         if (s.finalNote.isNotEmpty()) l("- " + cell(s.finalNote))
         l("- Mode: **${s.mode.name}** (${cell(s.mode.label)}); priority: ${s.priority.name}; app ${s.appVersion}; engine ${s.engineVersion}; catalog v${s.catalogVersion}")
         l("- Real active time: ${s.doneMin.toInt()} of ${s.budgetMin} min; ${s.startsDone} engine starts (${s.failedStarts} failed); screening rounds: ${s.round}; status ${s.status.name}${if (s.note.isNotEmpty()) " (" + cell(s.note) + ")" else ""}")
+        val mdes = s.decisions.values.filter { it.n > 0 && !it.mde.isNaN() }.map { it.mde }
+        if (mdes.isNotEmpty()) l("- Smallest change these starts could prove: ${Judge.pct(mdes.min())} to ${Judge.pct(mdes.max())} (80 % power); the keep line is ${(Judge.MEW * 100).toInt()} %.${if (mdes.min() > Judge.MEW) " No setting had enough starts to prove a gain of the keep line: INCONCLUSIVE here means \"not measurable in this run\", not \"no effect\"." else ""}")
+        val plugged = s.samples.values.mapNotNull { it.values["ctx_plugged"] }
+        if (plugged.isNotEmpty() && plugged.any { it < 0.5 }) l("- WARNING: ${plugged.count { it < 0.5 }} of ${plugged.size} starts ran on battery: clocks and heat can drift more than on the charger.")
         l("- Settings before: `${s.base.canonical().ifEmpty { "(Kestrel's own)" }}`")
         l("- Settings after:  `${(s.finalConfig ?: s.base).canonical().ifEmpty { "(Kestrel's own)" }}`")
         val fx = OptReport.effects(s)
@@ -109,7 +121,7 @@ object AiBrief {
         val obs = observedEffects(s)
         if (obs.isNotEmpty()) {
             l()
-            l("Daily-browsing pages (RECORDED, NOT SCORED: they moved no decision): mean paired effect per tested setting, + = better, (n) = pairs:")
+            l("Recorded, not scored (they moved no decision): mean paired effect per tested setting, + = better, (n) = pairs:")
             l()
             val ids2 = Metrics.observed.filter { m -> obs.values.any { m.id in it } }
             l("| id | " + ids2.joinToString(" | ") { "`${it.id}`" } + " |"); l("| :- |" + ids2.joinToString("") { " -: |" })
@@ -120,7 +132,7 @@ object AiBrief {
         l()
         for (id in s.arms.filter { it in s.decisions }) {
             val e = Catalog.byId(id) ?: continue
-            l("- `$id`: " + e.changes.joinToString(", ") { c -> when (c) { is Change.Pref -> "`${c.name}=${c.value}`"; is Change.Flip -> "`${c.name}` = the opposite of the engine's own value"; is Change.Setting -> "`s:${c.prefKey}=${c.value}`" } } + ". " + cell(e.why))
+            l("- `$id`: " + e.changes.joinToString(", ") { c -> testedText(c, s.defaults) } + ". " + cell(e.why))
         }
         l()
         l("## 3. The tablet during the run")
@@ -165,13 +177,13 @@ object AiBrief {
         l("## 4. How the numbers were made (so you can judge them)")
         l()
         l("- One sample = one engine START: the app restarts its process into the configuration, loads a warm-up page (not measured), then runs the suite once (js, layout, anim, scroll, input, compat, WebGL). Pages are served by the app on 127.0.0.1 (no network; every page and module `Cache-Control: no-store`, except cache.html's resources, cacheable on purpose under an address new for every start).")
-        l("- Daily-browsing pages (app, cache, feed, ramp) run AFTER the scored pages and after memory and processor time are read, on every baseline start (every start in an Overnight run). Their numbers are recorded and shown, never scored or used by a guard yet: their noise on this tablet is not known. `daily_s` / `daily_cpu_ms` = their time and processor cost.")
+        l("- Daily-browsing pages (app, cache, feed, ramp) run on EVERY start, AFTER the suite pages and after memory, processor time and the context (`ctx_*`) are read, so they never tilt the memory guard. Since catalog 4 seven of their numbers are scored (see the weights below); the rest are recorded only. `daily_s` / `daily_cpu_ms` = their time and processor cost. A start whose daily pages failed is scored on the suite numbers alone.")
         l("- Plan: an opening baseline start, then rounds: the tested settings in a seeded shuffle with a baseline start after every second one and at the end. A tested start is compared with the baseline starts before and after it, interpolated by time in log space (drift cancels).")
         l("- Pair number d = weighted mean of the per-metric log gains (weights for priority ${s.priority.name}: " + s.metrics.joinToString(", ") { "`${it.id}` ${String.format(java.util.Locale.US, "%.2f", it.weight)}" } + ").")
         l("- Per setting: mean of d, t interval with the spread floored at ${Judge.D_FLOOR} and at 0.75 x the null-pair sd. Kept in the screening only if: Holm-corrected (family alpha ${Judge.ALPHA}, one-sided) AND gain >= ${(Judge.MEW * 100).toInt()} % AND >= ${Judge.MIN_PAIRS_ACCEPT} starts AND (a drawing setting) the owner said the page looks right. Early stop: p < ${Judge.EARLY_P}; futility: 95 % upper bound under ${(Judge.MEW * 100).toInt()} %.")
         l("- Guards that reject whatever the score: a feature test that passed fails, WebGL stops, memory over the setting's limit, one metric > ${(Judge.MAX_SINGLE_LOSS * 100).toInt()} % worse in every start, a start that died, a setting that did not reach the engine.")
         l("- The winners together are then measured again on FRESH starts (3 pairs) and applied only if better again (one-sided p < ${Judge.CONFIRM_P}); the number quoted is that confirmation, not the screening (winner's curse). If the set fails, the best single setting gets its own confirmation.")
-        l("- Known limits: the 60 Hz panel caps the fps metrics; input events are synthetic; nothing here measures the network, the hotspot, real sites, signed-in apps or Back/forward caching; page video is not measured (Kestrel's own player has its own lab when it runs).")
+        l("- Known limits: the panel (about 66.3 Hz) caps the fps metrics, so a setting can show a loss there but hardly a gain; input events are synthetic; nothing here measures the network, the hotspot, real sites, signed-in apps or Back/forward caching; page video is not measured (Kestrel's own player has its own lab when it runs).")
         l()
         l("## 5. Where to change things (repository tjshea90/Browser)")
         l()
