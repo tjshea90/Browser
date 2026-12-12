@@ -219,7 +219,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val actual = OptimizerApply.snapshot(prefs)
         // B2 (Muse): what the RUNNING engine has for every name the catalog can change (the machine skips an arm that would change nothing, and a flip needs the engine's own value); the first reading of a run is taken with the owner's own settings
         val catalogNames = Catalog.engineNames()
-        val verify = verifyList(actual)
+        val verify = actual.expectedEngine()   // ATV3b: the arm's own values win over what an app setting implies
         val names = (catalogNames + verify.keys).distinct()
         Io.main.post {
             try {
@@ -233,18 +233,6 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 }, { e -> Health.log("opt", "read-prefs-failed", e.toString().take(100)); state = machine.onEngineUp(state ?: st, actual, emptyMap()); persist(); engineUp = true; warmUpThenLoop() })
             } catch (e: Exception) { Health.log("opt", "read-prefs-failed", e.toString().take(100)); state = machine.onEngineUp(state ?: st, actual, emptyMap()); persist(); engineUp = true; warmUpThenLoop() }
         }
-    }
-
-    /** What each configuration says the engine must be running with, by name (booleans and numbers as the engine reports them). */
-    private fun verifyList(c: Config): Map<String, String> {
-        val m = LinkedHashMap<String, String>()
-        m.putAll(c.engine)
-        if ((c.settings["draw_trial"] ?: 0) > 0) m["gfx.webrender.use-optimized-shaders"] = "false"
-        if (c.settings["lab_fps30"] == 1) m["layout.frame_rate"] = "30"
-        if (c.settings["lab_dither"] == 1) m["gfx.webrender.dithering"] = "false"
-        if (c.settings["lab_bytecode"] == 1) m["dom.script_loader.bytecode_cache.strategy"] = "-1"
-        if (c.settings["lab_gcpar"] == 1) m["javascript.options.mem.gc_parallel_marking"] = "true"
-        return m
     }
 
     /** The first page of a process also installs the extension and warms the engine: it is loaded, waited for, and not measured (its time is the start time of this process). */
@@ -346,7 +334,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val runId = state?.runId ?: ""
         val glPrefs = ctx.getSharedPreferences("optimizer_run", Context.MODE_PRIVATE)
         val withGl = !fastPages() && glPrefs.getString("gl_hung_run", "") != runId
-        val withDaily = !fastPages() && state?.let { st -> st.mode == RunMode.OVERNIGHT || st.slots.getOrNull(st.cursor)?.kind == app.kestrel.core.optimizer.SlotKind.BASE } == true
+        val withDaily = !fastPages()   // ATV3e: every start (the score uses the daily pages since catalog 4; ~26 s a start on the tablet)
         Thread({
             // binder calls (battery, process list) stay OFF the screen thread: a system service that answers late must never freeze the run (lab v5: the screen thread went silent right after the second sample)
             val why = pauseReason()
@@ -379,6 +367,9 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 val kinds = pssByKind(); metrics[Metrics.MEM] = kinds.values.sum(); for ((k, v) in kinds) metrics["ctx_pss_$k"] = v
                 metrics["suite_s"] = (SystemClock.elapsedRealtime() - t0) / 1000.0
             }
+            // ATV3e (R1 4.5): the context is read right after the scored pages, before the daily pages, so it is taken at the same point of every start
+            metrics["ctx_start_idx"] = passesThisProcess.toDouble()
+            metrics.putAll(context())
             if (ok && withDaily && !wedged) {
                 val cpuD = cpuTicks(); val tD = SystemClock.elapsedRealtime()
                 for (p in dailyPages) {
@@ -397,8 +388,6 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
                 }
                 metrics["daily_cpu_ms"] = (cpuTicks() - cpuD) * 1000.0 / ticksPerSecond(); metrics["daily_s"] = (SystemClock.elapsedRealtime() - tD) / 1000.0
             }
-            metrics["ctx_start_idx"] = passesThisProcess.toDouble()
-            metrics.putAll(context())
             val sample = Sample(metrics, ok, notes.toString().trim().take(200)); val wedgedNow = wedged
             Io.main.post {
                 if (gen != generation) return@post
