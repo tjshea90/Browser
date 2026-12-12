@@ -28,6 +28,22 @@ class Config(val engine: Map<String, String> = emptyMap(), val settings: Map<Str
         return Config(e, s)
     }
 
+    /**
+     * ATV3b (research/AUTOTUNE_V3_VERIFICATION.md claim 2): what the running engine must report for this configuration, by name (booleans and numbers as the engine reports them). The app settings'
+     * implied values come FIRST and the configuration's own engine values LAST, so an arm that sets a name an app setting also implies wins: alpha155 wrote the graphics-chip trial's
+     * `use-optimized-shaders=false` over the wr_optshaders arm's `true`, and that arm FAILED as "did not reach the engine" although it had.
+     */
+    fun expectedEngine(): Map<String, String> {
+        val m = LinkedHashMap<String, String>()
+        if ((settings["draw_trial"] ?: 0) > 0) m["gfx.webrender.use-optimized-shaders"] = "false"
+        if (settings["lab_fps30"] == 1) m["layout.frame_rate"] = "30"
+        if (settings["lab_dither"] == 1) m["gfx.webrender.dithering"] = "false"
+        if (settings["lab_bytecode"] == 1) m["dom.script_loader.bytecode_cache.strategy"] = "-1"
+        if (settings["lab_gcpar"] == 1) m["javascript.options.mem.gc_parallel_marking"] = "true"
+        m.putAll(engine)
+        return m
+    }
+
     companion object {
         private val BOOT_SETTINGS: Set<String> by lazy { Catalog.restartSettingKeys() }
         fun parse(text: String): Config {
