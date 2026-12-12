@@ -1126,6 +1126,19 @@ class OwnerRulesTest {
         assertTrue("no start over an update download", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt").contains("UpdateManager.state.phase == UpdateManager.Phase.DOWNLOADING"))
     }
 
+    /** ATV2d (B10): the daily-browsing pages run after the scored pages AND after memory and processor time are read (they can never tilt a guard), on baseline starts (every start Overnight), and score nothing. */
+    @Test fun atv2dDailyPagesAreRecordedAfterTheGuardsAndNeverScored() {
+        val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
+        val mem = runner.indexOf("metrics[Metrics.MEM] = kinds.values.sum()"); val daily = runner.indexOf("if (ok && withDaily && !wedged)")
+        assertTrue("memory and processor first, then the daily pages", mem in 1 until daily)
+        assertTrue("baseline starts, every start Overnight, never in the emulator's quick run", runner.contains("val withDaily = !fastPages() && state?.let { st -> st.mode == RunMode.OVERNIGHT || st.slots.getOrNull(st.cursor)?.kind == app.kestrel.core.optimizer.SlotKind.BASE } == true"))
+        assertTrue("a daily page that fails is a note, never a failed sample", !runner.substring(daily, runner.indexOf("metrics[\"daily_cpu_ms\"]")).contains("ok = false"))
+        val metrics = source("core/src/main/kotlin/app/kestrel/core/optimizer/Metrics.kt")
+        assertTrue("weight 0 and outside the scored list", metrics.contains("val observed: List<Metric>") && !metrics.substring(metrics.indexOf("val balanced"), metrics.indexOf("private val boost")).contains("APP_LOAD"))
+        val server = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/BenchServer.kt")
+        assertTrue("only cache.html and its pair may be cached; everything else stays no-store", server.contains("cache = if (name == \"cache.html\" || name == \"cache2.html\") \"private, max-age=0\" else \"no-store\""))
+    }
+
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
     @Test fun gl2ThePlainGraphicsChipModeIsUnreachableAndTheReportButtonFallsBackToTheProcessor() {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
