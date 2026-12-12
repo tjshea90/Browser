@@ -1,31 +1,36 @@
 package app.kestrel.core.optimizer
 
-import kotlin.math.abs
 import kotlin.math.exp
 
-/** What the run says about itself: plain words for the screen, one JSON text for Claude, and the lines that remember what was settled. */
+/** What the run says about itself: plain words for the screen, the JSON of the whole run, and the lines that remember what was settled. */
 object OptReport {
-    private fun title(id: String): String = Catalog.byId(id)?.title ?: when (id) { "combined" -> "All accepted changes together"; "baseline" -> "Baseline"; else -> id }
+    fun title(id: String): String = Catalog.byId(id)?.title ?: when (id) { "confirm" -> "All proven changes together, on fresh starts"; "confirm_single" -> "The best single change, on fresh starts"; "baseline" -> "Baseline"; else -> id }
 
-    private fun verdictWord(v: Verdict) = when (v) {
+    fun verdictWord(v: Verdict) = when (v) {
         Verdict.ACCEPT -> "KEPT"; Verdict.REJECT -> "dropped (worse or unsafe)"; Verdict.INCONCLUSIVE -> "no clear difference"; Verdict.FAILED -> "could not be tested"
     }
 
-    /** How the final configuration did against the baselines, per metric, as a signed percentage (+ = better), for the metrics both have. */
+    /** The confirmation round that kept the final settings, or null. */
+    private fun keptRound(s: RunState): Int? = when {
+        s.decisions["confirm_single"]?.verdict == Verdict.ACCEPT -> CONFIRM_SINGLE_ROUND
+        s.decisions["confirm"]?.verdict == Verdict.ACCEPT -> CONFIRM_ROUND
+        else -> null
+    }
+
+    /** How the final settings did on the FRESH confirmation starts, per metric, as a signed fraction (+ = better). */
     fun effects(s: RunState): List<Pair<Metric, Double>> {
-        val stepIdx = s.steps.indexOfFirst { it.kind == StepKind.COMBINED }
-        if (stepIdx < 0) return emptyList()
-        val cand = s.samples[stepIdx].orEmpty().filter { it.ok }
-        if (cand.isEmpty()) return emptyList()
-        val ref = Decider.reference(s.baselinePool()); val c = Decider.reference(cand)
-        return s.metrics.filter { it.id in ref && it.id in c }.map { it to (exp(it.gain(ref.getValue(it.id), c.getValue(it.id))) - 1.0) }
+        val r = keptRound(s) ?: return emptyList()
+        val pairs = Judge.pairsForSet(s, r)
+        if (pairs.isEmpty()) return emptyList()
+        return s.metrics.mapNotNull { m -> val l = pairs.mapNotNull { it.perMetric[m.id] }; if (l.isEmpty()) null else m to (exp(StatsV2.mean(l)) - 1.0) }
     }
 
     fun headline(s: RunState): String {
         val kept = s.accepted.size
         return when (s.status) {
-            Status.DONE -> if (s.finalConfig == null || s.finalConfig == s.base) "Auto-tune finished: nothing was proven better, your settings stay as they are."
-                           else "Auto-tune finished: ${kept} change${if (kept == 1) "" else "s"} proven better and applied."
+            Status.DONE -> if (s.mode == RunMode.SNAPSHOT) "Auto-tune snapshot finished: your settings were measured and nothing was changed."
+                           else if (s.finalConfig == null || s.finalConfig == s.base) "Auto-tune finished: nothing was proven better, your settings stay as they are."
+                           else "Auto-tune finished: ${kept} change${if (kept == 1) "" else "s"} proven better twice (in the tests and again on fresh starts) and applied."
             Status.ABORTED -> "Auto-tune stopped: ${s.note.ifEmpty { "it could not finish" }}. Your settings are as they were."
             Status.PAUSED -> "Auto-tune is paused: ${s.note.ifEmpty { "waiting for you" }}."
             Status.RUNNING -> "Auto-tune is running."
@@ -40,20 +45,22 @@ object OptReport {
         val fx = effects(s)
         if (fx.isNotEmpty() && s.finalConfig != null && s.finalConfig != s.base) {
             out.add("")
-            out.add("What changed, measured on this tablet (best settings against your own):")
-            for ((m, g) in fx.sortedByDescending { it.second }) out.add("  " + m.label + ": " + (if (g >= 0) "+" else "") + String.format(java.util.Locale.US, "%.0f", g * 100) + " %" + (if (abs(g) < 0.03) " (within the noise)" else ""))
+            out.add("What changed, measured on fresh starts (new settings against your own):")
+            for ((m, g) in fx.sortedByDescending { it.second }) out.add("  " + m.label + ": " + (if (g >= 0) "+" else "") + String.format(java.util.Locale.US, "%.0f", g * 100) + " %")
         }
-        out.add("")
-        out.add("Every test:")
-        for (st in s.steps) {
-            val id = st.experimentId ?: continue
-            val d = s.decisions[id] ?: continue
-            out.add("  " + title(id) + ": " + verdictWord(d.verdict) + " - " + d.why)
+        val tested = s.arms.filter { s.decisions.containsKey(it) }
+        if (tested.isNotEmpty()) {
+            out.add("")
+            out.add("Every test:")
+            for (id in tested) { val d = s.decisions.getValue(id); out.add("  " + title(id) + ": " + verdictWord(d.verdict) + " - " + d.why + (s.stops[id]?.let { " (stopped early: $it)" } ?: "")) }
+            for (k in listOf("confirm", "confirm_single")) s.decisions[k]?.let { out.add("  " + title(k) + ": " + verdictWord(it.verdict) + " - " + it.why) }
         }
-        s.decisions["combined"]?.let { out.add("  Combined: " + verdictWord(it.verdict) + " - " + it.why) }
-        val noise = Decider.noise(s.baselinePool(), s.metrics)
+        val nulls = Judge.nullPairs(s)
         out.add("")
-        out.add("The tablet's own measurement noise this run: about " + String.format(java.util.Locale.US, "%.1f", noise * 100) + " % (a change must beat three times that to be kept).")
+        out.add("The tablet's own wobble between two starts with the same settings: about " + Judge.pct(if (nulls.size >= 2) exp(Stats.stdev(nulls)) - 1.0 else Double.NaN).replace("NaN %", "unknown (too few starts)") +
+            " (${s.baselineSamples.size} starts with your own settings). A change is kept only when it is at least ${(Judge.MEW * 100).toInt()} % better, still proven after a correction for testing ${s.armsTested.size} settings at once, and better again on fresh starts.")
+        val shams = s.answers.filterKeys { it.startsWith("sham:") }
+        if (shams.isNotEmpty()) out.add("Your answers on starts with your own settings (a fairness check): ${shams.values.count { !it }} of ${shams.size} said something looked wrong.")
         return out
     }
 
@@ -64,26 +71,36 @@ object OptReport {
     }
     private fun num(d: Double) = if (d.isNaN() || d.isInfinite()) "null" else java.lang.Double.toString(d)
 
-    /** The whole run as JSON for the private repo (everything measured, every decision). [device] and [extra] are facts from the Android side (RAM, battery, thermal, owner's answers). */
+    /** The whole run as one JSON object (the private repo and the AI report): every start with its numbers and context, every decision with its interval, the events. [device] and [extra] come from the Android side. */
     fun json(s: RunState, device: Map<String, String>, extra: Map<String, String>): String {
         val b = StringBuilder("{")
-        b.append("\"kind\":\"kestrel-autotune\",\"version\":1,\"run\":").append(js(s.runId)).append(",\"startedAt\":").append(s.startedAt)
-        b.append(",\"status\":").append(js(s.status.name)).append(",\"note\":").append(js(s.note)).append(",\"priority\":").append(js(s.priority.name))
+        b.append("\"kind\":\"kestrel-autotune\",\"version\":2,\"run\":").append(js(s.runId)).append(",\"startedAt\":").append(s.startedAt)
+        b.append(",\"status\":").append(js(s.status.name)).append(",\"note\":").append(js(s.note)).append(",\"mode\":").append(js(s.mode.name)).append(",\"priority\":").append(js(s.priority.name))
         b.append(",\"engine\":").append(js(s.engineVersion)).append(",\"app\":").append(js(s.appVersion)).append(",\"catalog\":").append(s.catalogVersion).append(",\"budgetMin\":").append(s.budgetMin)
+        b.append(",\"doneMin\":").append(num(s.doneMin)).append(",\"seed\":").append(s.seed).append(",\"rounds\":").append(s.round)
         b.append(",\"base\":").append(js(s.base.canonical())).append(",\"final\":").append(js(s.finalConfig?.canonical() ?: "")).append(",\"finalNote\":").append(js(s.finalNote))
         b.append(",\"accepted\":[").append(s.accepted.joinToString(",") { js(it) }).append("]")
-        b.append(",\"noise\":").append(num(Decider.noise(s.baselinePool(), s.metrics)))
+        b.append(",\"stats\":{\"mew\":").append(num(Judge.MEW)).append(",\"alpha\":").append(num(Judge.ALPHA)).append(",\"dFloor\":").append(num(Judge.D_FLOOR)).append(",\"earlyP\":").append(num(Judge.EARLY_P))
+            .append(",\"confirmP\":").append(num(Judge.CONFIRM_P)).append(",\"nullPairs\":[").append(Judge.nullPairs(s).joinToString(",") { num(it) }).append("]}")
+        b.append(",\"weights\":{").append(s.metrics.joinToString(",") { js(it.id) + ":" + num(it.weight) }).append("}")
         b.append(",\"device\":{").append(device.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
         b.append(",\"extra\":{").append(extra.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
         b.append(",\"answers\":{").append(s.answers.entries.joinToString(",") { js(it.key) + ":" + it.value }).append("}")
-        b.append(",\"defaults\":{").append(s.defaults.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
+        b.append(",\"engineValues\":{").append(s.defaults.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
+        b.append(",\"stops\":{").append(s.stops.entries.joinToString(",") { js(it.key) + ":" + js(it.value) }).append("}")
         b.append(",\"decisions\":[").append(s.decisions.entries.joinToString(",") { (id, d) ->
-            "{\"id\":" + js(id) + ",\"verdict\":" + js(d.verdict.name) + ",\"gain\":" + num(d.gain) + ",\"threshold\":" + num(d.threshold) + ",\"noise\":" + num(d.noise) + ",\"why\":" + js(d.why) + "}" }).append("]")
-        b.append(",\"steps\":[")
-        b.append(s.steps.withIndex().joinToString(",") { (i, st) ->
-            "{\"i\":" + i + ",\"kind\":" + js(st.kind.name) + ",\"id\":" + js(st.experimentId ?: "") + ",\"samples\":[" +
-                s.samples[i].orEmpty().joinToString(",") { x -> "{\"ok\":" + x.ok + ",\"note\":" + js(x.note) + ",\"m\":{" + x.values.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + num(it.value) } + "}}" } + "]}" })
-        b.append("]}")
+            "{\"id\":" + js(id) + ",\"title\":" + js(title(id)) + ",\"verdict\":" + js(d.verdict.name) + ",\"gain\":" + num(d.gain) + ",\"lo\":" + num(d.lo) + ",\"hi\":" + num(d.hi) + ",\"p\":" + num(d.p) +
+                ",\"mde\":" + num(d.mde) + ",\"n\":" + d.n + ",\"noise\":" + num(d.noise) + ",\"why\":" + js(d.why) + "}" }).append("]")
+        b.append(",\"starts\":[")
+        b.append(s.slots.withIndex().joinToString(",") { (i, sl) ->
+            val x = s.samples[i]
+            val pr = if (sl.kind == SlotKind.BASE) null else Judge.paired(s, i)
+            "{\"i\":" + i + ",\"kind\":" + js(sl.kind.name) + ",\"id\":" + js(sl.armId ?: "") + ",\"round\":" + sl.round + ",\"sham\":" + sl.sham +
+                (if (pr != null) ",\"d\":" + num(pr.d) else "") +
+                (if (x == null) ",\"measured\":false" else ",\"ok\":" + x.ok + ",\"note\":" + js(x.note) + ",\"m\":{" + x.values.toSortedMap().entries.joinToString(",") { js(it.key) + ":" + num(it.value) } + "}") + "}" })
+        b.append("]")
+        b.append(",\"events\":[").append(s.events.joinToString(",") { js(it) }).append("]")
+        b.append("}")
         return b.toString()
     }
 
