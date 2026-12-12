@@ -1432,7 +1432,8 @@ class OwnerRulesTest {
             for ((path, code) in files) {
                 // TV1 (owner 2026-12-04: a TextureView is clearly sharper on his tablet): a TextureView exists in ONE file, PictureSurface, which only core's frame-rate rule or the owner's switch can reach; the whole engine view never moves to one
                 // YL3: the own renderer's two files only TALK about it in their comments (they draw on a SurfaceView's surface through EGL); they may not make or bind one
-                if (path.endsWith("GlPicture.kt") || path.endsWith("EvenRelease.kt")) assertFalse("$path makes or binds a TextureView", code.contains("TextureView(") || code.contains("setVideoTextureView"))
+                // ATV2e: the video lab NAMES the paths it measures; it reaches a TextureView only through PictureSurface (the forced mode), never makes or binds one itself
+                if (path.endsWith("GlPicture.kt") || path.endsWith("EvenRelease.kt") || path.endsWith("optimizer/VideoLab.kt")) assertFalse("$path makes or binds a TextureView", code.contains("TextureView(") || code.contains("setVideoTextureView"))
                 else if (!path.endsWith("PictureSurface.kt")) assertFalse("$path uses TextureView: only web/PictureSurface may (it is gated by core VideoPicture: a 60 fps film on a TextureView made this GPU late on 97 % of the window frames, research/TV1_TEXTURE_VS_SURFACE.md)", code.contains("TextureView"))
                 assertFalse("$path moves the engine view to a TextureView (BACKEND_TEXTURE_VIEW composites every pixel of the whole page twice; the owner's sharpness finding is about films only)", code.contains("BACKEND_TEXTURE_VIEW"))
                 assertFalse("$path forces asynchronous MediaCodec queueing (measured no gain on this tablet, research/YTLITE_SAME_TABLET_2026-12-03.md; Media3 enables it by default only from API 31)", code.contains("forceEnableMediaCodecAsynchronousQueueing"))
