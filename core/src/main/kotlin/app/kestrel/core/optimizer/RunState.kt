@@ -12,7 +12,8 @@ enum class Phase { SCREEN, CONFIRM, CONFIRM_SINGLE, END }
  */
 enum class RunMode(val label: String, val maxRounds: Int, val budgetMin: Int, val maxArms: Int, val canAsk: Boolean) {
     SNAPSHOT("Snapshot: measure your settings as they are and change nothing (about 5 minutes)", 0, 10, 0, false),
-    STANDARD("Standard: the 8 most promising tests (about 2 hours, a few questions)", 4, 130, 8, true),
+    // ATV3f: 8 rounds, still capped by the 130 minutes (the first Standard run stopped at its 4 rounds after 46 of 130 minutes with every 95 % range wider than the 2 % keep line)
+    STANDARD("Standard: the 8 most promising tests (about 2 hours, a few questions)", 8, 130, 8, true),
     OVERNIGHT("Overnight: every test, plugged in, no questions (6 to 8 hours)", 8, 480, 999, false),
 }
 
