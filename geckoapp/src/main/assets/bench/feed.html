@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bench feed</title><script src="common.js"></script>
+<style>
+body { margin: 0; font: 15px sans-serif; background: #f4f5f7; }
+.card { margin: 10px; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.card img { display: block; width: 100%; height: auto; }
+.card p { margin: 8px 10px; }
+</style></head>
+<body><div id="feed"></div>
+<script>
+// ATV2d (B10, research/AUTOTUNE_V2_VERIFICATION.md): an image feed. The page makes N JPEG pictures itself (a canvas, then a Blob: the engine decodes them like any picture from the network), puts
+// them in cards, measures how long the first screenful takes to decode, then the APP scrolls it with the engine's own animated scroll (like scroll.html; the page scrolls itself after 6 s without one
+// and says so in feed_mode). Decoded-picture cache and tile settings show here. Recorded, not scored yet.
+K.run('feed', function () {
+  var N = K.fast ? 10 : 40, feed = document.getElementById('feed'), urls = [], m = {};
+  function make(i) {
+    return new Promise(function (resolve, reject) {
+      var c = document.createElement('canvas'); c.width = 480; c.height = 320;
+      var g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 480, 320);
+      gr.addColorStop(0, 'hsl(' + (i * 47 % 360) + ',70%,55%)'); gr.addColorStop(1, 'hsl(' + (i * 91 % 360) + ',60%,35%)');
+      g.fillStyle = gr; g.fillRect(0, 0, 480, 320);
+      for (var k = 0; k < 40; k++) { g.fillStyle = 'rgba(255,255,255,' + (k % 5) / 10 + ')'; g.beginPath(); g.arc((k * 97 + i * 13) % 480, (k * 53 + i * 29) % 320, 6 + k % 20, 0, 6.3); g.fill(); }
+      g.fillStyle = '#fff'; g.font = 'bold 40px sans-serif'; g.fillText('Picture ' + i, 20, 60);
+      if (!c.toBlob) return reject(new Error('canvas.toBlob missing'));
+      c.toBlob(function (b) { if (!b) return reject(new Error('no JPEG from the canvas')); resolve(URL.createObjectURL(b)); }, 'image/jpeg', 0.85);
+    });
+  }
+  var made = [];
+  for (var i = 0; i < N; i++) made.push(make(i));
+  document.title = 'bench-at pictures';
+  return Promise.all(made).then(function (list) {
+    urls = list; var html = '';
+    for (var i = 0; i < N; i++) html += '<div class="card"><img src="' + urls[i] + '" width="480" height="320" alt=""><p>Card ' + i + ': a picture and a line of text, the shape of a news or photo feed.</p></div>';
+    var t0 = K.now();
+    feed.innerHTML = html;
+    var imgs = feed.getElementsByTagName('img'), first = [];
+    for (var j = 0; j < Math.min(4, imgs.length); j++) first.push(imgs[j].decode ? imgs[j].decode().catch(function () {}) : Promise.resolve());
+    return Promise.all(first).then(function () { m.feed_decode_ms = K.round(K.now() - t0); });
+  }).then(function () {
+    return new Promise(function (resolve) {
+      var gaps = [], last = 0, started = false, t0 = 0, lastScrollAt = 0, mode = 0, finished = false, startY = window.scrollY;
+      function finish() {
+        if (finished) return; finished = true;
+        var g = gaps.slice(1);
+        m.feed_gap_p95 = K.round(K.pct(g, 0.95)); m.feed_fps = K.round(g.length * 1000 / Math.max(1, K.now() - t0)); m.feed_mode = mode; m.feed_px = Math.round(window.scrollY - startY);
+        for (var u = 0; u < urls.length; u++) URL.revokeObjectURL(urls[u]);
+        resolve(m);
+      }
+      function frame() { if (finished) return; var now = K.now(); if (started) { gaps.push(now - last); last = now; } if (started && now - lastScrollAt > 1200) return finish(); requestAnimationFrame(frame); }
+      window.addEventListener('scroll', function () { lastScrollAt = K.now(); if (!started) { started = true; t0 = lastScrollAt; last = t0; } }, { passive: true });
+      requestAnimationFrame(frame);
+      K.ready('feed');
+      setTimeout(function () {
+        if (started || finished) return;
+        mode = 1; var steps = K.fast ? 20 : 50, i = 0;
+        (function step() { window.scrollBy(0, 300); if (++i < steps) setTimeout(step, 16); })();
+      }, K.fast ? 3000 : 6000);
+      setTimeout(finish, K.fast ? 14000 : 40000);
+    });
+  });
+});
+</script></body></html>
