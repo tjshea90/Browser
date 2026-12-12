@@ -174,4 +174,25 @@ class OptimizerPartsTest {
         assertTrue(js.contains("\"shownFps\":52.5") && js.contains("\"cpuPct\":18.25") && !js.contains("example.com"))
         assertTrue("a skipped lab says why and draws no table", VideoLabReport.markdown(emptyList(), "the own GL renderer needs Android 13 or older").let { it.contains("Not run: the own GL") && !it.contains("| clip |") })
     }
+
+    /** ATV2d: app.html's module tree reaches every module exactly once, each module is a real parse cost, only the root reports; the cache resource is 8 KB with a stable ETag. */
+    @Test fun benchGenMakesATreeOfModulesAndACacheableResource() {
+        val n = 240
+        val imported = IntArray(n)
+        for (i in 0 until n) {
+            val t = BenchGen.moduleText(i, n, "7")
+            val imps = Regex("from '\\./(\\d+)\\.js\\?n=240&s=7'").findAll(t).map { it.groupValues[1].toInt() }.toList()
+            assertEquals(BenchGen.children(i, n), imps)
+            for (c in imps) imported[c]++
+            assertTrue("module $i is about 2 KB: ${t.length}", t.length in 1500..4000)
+            assertEquals("only the root writes the result", i == 0, t.contains("window.__kbGraph"))
+            assertTrue(t.contains("export function f(x)"))
+        }
+        assertEquals("the root is imported by nobody", 0, imported[0])
+        assertTrue("every other module exactly once", (1 until n).all { imported[it] == 1 })
+        val b = BenchGen.cacheBody(3)
+        assertTrue(b.length in 8192..8400 && b.startsWith("// cacheable resource 3"))
+        assertEquals("\"kb-3-v1\"", BenchGen.etag(3))
+        assertTrue("observed metrics never carry weight", Metrics.observed.all { it.weight == 0.0 } && Metrics.observed.none { o -> Metrics.balanced.any { it.id == o.id } })
+    }
 }
