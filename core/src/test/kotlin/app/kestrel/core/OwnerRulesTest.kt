@@ -1114,7 +1114,7 @@ class OwnerRulesTest {
         val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
         assertTrue("only a DONE run, once per run, skipped after an app stop in the middle", runner.contains("if (status == Status.DONE && labRows == null && lab == null)") && runner.contains("lp.getString(\"started\", \"\") == st.runId && lp.getString(\"ended\", \"\") != st.runId"))
         assertTrue("the rows go into both the brief and the JSON", runner.contains("sections[\"Video lab\"] = VideoLabReport.markdown(") && runner.contains("mapOf(\"videoLab\" to VideoLabReport.json(labRows))"))
-        for (c in listOf("lab30.mp4", "lab60.mp4")) assertTrue("bundled clip $c", java.io.File(root(), "geckoapp/src/main/assets/bench/$c").length() in 100_000L..2_000_000L)
+        for (c in listOf("lab30.mp4", "lab60.mp4")) assertTrue("bundled clip $c", listOf("geckoapp/src/main/assets/bench/$c", "../geckoapp/src/main/assets/bench/$c").map { File(it) }.firstOrNull { it.exists() }?.length() ?: 0L in 100_000L..2_000_000L)
     }
 
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
