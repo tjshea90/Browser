@@ -134,7 +134,14 @@ object DiagPolicy {
      * four lines are let through, one by one. They carry the site's NAME, the reason, a status number, sizes and a content type: never an address, never a file name (apk-verdict and
      * lookalike-refused name a file or a package: they stay out). A private tab never writes them (the callers skip it) and Health.log masks site names while one exists.
      */
-    private val EVENTS = setOf("download failed", "download handed", "download auto-refused", "download auto-asked")
+    private val EVENTS = setOf("download failed", "download handed", "download auto-refused", "download auto-asked") + SELF_SWITCH_EVENTS
+
+    /**
+     * DSW1b (owner 2026-12-12: "I never changed drawing to the processor"): the uploads had no line of the `opt` (Auto-tune) or `paint` layers, so the hours in which both start safety nets switched
+     * themselves could not be read. These carry only Kestrel's own words, setting names and numbers (paint report's site NAME as every page line does; never an address): what Auto-tune started,
+     * restarted, paused and finished with, and a fall back to the processor after two "parts of the page are missing" taps.
+     */
+    val SELF_SWITCH_EVENTS = setOf("paint report", "paint fallback", "opt start", "opt pause", "opt page-died", "opt guard", "opt guard-failed", "opt restart", "opt finish", "opt wedged")
 
     fun allows(layer: String, event: String): Boolean = (layer in LAYERS || "$layer $event" in EVENTS) && "$layer $event" !in NEVER && !event.startsWith("title") && !event.contains("name-")
 }
