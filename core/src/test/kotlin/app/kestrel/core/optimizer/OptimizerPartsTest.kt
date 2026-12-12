@@ -157,4 +157,21 @@ class OptimizerPartsTest {
         assertEquals(listOf("gfx.webrender.max-partial-present-rects", "gfx.webrender.allow-partial-present-buffer-age"), Catalog.byId("wr_partial")!!.changes.map { it.key })
         assertTrue("the texture-upload names are the exact exceptions to the privacy words", Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads", "true")) && Catalog.isAllowed(Change.Pref("gfx.webrender.batched-texture-uploads", "true")) && !Catalog.isAllowed(Change.Pref("toolkit.telemetry.upload", "true")) && !Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads.telemetry", "true")))
     }
+
+    /** ATV2e: the video lab table names every case, scrubs notes, and its JSON array has one object per row with the numbers an agent compares. */
+    @Test fun videoLabReportIsATableAndAJsonArray() {
+        val rows = listOf(
+            VideoLabRow(30, "TextureView", "TextureView", 8.0, 240, 0, 0, 0, 480, 12, 1, 31.5, ""),
+            VideoLabRow(60, "SurfaceView", "SurfaceView", 8.0, 420, 60, 0, 4, 40, 0, 0, 18.25, "see https://example.com/x?q=secret"),
+            VideoLabRow(60, "own GL on SurfaceView", "own GL on SurfaceView", 0.0, 0, 0, 0, 0, 0, 0, 0, 0.0, "no picture within 10 s"),
+        )
+        val md = VideoLabReport.markdown(rows, "")
+        assertEquals("a header, a rule and one line per case", 2 + rows.size, md.lines().count { it.startsWith("| ") })
+        assertTrue(md.contains("| 30 fps | TextureView | TextureView | 30.0 | 0 |") && md.contains("| 60 fps | SurfaceView | SurfaceView | 52.5 | 60 | 4 |"))
+        assertFalse("an address in a note is scrubbed", md.contains("example.com") || md.contains("secret"))
+        val js = VideoLabReport.json(rows)
+        assertTrue(js.startsWith("[{") && js.endsWith("}]") && js.split("\"clipFps\"").size == 4)
+        assertTrue(js.contains("\"shownFps\":52.5") && js.contains("\"cpuPct\":18.25") && !js.contains("example.com"))
+        assertTrue("a skipped lab says why and draws no table", VideoLabReport.markdown(emptyList(), "the own GL renderer needs Android 13 or older").let { it.contains("Not run: the own GL") && !it.contains("| clip |") })
+    }
 }
