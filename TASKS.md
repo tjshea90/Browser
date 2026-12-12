@@ -1670,6 +1670,6 @@ Two reports on alpha151 (13ed18f0), saved word for word: research/EXTERNAL_AUDIT
 
 ## Owner message 2026-12-12 (after alpha153; branch claude/admiring-bardeen-ykeskw; verbatim, written down BEFORE any work) {BRV2}
 "Brave browser runs claude.ai sites much smoother than kestrel. See if you can figure out why"
-- [ ] BRV2a read what is already known (research/BRAVE_SMOOTH.md, research/PROFILE_CLAUDE_AI.md, the newest diagnostics and profiles) before any new theory
+- [~] BRV2a read what is already known (research/BRAVE_SMOOTH.md, research/PROFILE_CLAUDE_AI.md, the newest diagnostics and profiles) before any new theory {claude/admiring-bardeen-ykeskw 2026-12-12T00:45Z}
 - [ ] BRV2b find the real causes on the tablet's own numbers (engine, our settings, our extension, memory), each claim checked in the code or the data, written to research/BRAVE_SMOOTH.md
 - [ ] BRV2c build what is proven to help (tests), ship, say what was NOT run on the tablet
