@@ -56,3 +56,15 @@ Which two starts left their marks between 05:05 and 05:43. Two candidates fit th
 The message on the tablet will show the saved reason (`two starts in a row ... ended while the app was in front` or `the page process crashed within 3 minutes`), and from alpha159 on the journal keeps the lines.
 
 Tests: core `SelfSwitchTest` (7), plus the `OwnerRulesTest` restart tests pointed at `restartKestrel`.
+
+## Second finding: the PLAIN mode at 17:05 UTC (DSW1e)
+
+The 17:07:35 upload came from alpha158's first process, which had been running for 120 s. It holds `lab_soft=false`, `draw_trial=0`, `a11y_mode=1`, and the engine read-back at 17:05:56 shows `software=false use-optimized-shaders=true`. That is the PLAIN graphics chip without the Mali fixes, the mode that cut text and pictures in alpha89-91.
+
+GL2b's `leavePlain` moves out of PLAIN at every start, but was skipped while `autoTuneActive` (any run that is not DONE, a PAUSED one included). An Auto-tune run writes only the trial number (its base), never `lab_soft`, so two things together are PLAIN:
+- a run whose base had the processor (trial 0);
+- the person's own choice of the graphics chip (`lab_soft` false).
+
+A paused run writes its base at every start (OptimizerGuard). That upload has no `engine draw-choice` line, so the switch was not made with alpha158's button and not in alpha158's Settings. The `opt` lines of that window could not be uploaded before alpha159.
+
+Fix: `leavePlain` runs during a run too. No run ever means PLAIN, because Settings offers only the processor or the chip with the fixes. The next Auto-tune file's "Settings before" will show which run was unfinished.
