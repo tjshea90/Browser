@@ -48,4 +48,19 @@ object Metrics {
     }
 
     fun byId(list: List<Metric>): Map<String, Metric> = list.associateBy { it.id }
+
+    // ATV2d (B10): the daily-browsing pages. RECORDED, NOT SCORED: weight 0, never in [balanced], so they move no decision; the brief shows their baseline spread and, where the arm starts carry them
+    // (an Overnight run), their paired effect per setting. Promote one into [balanced] only after real tablet runs show its noise (null-pair sd) is small next to the effects it should catch.
+    const val APP_LOAD = "app_load_ms"; const val APP_RENDER = "app_render_ms"; const val APP_TYPE = "app_type_p95"; const val STREAM_LATE = "stream_late_pct"
+    const val CACHE_COLD = "cache_cold_ms"; const val CACHE_WARM = "cache_warm_ms"; const val CACHE_304 = "cache_304_ms"; const val BF_OK = "bf_ok"; const val BF_BACK = "bf_back_ms"
+    const val FEED_DECODE = "feed_decode_ms"; const val FEED_GAP = "feed_gap_p95"; const val RAMP_CAP = "ramp_cap"
+
+    val observed: List<Metric> = listOf(
+        Metric(APP_LOAD, "Heavy web app: module graph load", "ms", false, 0.0), Metric(APP_RENDER, "Heavy web app: long transcript build", "ms", false, 0.0),
+        Metric(APP_TYPE, "Heavy web app: typing wait", "ms", false, 0.0), Metric(STREAM_LATE, "Heavy web app: late frames while text streams", "%", false, 0.0),
+        Metric(CACHE_COLD, "Cache: 20 resources cold", "ms", false, 0.0), Metric(CACHE_WARM, "Cache: the same warm", "ms", false, 0.0), Metric(CACHE_304, "Cache: revalidated (304)", "ms", false, 0.0),
+        Metric(BF_OK, "Back: page restored whole (1) or loaded again (0)", "", true, 0.0, eps = 0.1), Metric(BF_BACK, "Back: time to the page shown again", "ms", false, 0.0),
+        Metric(FEED_DECODE, "Image feed: first screenful decoded", "ms", false, 0.0), Metric(FEED_GAP, "Image feed: frame gaps while scrolling (p95)", "ms", false, 0.0),
+        Metric(RAMP_CAP, "Capacity: animated tiles still at 50 fps", "tiles", true, 0.0),
+    )
 }
