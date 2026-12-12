@@ -565,6 +565,14 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         m["screen"] = ctx.resources.displayMetrics.let { "${it.widthPixels}x${it.heightPixels}@${it.densityDpi}dpi" }; m["font_scale"] = ctx.resources.configuration.fontScale.toString()
         readKhz("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")?.let { m["cpu_max_mhz"] = it.toInt().toString() }
         m["draw_mode"] = if ((prefs.drawTrial) > 0) "graphics chip (trial ${prefs.drawTrial})" else "processor"
+        // ATV4c (research/AUTOTUNE_V4_FOCUS.md section 4): the panel's refresh rate and every display mode it offers; a 60 Hz mode would let a 30 or 60 a second film play evenly (the panel runs at about 66 Hz)
+        try {
+            val d = ctx.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            if (d != null) {
+                m["refresh_hz"] = String.format(Locale.US, "%.2f", d.refreshRate)
+                m["display_modes"] = d.supportedModes.joinToString(" ") { mo -> "${mo.physicalWidth}x${mo.physicalHeight}@" + String.format(Locale.US, "%.2f", mo.refreshRate) }.ifEmpty { "-" }
+            }
+        } catch (e: Exception) { /* none */ }
         m["ram_mb"] = (mi.totalMem / 1048576).toString(); m["avail_mb"] = (mi.availMem / 1048576).toString(); m["lowram"] = (am?.isLowRamDevice == true).toString()
         try { val pm = ctx.getSystemService(PowerManager::class.java); m["power_save"] = (pm?.isPowerSaveMode == true).toString(); if (Build.VERSION.SDK_INT >= 29) m["thermal"] = (pm?.currentThermalStatus ?: -1).toString() } catch (e: Exception) { /* none */ }
         try { val b = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)); m["battery_pct"] = (b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1).toString(); m["plugged"] = ((b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0).toString() } catch (e: Exception) { /* none */ }
