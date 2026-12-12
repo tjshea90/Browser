@@ -37,6 +37,8 @@ class BenchServer(private val ctx: Context) {
     fun stop() { try { server?.close() } catch (e: Exception) { /* closing */ }; server = null }
 
     fun url(page: String, seq: Int, extra: String = ""): String = "http://127.0.0.1:$port/$token/$page.html?n=$seq$extra"
+    /** ATV2e: a bundled file by its name (the video lab's clips: `lab30.mp4`, `lab60.mp4`). */
+    fun file(name: String): String = "http://127.0.0.1:$port/$token/$name"
 
     /** Waits up to [timeoutMs] for the result of page [page] with sequence number [seq] (a stale answer of an earlier load of the same page never counts). */
     fun await(page: String, seq: Int, timeoutMs: Long): Result? {
