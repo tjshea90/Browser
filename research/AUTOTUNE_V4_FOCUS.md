@@ -76,4 +76,11 @@ catalog, the verifier and when the daily pages run). Both of the owner's runs (a
 
 ## 5. Done in code (alpha157)
 
-See TASKS.md ATV4b/ATV4c for the tests that hold each piece.
+- core `RunMode.FOCUSED` (4 rounds, 50 min, 4 arms, questions on); `Catalog.MEASURED` (section 2) and `Catalog.armHash`; `OptReport.settledLines` now writes
+  `id|VERDICT|engine|catalog|pairs|armHash` and no line for a mere skip; `OptReport.measuredIds` / `focusedSkip` / `focusedPlan`.
+- geckoapp `OptimizerRunner.startRun`: a Focused run skips settled + retired + measured; nothing left = a message, no run. The start screen selects Focused and names the 4 settings it would test.
+- Device facts: `refresh_hz` and `display_modes` (every mode the panel offers).
+- The video lab section of the brief ends with one sentence naming the least smooth test by its screen number, with its numbers and the lab's blind spots (`VideoLabReport.leastSmooth`).
+- Tests: OptimizerSimTest `atv4bAFocusedRunTestsOnlyNeverMeasuredArmsBestFirstAndFitsItsTime`, `atv4bWhatARunMeasuredIsRememberedAndTheNextFocusedRunMovesOn`;
+  OptimizerPartsTest `atv4bTheMeasuredListIsRealAndLeavesTheNeverMeasuredArmsFirst`, `atv4cTheBriefNamesTheLeastSmoothVideoTest` (the owner's own alpha155 rows name test 4).
+- NOT run on the tablet: all of it (JVM tests and the engine-code compile only).
