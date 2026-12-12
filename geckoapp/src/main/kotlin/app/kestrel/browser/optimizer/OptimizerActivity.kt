@@ -132,7 +132,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         panelBody.addView(btn("Close") { finish() })
     }
 
-    override fun preflight(last: List<String>?) = runOnUiThread {
+    override fun preflight(last: List<String>?, focused: String) = runOnUiThread {
         running = false; showPanel(true); askBar.visibility = View.GONE
         titleTv.text = "Auto-tune"; detailTv.text = "Finds the settings that make Kestrel fastest on this tablet"
         panelBody.addView(tv("Auto-tune starts Kestrel again and again, each time with your settings or with one speed setting changed, measures every start with fixed test pages, and keeps a setting only when it is proven better and is better AGAIN on fresh starts. Every run also writes a full report an AI helper can read.", 15f))
@@ -140,8 +140,10 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         panelBody.addView(tv("How long may it take?", 15f, true))
         val modes = RadioGroup(this)
         val modeIds = HashMap<Int, RunMode>()
-        for (m in RunMode.values()) { val r = RadioButton(this).apply { text = m.label; setTextColor(Color.WHITE); id = View.generateViewId() }; modeIds[r.id] = m; modes.addView(r); if (m == RunMode.STANDARD) r.isChecked = true }
+        // ATV4b (owner 2026-12-12): Focused is the first choice; the line under the modes says what it would test
+        for (m in RunMode.values()) { val r = RadioButton(this).apply { text = m.label; setTextColor(Color.WHITE); id = View.generateViewId() }; modeIds[r.id] = m; modes.addView(r); if (m == RunMode.FOCUSED) r.isChecked = true }
         panelBody.addView(modes)
+        if (focused.isNotEmpty()) panelBody.addView(tv(focused, 13f, false, Color.parseColor("#b8c4d0")))
         panelBody.addView(tv("What matters most to you?", 15f, true))
         val group = RadioGroup(this)
         val ids = HashMap<Int, Priority>()
@@ -149,7 +151,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         panelBody.addView(group)
         val again = CheckBox(this).apply { text = "Test everything again (ignore what it settled before)"; setTextColor(Color.WHITE) }
         panelBody.addView(again)
-        panelBody.addView(btn("Start Auto-tune") { runner.startRun(modeIds[modes.checkedRadioButtonId] ?: RunMode.STANDARD, ids[group.checkedRadioButtonId] ?: Priority.BALANCED, again.isChecked) })
+        panelBody.addView(btn("Start Auto-tune") { runner.startRun(modeIds[modes.checkedRadioButtonId] ?: RunMode.FOCUSED, ids[group.checkedRadioButtonId] ?: Priority.BALANCED, again.isChecked) })
         panelBody.addView(btn("Close") { finish() })
         if (last != null) { panelBody.addView(tv("The last run:", 15f, true)); for (l in last.take(40)) panelBody.addView(tv(l, 12f, false, Color.parseColor("#d3dbe3"))) }
     }

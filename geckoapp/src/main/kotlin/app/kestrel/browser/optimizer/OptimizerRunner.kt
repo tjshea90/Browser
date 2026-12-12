@@ -53,7 +53,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         fun ask(text: String, yes: String, no: String, answer: (Boolean) -> Unit)
         fun paused(reason: String)
         fun report(lines: List<String>, canUndo: Boolean, restartNeeded: Boolean)
-        fun preflight(last: List<String>?)
+        /** [focused] = ATV4b: in words, what a Focused run would test now (read before the start screen shows) */
+        fun preflight(last: List<String>?, focused: String)
         fun say(text: String)
     }
 
@@ -86,12 +87,25 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val st = OptimizerStore.load(ctx)
         state = st
         when {
-            st == null -> ui.preflight(OptimizerStore.last(ctx)?.let { OptReport.words(it) })
+            st == null -> ui.preflight(OptimizerStore.last(ctx)?.let { OptReport.words(it) }, focusedPreview())
             st.status == Status.RUNNING -> engineReady()
             st.status == Status.PAUSED -> ui.paused(st.note)
             else -> finish(st.status)
         }
     }
+
+    /** ATV4b (owner 2026-12-12): what a Focused run would test now, in words, for the start screen (the engine's own values are read at the first start: an arm it already runs gives its place to the next). */
+    private fun focusedPreview(): String = try {
+        val history = OptimizerStore.history(ctx)
+        val left = OptReport.focusedSkip(history)
+        val plan = OptReport.focusedPlan(OptReport.settledIds(history, Flavor.engineVersion, Catalog.VERSION) + Catalog.RETIRED + left, prefs.drawTrial > 0)
+        if (plan.isEmpty()) "Focused: every setting has been measured on this tablet at least once. Standard or Overnight tests the closest ones again."
+        else {
+            val first = plan.take(RunMode.FOCUSED.maxArms)
+            "A Focused run tests settings never measured on this tablet, the most promising first: " + first.joinToString("; ") { it.title } + "." +
+                (if (plan.size > first.size) " ${plan.size - first.size} more wait for the next Focused runs." else "") + " Left out because they were measured before: ${left.size}."
+        }
+    } catch (e: Exception) { "" }
 
     /** [quick] = the emulator lab's short run (debuggable builds only): two experiments, fast pages. */
     fun startRun(mode: RunMode, priority: Priority, retestAll: Boolean, quick: Boolean = false) {
