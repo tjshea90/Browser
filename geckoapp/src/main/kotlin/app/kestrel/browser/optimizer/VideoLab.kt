@@ -69,14 +69,14 @@ class VideoLab(private val act: Activity, private val parent: FrameLayout, priva
         var firstFrame = false; var finished = false
         // window frames, counted on a thread of their own while [measuring]
         val ht = HandlerThread("videolab-frames").apply { start() }
-        @Volatile var measuring = false
+        val measuring = java.util.concurrent.atomic.AtomicBoolean(false)
         var frames = 0; var late17 = 0; var late33 = 0
-        val fm = Window.OnFrameMetricsAvailableListener { _, m, _ -> if (measuring) { val ns = m.getMetric(FrameMetrics.TOTAL_DURATION); synchronized(this) { frames++; if (ns > 16_700_000L) late17++; if (ns > 33_300_000L) late33++ } } }
+        val fm = Window.OnFrameMetricsAvailableListener { _, m, _ -> if (measuring.get()) { val ns = m.getMetric(FrameMetrics.TOTAL_DURATION); synchronized(this) { frames++; if (ns > 16_700_000L) late17++; if (ns > 33_300_000L) late33++ } } }
         try { act.window.addOnFrameMetricsAvailableListener(fm, Handler(ht.looper)) } catch (e: Exception) { notes.add("no frame metrics") }
         fun end(note: String, r0: IntArray?, cpu0: Long, t0: Long) {
             if (finished) return
             finished = true
-            measuring = false
+            measuring.set(false)
             val dc = p.videoDecoderCounters?.also { it.ensureUpdated() }
             val secs = (android.os.SystemClock.elapsedRealtime() - t0) / 1000.0
             val path = if (pic.own) "own GL on SurfaceView" else if (pic.sharp) "TextureView" else "SurfaceView"
@@ -107,7 +107,7 @@ class VideoLab(private val act: Activity, private val parent: FrameLayout, priva
                     val r0 = dc?.let { intArrayOf(it.renderedOutputBufferCount, it.droppedBufferCount, it.skippedOutputBufferCount) }
                     val cpu0 = cpuTicks(); val t0 = android.os.SystemClock.elapsedRealtime()
                     synchronized(this@VideoLab) { frames = 0; late17 = 0; late33 = 0 }
-                    measuring = true
+                    measuring.set(true)
                     Io.main.postDelayed({ end("", r0, cpu0, t0) }, 8_000)
                 }, 2_000)
             }
