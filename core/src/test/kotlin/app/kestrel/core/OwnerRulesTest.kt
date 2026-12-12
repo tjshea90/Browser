@@ -1056,7 +1056,7 @@ class OwnerRulesTest {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("the run's start guard runs before the engine config is built and before the trial guard", gp.indexOf("OptimizerGuard.beforeEngine(ctx)") in 1 until gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") && gp.contains("parseEngine(p.optPrefs)"))
         val guard = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerGuard.kt")
-        assertTrue("the guard asks the pure machine and writes the configuration it returns", guard.contains("RunMachine().onProcessStart(st)") && guard.contains("OptimizerApply.write(Prefs.get(ctx), cfg)") && guard.contains("if (st.status == Status.DONE) return"))
+        assertTrue("the guard asks the pure machine and writes the configuration it returns", guard.contains("RunMachine().onProcessStart(st, System.currentTimeMillis())") && guard.contains("OptimizerApply.write(Prefs.get(ctx), cfg)") && guard.contains("if (st.status == Status.DONE) return"))
         val apply = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerApply.kt")
         assertTrue("only catalog names and keys can be written", apply.contains("it in Catalog.engineNames()") && apply.contains("k in Catalog.settingKeys()") && apply.contains("n in allowed"))
         val machine = source("core/src/main/kotlin/app/kestrel/core/optimizer/Machine.kt")
@@ -1072,6 +1072,23 @@ class OwnerRulesTest {
         assertTrue("pages on the loopback address (the benchmark pages) are not gated: they cost no mobile data", gate.contains("location.hostname === '127.0.0.1'") && gate.contains("if (LOCAL) d = '0';"))
         assertTrue("the digest for Claude exists", source("tools/optimizer_digest.py").contains("kestrel-autotune"))
         assertTrue("the optimizer's engine names are checked against the pinned engine", source("tools/check-gecko-prefs.sh").contains("Auto-tune experiment names it"))
+    }
+
+    /** ATV2b (owner 2026-12-12, research/AUTOTUNE_V2_VERIFICATION.md B2/B4/B5/B9 and the Muse report's P0 list): the honesty fixes stay in. */
+    @Test fun atv2bAutoTuneMeasuresHonestly() {
+        val runner = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerRunner.kt")
+        assertTrue("a paused run re-checks the private-tab rule before it continues", runner.substringAfter("fun cont()").substringBefore("fun pause(").contains("PrivateGuard.active()"))
+        assertTrue("the running engine's value of EVERY catalog name is read back (the no-op check)", runner.contains("val catalogNames = Catalog.engineNames()") && runner.contains("machine.onEngineUp(state ?: st, actual, values)"))
+        assertTrue("start_ms only in the first pass of a process, with the pass index", runner.contains("if (startMs > 0 && passesThisProcess == 0) metrics[Metrics.START] = startMs") && runner.contains("metrics[\"ctx_start_idx\"]"))
+        assertTrue("every pass carries the tablet's state (heat, battery, clocks, free memory, memory by process)", listOf("ctx_thermal", "ctx_battery_c", "scaling_cur_freq", "ctx_avail_mb", "ctx_pss_").all { runner.contains(it) })
+        assertTrue("an Overnight run only runs on the charger", runner.contains("an Overnight run only runs on the charger"))
+        val machine = source("core/src/main/kotlin/app/kestrel/core/optimizer/Machine.kt")
+        assertTrue("an arm the engine already runs is skipped, compared with the READ-BACK value", machine.contains("(s.base.engine[c.name] ?: s.defaults[c.name]) == c.value") && machine.contains("the engine already runs it this way"))
+        assertTrue("every measured pass has an engine start of its own", machine.contains("if (s.bootMark == 0L || running == null || running != want)"))
+        assertTrue("the budget counts real active minutes", machine.contains("(now - s.activeSince) / 60_000.0"))
+        val settings = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertFalse("the stale subtitle is gone", settings.contains("not yet run on a real tablet"))
+        assertTrue("Settings shows what Auto-tune applied", settings.contains("info(\"What Auto-tune applied\""))
     }
 
     /** GL2 (owner 2026-11-26: "Today i saw undrawn cut off pictures and text"; research/PAINT_GLITCH.md section 2026-11-26): the plain graphics-chip mode cannot be reached, a failed trial lands on the processor, the report button exists. */
