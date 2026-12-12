@@ -1,5 +1,7 @@
 package app.kestrel.core.optimizer
 
+import kotlin.math.roundToInt
+
 /**
  * ATV2e (owner 2026-12-12: "Textureview looks better on this tablet, but it is probably better to use surfaceview but force opengl rendering"; B12): one measured case of the video lab: Kestrel's own player
  * plays a bundled clip ([clipFps] frames a second, 1280x720 H.264) with one picture path for a fixed window. [path] is what really drew (TextureView, SurfaceView or the own GL renderer on a SurfaceView).
