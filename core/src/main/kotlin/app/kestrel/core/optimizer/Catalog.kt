@@ -99,7 +99,10 @@ object Catalog {
      */
     private val denied = Regex("(shield|tracking|trackingprotection|https|upgrade|fingerprint|resistfingerprinting|cookie|cert|security|sandbox|trr|doh|dns|safebrowsing|permission|telemetry|geo|webrtc|referrer|proxy|ech|tls|ssl|pkcs|privacy|private|datareporting|healthreport|upload|crash|collect|consent|report)", RegexOption.IGNORE_CASE)
 
-    fun isAllowed(c: Change): Boolean = !denied.containsMatchIn(c.key)
+    /** Exact names a word of [denied] catches by accident: `upload` is there for telemetry uploads, this is the graphics chip's texture upload path (HWA1d wr_pbo). Nothing else, never a pattern. */
+    private val notPrivacy = setOf("gfx.webrender.pbo-uploads")
+
+    fun isAllowed(c: Change): Boolean = c.key in notPrivacy || !denied.containsMatchIn(c.key)
 
     /** Every engine preference name the catalog can write or flip (read by tools/check-gecko-prefs.sh: each must exist in the pinned engine). */
     fun engineNames(): List<String> = all.flatMap { e -> e.changes.mapNotNull { c -> when (c) { is Change.Pref -> c.name; is Change.Flip -> c.name; is Change.Setting -> null } } }.distinct()

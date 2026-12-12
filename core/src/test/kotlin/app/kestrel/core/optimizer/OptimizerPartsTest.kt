@@ -113,7 +113,7 @@ class OptimizerPartsTest {
         assertEquals(StepKind.BASELINE, steps.last().kind); assertEquals(StepKind.COMBINED, steps[steps.size - 2].kind)
         assertEquals(Catalog.all.size, steps.count { it.kind == StepKind.EXPERIMENT })
         assertTrue("baselines also sit between the experiments (drift)", steps.count { it.kind == StepKind.BASELINE } >= 4)
-        assertTrue("it fits an evening", steps.sumOf { it.estMin } in 40.0..120.0)
+        assertTrue("it fits an evening (the real plan: retired experiments are never planned)", PlanBuilder.build(Catalog.all, Catalog.RETIRED).sumOf { it.estMin } in 40.0..120.0)
         assertEquals("hardware first: the biggest expected gain", "hw1", steps.first { it.kind == StepKind.EXPERIMENT }.experimentId)
     }
 
@@ -128,5 +128,6 @@ class OptimizerPartsTest {
             assertTrue(id, e.hardwareOnly && e.askGlitch && e.restart && e.group == Group.DRAW && id !in Catalog.RETIRED)
         }
         assertEquals(listOf("gfx.webrender.max-partial-present-rects", "gfx.webrender.allow-partial-present-buffer-age"), Catalog.byId("wr_partial")!!.changes.map { it.key })
+        assertTrue("the texture-upload name is the one exact exception to the privacy words", Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads", "true")) && !Catalog.isAllowed(Change.Pref("toolkit.telemetry.upload", "true")) && !Catalog.isAllowed(Change.Pref("gfx.webrender.pbo-uploads.telemetry", "true")))
     }
 }
