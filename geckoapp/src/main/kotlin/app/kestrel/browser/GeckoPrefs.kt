@@ -114,6 +114,7 @@ object GeckoPrefs {
             val plan = app.kestrel.core.a11y.PageA11y.atStart(want, markLeft = p.a11yStart != 0L, fails = p.a11yFails.toInt())
             if (plan.gaveUp) {
                 p.a11yBefore = p.a11yMode      // DSW1a: the browser's message can put this choice back
+                p.selfSwitchAt = System.currentTimeMillis()
                 p.a11yMode = app.kestrel.core.a11y.PageA11y.ON; p.a11yWhy = app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE
                 app.kestrel.browser.diag.Health.log("engine", "a11y", "gave up: " + app.kestrel.core.a11y.PageA11y.GAVE_UP_NOTE + " (was " + app.kestrel.core.a11y.PageA11y.modeName(p.a11yBefore) + ")")
                 app.kestrel.browser.diag.LiveDiag.saveSoon()   // DSW1b
@@ -209,6 +210,7 @@ object GeckoPrefs {
         if (!autoTuneActive(ctx)) {
             p.labSoft = app.kestrel.core.gfx.DrawGuard.TRIAL_FALLBACK_SOFT
             p.drawNote = "the graphics chip stopped drawing steadily ($why); Kestrel draws with the processor until you choose the graphics chip again in Settings"
+            p.selfSwitchAt = System.currentTimeMillis()   // DSW1a: the browser tells the person once
         }
         app.kestrel.browser.diag.Health.log("engine", "draw-trial", "reverted: $why" + (if (autoTuneActive(ctx)) " (an Auto-tune run is active: only the trial number went back)" else " (now the processor draws)"))
         app.kestrel.browser.diag.LiveDiag.saveSoon()   // DSW1b: the line that explains a self-switch is never left to the next 25-line flush

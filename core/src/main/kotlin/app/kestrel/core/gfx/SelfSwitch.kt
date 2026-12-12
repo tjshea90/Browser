@@ -11,7 +11,7 @@ import app.kestrel.core.a11y.PageA11y
  * button puts back. Pure Kotlin so the rules are tested on the JVM; the Android side reads and writes the saved values.
  */
 object SelfSwitch {
-    /** [key] is remembered once the person has answered, so the same switch is never asked about twice; a new switch has a new reason or a new time and asks again. */
+    /** [key] is remembered once the person has answered, so the same switch is never asked about twice; a new switch has a new time ([notice]'s switchedAt) and asks again, even with the same reason. */
     data class Notice(val key: String, val title: String, val lines: List<String>, val drawing: Boolean, val a11y: Boolean)
 
     /** What the button puts back: the graphics chip with the fixes (Kestrel's default) and the accessibility choice from before the switch (Automatic when it is not known). */
@@ -23,11 +23,11 @@ object SelfSwitch {
 
     fun a11yReason(a11yMode: Int, a11yWhy: String): String = if (a11yMode == PageA11y.ON) a11yWhy else ""
 
-    fun notice(labSoft: Boolean, trial: Int, drawWhy: String, drawNote: String, a11yMode: Int, a11yWhy: String, toldKey: String): Notice? {
+    fun notice(labSoft: Boolean, trial: Int, drawWhy: String, drawNote: String, a11yMode: Int, a11yWhy: String, switchedAt: Long, toldKey: String): Notice? {
         val d = drawReason(labSoft, trial, drawWhy, drawNote)
         val a = a11yReason(a11yMode, a11yWhy)
         if (d.isEmpty() && a.isEmpty()) return null
-        val key = Integer.toHexString(("$d|$a").hashCode())
+        val key = Integer.toHexString(("$d|$a|$switchedAt").hashCode())
         if (key == toldKey) return null
         val lines = ArrayList<String>()
         if (d.isNotEmpty()) lines.add("How pages are drawn: Kestrel switched to the PROCESSOR by itself. Moving pages are about half as smooth this way (Auto-tune measured 33 against 64 pictures a second). Why: " + sentence(d))

@@ -131,6 +131,8 @@ class Prefs private constructor(ctx: Context) {
     var a11yBefore: Int get() = sp.getInt("a11y_before", -1); set(v) = put("a11y_before", v)
     /** DSW1a (core SelfSwitch): the key of the last self-switch the person answered in the browser's message: the same switch is never asked about twice. */
     var selfSwitchTold: String get() = sp.getString("self_switch_told", "") ?: ""; set(v) = put("self_switch_told", v)
+    /** DSW1a: when a start safety net (or the paint-report fall back) last changed a choice by itself (epoch ms; 0 = before alpha159): part of the message's key, so a later switch with the same reason asks again. */
+    var selfSwitchAt: Long get() = sp.getLong("self_switch_at", 0L); set(v) = put("self_switch_at", v)
     /**
      * DSW1c: takes both start marks away and WAITS for the disk (commit, not apply): called right before the process ends on purpose (ProcessRestart, ProcessLife's own exit), where an apply that had not
      * reached the disk yet would leave the mark behind and the next start would count an ordinary end as a start that never settled (two of those switch the graphics chip off).
