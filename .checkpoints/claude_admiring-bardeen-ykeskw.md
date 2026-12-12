@@ -1,13 +1,15 @@
-# CHECKPOINT 6707 — read me first, then TASKS.md
+# CHECKPOINT 6714 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T00:12:45Z · **tests:** 1 RED: test_handoff.sh (0 green)
-**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `b2280668` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T00:26:22Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/admiring-bardeen-ykeskw` · **builds on:** `ea8d8e7f` (this checkpoint is the commit after it)
 
 ## Just done
-HWA1d: two core test fixes (Catalog.isAllowed exact exception for gfx.webrender.pbo-uploads, plan-time test on the real plan without RETIRED); optimizer/OwnerRules/mem core tests green; app tests + geckoapp compile running
+gated kestrel-g-v0.3.0-alpha153 (gecko code 254) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
 
 ## Do this next
-when app tests + geckoapp compile are green: bump to 254 / alpha153, ship.sh gecko, dispatch, record
+TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref claude/admiring-bardeen-ykeskw, inputs {"app":"gecko","full_build":"true","note":"alpha153: the hardware audit (memory, the four cores, the graphics chip), Claude's own and the Muse and Gemini reports checked claim by claim. WHAT YOU ASKED: audit whether the browser uses as much memory as it can, all four cores when they help and the graphics chip fully; then review the two attached audits, do not assume they are correct, implement the good findings. RESULT (research/HWA1_AUDIT_2026-12-11.md, research/HWA1_VERIFICATION_2026-12-11.md): the four cores are used wherever the engine can split work, and what stays on one core is each page's own scripts; the graphics chip draws, but Calmer redrawing is on on your tablet and holds the screen to 30 pictures a second; and two real faults were found in how memory is kept. WHAT CHANGED: (1) Keep the page ready now also holds the page itself: when you leave the app the engine gave the page's own process the lowest Android priority, so the keep-ready notification protected only the app around it and Android still closed the page (10 of 13 page closes came while you were away). The tab in front now asks for high priority for exactly as long as the hold runs. (2) The memory guard (hold Android's false memory alarms) now really holds them: the engine had a second memory listener in every one of its processes that went around the guard, so pictures, Back pages and compiled scripts were still thrown away at every false alarm. And a close while you were away no longer switches the guard off for 6 hours (that alone let 101 of 154 alarms through). (3) Live diagnostics suggest switching Calmer redrawing off, one tap (Auto-tune measured it twice as a loss, typing waited 43 % longer). (4) Auto-tune: the script compiler test was labelled backwards and is replaced by the right one; five new graphics chip tests (compile drawing programs when needed, keep compiled programs, redraw only what changed, upload buffers, partial cache clears), each asks you about missing text afterwards. NOT CHANGED: shrinking the extension scripts (the engine already compiles them once on a helper core), scroll boost (measured no gain). WHAT YOU CAN DO: Settings, Network lab, Calmer redrawing off, then Restart Kestrel now; run Auto-tune once with the graphics chip on. NOT RUN ON THE TABLET: everything; core, app and engine-code tests here only."}.
+When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha153), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha153 "alpha153: the hardware audit (memory, the four cores, the graphics chip), Claude's own and the Muse and Gemini reports checked claim by claim. WHAT YOU ASKED: audit whether the browser uses as much memory as it can, all four cores when they help and the graphics chip fully; then review the two attached audits, do not assume they are correct, implement the good findings. RESULT (research/HWA1_AUDIT_2026-12-11.md, research/HWA1_VERIFICATION_2026-12-11.md): the four cores are used wherever the engine can split work, and what stays on one core is each page's own scripts; the graphics chip draws, but Calmer redrawing is on on your tablet and holds the screen to 30 pictures a second; and two real faults were found in how memory is kept. WHAT CHANGED: (1) Keep the page ready now also holds the page itself: when you leave the app the engine gave the page's own process the lowest Android priority, so the keep-ready notification protected only the app around it and Android still closed the page (10 of 13 page closes came while you were away). The tab in front now asks for high priority for exactly as long as the hold runs. (2) The memory guard (hold Android's false memory alarms) now really holds them: the engine had a second memory listener in every one of its processes that went around the guard, so pictures, Back pages and compiled scripts were still thrown away at every false alarm. And a close while you were away no longer switches the guard off for 6 hours (that alone let 101 of 154 alarms through). (3) Live diagnostics suggest switching Calmer redrawing off, one tap (Auto-tune measured it twice as a loss, typing waited 43 % longer). (4) Auto-tune: the script compiler test was labelled backwards and is replaced by the right one; five new graphics chip tests (compile drawing programs when needed, keep compiled programs, redraw only what changed, upload buffers, partial cache clears), each asks you about missing text afterwards. NOT CHANGED: shrinking the extension scripts (the engine already compiles them once on a helper core), scroll boost (measured no gain). WHAT YOU CAN DO: Settings, Network lab, Calmer redrawing off, then Restart Kestrel now; run Auto-tune once with the graphics chip on. NOT RUN ON THE TABLET: everything; core, app and engine-code tests here only."
+NEVER ship kestrel-g-v0.3.0-alpha153 twice (check BUILDLOG.md and the Releases first).
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +18,8 @@ when app tests + geckoapp compile are green: bump to 254 / alpha153, ship.sh gec
 
 ## Last ten checkpoints
 ```
+  002bcbb3 ckpt 6707: HWA1d: two core test fixes (Catalog.isAllowed exact exception for gfx.webren
+  a5df8fd7 ckpt 6674: AUD9 done: kestrel-g-v0.3.0-alpha152 and kestrel-courier-v0.1.0-alpha5 relea
   ee269b8d ckpt 6703: HWA1d code written: keep-ready page priority (BrowserActivity.holdPagePriori
   0e3fd383 ckpt 6690: HWA1d: both reports saved (research/EXTERNAL_AUDIT_HW_*_alpha151_2026-12-11.
   8415fd7b ckpt 6682: Fixed the compile error that failed the aud9 lane's alpha152 run 48897293254
@@ -24,9 +28,7 @@ when app tests + geckoapp compile are green: bump to 254 / alpha153, ship.sh gec
   ade15907 ckpt 6665: gated kestrel-g-v0.3.0-alpha152 (code 253) and kestrel-courier-v0.1.0-alpha5
   2c0c2690 ckpt 6664: HWA1a: Muse/Gemini prompt written (docs/handoff/HWA1_AUDIT_PROMPT.md, paste-
   b3b9cb73 ckpt 6661: HWA1: owner request written down (RAM / 4 cores / GPU audit; prompt for Muse
-  a7417ae9 ckpt 6659: AUD9: all but C6 and A11 done
-  3c258bf0 ckpt 6653: AUD9: R3-12 R3-13 R3-02 R3-04 R3-08 A1 A2 done
 ```
 
-(1 automatic checkpoint(s) since the last deliberate one — the
+(3 automatic checkpoint(s) since the last deliberate one — the
 session was still mid-step. `git diff` against it shows what changed.)
