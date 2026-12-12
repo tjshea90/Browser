@@ -120,7 +120,7 @@ Config v2 candidate lines (after A1-A5 and one owner report): `image.mem.surface
 | `dom.ipc.processCount` > 1 / Fission | +RAM per process, more pressure events |
 | `lowMemoryDetection(false)` or unregistering GV's controller as a "fix" | Android kills the process instead of Gecko trimming; the runtime still registers its own controller |
 | Tile-size / thread-count tweaks (`picture-tile-*`, `render-backend-thread-count`, `stylo-threads`) | no evidence; Android defaults already differ from desktop; four cores are shared |
-| `general.smoothScroll`, `toolkit.scrollbox.*` | affect wheel / keyboard, not touch flings |
+| `general.smoothScroll`, `toolkit.scrollbox.*` | affect wheel / keyboard and (BRV2 correction) every smooth scroll a page asks for; not touch flings |
 | Raising `apz.fling_friction` / disabling overscroll | cosmetic; does not change what is painted |
 | Disabling ffvpx / forcing hardware-only video | no pref in 160; audio depends on ffvpx; MSE VP9 is already off |
 | TextureView backend | composited twice (FREEZE.md) |

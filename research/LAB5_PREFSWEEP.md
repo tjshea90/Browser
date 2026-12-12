@@ -12,7 +12,7 @@ compiled into libxul and unreadable: any default without [V] may be off), [E] es
 | `browser.cache.memory.capacity` 65536, `image.mem.decode_bytes_at_a_time` 65536 | unproven | 64 MB ceiling vs a smaller auto value [M]; 4x longer decode slices |
 | `gfx.webrender.precache-shaders` = true | questionable | all programs reloaded at every start in the GPU process while page 1 loads (0.1-0.5 s warm, seconds cold [E]); the lab cannot judge it |
 | `dom.prefetch_dns_for_anchor_https_document` (ON by default) | questionable | 2-3 DoH queries per link host; volume never measured |
-| `general.smoothScroll` = false | no-op for touch | wheel and keyboard only [R] |
+| `general.smoothScroll` = false | no-op for touch flings | wheel, keyboard AND page-requested smooth scrolls (BRV2 correction, research/BRAVE_SMOOTH.md 7.3) |
 Worst-case pref-induced RAM above engine defaults: ~300-650 MB (bfcache 120-360, decoded images 95-190, memory cache up to 64, lazy/locked images 15-45); typical 100-250 [E]. apz "Smoother" paints 1.7-2.0x the viewport
 per repaint [R]. The GPU process (~50-100 MB) and utility process (~20-40 MB) are engine defaults.
 

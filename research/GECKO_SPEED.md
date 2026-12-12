@@ -75,7 +75,7 @@ Gotchas: (a) never mix branches for one name: a stale USER value from an old `se
 | `dom.script_loader.bytecode_cache.strategy` | 1 | L | [Y] 0 (cache after 4 loads), 1 = after 2: less JS compile time on revisited sites (claude.ai) | more disk writes | Y | P1 |
 | `ui.prefersReducedMotion` | 1 | L | LookAndFeel override read before the system value ([S] nsXPLookAndFeel; change re-evaluates media queries). Android's own source is `animator_duration_scale`==0 ([V] GeckoSystemStateListener) | JS-driven animations ignore it | Y | P1 |
 | `image.animation_mode` | "once" | L | [G] "normal". GIF/APNG loop once (save CPU/GPU/data); "none" = first frame | spinner GIFs stop | Y | P1 |
-| `general.smoothScroll` | false | L | [G] true (sticky). Keyboard/wheel scroll instant; touch fling is APZ, unchanged | none | Y | P1 |
+| `general.smoothScroll` | false | L | [G] true (sticky). Keyboard/wheel scroll instant; touch fling is APZ, unchanged (BRV2 2026-12-12: ALSO every smooth scroll a page asks for jumps; now follows Calm pages, research/BRAVE_SMOOTH.md 7.3 item 4) | none | Y | P1 |
 ### 2.B Typed builder / settings (not YAML)
 | Setting | Value | Why |
 |---|---|---|
