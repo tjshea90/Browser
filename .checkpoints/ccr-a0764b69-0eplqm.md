@@ -1,21 +1,22 @@
-# CHECKPOINT 6907 — read me first, then TASKS.md
+# CHECKPOINT 6909 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T17:44:01Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `ba77ab29` (this checkpoint is the commit after it)
+**Written:** 2026-12-12T17:59:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-a0764b69-0eplqm` · **builds on:** `4aead030` (this checkpoint is the commit after it)
 
 ## Just done
-alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77ab29
+alpha159 SHIPPED and recorded: run 49005508188 green, Release https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha159; DSW1 done
 
 ## Do this next
-wait for run 49005508188; when green: git ls-remote tag kestrel-g-v0.3.0-alpha159, release assets, bash tools/record-release.sh kestrel-g-v0.3.0-alpha159 with docs/handoff/ALPHA159_RELEASE_NOTE.txt; then tell the owner (DSW1) and re-list open items
+Waiting on the owner: the alpha159 message on the tablet names which safety net fired (or Keep/Put back); next upload: python3 -B -I tools/diag_digest.py DRAWING section (Choices line, CHOICES CHANGED, opt lines); the next Auto-tune file's Settings before shows which run was unfinished at 17:05 UTC
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  ff7cd8f3 ckpt 6907: alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77
   ba77ab29 ckpt 6906: gated kestrel-g-v0.3.0-alpha159 (gecko code 260) and pushed it: handoff self
   5ab81ca5 ckpt 6904: DSW1e coded: leavePlain also during an unfinished Auto-tune run (17:07 uploa
   b4e7fcf0 ckpt 6899: DSW1a-c coded: core SelfSwitch + browser message with put-back, LiveDiag.sav
@@ -25,5 +26,4 @@ wait for run 49005508188; when green: git ls-remote tag kestrel-g-v0.3.0-alpha15
   73ddd812 ckpt 6879: gated kestrel-g-v0.3.0-alpha158 (gecko code 259) and pushed it: handoff self
   80d31016 ckpt 6878: ATV5a-e,g ticked; research/AUTOTUNE_V5_FOCUSED_RUN1.md; useChip button + bri
   546fe6bf ckpt 6874: ATV5c/d code + tests green (optimizer 52/52): dp_expiry retired (applyScroll
-  1796bc61 ckpt 6868: ATV5: owner's first Focused run (alpha157) received; written into TASKS.md a
 ```
