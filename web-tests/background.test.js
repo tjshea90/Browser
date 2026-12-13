@@ -2438,11 +2438,11 @@ test('AUD8 A13: a media address after many multibyte characters is still found (
 });
 
 // ---------------------------------------------------------------- CPF1 F1 (owner 2026-12-13, research/CPF1_CLAUDE_PROTON_FREEZE.md): a tab whose page has Shields OFF pays nothing for its sub-resources
-const OFF_PAGE = 'https://claude.test/new';
+const OFF_PAGE = 'https://page.example/new'; // stands for claude.ai (a host the fixture list knows, so a judged answer blocks its ads)
 const offApp = () => standardApp({ cfg: undefined });
-function hostApp() { // claude.test is Shields-off, every other site is judged
+function hostApp() { // page.example is Shields-off, every other site is judged
   const std = standardApp();
-  return (m) => (m.k === 'cfg' ? (m.h === 'claude.test' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
+  return (m) => (m.k === 'cfg' ? (m.h === 'page.example' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
 }
 const savedCopy = () => new Map([['current', { id: ID, buf: IMAGE.buffer.slice(IMAGE.byteOffset, IMAGE.byteOffset + IMAGE.byteLength) }]]);
 const reqT = (h, tabId, type, url, page) => h.listeners.before({ type, url, tabId, frameId: 0, documentUrl: page, frameAncestors: page ? [{ url: page, frameId: 0 }] : [] });
@@ -2465,7 +2465,7 @@ test('CPF1 F1: a tab on a Shields-off site no longer reaches the extension; the 
   h.mainFrame(PAGE);                                         // tab 1: a judged site
   await until(() => h.of('cfg').length >= 1, 'cfg of tab 1');
   await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
-  h.mainFrame(OFF_PAGE, { tabId: 2 });                       // tab 2: claude.test, Shields off
+  h.mainFrame(OFF_PAGE, { tabId: 2 });                       // tab 2: the Shields-off site
   await until(() => h.ctx.offTabs.size === 1, 'tab 2 to be known as Shields-off');
   assert.equal(h.ctx.split.on, 1, 'the sub-resources are split by tab');
   assert.equal(reqT(h, 2, 'script', AD, OFF_PAGE), undefined, 'a script of the Shields-off tab reaches no listener');
@@ -2487,7 +2487,7 @@ test('CPF1 F1: the Shields-off tab opens another site: its next page is judged f
   await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
   h.mainFrame(OFF_PAGE, { tabId: 2 });
   await until(() => h.ctx.offTabs.size === 1, 'the split');
-  h.mainFrame(PAGE, { tabId: 2 });                            // the same tab leaves claude.test
+  h.mainFrame(PAGE, { tabId: 2 });                            // the same tab leaves the Shields-off site
   const r = reqT(h, 2, 'script', AD, PAGE);                   // its first sub-resource, before the app has answered for the new site
   assert.equal(h.hits.last, 1, 'the tab has a listener again the moment its next page starts');
   eq(await r, { cancel: true }, 'and the ad is blocked');
@@ -2513,14 +2513,13 @@ test('CPF1 F1: a tab seen for the first time while the split is on gets its own 
 test('CPF1 F1: Settings switches Shields back on for the site: the open tab is judged again with the next answer', async () => {
   let off = true;
   const std = standardApp();
-  const h = harness((m) => (m.k === 'cfg' ? (m.h === 'claude.test' && off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
+  const h = harness((m) => (m.k === 'cfg' ? (m.h === 'page.example' && off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
   await tick(30);
   h.mainFrame(OFF_PAGE, { tabId: 2 });
   await until(() => h.ctx.offTabs.size === 1, 'the split');
   off = false;
-  h.ctx.askCfg('claude.test');                                // what the minute's refresh does
+  h.ctx.askCfg('page.example');                               // what the minute's refresh does
   await until(() => h.ctx.offTabs.size === 0, 'the answer');
-  console.log('DBG', h.ctx.engine.check(AD, 'claude.test', h.ctx.E.typeMask('script')), h.ctx.engine.check(AD, 'example.com', h.ctx.E.typeMask('script')), h.ctx.stats.checks, h.ctx.engineOff);
   eq(await reqT(h, 2, 'script', AD, OFF_PAGE), { cancel: true }, 'its ads are blocked again');
   assert.equal(h.hits.last, 1);
 });
