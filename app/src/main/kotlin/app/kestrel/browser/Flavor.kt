@@ -43,6 +43,9 @@ object Flavor {
     @JvmField var hasFullscreenTurn = false
     /** Kestrel G (PDF1): the engine has its own PDF viewer, so Settings > Downloads offers "Open PDF files in the page" (the system WebView has none and always downloads). */
     @JvmField var hasPdfViewer = false
+    /** AIHUB F7: the build runs the download engine / the phone helper; the system-WebView build has neither, so Settings hides both sections. */
+    @JvmField var hasDownloadEngine = false
+    @JvmField var hasPhoneHelper = false
     /** Kestrel G (VC1): a video that has no controls of its own gets Kestrel's bar (videobar.js): Settings shows the "Video controls" choice. */
     @JvmField var hasVideoBar = false
 
