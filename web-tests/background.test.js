@@ -181,7 +181,8 @@ test('a page the app says is off (Shields down / site allowed) is never blocked 
   h.mainFrame(PAGE);
   await until(() => h.of('cfg').length >= 1, 'cfg');
   await tick(20);
-  eq(await h.req('script', AD, PAGE), {});
+  assert.equal(h.req('script', AD, PAGE), undefined, 'CPF1 F1: the sub-resources of a tab on a Shields-off page do not even reach the extension (no listener of that tab)');
+  assert.equal(h.hits.last, 0);
   assert.equal(h.of('req').length, 0);
 });
 
@@ -222,7 +223,7 @@ test('an answer older than a minute is refreshed in the background: a Settings s
   eq(h.req('script', AD, PAGE), { cancel: true }, 'the request that finds the answer old still uses it (no waiting)...');
   await until(() => h.of('cfg').length === 2, 'the refresh');
   await tick(10);
-  eq(h.req('script', AD, PAGE), {}, '...and the next one follows the new switch');
+  assert.equal(h.req('script', AD, PAGE), undefined, '...and the next one follows the new switch (CPF1 F1: it no longer reaches the extension at all)');
 });
 
 test('while the app\'s lists are still loading (generation 0) the saved copy already judges requests, and the answer is asked again within seconds', async () => {
@@ -240,7 +241,7 @@ test('while the app\'s lists are still loading (generation 0) the saved copy alr
   eq(h.req('script', AD, PAGE), { cancel: true }, 'the request that finds the provisional answer old still uses it');
   await until(() => h.of('cfg').length === 2, 'the second question');
   await tick(10);
-  eq(h.req('script', AD, PAGE), {}, 'and the final answer (allowed) takes over');
+  assert.equal(h.req('script', AD, PAGE), undefined, 'and the final answer (allowed) takes over (CPF1 F1: the tab\'s sub-resources no longer reach the extension)');
 });
 
 test('the saved copy gives an engine before the first request, and an unchanged list costs no transfer', async () => {
