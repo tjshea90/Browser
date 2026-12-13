@@ -1,13 +1,13 @@
-# CHECKPOINT 6937 — read me first, then TASKS.md
+# CHECKPOINT 6943 — read me first, then TASKS.md
 
-**Written:** 2026-12-13T10:47:46Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `3643c907` (this checkpoint is the commit after it)
+**Written:** 2026-12-13T15:14:15Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-d250d40d-1g02fe` · **builds on:** `6fbc27e7` (this checkpoint is the commit after it)
 
 ## Just done
-Heartbeat check: no new upload since 04:03 UTC, no new Auto-tune file; AH-rest findings text missing from repo and private INBOX (noted under AH-rest)
+CPF1 written into TASKS.md (owner: claude.ai stops responding at log-out, whole browser stops drawing with ~6 tabs, Proton)
 
 ## Do this next
-Waiting on the owner: (1) paste the AI Hub audit report again so AH-rest F4 F8-rest F9-F13 + Low items can be written down verbatim and done; (2) finish or stop the paused Auto-tune run; (3) delete stale heartbeat trig_015yoTR2gXgFkHdZa5z8xyJV
+CPF1a: run python3 -B -I tools/diag_digest.py and read the newest diag files on Kestrel-Private origin/main
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ Waiting on the owner: (1) paste the AI Hub audit report again so AH-rest F4 F8-r
 
 ## Last ten checkpoints
 ```
+  6258554f ckpt 6937: Heartbeat check: no new upload since 04:03 UTC, no new Auto-tune file; AH-re
   3643c907 ckpt 6936: AI Hub audit: alpha160 shipped, tests green
   bdddf97b ckpt 6934: gated kestrel-g-v0.3.0-alpha160 (gecko code 261) and pushed it: handoff self
   2684319c ckpt 6933: pre-ship: AI Hub audit fixes: timed SSL and HTTP bypass with warning icon, p
@@ -25,5 +26,4 @@ Waiting on the owner: (1) paste the AI Hub audit report again so AH-rest F4 F8-r
   ff7cd8f3 ckpt 6907: alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77
   ba77ab29 ckpt 6906: gated kestrel-g-v0.3.0-alpha159 (gecko code 260) and pushed it: handoff self
   5ab81ca5 ckpt 6904: DSW1e coded: leavePlain also during an unfinished Auto-tune run (17:07 uploa
-  b4e7fcf0 ckpt 6899: DSW1a-c coded: core SelfSwitch + browser message with put-back, LiveDiag.sav
 ```
