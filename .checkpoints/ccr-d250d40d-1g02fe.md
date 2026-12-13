@@ -7,7 +7,7 @@
 alpha161 released and recorded (run 49130291153 green, tag + APK verified); CPF1 all ticked
 
 ## Do this next
-Waiting on the owner: next live-diagnostics upload after a claude.ai log-out/log-in with Proton open (python3 -B -I tools/diag_digest.py: two page-process numbers, lag of other tabs, page painted delays, lt line 'off tabs skipped (CPF1)'); older open items: AH-rest audit report paste, paused Auto-tune run
+Waiting on the owner: next live-diagnostics upload after a claude.ai log-out/log-in with Proton open (python3 -B -I tools/diag_digest.py: two page-process numbers, lag of other tabs, page painted delays, lt line 'off tabs skipped (CPF1)'); older open item: paused Auto-tune run (the AI Hub audit AH-rest is WITHDRAWN by the owner)
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 

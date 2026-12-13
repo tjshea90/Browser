@@ -7,7 +7,7 @@
 AI Hub audit: F1 already fixed; F2 F3 F5 F6 F7 coded, unbuilt (no dl.google.com in this env)
 
 ## Do this next
-Run :core:test :app:testDebugUnitTest in an env with the Android SDK/plugin (or let GitHub Actions do it via ship.sh), then ship; remaining AH-rest items in TASKS.md
+Nothing: the AI Hub audit (AH-rest) was WITHDRAWN by the owner 2026-12-13; stand down
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 

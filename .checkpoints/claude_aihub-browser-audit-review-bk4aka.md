@@ -7,7 +7,7 @@
 AI Hub audit: alpha160 shipped, tests green
 
 ## Do this next
-AH-rest in TASKS.md: F4 F9 F10 F11 F12 F13, Quit/clearOnExit, bookmark userinfo; WebView build not shipped
+Nothing: the AI Hub audit (AH-rest) was WITHDRAWN by the owner 2026-12-13; stand down
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 

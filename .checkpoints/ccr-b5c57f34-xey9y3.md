@@ -7,7 +7,7 @@
 Heartbeat check: no new upload since 04:03 UTC, no new Auto-tune file; AH-rest findings text missing from repo and private INBOX (noted under AH-rest)
 
 ## Do this next
-Waiting on the owner: (1) paste the AI Hub audit report again so AH-rest F4 F8-rest F9-F13 + Low items can be written down verbatim and done; (2) finish or stop the paused Auto-tune run; (3) delete stale heartbeat trig_015yoTR2gXgFkHdZa5z8xyJV
+Waiting on the owner: (1) the AI Hub audit (AH-rest) is WITHDRAWN by the owner 2026-12-13, do not ask for it again; (2) finish or stop the paused Auto-tune run; (3) delete stale heartbeat trig_015yoTR2gXgFkHdZa5z8xyJV
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
