@@ -2520,7 +2520,7 @@ test('CPF1 F1: Settings switches Shields back on for the site: the open tab is j
   off = false;
   h.ctx.askCfg('claude.test');                                // what the minute's refresh does
   await until(() => h.ctx.offTabs.size === 0, 'the answer');
-  console.log('DBG', JSON.stringify([...h.ctx.cfgMode]), h.ctx.engine === null, JSON.stringify(h.ctx.split), h.ctx.tabLst.size, h.ctx.allLst === null);
+  console.log('DBG', h.ctx.engine.check(AD, 'claude.test', h.ctx.E.typeMask('script')), h.ctx.engine.check(AD, 'example.com', h.ctx.E.typeMask('script')), h.ctx.stats.checks, h.ctx.engineOff);
   eq(await reqT(h, 2, 'script', AD, OFF_PAGE), { cancel: true }, 'its ads are blocked again');
   assert.equal(h.hits.last, 1);
 });
