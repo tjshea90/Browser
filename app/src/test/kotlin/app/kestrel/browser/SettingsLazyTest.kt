@@ -45,8 +45,8 @@ class SettingsLazyTest {
         override fun aboutLines(): List<Pair<String, String>> { aboutCalls++; return listOf("Kestrel" to "Version test") }
     }
 
-    @Before fun fresh() { SettingsView.forgetOpenSections() }
-    @After fun clean() { SettingsView.forgetOpenSections() }
+    @Before fun fresh() { SettingsView.forgetOpenSections(); app.kestrel.browser.Flavor.hasDownloadEngine = true; app.kestrel.browser.Flavor.hasPhoneHelper = true }
+    @After fun clean() { SettingsView.forgetOpenSections(); app.kestrel.browser.Flavor.hasDownloadEngine = false; app.kestrel.browser.Flavor.hasPhoneHelper = false }
 
     private fun view() = SettingsView(ctx, Pal(ctx, false), Prefs.get(ctx), listener)
 
