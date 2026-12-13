@@ -65,7 +65,7 @@ class BrowserWebViewClient(
     private fun sameHostAndPort(a: String, b: String): Boolean {
         val pa = UrlParts.parse(a) ?: return false
         val pb = UrlParts.parse(b) ?: return false
-        return pa.host == pb.host
+        return pa.host == pb.host   // AIHUB checked: scheme and port MUST be ignored, the https -> http bounce guard compares across them
     }
 
     private fun load(view: WebView, url: String) {

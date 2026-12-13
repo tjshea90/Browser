@@ -10,6 +10,7 @@ import app.kestrel.browser.ui.Pal
 import app.kestrel.browser.ui.SettingsListener
 import app.kestrel.browser.ui.SettingsView
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +46,8 @@ class SettingsPhoneSwitchTest {
     /** ND1: Settings builds a section's rows only while it is open, so a test that looks for a row opens every section first. */
     private fun opened(p: Prefs): SettingsView = SettingsView(ctx, Pal(ctx, false), p, listener).also { it.openAll() }
 
-    @After fun reset() { PhoneBridge.setMaster(ctx, false); SettingsView.forgetOpenSections() }
+    @Before fun gecko() { app.kestrel.browser.Flavor.hasDownloadEngine = true; app.kestrel.browser.Flavor.hasPhoneHelper = true }
+    @After fun reset() { PhoneBridge.setMaster(ctx, false); SettingsView.forgetOpenSections(); app.kestrel.browser.Flavor.hasDownloadEngine = false; app.kestrel.browser.Flavor.hasPhoneHelper = false }
 
     @Test fun underAnOffHelperTheSubSwitchesAreNotThere() {
         val p = Prefs.get(ctx)
