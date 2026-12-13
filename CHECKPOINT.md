@@ -1,21 +1,22 @@
-# CHECKPOINT 6974 — read me first, then TASKS.md
+# CHECKPOINT 6976 — read me first, then TASKS.md
 
-**Written:** 2026-12-13T15:51:57Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-d250d40d-1g02fe` · **builds on:** `fa28158e` (this checkpoint is the commit after it)
+**Written:** 2026-12-13T16:05:27Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-d250d40d-1g02fe` · **builds on:** `b6857da9` (this checkpoint is the commit after it)
 
 ## Just done
-alpha161 shipped to GitHub: ship.sh gates green, ONE dispatch at 15:51Z, run 49130291153
+alpha161 released and recorded (run 49130291153 green, tag + APK verified); CPF1 all ticked
 
 ## Do this next
-wait for run 49130291153 (gh api repos/tjshea90/Browser/actions/runs/49130291153); when green: git ls-remote tag kestrel-g-v0.3.0-alpha161, release assets, bash tools/record-release.sh kestrel-g-v0.3.0-alpha161 with the identical note (docs/handoff), answer owner, delete heartbeat trig_01EN7u9Rh59NskqC7UZKYizA. Never dispatch again.
+Waiting on the owner: next live-diagnostics upload after a claude.ai log-out/log-in with Proton open (python3 -B -I tools/diag_digest.py: two page-process numbers, lag of other tabs, page painted delays, lt line 'off tabs skipped (CPF1)'); older open items: AH-rest audit report paste, paused Auto-tune run
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  bcc0c602 ckpt 6974: alpha161 shipped to GitHub: ship.sh gates green, ONE dispatch at 15:51Z, run
   fa28158e ckpt 6973: gated kestrel-g-v0.3.0-alpha161 (gecko code 262) and pushed it: handoff self
   a3a18e9c ckpt 6972: CPF1 F1 + F2 done and green (web 783/783 + background 160/160, gradle core+a
   9dea2e6d ckpt 6968: CPF1 F1 written + 5 web tests (background.test.js 159/159), CI type-list che
@@ -25,5 +26,4 @@ wait for run 49130291153 (gh api repos/tjshea90/Browser/actions/runs/49130291153
   6258554f ckpt 6937: Heartbeat check: no new upload since 04:03 UTC, no new Auto-tune file; AH-re
   3643c907 ckpt 6936: AI Hub audit: alpha160 shipped, tests green
   bdddf97b ckpt 6934: gated kestrel-g-v0.3.0-alpha160 (gecko code 261) and pushed it: handoff self
-  2684319c ckpt 6933: pre-ship: AI Hub audit fixes: timed SSL and HTTP bypass with warning icon, p
 ```
