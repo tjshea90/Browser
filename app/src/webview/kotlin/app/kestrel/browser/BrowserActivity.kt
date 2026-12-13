@@ -609,6 +609,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         val dbRef = db
         if (dbRef == null) { suggestions.bind(q, emptyList()); suggestions.visibility = View.VISIBLE; return }
         Io.exec {
+            if (seq != suggestSeq) return@exec    // AIHUB F6: a newer keystroke already replaced this one, do not scan history for it
             val entries = dbRef.suggest(q, 6)
             Io.ui { if (seq == suggestSeq && toolbar.urlField.hasFocus()) { suggestions.bind(q, entries); suggestions.visibility = View.VISIBLE } }
         }
@@ -1023,7 +1024,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
             val wv = t.webView
             if (wv != null && wv.canGoBack()) { attachContent(t); wv.goBack() } else showNewTabPage(t)
         }
-        override fun proceedUnsafeSsl(host: String) { current?.let { it.sslBypassHosts.add(host); this@BrowserActivity.retry(it) } }
+        override fun proceedUnsafeSsl(host: String) { current?.let { it.sslBypassHosts.add(host, it.lastSslTag); this@BrowserActivity.retry(it) } }
         override fun continueHttp(httpUrl: String, host: String) { current?.let { it.httpOkHosts.add(host); it.error = null; loadUrl(it, httpUrl, null) } }
         override fun proceedDangerous(url: String, host: String) { current?.let { it.dangerOkHosts.add(host); it.error = null; loadUrl(it, url, null) } }
         override fun openWifiSettings() { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) { toast("Open Wi-Fi settings from the tablet's Settings app") } }

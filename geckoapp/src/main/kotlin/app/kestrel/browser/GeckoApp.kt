@@ -41,6 +41,7 @@ class GeckoApp : Application() {
         Flavor.hasFullscreenTurn = true
         Flavor.hasVideoBar = true
         Flavor.hasPdfViewer = true    // PDF1
+        Flavor.hasDownloadEngine = true; Flavor.hasPhoneHelper = true   // AIHUB F7
         Flavor.hasKeepReady = true    // KR1
         Flavor.hasNetworkLab = true
         Flavor.hasAutoTune = true    // OPT1: ON in alpha107 as an EXPERIMENT (the emulator lab proved the start, the first restart and the benchmark pages, but its own graphics froze at the later restarts, so a full run was only ever proved by unit tests; the real tablet is the test)

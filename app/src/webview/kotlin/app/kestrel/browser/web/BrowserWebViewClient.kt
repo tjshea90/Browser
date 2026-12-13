@@ -168,13 +168,14 @@ class BrowserWebViewClient(
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         val url = error.url ?: ""
         val h = UrlParts.hostOf(url) ?: ""
-        if (h in tab.sslBypassHosts) { handler.proceed(); return }
+        if (tab.sslBypassHosts.contains(h, error.primaryError.toString())) { handler.proceed(); return }   // AIHUB F2: same host, same kind of error, under 10 minutes
         handler.cancel()
         val main = tab.mainUrl
         if (main == null || !sameDocument(main, url)) return // a broken subresource: just don't load it
         val up = tab.upgradedTo
         if (up != null && sameDocument(up, url) && handleHttpsUnavailable(view, up)) return
         tab.loading = false
+        tab.lastSslTag = error.primaryError.toString()
         tab.error = ErrorScreen.Ssl(url, h, sslSummary(error.primaryError), error.certificate?.issuedBy?.cName ?: "")
         host.errorChanged(tab)
     }
