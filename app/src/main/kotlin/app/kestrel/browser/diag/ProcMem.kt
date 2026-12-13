@@ -94,6 +94,7 @@ object ProcMem {
     fun line(): String {
         if (readAt == 0L) return "Memory by process (PSS, one reading a minute while the app is in front): no reading yet"
         val parts = last.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value} MB (peak ${peak[it.key] ?: it.value})" }
-        return "Memory by process (PSS, one reading a minute while the app is in front; the page process is 'tab'): $parts; together $sumLast MB (peak $sumPeak MB), read ${(SystemClock.elapsedRealtime() - readAt) / 1000} s ago"
+        val procs = if (tabCount > 1 || tabCountPeak > 1) "; page processes $tabCount (most $tabCountPeak), 'tab' is their sum" else ""   // CPF1 F2
+        return "Memory by process (PSS, one reading a minute while the app is in front; the page process is 'tab'): $parts; together $sumLast MB (peak $sumPeak MB)$procs, read ${(SystemClock.elapsedRealtime() - readAt) / 1000} s ago"
     }
 }
