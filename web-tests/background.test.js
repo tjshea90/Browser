@@ -2519,8 +2519,22 @@ test('CPF1 F1: Settings switches Shields back on for the site: the open tab is j
   await until(() => h.ctx.offTabs.size === 1, 'the split');
   assert.equal(reqT(h, 2, 'script', AD, PAGE), undefined);
   off = false;
-  h.ctx.askCfg('example.com');                                // what the minute's refresh does
+  const asked = h.of('cfg').length;
+  await h.flushTimers();                                      // the minute's refresh of a Shields-off site (the tab itself sends us nothing any more)
+  assert.ok(h.of('cfg').length > asked, 'the site was asked again');
   await until(() => h.ctx.offTabs.size === 0, 'the answer');
   eq(await reqT(h, 2, 'script', AD, PAGE), { cancel: true }, 'its ads are blocked again');
   assert.equal(h.hits.last, 1);
+});
+
+test('CPF1 F1: a provisional answer (the app\'s lists still loading) never takes a tab\'s listener away', async () => {
+  const h = harness(standardApp({ cfg: '0:0:' }), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE, { tabId: 2 });
+  await until(() => h.of('cfg').length >= 1, 'cfg');
+  await tick(20);
+  assert.equal(h.ctx.offTabs.size, 0);
+  assert.ok(h.ctx.allLst !== null, 'still one listener for every tab');
+  reqT(h, 2, 'script', AD, PAGE);
+  assert.equal(h.hits.last, 1, 'the tab\'s requests still reach the extension');
 });

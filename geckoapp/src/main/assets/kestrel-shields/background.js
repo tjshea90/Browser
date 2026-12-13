@@ -37,7 +37,7 @@ function askCfg(host) {
     if (cfgMode.size >= CFG_MAX) { var old = cfgMode.keys().next().value; cfgMode.delete(old); cfgAt.delete(old); cfgFlags.delete(old); }
     // generation 0 = the app's lists are still loading: the answer is provisional (the site allow-list is not known yet), so it is asked again in a few seconds instead of after a minute
     cfgMode.set(host, mode); cfgAt.set(host, (parseInt(parts[1], 10) > 0) ? Date.now() : Date.now() - CFG_TTL + 3000);
-    if (typeof hostMode === 'function') hostMode(host, mode);   // CPF1 F1: tabs on a Shields-off site stop paying for their sub-resources (and start again when the site is judged)
+    if (typeof hostMode === 'function') hostMode(host, mode, parseInt(parts[1], 10) || 0);   // CPF1 F1: tabs on a Shields-off site stop paying for their sub-resources (and start again when the site is judged)
     cfgFlags.set(host, parseInt(parts[3], 10) || 0);
     if (parts.length > 4) codecCfg = String(parts[4]).slice(0, 160); // an answer of an older app (or for no host) has no 5th field: the last policy stays
     if (parts.length > 5) { var hc = parseInt(parts[5], 10); hlsCap = (hc >= 320 && hc <= 20000) ? hc : 0; } // ANS52h: the 6th is the picture size cap in pixels (nothing sensible = off)
@@ -812,15 +812,30 @@ function tabNavigates(tabId) {
   noteTab(tabId);
   if (offTabs.delete(tabId)) { if (allLst === null) lstAdd(tabId); planTabs(); }
 }
-// The app answered for [host]: every tab whose page is on it follows the answer (MODE_OFF = Shields off for the site; ON and LEGACY = judged).
-function hostMode(host, mode) {
-  var changed = false;
+// The app answered for [host]: every tab whose page is on it follows the answer (MODE_OFF = Shields off for the site; ON and LEGACY = judged). A provisional answer (generation 0: the app's lists, and so its
+// site allow-list, are still loading) never takes a tab's listener away.
+function hostMode(host, mode, gen) {
+  var changed = false, off = mode === MODE_OFF && gen > 0;
   tabTop.forEach(function (url, id) {
     if (!(id >= 0) || pageHost(url) !== host) return;
-    if (mode === MODE_OFF) { if (!offTabs.has(id)) { offTabs.set(id, host); noteTab(id); changed = true; } }
+    if (off) { if (!offTabs.has(id)) { offTabs.set(id, host); noteTab(id); changed = true; } }
     else if (offTabs.delete(id)) { if (allLst === null) lstAdd(id); changed = true; }
   });
   if (changed) planTabs();
+  offRefresh();
+}
+// A Shields-off tab sends us no sub-resource any more, so nothing would ask the app again about its site: while any tab is Shields-off, its site is asked again every CFG_TTL (one local message per site and
+// minute), so a Shields switch changed in Settings still reaches the open tab within a minute, as before.
+var offTimer = 0;
+function offRefresh() {
+  if (offTimer || offTabs.size === 0) return;
+  offTimer = setTimeout(function () {
+    offTimer = 0;
+    var hosts = {};
+    offTabs.forEach(function (h) { hosts[h] = 1; });
+    Object.keys(hosts).forEach(function (h) { askCfg(h); });
+    offRefresh();
+  }, CFG_TTL);
 }
 function splitLine() { return 'off tabs skipped (CPF1): ' + (allLst !== null ? 'none now' : offTabs.size + ' now, ' + tabLst.size + ' tab listeners') + ', split ' + split.on + 'x' + (split.err ? ', error ' + split.err : ''); }
 browser.webRequest.onBeforeRequest.addListener(onReq, FRAME_FILTER, ['blocking']);
