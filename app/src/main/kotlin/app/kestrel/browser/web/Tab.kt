@@ -56,9 +56,10 @@ class Tab(@JvmField val id: Long) {
     var crashCount = 0
     var lastCrash = 0L
     var imagesAllowedOnce = false // STRICT data saver: user tapped "Load images" for this page
-    val sslBypassHosts = HashSet<String>()
-    val httpOkHosts = HashSet<String>()
-    val dangerOkHosts = HashSet<String>()
+    val sslBypassHosts = TimedHosts()      // AIHUB F2: a "proceed anyway" tap lasts 10 minutes, it is not for the rest of the tab's life
+    val httpOkHosts = TimedHosts()
+    val dangerOkHosts = TimedHosts()
+    var lastSslTag = ""                    // AIHUB F2: error type of the warning the person last saw; a different error on the same host is not covered by the tap
     var findOpen = false
     var pendingNav: String? = null // an address WE asked the engine to load that has not committed yet (a download never commits)
     /** RV5: when [pendingNav] was set (uptime ms): the excuse "the owner just navigated" for a download that nobody tapped lasts 15 s, not for as long as the old page lives. */
@@ -106,4 +107,19 @@ class Tab(@JvmField val id: Long) {
     /** What Firefox's own tracking protection blocked on this page, as "host/path [category]" lines (at most 30; Diagnostics shows them; cleared with the counters at every new page). */
     @JvmField val engineBlocks: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     fun resetPageCounters() { for (i in 0 until 4) blocked.set(i, 0); engineBlocks.clear() }
+}
+
+
+/** AIHUB F2: hosts the person chose to continue to, each with a 10 minute life and an optional tag (the kind of SSL error) that must match. */
+class TimedHosts(private val now: () -> Long = { System.currentTimeMillis() }) {
+    private val until = HashMap<String, Long>()
+    private val tags = HashMap<String, String>()
+    fun add(host: String, tag: String = "") { until[host] = now() + LIFE_MS; tags[host] = tag }
+    fun contains(host: String, tag: String? = null): Boolean {
+        val u = until[host] ?: return false
+        if (now() > u) { until.remove(host); tags.remove(host); return false }
+        return tag == null || tags[host] == tag
+    }
+    fun clear() { until.clear(); tags.clear() }
+    companion object { const val LIFE_MS = 10 * 60 * 1000L }
 }

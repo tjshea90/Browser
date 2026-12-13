@@ -1023,7 +1023,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
             val wv = t.webView
             if (wv != null && wv.canGoBack()) { attachContent(t); wv.goBack() } else showNewTabPage(t)
         }
-        override fun proceedUnsafeSsl(host: String) { current?.let { it.sslBypassHosts.add(host); this@BrowserActivity.retry(it) } }
+        override fun proceedUnsafeSsl(host: String) { current?.let { it.sslBypassHosts.add(host, it.lastSslTag); this@BrowserActivity.retry(it) } }
         override fun continueHttp(httpUrl: String, host: String) { current?.let { it.httpOkHosts.add(host); it.error = null; loadUrl(it, httpUrl, null) } }
         override fun proceedDangerous(url: String, host: String) { current?.let { it.dangerOkHosts.add(host); it.error = null; loadUrl(it, url, null) } }
         override fun openWifiSettings() { try { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) } catch (e: Exception) { toast("Open Wi-Fi settings from the tablet's Settings app") } }

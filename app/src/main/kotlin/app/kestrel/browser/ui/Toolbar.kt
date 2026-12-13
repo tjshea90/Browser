@@ -104,12 +104,13 @@ class Toolbar(ctx: Context, private val pal: Pal, private val l: ToolbarListener
         val noTab: Boolean, val newTab: Boolean, val urlText: String, val urlFocused: Boolean, val errorKind: Int, val secure: Boolean,
     )
     private var shown: Shown? = null
+    private fun bypassed(tab: Tab?): Boolean { val h = tab?.url?.let { app.kestrel.core.url.UrlParts.hostOf(it) }; return h != null && tab.sslBypassHosts.contains(h) }   // AIHUB F2
 
     fun bind(tab: Tab?, tabCount: Int, canGoBack: Boolean) {
         val now = Shown(
             tabCount, canGoBack, tab?.canGoForward == true, tab?.loading == true, tab?.shields?.shieldsUp ?: true, tab?.blockedTotal() ?: 0,
             tab == null, tab?.isNewTab == true, display(tab), urlField.hasFocus(),
-            when { tab?.error == null -> 0; tab.error is ErrorScreen.Network -> 1; else -> 2 }, tab?.url?.startsWith("https://") == true,
+            when { tab?.error == null -> 0; tab.error is ErrorScreen.Network -> 1; else -> 2 }, tab?.url?.startsWith("https://") == true && !bypassed(tab),
         )
         if (now == shown) return
         shown = now
@@ -128,10 +129,16 @@ class Toolbar(ctx: Context, private val pal: Pal, private val l: ToolbarListener
         when {
             tab == null || tab.isNewTab -> { lock.setImageResource(R.drawable.ic_search); lock.setColorFilter(pal.muted) }
             tab.error != null && tab.error !is ErrorScreen.Network -> { lock.setImageResource(R.drawable.ic_warning); lock.setColorFilter(pal.danger) }
+            bypassed(tab) -> { lock.setImageResource(R.drawable.ic_warning); lock.setColorFilter(pal.danger) }
             url.startsWith("https://") -> { lock.setImageResource(R.drawable.ic_lock); lock.setColorFilter(pal.muted) }
             else -> { lock.setImageResource(R.drawable.ic_warning); lock.setColorFilter(pal.danger) }
         }
-        lock.contentDescription = if (url.startsWith("https://")) "Secure connection" else "Connection is not secure"
+        lock.contentDescription = when {
+            tab == null || tab.isNewTab -> "Search"
+            bypassed(tab) -> "Certificate not verified"
+            url.startsWith("https://") -> "Secure connection"
+            else -> "Connection is not secure"
+        }
     }
 
     /** What the pill shows while not being edited: host + path, no scheme/"www." for https, the full URL when insecure. */
