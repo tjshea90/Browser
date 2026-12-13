@@ -609,6 +609,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         val dbRef = db
         if (dbRef == null) { suggestions.bind(q, emptyList()); suggestions.visibility = View.VISIBLE; return }
         Io.exec {
+            if (seq != suggestSeq) return@exec    // AIHUB F6: a newer keystroke already replaced this one, do not scan history for it
             val entries = dbRef.suggest(q, 6)
             Io.ui { if (seq == suggestSeq && toolbar.urlField.hasFocus()) { suggestions.bind(q, entries); suggestions.visibility = View.VISIBLE } }
         }
