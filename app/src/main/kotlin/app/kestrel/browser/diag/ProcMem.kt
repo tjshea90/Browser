@@ -25,6 +25,8 @@ object ProcMem {
     private val peak = ConcurrentHashMap<String, Int>()
     @Volatile private var sumLast = 0
     @Volatile private var sumPeak = 0
+    @Volatile private var tabCount = 0       // CPF1 F2: how many page processes the last reading saw, and the most this run
+    @Volatile private var tabCountPeak = 0
     @Volatile private var readAt = 0L
     @Volatile private var running = false
     @Volatile private var ctx: Context? = null
@@ -84,6 +86,7 @@ object ProcMem {
             out["pss${n}Mb"] = v.toLong(); out["pss${n}PeakMb"] = (peak[k] ?: v).toLong()
         }
         out["pssSumMb"] = sumLast.toLong(); out["pssSumPeakMb"] = sumPeak.toLong()
+        out["tabProcs"] = tabCount.toLong(); out["tabProcsPeak"] = tabCountPeak.toLong()   // CPF1 F2: `pssTabMb` is the SUM of this many page processes
         return out
     }
 
