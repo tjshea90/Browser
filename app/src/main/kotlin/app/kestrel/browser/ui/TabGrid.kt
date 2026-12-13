@@ -261,8 +261,7 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
         wrap.addView(glow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply { setMargins(-g, -g, -g, -g) })
         wrap.addView(outer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         Neon.pulse(glow, 0.35f, 1f, 3400L)
-        outer.setOnTouchListener(SwipeToClose(ctx, wrap) { l.close(tab) }) // AIHUB F9: outer takes the touch, wrap never saw it
-        return wrap
+        return wrap.also { it.setOnTouchListener(SwipeToClose(ctx, it) { l.close(tab) }) }
     }
 
     companion object {

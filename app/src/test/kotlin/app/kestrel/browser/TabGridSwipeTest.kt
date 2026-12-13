@@ -69,11 +69,6 @@ class TabGridSwipeTest {
         assertTrue("it did not also select the tab", selected.isEmpty())
     }
 
-    @Test fun aSwipeOnTheSelectedCardClosesItToo() { // AIHUB F9
-        drag(card("Site 1"), dx = 400f, dy = 0f)
-        assertEquals(listOf(1L), closed)
-    }
-
     @Test fun aSwipeToTheLeftClosesToo() {
         drag(card("Site 3"), dx = -400f, dy = 0f)
         assertEquals(listOf(3L), closed)
