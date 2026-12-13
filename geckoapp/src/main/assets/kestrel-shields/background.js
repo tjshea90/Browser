@@ -263,6 +263,7 @@ var msgHandlers = [];
 function onMsg(fn) { msgHandlers.push(fn); }
 browser.runtime.onMessage.addListener(function (m, sender) {
   var out;
+  if (sender && sender.tab && sender.tab.id >= 0 && typeof noteTab === 'function') noteTab(sender.tab.id);   // CPF1 F1: a tab whose page talks to us is a tab whose sub-resources must be judged
   for (var i = 0; i < msgHandlers.length; i++) {
     var r;
     try { r = msgHandlers[i](m, sender); } catch (e) { try { console.error(e); } catch (e2) { /* nothing more to do */ } r = undefined; }

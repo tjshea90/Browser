@@ -2436,3 +2436,90 @@ test('AUD8 A13: a media address after many multibyte characters is still found (
   await tick(10);
   assert.deepEqual(h.of('media').map((x) => x.u), ['http://x.example/film.m3u8']);
 });
+
+// ---------------------------------------------------------------- CPF1 F1 (owner 2026-12-13, research/CPF1_CLAUDE_PROTON_FREEZE.md): a tab whose page has Shields OFF pays nothing for its sub-resources
+const OFF_PAGE = 'https://claude.test/new';
+const offApp = () => standardApp({ cfg: undefined });
+function hostApp() { // claude.test is Shields-off, every other site is judged
+  const std = standardApp();
+  return (m) => (m.k === 'cfg' ? (m.h === 'claude.test' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
+}
+const savedCopy = () => new Map([['current', { id: ID, buf: IMAGE.buffer.slice(IMAGE.byteOffset, IMAGE.byteOffset + IMAGE.byteLength) }]]);
+const reqT = (h, tabId, type, url, page) => h.listeners.before({ type, url, tabId, frameId: 0, documentUrl: page, frameAncestors: page ? [{ url: page, frameId: 0 }] : [] });
+
+test('CPF1 F1: at start every tab\'s frames have one listener and every tab\'s sub-resources another (the engine\'s own type list, without the frames)', async () => {
+  const h = harness(offApp());
+  assert.equal(h.befores.length, 2);
+  const frames = h.befores.find((b) => b.filter.types && b.filter.types.indexOf('main_frame') >= 0);
+  const subs = h.befores.find((b) => b !== frames);
+  eq(frames.filter.types, ['main_frame', 'sub_frame']);
+  assert.equal(subs.filter.tabId, undefined, 'one listener for every tab while no tab is Shields-off');
+  assert.ok(subs.filter.types.indexOf('main_frame') < 0 && subs.filter.types.indexOf('sub_frame') < 0);
+  for (const t of ['script', 'stylesheet', 'image', 'xmlhttprequest', 'media', 'websocket', 'font', 'other', 'beacon', 'ping']) assert.ok(subs.filter.types.indexOf(t) >= 0, t);
+  for (const b of h.befores) { eq(b.spec, ['blocking']); eq(b.filter.urls, ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']); }
+});
+
+test('CPF1 F1: a tab on a Shields-off site no longer reaches the extension; the other tabs and requests of no tab are still judged; frames of every tab still pass', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE);                                         // tab 1: a judged site
+  await until(() => h.of('cfg').length >= 1, 'cfg of tab 1');
+  await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
+  h.mainFrame(OFF_PAGE, { tabId: 2 });                       // tab 2: claude.test, Shields off
+  await until(() => h.ctx.offTabs.size === 1, 'tab 2 to be known as Shields-off');
+  assert.equal(h.ctx.split.on, 1, 'the sub-resources are split by tab');
+  assert.equal(reqT(h, 2, 'script', AD, OFF_PAGE), undefined, 'a script of the Shields-off tab reaches no listener');
+  assert.equal(h.hits.last, 0);
+  eq(reqT(h, 1, 'script', AD, PAGE), { cancel: true }, 'an ad in the other tab is still blocked');
+  assert.equal(h.hits.last, 1);
+  eq(reqT(h, -1, 'xmlhttprequest', AD, PAGE), { cancel: true }, 'a request of no tab (a service worker) is still judged');
+  assert.equal(h.hits.last, 1);
+  reqT(h, 2, 'sub_frame', 'https://frame.test/x', OFF_PAGE);
+  assert.equal(h.hits.last, 1, 'the frames of the Shields-off tab still pass (the embed gate and the frames\' scriptlets)');
+  assert.ok(h.hits.max <= 1, 'no request ever reached two listeners (it would be judged twice)');
+  assert.ok(/off tabs skipped \(CPF1\): 1 now/.test(h.ctx.lstText()), h.ctx.lstText());
+});
+
+test('CPF1 F1: the Shields-off tab opens another site: its next page is judged from its first sub-resource, and the split ends', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE);
+  await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
+  h.mainFrame(OFF_PAGE, { tabId: 2 });
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  h.mainFrame(PAGE, { tabId: 2 });                            // the same tab leaves claude.test
+  const r = reqT(h, 2, 'script', AD, PAGE);                   // its first sub-resource, before the app has answered for the new site
+  assert.equal(h.hits.last, 1, 'the tab has a listener again the moment its next page starts');
+  eq(await r, { cancel: true }, 'and the ad is blocked');
+  await until(() => h.ctx.offTabs.size === 0 && h.befores.length === 2, 'the tabs to share one listener again');
+  eq(reqT(h, 2, 'script', AD, PAGE), { cancel: true });
+  assert.ok(h.hits.max <= 1);
+});
+
+test('CPF1 F1: a tab seen for the first time while the split is on gets its own listener at once; a page that talks to us is known too', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(OFF_PAGE, { tabId: 2 });
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  h.mainFrame(PAGE, { tabId: 3 });                            // a new tab
+  await until(() => h.of('cfg').length >= 2, 'cfg of tab 3');
+  await tick(10);
+  eq(reqT(h, 3, 'script', AD, PAGE), { cancel: true });
+  h.message({ k: 'nothing-here' }, 4, PAGE, 0);               // tab 4 had no request since the start (a page loaded before the extension), its content script speaks
+  assert.ok(h.ctx.tabLst.has(4), 'tab 4 is judged from now on');
+  assert.ok(!h.ctx.tabLst.has(2), 'the Shields-off tab has no listener');
+});
+
+test('CPF1 F1: Settings switches Shields back on for the site: the open tab is judged again with the next answer', async () => {
+  let off = true;
+  const std = standardApp();
+  const h = harness((m) => (m.k === 'cfg' ? (m.h === 'claude.test' && off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(OFF_PAGE, { tabId: 2 });
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  off = false;
+  h.message({ k: 'cfgq' }, 9, PAGE, 0);
+  h.ctx.askCfg('claude.test');                                // what the minute's refresh does
+  await until(() => h.ctx.offTabs.size === 0, 'the answer');
+  eq(reqT(h, 2, 'script', AD, OFF_PAGE), { cancel: true }, 'its ads are blocked again');
+});
