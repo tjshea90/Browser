@@ -55,13 +55,17 @@ object ProcMem {
         if (procs.isEmpty()) return
         val infos = am.getProcessMemoryInfo(procs.map { it.pid }.toIntArray())
         var sum = 0
+        val now = HashMap<String, Int>()       // CPF1 F2: two page processes are both `tab`: their PSS is added up (the old code kept only the last one read), and how many there are is kept as `tabs`
+        var tabProcs = 0
         for (i in procs.indices) {
             val mb = infos.getOrNull(i)?.totalPss?.div(1024) ?: continue
             val n = kind(procs[i].processName)
-            last[n] = mb
-            peak.merge(n, mb) { a, b -> if (a > b) a else b }
+            now.merge(n, mb) { a, b -> a + b }
+            if (n == "tab") tabProcs++
             sum += mb
         }
+        for ((n, mb) in now) { last[n] = mb; peak.merge(n, mb) { a, b -> if (a > b) a else b } }
+        tabCount = tabProcs; if (tabProcs > tabCountPeak) tabCountPeak = tabProcs
         sumLast = sum; if (sum > sumPeak) sumPeak = sum
         readAt = SystemClock.elapsedRealtime()
         last.keys.retainAll(procs.map { kind(it.processName) }.toSet())          // a process that ended is no longer "held"
