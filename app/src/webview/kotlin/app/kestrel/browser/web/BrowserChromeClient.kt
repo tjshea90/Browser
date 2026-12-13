@@ -36,8 +36,8 @@ class BrowserChromeClient(private val host: TabHost, private val tab: Tab) : Web
     // ---- windows (popups). Pages may only open windows from a user gesture; $popup list rules are applied to the first navigation.
     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
         if (!isUserGesture) { host.popupBlocked(tab); return false }
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false   // AIHUB: check first, so no blank tab is left behind
         val child = host.newPopupTab(tab)
-        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
         transport.webView = child.webView
         resultMsg.sendToTarget()
         return true

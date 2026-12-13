@@ -65,7 +65,7 @@ class BrowserWebViewClient(
     private fun sameHostAndPort(a: String, b: String): Boolean {
         val pa = UrlParts.parse(a) ?: return false
         val pb = UrlParts.parse(b) ?: return false
-        return pa.host == pb.host
+        return pa.host == pb.host && pa.port == pb.port && pa.scheme == pb.scheme   // AIHUB: the name says host AND port
     }
 
     private fun load(view: WebView, url: String) {

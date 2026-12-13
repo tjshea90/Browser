@@ -93,11 +93,13 @@ class HttpFetcher(private val isCancelled: () -> Boolean = { false }) : Fetcher 
             if (conn.url.protocol != "https") return FetchResult.Fail("redirected away from HTTPS")
             if (conn.contentLengthLong > maxBytes) return FetchResult.Fail("larger than ${maxBytes / 1_000_000} MB")
             var total = 0L
+            val deadline = System.nanoTime() + 180_000_000_000L   // AIHUB F8: one list gets 3 minutes in all, a trickling server cannot hold the update lock
             conn.inputStream.use { input ->
                 FileOutputStream(out).use { o ->
                     val buf = ByteArray(16 * 1024)
                     while (true) {
                         if (isCancelled()) return FetchResult.Fail("cancelled")
+                        if (System.nanoTime() > deadline) return FetchResult.Fail("too slow")
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
