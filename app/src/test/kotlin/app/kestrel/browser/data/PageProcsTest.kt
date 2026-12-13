@@ -33,6 +33,6 @@ class PageProcsTest {
     @Test fun aBackupCarriesTheChoice() {
         raw().edit().clear().commit()
         p.pageProcs = 1
-        assertEquals(1, BackupManager.settingsSnapshot(raw())["page_procs"])
+        assertEquals(1L, BackupManager.settingsSnapshot(raw())["page_procs"])
     }
 }
