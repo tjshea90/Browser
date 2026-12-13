@@ -67,8 +67,9 @@ object GeckoPrefs {
      * CPF1 F2 (research/CPF1_CLAUDE_PROTON_FREEZE.md): two page processes unless the person chose One. The engine's own selector (MinTabSelector, read in libxul of the pinned AAR) puts a new tab in the process
      * with fewer tabs, so claude.ai loading its thousand modules no longer stops Proton in the other one. No idle spare process is started ahead of time (prelaunch off): the second one starts with the second live tab.
      */
-    internal fun pageProcLines(choice: Int): List<String> =
-        if (choice == 1) emptyList() else listOf("dom.ipc.processCount=2", "dom.ipc.processPrelaunch.enabled=false")
+    internal fun pageProcLines(choice: Int): List<String> = buildList {   // (written with add("name=...") so tools/check-gecko-prefs.sh holds both names to the real engine in CI)
+        if (choice != 1) { add("dom.ipc.processCount=2"); add("dom.ipc.processPrelaunch.enabled=false") }
+    }
 
     /**
      * PERF7c (owner 2026-11-22, two screenshots: horizontal bands of text missing on claude.ai, the pornhub loading circle cut at the bottom; research/PAINT_GLITCH.md): the shortcuts of the engine's graphics

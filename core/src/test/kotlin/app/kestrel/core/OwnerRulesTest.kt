@@ -1623,8 +1623,9 @@ class OwnerRulesTest {
     @Test fun cpf1TwoPageProcessesUnlessThePersonChoseOne() {
         // CPF1 F2 (owner 2026-12-13: "At times the entire browser stopped responding ... it stopped drawing pages like proton"; research/CPF1_CLAUDE_PROTON_FREEZE.md): one page process for every tab let claude.ai's load freeze Proton
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
-        val lines = body(gp, "internal fun pageProcLines(choice: Int): List<String> =")
-        assertTrue("Two = the engine may use two page processes and starts no idle spare", gp.contains("if (choice == 1) emptyList() else listOf(\"dom.ipc.processCount=2\", \"dom.ipc.processPrelaunch.enabled=false\")") || lines.isNotEmpty())
+        val lines = body(gp, "internal fun pageProcLines(choice: Int): List<String> = buildList {")
+        assertTrue("Two = the engine may use two page processes and starts no idle spare; One = no line (gecko-prefs.txt keeps 1)", lines.contains("if (choice != 1) { add(\"dom.ipc.processCount=2\"); add(\"dom.ipc.processPrelaunch.enabled=false\") }"))
+        assertTrue("the engine's own file still says 1 for the One choice", source("geckoapp/src/main/assets/gecko-prefs.txt").contains("dom.ipc.processCount = 1"))
         val over = gp.substringAfter("internal fun labOverrides(").substringBefore("internal fun drawLines(")
         assertTrue("the lines are engine overrides", over.contains("addAll(pageProcLines(p.pageProcs))"))
         assertTrue("... written BEFORE the Auto-tune lines, so a run that tests the process count still decides it", over.indexOf("pageProcLines") in 0 until over.indexOf("OptimizerApply.parseEngine"))
