@@ -1,31 +1,29 @@
-# CHECKPOINT 6845 — read me first, then TASKS.md
+# CHECKPOINT 6912 — read me first, then TASKS.md
 
-**Written:** 2026-12-12T05:46:25Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `a3893a3c` (this checkpoint is the commit after it)
+**Written:** 2026-12-13T02:48:04Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `95a046a4` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-g-v0.3.0-alpha156 (gecko code 257) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
+Read the 01:35 UTC alpha159 upload: DSW1e draw-guard fired at both starts (a PAUSED Auto-tune run writes trial 0; guard moved to chip with fixes, read-back confirms); a11y switched itself back to on; advisor: Tabs kept ready Automatic -> Few (2); written under DSW1e in TASKS.md
 
 ## Do this next
-TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref ccr-b5c57f34-xey9y3, inputs {"app":"gecko","full_build":"true","note":"alpha156: Auto-tune learns from its first real runs. WHAT YOU SENT: two reviews of your first Auto-tune v2 runs (a Snapshot and a Standard) and the run files. RESULT (research/AUTOTUNE_V3_VERIFICATION.md): every claim was checked against the run numbers and the code; most held, a few did not (one reviewer counted a late-frame swing about four times too big, one asked for a video change alpha155 already made, one wanted to keep TextureView although it used more processor time than the OpenGL renderer in both of your runs). Keeping nothing from those runs was right: no tested setting could be proven, because the score wobbled 2.7 % between two starts with the same settings, more than the 2 % a setting must win by. WHAT CHANGED: (1) A bug that made the optimized-drawing-programs test fail every time is fixed (the check expected the drawing fix's value instead of the test's own); that test now runs first. (2) The score no longer counts numbers that never move on this tablet (blur smoothness sits at the panel's 66 Hz, scroll hitches are 17 ms in every start) or jump between two modes by chance (animation smoothness, late frames); it counts the heavy web app, cache, Back and capacity pages instead, which run on every start now (about 26 s more each). On your own run's numbers the wobble drops from 2.7 % to about 1 %, so a 2 % gain becomes provable. (3) Five tests are retired because your run settled them or the test pages cannot see them: hidden-picture decoding (it tested the opposite of its title), small script memory growth, both scroll feels, and lazy drawing-program compiling. Two path-drawing tests now say plainly what they set. (4) Standard may use its full 2 hours (it stopped after 46 minutes) and Overnight more rounds; untested drawing and script tests come first. (5) The report prints the value each test really set, the smallest change the run could prove next to the 2 % line, and a warning when the tablet ran on battery. NOT CHANGED: the video default stays the OpenGL renderer on a SurfaceView; new engine settings suggested by a reviewer were not added because their meaning is not verified for this engine. WHAT YOU CAN DO: run Auto-tune Standard again on the charger with Kestrel in front, then share the AI report. NOT RUN ON THE TABLET: everything; core, app and web page tests and the engine-code compile here only, no emulator run."}.
-When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha156), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha156 "alpha156: Auto-tune learns from its first real runs. WHAT YOU SENT: two reviews of your first Auto-tune v2 runs (a Snapshot and a Standard) and the run files. RESULT (research/AUTOTUNE_V3_VERIFICATION.md): every claim was checked against the run numbers and the code; most held, a few did not (one reviewer counted a late-frame swing about four times too big, one asked for a video change alpha155 already made, one wanted to keep TextureView although it used more processor time than the OpenGL renderer in both of your runs). Keeping nothing from those runs was right: no tested setting could be proven, because the score wobbled 2.7 % between two starts with the same settings, more than the 2 % a setting must win by. WHAT CHANGED: (1) A bug that made the optimized-drawing-programs test fail every time is fixed (the check expected the drawing fix's value instead of the test's own); that test now runs first. (2) The score no longer counts numbers that never move on this tablet (blur smoothness sits at the panel's 66 Hz, scroll hitches are 17 ms in every start) or jump between two modes by chance (animation smoothness, late frames); it counts the heavy web app, cache, Back and capacity pages instead, which run on every start now (about 26 s more each). On your own run's numbers the wobble drops from 2.7 % to about 1 %, so a 2 % gain becomes provable. (3) Five tests are retired because your run settled them or the test pages cannot see them: hidden-picture decoding (it tested the opposite of its title), small script memory growth, both scroll feels, and lazy drawing-program compiling. Two path-drawing tests now say plainly what they set. (4) Standard may use its full 2 hours (it stopped after 46 minutes) and Overnight more rounds; untested drawing and script tests come first. (5) The report prints the value each test really set, the smallest change the run could prove next to the 2 % line, and a warning when the tablet ran on battery. NOT CHANGED: the video default stays the OpenGL renderer on a SurfaceView; new engine settings suggested by a reviewer were not added because their meaning is not verified for this engine. WHAT YOU CAN DO: run Auto-tune Standard again on the charger with Kestrel in front, then share the AI report. NOT RUN ON THE TABLET: everything; core, app and web page tests and the engine-code compile here only, no emulator run."
-NEVER ship kestrel-g-v0.3.0-alpha156 twice (check BUILDLOG.md and the Releases first).
+Waiting on the owner: finish or stop the paused Auto-tune run (Settings > Auto-tune); next Auto-tune file in Kestrel-Private optimizer/v2 (python3 -B -I tools/optimizer_digest.py) shows which run was paused; heartbeat trig_015yoTR2gXgFkHdZa5z8xyJV is stale: the owner should delete it
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
-  a3893a3c ckpt 6844: ATV3a-h ticked; full :core:test :app:testDebugUnitTest :app:lintDebug EXIT 0
-  92bc6e30 ckpt 6839: ATV3b-g code: Config.expectedEngine (arm value wins), runner uses it; daily 
-  17f6b643 ckpt 6828: ATV3a: research/AUTOTUNE_V3_VERIFICATION.md written (28 claims with verdicts
-  f9505045 ckpt 6826: owner sent two reviews of the first Auto-tune v2 runs + run files: written d
-  f00421b0 ckpt 6824: ATV2 shipped: kestrel-g-v0.3.0-alpha155 (code 256), run 48922135115 green, r
-  534f8d70 ckpt 6821: alpha155 gated by ship.sh (unit suites green, 3076 tests + lint + web-tests 
-  3ef03649 ckpt 6820: gated kestrel-g-v0.3.0-alpha155 (gecko code 256) and pushed it: handoff self
-  75ec9ba3 ckpt 6819: bumped Kestrel G to versionCode 256 / 0.3.0-alpha155, extension 1.0.256, rel
-  7498e38f ckpt 6816: ATV2d daily-browsing bench pages (app/cache/feed/ramp + 9 compat probes), re
-  06cb1ff6 ckpt 6798: ATV2h quiet gate (AutoTuneQuiet gates UpdateJob, ReleaseCheckJob, launchLook
+  81266f69 ckpt 6909: alpha159 SHIPPED and recorded: run 49005508188 green, Release https://github
+  ff7cd8f3 ckpt 6907: alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77
+  ba77ab29 ckpt 6906: gated kestrel-g-v0.3.0-alpha159 (gecko code 260) and pushed it: handoff self
+  5ab81ca5 ckpt 6904: DSW1e coded: leavePlain also during an unfinished Auto-tune run (17:07 uploa
+  b4e7fcf0 ckpt 6899: DSW1a-c coded: core SelfSwitch + browser message with put-back, LiveDiag.sav
+  6e2b1c77 ckpt 6883: DSW1 written down: owner says they never chose the processor; diag evidence 
+  15c5ef28 ckpt 6882: alpha158 SHIPPED and recorded: run 48995865025 green, Release https://github
+  f3e4cd27 ckpt 6880: alpha158 build DISPATCHED: run 48995865025, ref ccr-a0764b69-0eplqm sha 73dd
+  73ddd812 ckpt 6879: gated kestrel-g-v0.3.0-alpha158 (gecko code 259) and pushed it: handoff self
+  80d31016 ckpt 6878: ATV5a-e,g ticked; research/AUTOTUNE_V5_FOCUSED_RUN1.md; useChip button + bri
 ```
