@@ -60,6 +60,18 @@ function harness(app, opts) {
   opts = opts || {};
   const sent = [], raws = [], timers = [], tabMsgs = [], listeners = {}, clock = { now: 1700000000000 }, filters = [];
   const regs = {};                                    // ND2: the filters the end-of-request listeners were registered with
+  const befores = [], hits = { last: 0, max: 0 };     // CPF1 F1: the onBeforeRequest registrations, and how many of them the last request reached (more than one = judged twice)
+  listeners.before = (d) => {
+    let out, n = 0;
+    for (const b of befores.slice()) {
+      const fl = b.filter;
+      if (fl.types && fl.types.indexOf(d.type) < 0) continue;
+      if (fl.tabId !== undefined && fl.tabId !== d.tabId) continue;
+      n++; const r = b.f(d); if (out === undefined) out = r;
+    }
+    hits.last = n; if (n > hits.max) hits.max = n;
+    return out === undefined && n === 0 ? undefined : out;
+  };
   const ctx = {
     console, Promise, Map, Set, Uint8Array, ArrayBuffer, Int32Array, Math, Date: { now: () => clock.now }, JSON, parseInt, Object, Error, RegExp, String, Array, TextDecoder, TextEncoder, URL,   // (URL: BK10 reads the address of a main page)
     performance: { now: () => Number(process.hrtime.bigint()) / 1e6 },
@@ -84,7 +96,13 @@ function harness(app, opts) {
       } : undefined,
       tabs: { sendMessage: (tabId, m, o) => { tabMsgs.push({ tabId, m, o }); return opts.tabReply ? opts.tabReply(tabId, m, o) : Promise.resolve(); } }, // what the background page tells a tab's frames (RX3-G3); opts.tabReply: what a frame answers (VF1d)
       webRequest: {
-        onBeforeRequest: { addListener: (f) => { listeners.before = f; } },
+        // CPF1 F1: several onBeforeRequest listeners, each with its own filter (frames of every tab; the sub-resources of every tab, or of one tab each): a request reaches every listener whose
+        // types and tabId match, like Firefox (WebRequest.sys.mjs compares tabId and type before anything else). `listeners.before` plays the browser; `befores` are the registrations.
+        onBeforeRequest: {
+          addListener: (f, filter, spec) => { if (befores.some((b) => b.f === f)) throw new Error('listener registered twice'); befores.push({ f, filter: filter || {}, spec }); },
+          removeListener: (f) => { const i = befores.findIndex((b) => b.f === f); if (i >= 0) befores.splice(i, 1); },
+          hasListener: (f) => befores.some((b) => b.f === f),
+        },
         onBeforeSendHeaders: { addListener: (f) => { listeners.sendHeaders = f; } },
         // the sniffer's listener is not blocking; ANS52h's (the picture size cap of HLS master playlists) is: kept apart so the old tests keep calling `listeners.headers`
         onHeadersReceived: { addListener: (f, filter, spec) => { if (spec && spec.indexOf('blocking') >= 0) { if (filter && filter.types && filter.types.length === 1 && filter.types[0] === 'main_frame') { listeners.bkHeaders = f; listeners.bkFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('video*') >= 0)) { listeners.jsonHeaders = f; listeners.jsonFilter = filter; } else { listeners.hlsHeaders = f; listeners.hlsFilter = filter; listeners.hlsSpec = spec; } } else listeners.headers = f; } },
@@ -99,7 +117,7 @@ function harness(app, opts) {
   vm.runInContext(SRC, ctx);
   const req = (type, url, page) => listeners.before({ type, url, tabId: 1, frameId: 0, documentUrl: page, frameAncestors: [{ url: page, frameId: 0 }] });
   return {
-    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters,
+    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters, befores, hits,
     mainFrame: (url, extra) => listeners.before(Object.assign({ type: 'main_frame', url, tabId: 1, frameId: 0 }, extra || {})),
     /** a message from a content script (the first listener that answers wins, like the browser) */
     message: (m, tabId, senderUrl, frameId) => { for (const f of listeners.message || []) { const r = f(m, { tab: tabId === undefined ? { id: 1 } : (tabId < 0 ? undefined : { id: tabId }), url: senderUrl, frameId: frameId === undefined ? 0 : frameId }); if (r !== undefined) return r; } return undefined; },
