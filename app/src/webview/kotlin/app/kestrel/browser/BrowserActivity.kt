@@ -159,7 +159,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         if (isPrivate) {
             launch?.let { openInNewTabOrCurrent(it) }
         } else {
-            Io.exec {
+            Io.fast {
                 val text = try { sessionFile().takeIf { it.isFile }?.readText() } catch (e: Exception) { null }
                 val session = SessionCodec.decode(text)
                 Io.ui { restore(session, savedInstanceState, launch) }
@@ -882,10 +882,10 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         val records = tabs.map { TabRecord(it.id, withoutUserinfo(it.url).ifEmpty { "about:blank" }, it.title, it.lastActive, it.parentId, it.desktop) }
         val text = SessionCodec.encode(Session(records, sel))
         val f = sessionFile()
-        Io.exec {
+        Io.fast { // AIHUB F1: the write that survives a kill must not queue behind thumbnails and history
             val tmp = File(f.parentFile, "session.tmp")
             tmp.writeText(text)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            tmp.renameTo(f) // AIHUB L12: never delete the last good file; on failure the .tmp stays
         }
     }
 
@@ -1254,7 +1254,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         if (web && !isPrivate) { labels.add("Open in private window"); acts.add { startActivity(Intent(this, PrivateActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url))) } }
         labels.add("Copy link address"); acts.add { copy(url) }
         labels.add("Share link"); acts.add { share(url) }
-        if (imageUrl != null) { labels.add("Download image"); acts.add { startDownload(imageUrl, null, null, null, tab) } }
+        if (imageUrl != null && NavPolicy.isWebUrl(imageUrl)) { labels.add("Download image"); acts.add { download(tab, imageUrl, null, null, null, -1) } } // AIHUB F3: same warnings as any download
         AlertDialog.Builder(this).setTitle(url.take(80)).setItems(labels.toTypedArray()) { _, i -> acts[i]() }.show()
     }
 
@@ -1263,7 +1263,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
         if (web) {
             labels.add("Open image in new tab"); acts.add { val t = newTabInternal(tab); show(t); navigateTo(t, url) }
-            labels.add("Download image"); acts.add { startDownload(url, null, null, null, tab) }
+            labels.add("Download image"); acts.add { download(tab, url, null, null, null, -1) }
         }
         labels.add("Copy image address"); acts.add { copy(url) } // a data: image can only be copied, never opened or downloaded from here
         AlertDialog.Builder(this).setTitle(url.take(80)).setItems(labels.toTypedArray()) { _, i -> acts[i]() }.show()
