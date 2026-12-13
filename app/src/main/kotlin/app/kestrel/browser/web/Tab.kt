@@ -115,7 +115,8 @@ class TimedHosts(private val now: () -> Long = { System.currentTimeMillis() }) {
     private val until = HashMap<String, Long>()
     private val tags = HashMap<String, String>()
     fun add(host: String, tag: String = "") { until[host] = now() + LIFE_MS; tags[host] = tag }
-    fun contains(host: String, tag: String? = null): Boolean {
+    operator fun contains(host: String): Boolean = contains(host, null)
+    fun contains(host: String, tag: String?): Boolean {
         val u = until[host] ?: return false
         if (now() > u) { until.remove(host); tags.remove(host); return false }
         return tag == null || tags[host] == tag
