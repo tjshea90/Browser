@@ -163,6 +163,7 @@ function lstTimed(slot, fn) {
 function lstText() {
   var out = [], names = [['req', 'req'], ['rcv', 'rcv'], ['snd', 'snd'], ['cmp', 'done'], ['err', 'err']];
   for (var i = 0; i < names.length; i++) { var s = LST[names[i][0]]; if (s[0] > 0) out.push(names[i][1] + ' ' + s[0] + ' (' + Math.round(s[1]) + ' us)'); }
+  if (typeof split === 'object' && split) out.push(splitLine());   // CPF1 F1: whether Shields-off tabs are skipped right now (the plan is set up further down)
   return out.join(', ');
 }
 // RX4-M0b / M0c (research/REVIEW-EXTERNAL-4.md): what do revalidations and the scriptlet wait cost on this tablet? A conditional request (If-None-Match / If-Modified-Since, answered 304) costs a whole round trip
@@ -820,7 +821,7 @@ function hostMode(host, mode) {
   });
   if (changed) planTabs();
 }
-function splitLine() { return 'tabs with Shields off pay nothing (CPF1): ' + (allLst !== null ? 'one listener for every tab' : 'split by tab, ' + offTabs.size + ' off, ' + tabLst.size + ' listeners') + ', split ' + split.on + 'x, joined ' + split.off + 'x' + (split.err ? ', error ' + split.err : ''); }
+function splitLine() { return 'off tabs skipped (CPF1): ' + (allLst !== null ? 'none now' : offTabs.size + ' now, ' + tabLst.size + ' tab listeners') + ', split ' + split.on + 'x' + (split.err ? ', error ' + split.err : ''); }
 browser.webRequest.onBeforeRequest.addListener(onReq, FRAME_FILTER, ['blocking']);
 planTabs();
 
