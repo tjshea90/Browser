@@ -2438,11 +2438,11 @@ test('AUD8 A13: a media address after many multibyte characters is still found (
 });
 
 // ---------------------------------------------------------------- CPF1 F1 (owner 2026-12-13, research/CPF1_CLAUDE_PROTON_FREEZE.md): a tab whose page has Shields OFF pays nothing for its sub-resources
-const OFF_PAGE = 'https://page.example/new'; // stands for claude.ai (a host the fixture list knows, so a judged answer blocks its ads)
+const OFF_PAGE = 'https://news.site.co.uk/new'; // stands for claude.ai (a host the fixture list knows, so a judged answer blocks its ads)
 const offApp = () => standardApp({ cfg: undefined });
-function hostApp() { // page.example is Shields-off, every other site is judged
+function hostApp() { // news.site.co.uk is Shields-off, every other site is judged
   const std = standardApp();
-  return (m) => (m.k === 'cfg' ? (m.h === 'page.example' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
+  return (m) => (m.k === 'cfg' ? (m.h === 'news.site.co.uk' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
 }
 const savedCopy = () => new Map([['current', { id: ID, buf: IMAGE.buffer.slice(IMAGE.byteOffset, IMAGE.byteOffset + IMAGE.byteLength) }]]);
 const reqT = (h, tabId, type, url, page) => h.listeners.before({ type, url, tabId, frameId: 0, documentUrl: page, frameAncestors: page ? [{ url: page, frameId: 0 }] : [] });
@@ -2513,12 +2513,12 @@ test('CPF1 F1: a tab seen for the first time while the split is on gets its own 
 test('CPF1 F1: Settings switches Shields back on for the site: the open tab is judged again with the next answer', async () => {
   let off = true;
   const std = standardApp();
-  const h = harness((m) => (m.k === 'cfg' ? (m.h === 'page.example' && off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
+  const h = harness((m) => (m.k === 'cfg' ? (m.h === 'news.site.co.uk' && off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
   await tick(30);
   h.mainFrame(OFF_PAGE, { tabId: 2 });
   await until(() => h.ctx.offTabs.size === 1, 'the split');
   off = false;
-  h.ctx.askCfg('page.example');                               // what the minute's refresh does
+  h.ctx.askCfg('news.site.co.uk');                            // what the minute's refresh does
   await until(() => h.ctx.offTabs.size === 0, 'the answer');
   eq(await reqT(h, 2, 'script', AD, OFF_PAGE), { cancel: true }, 'its ads are blocked again');
   assert.equal(h.hits.last, 1);
