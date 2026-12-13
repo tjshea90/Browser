@@ -1732,4 +1732,5 @@ Evidence (research/SELF_SWITCH_2026-12-12.md): between the 00:08 and 06:31 UTC u
 - [x] AH-F5 engine latch released on first publish, seedSet synchronized
 - [x] AH-F6 stale omnibox history queries skipped
 - [x] AH-F7 Flavor.hasDownloadEngine / hasPhoneHelper hide dead Settings sections in the WebView build
-- [ ] AH-rest F4 F8 F9 F10 F11 F12 F13 and the Low items: not done this session (unmeasured, wide edits; need a build environment)
+- [x] AH-ship alpha160 shipped (run 49084919845); tests :core:test :app:testDebugUnitTest green; F8 download deadline + popup transport check done; sameHostAndPort left as is ON PURPOSE (https->http guard needs scheme/port ignored, NavigationHardeningTest)
+- [ ] AH-rest F4 F8(rest: cancel, caps) F9 F10 F11 F12 F13 and the Low items: not done this session (unmeasured, wide edits; need a build environment)
