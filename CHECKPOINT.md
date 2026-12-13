@@ -1,13 +1,13 @@
-# CHECKPOINT 6912 — read me first, then TASKS.md
+# CHECKPOINT 6922 — read me first, then TASKS.md
 
-**Written:** 2026-12-13T02:48:04Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `ccr-b5c57f34-xey9y3` · **builds on:** `95a046a4` (this checkpoint is the commit after it)
+**Written:** 2026-12-13T07:07:19Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/aihub-browser-audit-mqnr8m` · **builds on:** `8e2591b3` (this checkpoint is the commit after it)
 
 ## Just done
-Read the 01:35 UTC alpha159 upload: DSW1e draw-guard fired at both starts (a PAUSED Auto-tune run writes trial 0; guard moved to chip with fixes, read-back confirms); a11y switched itself back to on; advisor: Tabs kept ready Automatic -> Few (2); written under DSW1e in TASKS.md
+AI Hub audit: F1 already fixed; F2 F3 F5 F6 F7 coded, unbuilt (no dl.google.com in this env)
 
 ## Do this next
-Waiting on the owner: finish or stop the paused Auto-tune run (Settings > Auto-tune); next Auto-tune file in Kestrel-Private optimizer/v2 (python3 -B -I tools/optimizer_digest.py) shows which run was paused; heartbeat trig_015yoTR2gXgFkHdZa5z8xyJV is stale: the owner should delete it
+Run :core:test :app:testDebugUnitTest in an env with the Android SDK/plugin (or let GitHub Actions do it via ship.sh), then ship; remaining AH-rest items in TASKS.md
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ Waiting on the owner: finish or stop the paused Auto-tune run (Settings > Auto-t
 
 ## Last ten checkpoints
 ```
+  72fd168b ckpt 6912: Read the 01:35 UTC alpha159 upload: DSW1e draw-guard fired at both starts (a
   81266f69 ckpt 6909: alpha159 SHIPPED and recorded: run 49005508188 green, Release https://github
   ff7cd8f3 ckpt 6907: alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77
   ba77ab29 ckpt 6906: gated kestrel-g-v0.3.0-alpha159 (gecko code 260) and pushed it: handoff self
@@ -25,5 +26,7 @@ Waiting on the owner: finish or stop the paused Auto-tune run (Settings > Auto-t
   15c5ef28 ckpt 6882: alpha158 SHIPPED and recorded: run 48995865025 green, Release https://github
   f3e4cd27 ckpt 6880: alpha158 build DISPATCHED: run 48995865025, ref ccr-a0764b69-0eplqm sha 73dd
   73ddd812 ckpt 6879: gated kestrel-g-v0.3.0-alpha158 (gecko code 259) and pushed it: handoff self
-  80d31016 ckpt 6878: ATV5a-e,g ticked; research/AUTOTUNE_V5_FOCUSED_RUN1.md; useChip button + bri
 ```
+
+(7 automatic checkpoint(s) since the last deliberate one — the
+session was still mid-step. `git diff` against it shows what changed.)

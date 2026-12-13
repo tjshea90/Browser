@@ -29,7 +29,7 @@ object Engine {
     class Snap(@JvmField val fs: FilterSet, @JvmField val generation: Int)
     @Volatile private var snap: Snap? = null
     private var counter = 0
-    private fun publish(fs: FilterSet) { synchronized(this) { counter++; snap = Snap(fs, counter) } }
+    private fun publish(fs: FilterSet) { synchronized(this) { counter++; snap = Snap(fs, counter) }; latch.countDown() }   // AIHUB F5: waiting request threads are released the moment a set exists, not after the cosmetic warm-up
     @Volatile var sourceDescription: String = "loading"
         private set
     @Volatile private var seed: FilterSet? = null
@@ -71,7 +71,7 @@ object Engine {
         try { snap?.fs?.let { it.cosmeticCss("warmup.invalid"); it.warmCosmetic(); it.warmQuery() } } catch (t: Throwable) { Log.w(Io.TAG, "cosmetic warm-up failed", t) }
     }
 
-    private fun seedSet(): FilterSet = seed ?: SeedLists.build().also { seed = it }
+    private fun seedSet(): FilterSet = seed ?: synchronized(this) { seed ?: SeedLists.build().also { seed = it } }   // AIHUB F5: built once
 
     /** The active filter set; blocks the calling (WebView IO) thread for at most [WAIT_MS] during cold start. */
     fun filters(): FilterSet {

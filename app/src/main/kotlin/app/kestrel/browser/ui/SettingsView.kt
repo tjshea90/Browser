@@ -150,7 +150,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
             button("Reset data counter", null) { l.resetDataCounter(); rebuild() }
         }
 
-        section("Downloads") {
+        if (app.kestrel.browser.Flavor.hasDownloadEngine) section("Downloads") {
             val limits = listOf(0, 2048, 1024, 500, 250)
             choice("Speed limit (all downloads together)", listOf("No limit", "2 MB/s", "1 MB/s", "500 KB/s", "250 KB/s"), limits.indexOf(prefs.dlLimitKBps).let { if (it < 0) 0 else it }) {
                 prefs.dlLimitKBps = limits[it]; app.kestrel.browser.download.DownloadController.setSpeedLimit(limits[it])
@@ -163,7 +163,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
             info("When it applies", "The speed limit changes at once. The other two apply the next time the browser starts.")
         }
 
-        section("Phone helper (Kestrel Courier: off by default, finished work)") {
+        if (app.kestrel.browser.Flavor.hasPhoneHelper) section("Phone helper (Kestrel Courier: off by default, finished work)") {
             app.kestrel.browser.download.PageProxy.refresh()                    // fresh numbers from the phone for the next time this screen is built (only while this section is shown)
             info("When you need it", "Not with LinkMeter's Fast Wi-Fi: while a VPN is on, this helper rests by itself (a second relay on top of it only adds a hop). It is for the normal hotspot, where the phone's own connection is faster than the capped hotspot.")
             info("What it does", "Your phone downloads the file over its own connection and sends it to this tablet over the hotspot wifi when it has it. The download looks and works the same here, with live progress. You need the small Kestrel Courier app on the phone, with the hotspot on.")

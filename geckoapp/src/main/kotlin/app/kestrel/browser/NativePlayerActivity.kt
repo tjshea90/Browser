@@ -123,6 +123,7 @@ class NativePlayerActivity : Activity(), PlayerModel.Host, PlayerControlsView.Li
         picW = i.getIntExtra(EXTRA_W, 0); picH = i.getIntExtra(EXTRA_H, 0)
         if (url.isEmpty()) { finish(); return }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (priv) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)      // AIHUB F3: a private film is not in the Recents thumbnail or a screenshot
         val prefs = Prefs.get(applicationContext)
         if (prefs.fullscreenBars == 1) hideBars()
         turner = FullscreenTurner(this, { FullscreenTurn.MODE_FOLLOW }, { Pair(picW, picH) }, { priv }).also { it.ownedByPlayer = { true } }   // ANS53f: always follow the tablet; the rotate button is drawn by the controls
