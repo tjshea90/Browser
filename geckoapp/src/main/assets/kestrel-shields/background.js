@@ -37,6 +37,7 @@ function askCfg(host) {
     if (cfgMode.size >= CFG_MAX) { var old = cfgMode.keys().next().value; cfgMode.delete(old); cfgAt.delete(old); cfgFlags.delete(old); }
     // generation 0 = the app's lists are still loading: the answer is provisional (the site allow-list is not known yet), so it is asked again in a few seconds instead of after a minute
     cfgMode.set(host, mode); cfgAt.set(host, (parseInt(parts[1], 10) > 0) ? Date.now() : Date.now() - CFG_TTL + 3000);
+    if (typeof hostMode === 'function') hostMode(host, mode, parseInt(parts[1], 10) || 0);   // CPF1 F1: tabs on a Shields-off site stop paying for their sub-resources (and start again when the site is judged)
     cfgFlags.set(host, parseInt(parts[3], 10) || 0);
     if (parts.length > 4) codecCfg = String(parts[4]).slice(0, 160); // an answer of an older app (or for no host) has no 5th field: the last policy stays
     if (parts.length > 5) { var hc = parseInt(parts[5], 10); hlsCap = (hc >= 320 && hc <= 20000) ? hc : 0; } // ANS52h: the 6th is the picture size cap in pixels (nothing sensible = off)
@@ -162,6 +163,7 @@ function lstTimed(slot, fn) {
 function lstText() {
   var out = [], names = [['req', 'req'], ['rcv', 'rcv'], ['snd', 'snd'], ['cmp', 'done'], ['err', 'err']];
   for (var i = 0; i < names.length; i++) { var s = LST[names[i][0]]; if (s[0] > 0) out.push(names[i][1] + ' ' + s[0] + ' (' + Math.round(s[1]) + ' us)'); }
+  if (typeof split === 'object' && split) out.push(splitLine());   // CPF1 F1: whether Shields-off tabs are skipped right now (the plan is set up further down)
   return out.join(', ');
 }
 // RX4-M0b / M0c (research/REVIEW-EXTERNAL-4.md): what do revalidations and the scriptlet wait cost on this tablet? A conditional request (If-None-Match / If-Modified-Since, answered 304) costs a whole round trip
@@ -261,6 +263,7 @@ var msgHandlers = [];
 function onMsg(fn) { msgHandlers.push(fn); }
 browser.runtime.onMessage.addListener(function (m, sender) {
   var out;
+  if (sender && sender.tab && sender.tab.id >= 0 && typeof noteTab === 'function') noteTab(sender.tab.id);   // CPF1 F1: a tab whose page talks to us is a tab whose sub-resources must be judged
   for (var i = 0; i < msgHandlers.length; i++) {
     var r;
     try { r = msgHandlers[i](m, sender); } catch (e) { try { console.error(e); } catch (e2) { /* nothing more to do */ } r = undefined; }
@@ -722,6 +725,7 @@ function onRequest(d) {
   if (d.type === 'sub_frame') frameNavigates(d);
   if (d.type === 'main_frame') {
     rv.pages++;
+    tabNavigates(d.tabId);   // CPF1 F1: the tab's next page is judged until the app says its site is Shields-off
     var left = pageLog.get(d.tabId);
     if (left && left.page && left.reqsT - left.done > 0) send({ k: 'pend', p: left.page, n: left.reqsT - left.done }).catch(function () {}); // RX3-BK1: the page that is being left still had requests open
     navId.set(d.tabId, Number(d.requestId) || 0); trimMap(navId, 80); frameParent.delete(d.tabId); mediaFrames.delete(d.tabId); frameDoc.delete(d.tabId); personTap.delete(d.tabId); personFrames.delete(d.tabId);
@@ -746,10 +750,96 @@ function onRequest(d) {
   if (Date.now() - cfgAt.get(host) > CFG_TTL) askCfg(host); // refresh in the background; this request still uses the answer we have
   return decide(d, page, host, mode);
 }
-browser.webRequest.onBeforeRequest.addListener(lstTimed(LST.req, function (d) {
+var onReq = lstTimed(LST.req, function (d) {
+  if (d.tabId !== undefined) noteTab(d.tabId);
   var r = onRequest(d);
   return d.type === 'sub_frame' ? slFrame(d, r) : r; // AW1b+: a frame's own site gets its scriptlet calls registered before the frame's document starts
-}), { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, ['blocking']);
+});
+
+// ---------------------------------------------------------------- CPF1 F1: a tab whose page has Shields OFF pays nothing for its sub-resources
+// Owner 2026-12-13: "Claude.ai website frequently stopped responding ... At times the entire browser stopped responding" (research/CPF1_CLAUDE_PROTON_FREEZE.md). claude.ai runs with Shields off and still
+// sent every one of its 455-1501 module requests through this blocking listener: a dispatch on the parent's ONE main thread that every other tab's requests queue behind. Firefox's own code (WebRequest.sys.mjs
+// runChannelListener, GeckoView 162) compares a listener's tabId FIRST and skips a listener of another tab before it builds, serialises or suspends anything. So:
+//  * frames (main_frame, sub_frame) of EVERY tab always pass FRAME_FILTER: a tab's next page is judged before its first sub-resource, the embed gate and the frames' scriptlets keep working;
+//  * while no tab shows a Shields-off site, ONE listener takes every sub-resource of every tab (as before);
+//  * while one does, every OTHER known tab gets its own listener, requests of no tab (-1: service workers, background fetches) get one, and the Shields-off tab gets none. A tab is known from any of its
+//    requests seen before (so every tab that loaded anything is known before the first split) and from its frames; a tab is put back to its listener the moment its next page starts, before the app answers.
+// SUB_TYPES is the engine's own ResourceType list (web_request.json of the pinned GeckoView) without the two frame types: tools/check-gecko-prefs.sh fails CI if the engine gains a type that is not here.
+var REQ_URLS = ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'];
+var SUB_TYPES = ['stylesheet', 'script', 'image', 'object', 'xmlhttprequest', 'xslt', 'ping', 'beacon', 'xml_dtd', 'font', 'media', 'websocket', 'csp_report', 'imageset', 'web_manifest', 'speculative', 'json', 'other'];
+var FRAME_FILTER = { urls: REQ_URLS, types: ['main_frame', 'sub_frame'] };
+var knownTabs = new Map();   // tabId -> true, oldest first (capped)
+var offTabs = new Map();     // tabId -> the Shields-off host its page is on
+var tabLst = new Map();      // tabId -> its own listener while the sub-resources are split by tab (-1 = requests of no tab)
+var allLst = null;           // the one listener for every tab's sub-resources while no tab is Shields-off
+var KNOWN_MAX = 60;
+var split = { on: 0, off: 0, adds: 0, removes: 0, err: '' };   // for the extension's own numbers (shields ext-state): how often the split began / ended and listeners came and went
+function subFilter(tabId) { var f = { urls: REQ_URLS, types: SUB_TYPES }; if (tabId !== undefined) f.tabId = tabId; return f; }
+function lstAdd(tabId) {
+  if (tabLst.has(tabId)) return;
+  var f = function (d) { return onReq(d); };   // a listener of its own: the same function cannot be registered twice
+  try { browser.webRequest.onBeforeRequest.addListener(f, subFilter(tabId), ['blocking']); tabLst.set(tabId, f); split.adds++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); }
+}
+function lstDrop(tabId) {
+  var f = tabLst.get(tabId);
+  if (!f) return;
+  tabLst.delete(tabId);
+  try { browser.webRequest.onBeforeRequest.removeListener(f); split.removes++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); }
+}
+function noteTab(tabId) {
+  if (!(tabId >= 0) || knownTabs.has(tabId)) return;
+  knownTabs.set(tabId, true);
+  if (knownTabs.size > KNOWN_MAX) { var old = knownTabs.keys().next().value; knownTabs.delete(old); offTabs.delete(old); if (allLst === null) lstDrop(old); }
+  if (allLst === null && !offTabs.has(tabId)) lstAdd(tabId);   // a tab first seen while the split is on gets its listener at once (its frame request is being judged right now)
+}
+// The plan: split by tab while any tab is Shields-off, one listener otherwise. Additions come BEFORE removals at every change, so no request of a tab that needs judging is ever without a listener.
+function planTabs() {
+  if (offTabs.size > 0) {
+    if (allLst !== null) split.on++;
+    knownTabs.forEach(function (v, id) { if (!offTabs.has(id)) lstAdd(id); });
+    lstAdd(-1);
+    offTabs.forEach(function (h, id) { lstDrop(id); });
+    if (allLst !== null) { var a = allLst; allLst = null; try { browser.webRequest.onBeforeRequest.removeListener(a); split.removes++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); } }
+  } else if (allLst === null) {
+    var f = function (d) { return onReq(d); };
+    try { browser.webRequest.onBeforeRequest.addListener(f, subFilter(), ['blocking']); allLst = f; split.adds++; split.off++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); return; }
+    var ids = []; tabLst.forEach(function (f, id) { ids.push(id); }); ids.forEach(lstDrop);
+  }
+}
+// A tab's next page starts (its main_frame request): until the app says otherwise its sub-resources are judged again.
+function tabNavigates(tabId) {
+  if (!(tabId >= 0)) return;
+  noteTab(tabId);
+  if (offTabs.delete(tabId)) { if (allLst === null) lstAdd(tabId); planTabs(); }
+}
+// The app answered for [host]: every tab whose page is on it follows the answer (MODE_OFF = Shields off for the site; ON and LEGACY = judged). A provisional answer (generation 0: the app's lists, and so its
+// site allow-list, are still loading) never takes a tab's listener away.
+function hostMode(host, mode, gen) {
+  var changed = false, off = mode === MODE_OFF && gen > 0;
+  tabTop.forEach(function (url, id) {
+    if (!(id >= 0) || pageHost(url) !== host) return;
+    if (off) { if (!offTabs.has(id)) { offTabs.set(id, host); noteTab(id); changed = true; } }
+    else if (offTabs.delete(id)) { if (allLst === null) lstAdd(id); changed = true; }
+  });
+  if (changed) planTabs();
+  offRefresh();
+}
+// A Shields-off tab sends us no sub-resource any more, so nothing would ask the app again about its site: while any tab is Shields-off, its site is asked again every CFG_TTL (one local message per site and
+// minute), so a Shields switch changed in Settings still reaches the open tab within a minute, as before.
+var offTimer = 0;
+function offRefresh() {
+  if (offTimer || offTabs.size === 0) return;
+  offTimer = setTimeout(function () {
+    offTimer = 0;
+    var hosts = {};
+    offTabs.forEach(function (h) { hosts[h] = 1; });
+    Object.keys(hosts).forEach(function (h) { askCfg(h); });
+    offRefresh();
+  }, CFG_TTL);
+}
+function splitLine() { return 'off tabs skipped (CPF1): ' + (allLst !== null ? 'none now' : offTabs.size + ' now, ' + tabLst.size + ' tab listeners') + ', split ' + split.on + 'x' + (split.err ? ', error ' + split.err : ''); }
+browser.webRequest.onBeforeRequest.addListener(onReq, FRAME_FILTER, ['blocking']);
+planTabs();
 
 // ---------------------------------------------------------------- element hiding: still asked of the app, once per frame, answered from a cache for repeat visits
 // The answer depends on the lists (their generation), on the site's Shields switches and on whether the lists are loaded at all, so a cached answer is only used while all of that is unchanged:

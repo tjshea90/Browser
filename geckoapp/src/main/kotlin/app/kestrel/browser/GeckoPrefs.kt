@@ -58,8 +58,17 @@ object GeckoPrefs {
         if (p.labDither) add("gfx.webrender.dithering=false")                              // no dithering of gradients: less per-pixel work in CPU drawing, a little banding in smooth gradients
         if (p.labBytecode) add("dom.script_loader.bytecode_cache.strategy=-1")              // the compiled form of a script is saved the first time it is seen, not after the second load
         if (p.labGcPar) add("javascript.options.mem.gc_parallel_marking=true")              // the script engine's clean-up marks on more than one thread
+        addAll(pageProcLines(p.pageProcs))                                                  // CPF1 F2: before the Auto-tune lines, so a run that tests the process count still decides it
         for ((name, value) in app.kestrel.browser.optimizer.OptimizerApply.parseEngine(p.optPrefs)) add("$name=$value")   // OPT1: what an Auto-tune run asked for (only names of its catalog)
         for ((name, value) in app.kestrel.core.gfx.DrawTrial.overrides(p.drawTrial)) add("$name=$value")   // PERF25: names gecko-prefs.txt already sets (the shader precompile at start)
+    }
+
+    /**
+     * CPF1 F2 (research/CPF1_CLAUDE_PROTON_FREEZE.md): two page processes unless the person chose One. The engine's own selector (MinTabSelector, read in libxul of the pinned AAR) puts a new tab in the process
+     * with fewer tabs, so claude.ai loading its thousand modules no longer stops Proton in the other one. No idle spare process is started ahead of time (prelaunch off): the second one starts with the second live tab.
+     */
+    internal fun pageProcLines(choice: Int): List<String> = buildList {   // (written with add("name=...") so tools/check-gecko-prefs.sh holds both names to the real engine in CI)
+        if (choice != 1) { add("dom.ipc.processCount=2"); add("dom.ipc.processPrelaunch.enabled=false") }
     }
 
     /**
@@ -145,6 +154,7 @@ object GeckoPrefs {
         "Cheaper gradients" to p.labDither.toString(),
         "Compile scripts on first load" to p.labBytecode.toString(),
         "Parallel script clean-up" to p.labGcPar.toString(),
+        "Page processes" to p.pageProcs.toString(),          // CPF1 F2: the process count is read once, when the engine starts
         "Page accessibility" to p.a11yMode.toString(),      // VF2k: read once per process (a11yEngineStarting), so a change waits for a real restart
         "Auto-tune settings" to p.optPrefs,
     )

@@ -196,6 +196,11 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
                     prefs.tabsKept = it; l.prefsChanged()
                 }
             }
+            if (app.kestrel.browser.Flavor.hasPageProcs) {   // CPF1 F2 (research/CPF1_CLAUDE_PROTON_FREEZE.md)
+                choice("Page processes", listOf("Two (default): tabs are shared between two page processes, so a page that keeps one busy (claude.ai loading, a heavy site) does not freeze the tabs in the other. A little more memory while two or more tabs are open", "One: least memory; every tab waits while one page is busy (the old way)"), prefs.pageProcs) {
+                    prefs.pageProcs = it; l.prefsChanged()
+                }
+            }
             if (app.kestrel.browser.Flavor.hasKeepReady) {
                 choice("Keep the page ready when I leave", listOf("Off: Android may take the page's memory a few minutes after you leave, and it loads again when you come back", "15 minutes", "1 hour (default): while you are in another app or the screen is off, Kestrel holds one quiet notification so Android takes other things first and the page, with what you typed, is still there when you come back (heavy pages like claude.ai need 25 to 30 seconds to load again). It uses the page's memory meanwhile", "3 hours"), prefs.keepReady) {
                     prefs.keepReady = it; l.prefsChanged()

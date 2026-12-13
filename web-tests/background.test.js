@@ -60,6 +60,18 @@ function harness(app, opts) {
   opts = opts || {};
   const sent = [], raws = [], timers = [], tabMsgs = [], listeners = {}, clock = { now: 1700000000000 }, filters = [];
   const regs = {};                                    // ND2: the filters the end-of-request listeners were registered with
+  const befores = [], hits = { last: 0, max: 0 };     // CPF1 F1: the onBeforeRequest registrations, and how many of them the last request reached (more than one = judged twice)
+  listeners.before = (d) => {
+    let out, n = 0;
+    for (const b of befores.slice()) {
+      const fl = b.filter;
+      if (fl.types && fl.types.indexOf(d.type) < 0) continue;
+      if (fl.tabId !== undefined && fl.tabId !== d.tabId) continue;
+      n++; const r = b.f(d); if (out === undefined) out = r;
+    }
+    hits.last = n; if (n > hits.max) hits.max = n;
+    return out === undefined && n === 0 ? undefined : out;
+  };
   const ctx = {
     console, Promise, Map, Set, Uint8Array, ArrayBuffer, Int32Array, Math, Date: { now: () => clock.now }, JSON, parseInt, Object, Error, RegExp, String, Array, TextDecoder, TextEncoder, URL,   // (URL: BK10 reads the address of a main page)
     performance: { now: () => Number(process.hrtime.bigint()) / 1e6 },
@@ -84,7 +96,13 @@ function harness(app, opts) {
       } : undefined,
       tabs: { sendMessage: (tabId, m, o) => { tabMsgs.push({ tabId, m, o }); return opts.tabReply ? opts.tabReply(tabId, m, o) : Promise.resolve(); } }, // what the background page tells a tab's frames (RX3-G3); opts.tabReply: what a frame answers (VF1d)
       webRequest: {
-        onBeforeRequest: { addListener: (f) => { listeners.before = f; } },
+        // CPF1 F1: several onBeforeRequest listeners, each with its own filter (frames of every tab; the sub-resources of every tab, or of one tab each): a request reaches every listener whose
+        // types and tabId match, like Firefox (WebRequest.sys.mjs compares tabId and type before anything else). `listeners.before` plays the browser; `befores` are the registrations.
+        onBeforeRequest: {
+          addListener: (f, filter, spec) => { if (befores.some((b) => b.f === f)) throw new Error('listener registered twice'); befores.push({ f, filter: filter || {}, spec }); },
+          removeListener: (f) => { const i = befores.findIndex((b) => b.f === f); if (i >= 0) befores.splice(i, 1); },
+          hasListener: (f) => befores.some((b) => b.f === f),
+        },
         onBeforeSendHeaders: { addListener: (f) => { listeners.sendHeaders = f; } },
         // the sniffer's listener is not blocking; ANS52h's (the picture size cap of HLS master playlists) is: kept apart so the old tests keep calling `listeners.headers`
         onHeadersReceived: { addListener: (f, filter, spec) => { if (spec && spec.indexOf('blocking') >= 0) { if (filter && filter.types && filter.types.length === 1 && filter.types[0] === 'main_frame') { listeners.bkHeaders = f; listeners.bkFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('video*') >= 0)) { listeners.jsonHeaders = f; listeners.jsonFilter = filter; } else { listeners.hlsHeaders = f; listeners.hlsFilter = filter; listeners.hlsSpec = spec; } } else listeners.headers = f; } },
@@ -99,7 +117,7 @@ function harness(app, opts) {
   vm.runInContext(SRC, ctx);
   const req = (type, url, page) => listeners.before({ type, url, tabId: 1, frameId: 0, documentUrl: page, frameAncestors: [{ url: page, frameId: 0 }] });
   return {
-    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters,
+    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters, befores, hits,
     mainFrame: (url, extra) => listeners.before(Object.assign({ type: 'main_frame', url, tabId: 1, frameId: 0 }, extra || {})),
     /** a message from a content script (the first listener that answers wins, like the browser) */
     message: (m, tabId, senderUrl, frameId) => { for (const f of listeners.message || []) { const r = f(m, { tab: tabId === undefined ? { id: 1 } : (tabId < 0 ? undefined : { id: tabId }), url: senderUrl, frameId: frameId === undefined ? 0 : frameId }); if (r !== undefined) return r; } return undefined; },
@@ -163,7 +181,8 @@ test('a page the app says is off (Shields down / site allowed) is never blocked 
   h.mainFrame(PAGE);
   await until(() => h.of('cfg').length >= 1, 'cfg');
   await tick(20);
-  eq(await h.req('script', AD, PAGE), {});
+  assert.equal(h.req('script', AD, PAGE), undefined, 'CPF1 F1: the sub-resources of a tab on a Shields-off page do not even reach the extension (no listener of that tab)');
+  assert.equal(h.hits.last, 0);
   assert.equal(h.of('req').length, 0);
 });
 
@@ -204,7 +223,7 @@ test('an answer older than a minute is refreshed in the background: a Settings s
   eq(h.req('script', AD, PAGE), { cancel: true }, 'the request that finds the answer old still uses it (no waiting)...');
   await until(() => h.of('cfg').length === 2, 'the refresh');
   await tick(10);
-  eq(h.req('script', AD, PAGE), {}, '...and the next one follows the new switch');
+  assert.equal(h.req('script', AD, PAGE), undefined, '...and the next one follows the new switch (CPF1 F1: it no longer reaches the extension at all)');
 });
 
 test('while the app\'s lists are still loading (generation 0) the saved copy already judges requests, and the answer is asked again within seconds', async () => {
@@ -222,7 +241,7 @@ test('while the app\'s lists are still loading (generation 0) the saved copy alr
   eq(h.req('script', AD, PAGE), { cancel: true }, 'the request that finds the provisional answer old still uses it');
   await until(() => h.of('cfg').length === 2, 'the second question');
   await tick(10);
-  eq(h.req('script', AD, PAGE), {}, 'and the final answer (allowed) takes over');
+  assert.equal(h.req('script', AD, PAGE), undefined, 'and the final answer (allowed) takes over (CPF1 F1: the tab\'s sub-resources no longer reach the extension)');
 });
 
 test('the saved copy gives an engine before the first request, and an unchanged list costs no transfer', async () => {
@@ -2416,4 +2435,106 @@ test('AUD8 A13: a media address after many multibyte characters is still found (
   feed(fl, body, 16384);
   await tick(10);
   assert.deepEqual(h.of('media').map((x) => x.u), ['http://x.example/film.m3u8']);
+});
+
+// ---------------------------------------------------------------- CPF1 F1 (owner 2026-12-13, research/CPF1_CLAUDE_PROTON_FREEZE.md): a tab whose page has Shields OFF pays nothing for its sub-resources
+const OFF_PAGE = 'https://news.site.co.uk/new'; // stands for claude.ai
+const offApp = () => standardApp({ cfg: undefined });
+function hostApp() { // news.site.co.uk is Shields-off, every other site is judged
+  const std = standardApp();
+  return (m) => (m.k === 'cfg' ? (m.h === 'news.site.co.uk' ? `0:1:${ID}` : `1:1:${ID}`) : std(m));
+}
+const savedCopy = () => new Map([['current', { id: ID, buf: IMAGE.buffer.slice(IMAGE.byteOffset, IMAGE.byteOffset + IMAGE.byteLength) }]]);
+const reqT = (h, tabId, type, url, page) => h.listeners.before({ type, url, tabId, frameId: 0, documentUrl: page, frameAncestors: page ? [{ url: page, frameId: 0 }] : [] });
+
+test('CPF1 F1: at start every tab\'s frames have one listener and every tab\'s sub-resources another (the engine\'s own type list, without the frames)', async () => {
+  const h = harness(offApp());
+  assert.equal(h.befores.length, 2);
+  const frames = h.befores.find((b) => b.filter.types && b.filter.types.indexOf('main_frame') >= 0);
+  const subs = h.befores.find((b) => b !== frames);
+  eq(frames.filter.types, ['main_frame', 'sub_frame']);
+  assert.equal(subs.filter.tabId, undefined, 'one listener for every tab while no tab is Shields-off');
+  assert.ok(subs.filter.types.indexOf('main_frame') < 0 && subs.filter.types.indexOf('sub_frame') < 0);
+  for (const t of ['script', 'stylesheet', 'image', 'xmlhttprequest', 'media', 'websocket', 'font', 'other', 'beacon', 'ping']) assert.ok(subs.filter.types.indexOf(t) >= 0, t);
+  for (const b of h.befores) { eq(b.spec, ['blocking']); eq(b.filter.urls, ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']); }
+});
+
+test('CPF1 F1: a tab on a Shields-off site no longer reaches the extension; the other tabs and requests of no tab are still judged; frames of every tab still pass', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE);                                         // tab 1: a judged site
+  await until(() => h.of('cfg').length >= 1, 'cfg of tab 1');
+  await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
+  h.mainFrame(OFF_PAGE, { tabId: 2 });                       // tab 2: the Shields-off site
+  await until(() => h.ctx.offTabs.size === 1, 'tab 2 to be known as Shields-off');
+  assert.equal(h.ctx.split.on, 1, 'the sub-resources are split by tab');
+  assert.equal(reqT(h, 2, 'script', AD, OFF_PAGE), undefined, 'a script of the Shields-off tab reaches no listener');
+  assert.equal(h.hits.last, 0);
+  eq(reqT(h, 1, 'script', AD, PAGE), { cancel: true }, 'an ad in the other tab is still blocked');
+  assert.equal(h.hits.last, 1);
+  eq(reqT(h, -1, 'xmlhttprequest', AD, PAGE), { cancel: true }, 'a request of no tab (a service worker) is still judged');
+  assert.equal(h.hits.last, 1);
+  reqT(h, 2, 'sub_frame', 'https://frame.test/x', OFF_PAGE);
+  assert.equal(h.hits.last, 1, 'the frames of the Shields-off tab still pass (the embed gate and the frames\' scriptlets)');
+  assert.ok(h.hits.max <= 1, 'no request ever reached two listeners (it would be judged twice)');
+  assert.ok(/off tabs skipped \(CPF1\): 1 now/.test(h.ctx.lstText()), h.ctx.lstText());
+});
+
+test('CPF1 F1: the Shields-off tab opens another site: its next page is judged from its first sub-resource, and the split ends', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE);
+  await until(() => !isPromise(h.req('script', PLAIN, PAGE)), 'the engine');
+  h.mainFrame(OFF_PAGE, { tabId: 2 });
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  h.mainFrame(PAGE, { tabId: 2 });                            // the same tab leaves the Shields-off site
+  const r = reqT(h, 2, 'script', AD, PAGE);                   // its first sub-resource, before the app has answered for the new site
+  assert.equal(h.hits.last, 1, 'the tab has a listener again the moment its next page starts');
+  eq(await r, { cancel: true }, 'and the ad is blocked');
+  await until(() => h.ctx.offTabs.size === 0 && h.befores.length === 2, 'the tabs to share one listener again');
+  eq(reqT(h, 2, 'script', AD, PAGE), { cancel: true });
+  assert.ok(h.hits.max <= 1);
+});
+
+test('CPF1 F1: a tab seen for the first time while the split is on gets its own listener at once; a page that talks to us is known too', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(OFF_PAGE, { tabId: 2 });
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  h.mainFrame(PAGE, { tabId: 3 });                            // a new tab
+  await until(() => h.of('cfg').length >= 2, 'cfg of tab 3');
+  await tick(10);
+  eq(reqT(h, 3, 'script', AD, PAGE), { cancel: true });
+  h.message({ k: 'nothing-here' }, 4, PAGE, 0);               // tab 4 had no request since the start (a page loaded before the extension), its content script speaks
+  assert.ok(h.ctx.tabLst.has(4), 'tab 4 is judged from now on');
+  assert.ok(!h.ctx.tabLst.has(2), 'the Shields-off tab has no listener');
+});
+
+test('CPF1 F1: Settings switches Shields back on for the site: the open tab is judged again with the next answer', async () => {
+  let off = true;
+  const std = standardApp();
+  const h = harness((m) => (m.k === 'cfg' ? (off ? `0:1:${ID}` : `1:1:${ID}`) : std(m)), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE, { tabId: 2 });                            // example.com, Shields off for now
+  await until(() => h.ctx.offTabs.size === 1, 'the split');
+  assert.equal(reqT(h, 2, 'script', AD, PAGE), undefined);
+  off = false;
+  const asked = h.of('cfg').length;
+  await h.flushTimers();                                      // the minute's refresh of a Shields-off site (the tab itself sends us nothing any more)
+  assert.ok(h.of('cfg').length > asked, 'the site was asked again');
+  await until(() => h.ctx.offTabs.size === 0, 'the answer');
+  eq(await reqT(h, 2, 'script', AD, PAGE), { cancel: true }, 'its ads are blocked again');
+  assert.equal(h.hits.last, 1);
+});
+
+test('CPF1 F1: a provisional answer (the app\'s lists still loading) never takes a tab\'s listener away', async () => {
+  const h = harness(standardApp({ cfg: '0:0:' }), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE, { tabId: 2 });
+  await until(() => h.of('cfg').length >= 1, 'cfg');
+  await tick(20);
+  assert.equal(h.ctx.offTabs.size, 0);
+  assert.ok(h.ctx.allLst !== null, 'still one listener for every tab');
+  reqT(h, 2, 'script', AD, PAGE);
+  assert.equal(h.hits.last, 1, 'the tab\'s requests still reach the extension');
 });

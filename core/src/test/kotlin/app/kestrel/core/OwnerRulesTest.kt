@@ -1620,4 +1620,23 @@ class OwnerRulesTest {
         assertTrue("the mask starts when the view is really visible", body(backdrop, "override fun onVisibilityAggregated(isVisible: Boolean)").contains("if (isVisible) ensureMask()"))
         assertTrue("the mask is kept for the process", neon.contains("Wisps.cached = m"))
     }
+    @Test fun cpf1TwoPageProcessesUnlessThePersonChoseOne() {
+        // CPF1 F2 (owner 2026-12-13: "At times the entire browser stopped responding ... it stopped drawing pages like proton"; research/CPF1_CLAUDE_PROTON_FREEZE.md): one page process for every tab let claude.ai's load freeze Proton
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        val lines = body(gp, "internal fun pageProcLines(choice: Int): List<String> = buildList {")
+        assertTrue("Two = the engine may use two page processes and starts no idle spare; One = no line (gecko-prefs.txt keeps 1)", lines.contains("if (choice != 1) { add(\"dom.ipc.processCount=2\"); add(\"dom.ipc.processPrelaunch.enabled=false\") }"))
+        assertTrue("the engine's own file still says 1 for the One choice", source("geckoapp/src/main/assets/gecko-prefs.txt").contains("dom.ipc.processCount = 1"))
+        val over = gp.substringAfter("internal fun labOverrides(").substringBefore("internal fun drawLines(")
+        assertTrue("the lines are engine overrides", over.contains("addAll(pageProcLines(p.pageProcs))"))
+        assertTrue("... written BEFORE the Auto-tune lines, so a run that tests the process count still decides it", over.indexOf("pageProcLines") in 0 until over.indexOf("OptimizerApply.parseEngine"))
+        assertTrue("a change waits for a real restart: the restart bar knows it", gp.contains("\"Page processes\" to p.pageProcs.toString()"))
+        val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
+        assertTrue("default Two (0)", prefs.contains("sp.getInt(\"page_procs\", 0)"))
+        val settings = source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertTrue("Settings > Appearance offers the choice in the Gecko build only", settings.contains("if (app.kestrel.browser.Flavor.hasPageProcs) {") && settings.contains("choice(\"Page processes\""))
+        assertTrue("the Gecko build switches the choice on", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoApp.kt").contains("Flavor.hasPageProcs = true"))
+        val mem = source("app/src/main/kotlin/app/kestrel/browser/diag/ProcMem.kt")
+        assertTrue("two page processes are added up, not the last one read", mem.contains("now.merge(n, mb) { a, b -> a + b }") && mem.contains("out[\"tabProcs\"]"))
+        assertTrue("the pref name is checked against the real engine in CI", source("geckoapp/src/main/assets/gecko-prefs.txt").contains("dom.ipc.processCount") && source("tools/check-gecko-prefs.sh").contains("GeckoPrefs.kt"))
+    }
 }

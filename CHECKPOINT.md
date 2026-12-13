@@ -1,13 +1,13 @@
-# CHECKPOINT 6936 — read me first, then TASKS.md
+# CHECKPOINT 6976 — read me first, then TASKS.md
 
-**Written:** 2026-12-13T08:18:04Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/aihub-browser-audit-review-bk4aka` · **builds on:** `1c321b95` (this checkpoint is the commit after it)
+**Written:** 2026-12-13T16:05:27Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `ccr-d250d40d-1g02fe` · **builds on:** `b6857da9` (this checkpoint is the commit after it)
 
 ## Just done
-AI Hub audit: alpha160 shipped, tests green
+alpha161 released and recorded (run 49130291153 green, tag + APK verified); CPF1 all ticked
 
 ## Do this next
-AH-rest in TASKS.md: F4 F9 F10 F11 F12 F13, Quit/clearOnExit, bookmark userinfo; WebView build not shipped
+Waiting on the owner: next live-diagnostics upload after a claude.ai log-out/log-in with Proton open (python3 -B -I tools/diag_digest.py: two page-process numbers, lag of other tabs, page painted delays, lt line 'off tabs skipped (CPF1)'); older open items: AH-rest audit report paste, paused Auto-tune run
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,14 +16,14 @@ AH-rest in TASKS.md: F4 F9 F10 F11 F12 F13, Quit/clearOnExit, bookmark userinfo;
 
 ## Last ten checkpoints
 ```
+  bcc0c602 ckpt 6974: alpha161 shipped to GitHub: ship.sh gates green, ONE dispatch at 15:51Z, run
+  fa28158e ckpt 6973: gated kestrel-g-v0.3.0-alpha161 (gecko code 262) and pushed it: handoff self
+  a3a18e9c ckpt 6972: CPF1 F1 + F2 done and green (web 783/783 + background 160/160, gradle core+a
+  9dea2e6d ckpt 6968: CPF1 F1 written + 5 web tests (background.test.js 159/159), CI type-list che
+  dba2c30d ckpt 6964: CPF1 F2 (two page processes) compiled + OwnerRulesTest + PageProcsTest green
+  cc047515 ckpt 6945: CPF1a+b: diagnostics read, cause written in research/CPF1_CLAUDE_PROTON_FREE
+  ee4aa047 ckpt 6943: CPF1 written into TASKS.md (owner: claude.ai stops responding at log-out, wh
+  6258554f ckpt 6937: Heartbeat check: no new upload since 04:03 UTC, no new Auto-tune file; AH-re
+  3643c907 ckpt 6936: AI Hub audit: alpha160 shipped, tests green
   bdddf97b ckpt 6934: gated kestrel-g-v0.3.0-alpha160 (gecko code 261) and pushed it: handoff self
-  2684319c ckpt 6933: pre-ship: AI Hub audit fixes: timed SSL and HTTP bypass with warning icon, p
-  0808098c ckpt 6922: AI Hub audit: F1 already fixed; F2 F3 F5 F6 F7 coded, unbuilt (no dl.google.
-  72fd168b ckpt 6912: Read the 01:35 UTC alpha159 upload: DSW1e draw-guard fired at both starts (a
-  81266f69 ckpt 6909: alpha159 SHIPPED and recorded: run 49005508188 green, Release https://github
-  ff7cd8f3 ckpt 6907: alpha159 build DISPATCHED: run 49005508188, ref ccr-a0764b69-0eplqm sha ba77
-  ba77ab29 ckpt 6906: gated kestrel-g-v0.3.0-alpha159 (gecko code 260) and pushed it: handoff self
-  5ab81ca5 ckpt 6904: DSW1e coded: leavePlain also during an unfinished Auto-tune run (17:07 uploa
-  b4e7fcf0 ckpt 6899: DSW1a-c coded: core SelfSwitch + browser message with put-back, LiveDiag.sav
-  6e2b1c77 ckpt 6883: DSW1 written down: owner says they never chose the processor; diag evidence 
 ```

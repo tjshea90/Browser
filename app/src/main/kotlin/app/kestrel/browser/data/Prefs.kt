@@ -69,6 +69,9 @@ class Prefs private constructor(ctx: Context) {
     var tabsKept: Int get() = sp.getInt("tabs_kept", 0); set(v) = put("tabs_kept", v.coerceIn(0, 2))
     /** [tabsKept] as the number LiveBudget wants: 0 = automatic. */
     val tabsKeptCount: Int get() = when (tabsKept) { 1 -> 2; 2 -> 6; else -> 0 }
+    /** CPF1 F2 (owner 2026-12-13: "At times the entire browser stopped responding ... it stopped drawing pages like proton"; research/CPF1_CLAUDE_PROTON_FREEZE.md): Gecko build, how many page processes the engine may use.
+     *  0 = two (default: a new tab goes to the emptier one, so a page that keeps one busy - claude.ai loading its app - no longer freezes the tabs in the other), 1 = one (least memory, the old behaviour). Read when the engine starts. */
+    var pageProcs: Int get() = sp.getInt("page_procs", 0).coerceIn(0, 1); set(v) = put("page_procs", v.coerceIn(0, 1))
     /** Network experiments (Kestrel G, Settings > Network lab): encrypted DNS through Cloudflare (on = private; off = the system resolver, which can be quicker on a hotspot) and HTTP/3 over UDP. Both on by default. */
     var dohOn: Boolean get() = bool("net_doh", true); set(v) = put("net_doh", v)
     var http3On: Boolean get() = bool("net_h3", true); set(v) = put("net_h3", v)
