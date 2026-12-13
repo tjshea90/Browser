@@ -51,5 +51,34 @@ while IFS= read -r name; do
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (an Auto-tune experiment names it, but it is not in this GeckoView)"; MISSING=$((MISSING+1)); fi
 done < <(grep -hoE '(\bp\("|Change\.Flip\(")[a-z0-9_.-]+' core/src/main/kotlin/app/kestrel/core/optimizer/Catalog.kt | sed -E 's/^(p\("|Change\.Flip\(")//' | sort -u)
+# CPF1 F1 (research/CPF1_CLAUDE_PROTON_FREEZE.md section 6): the Shields extension lists the engine's request types itself (SUB_TYPES in background.js: every type except the two frame types) so that a tab
+# whose page is Shields-off can get no listener at all. A type the engine adds later and the list lacks would never be judged: compare the list with this engine's own web_request.json.
+WR="$(find "$W/omni" -name web_request.json 2>/dev/null | head -1)"
+if [ -z "$WR" ]; then echo "  MISSING  web_request.json (the engine's request types) not found in omni.ja"; MISSING=$((MISSING+1))
+elif ! python3 -B -I - "$WR" geckoapp/src/main/assets/kestrel-shields/background.js <<'PY'
+import json, re, sys
+src = open(sys.argv[1], encoding='utf-8').read()
+src = '\n'.join(l for l in src.splitlines() if not l.lstrip().startswith('//'))
+def find(o):
+    if isinstance(o, dict):
+        if o.get('id') == 'ResourceType' and 'enum' in o: return o['enum']
+        for v in o.values():
+            r = find(v)
+            if r is not None: return r
+    elif isinstance(o, list):
+        for v in o:
+            r = find(v)
+            if r is not None: return r
+    return None
+enum = find(json.loads(src))
+if not enum: print('  MISSING  ResourceType enum in web_request.json'); sys.exit(1)
+engine = set(e['name'] if isinstance(e, dict) else e for e in enum) - {'main_frame', 'sub_frame'}
+m = re.search(r"var SUB_TYPES = \[([^\]]*)\]", open(sys.argv[2], encoding='utf-8').read())
+ours = set(re.findall(r"'([a-z_]+)'", m.group(1))) if m else set()
+lack = sorted(engine - ours)
+if lack: print('  MISSING  request types of this engine that SUB_TYPES in background.js lacks (they would never be judged): ' + ', '.join(lack)); sys.exit(1)
+print('  request types: SUB_TYPES covers all %d sub-resource types of this engine' % len(engine))
+PY
+then MISSING=$((MISSING+1)); fi
 echo "  checked $N pref names against $(basename "$AAR"): $MISSING missing"
 [ "$MISSING" -eq 0 ]
