@@ -803,7 +803,7 @@ function planTabs() {
   } else if (allLst === null) {
     var f = function (d) { return onReq(d); };
     try { browser.webRequest.onBeforeRequest.addListener(f, subFilter(), ['blocking']); allLst = f; split.adds++; split.off++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); return; }
-    Array.from(tabLst.keys()).forEach(lstDrop);
+    var ids = []; tabLst.forEach(function (f, id) { ids.push(id); }); ids.forEach(lstDrop);
   }
 }
 // A tab's next page starts (its main_frame request): until the app says otherwise its sub-resources are judged again.
