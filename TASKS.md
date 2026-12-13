@@ -1736,6 +1736,8 @@ Evidence (research/SELF_SWITCH_2026-12-12.md): between the 00:08 and 06:31 UTC u
 - [ ] AH-rest F4 F8(rest: cancel, caps) F9 F10 F11 F12 F13 and the Low items: not done this session (unmeasured, wide edits; need a build environment)
   - 2026-12-13 10:5x (session ccr-b5c57f34-xey9y3, woken by its heartbeat): the TEXT of findings F4, F8-rest, F9-F13 and the Low items is NOT in this repo, not in research/, and not in the private INBOX (the AI Hub sessions had no Kestrel-Private clone, so their capture never landed). Nothing can be built from the IDs alone: ask the owner to paste the AI Hub audit report again, then write each finding here verbatim before any code.
 - [ ] CPF1 (owner 2026-12-13, verbatim) "Review all the newest diagnostics on github. I had about 6 tabs open and i was using claude.ai and protonmail. Claude.ai website frequently stopped responding when I was logging out. At times the entire browser stopped responding. It didn't crash and close, but it stopped drawing pages like proton"
-  - [ ] CPF1a read the newest uploads (tools/diag_digest.py + raw files): hangs, kills, memory, drawing mode, tabs
-  - [ ] CPF1b find why claude.ai stops responding at log-out and why the whole browser stops drawing (Proton) without crashing
-  - [ ] CPF1c fix what the evidence supports, test, ship, answer in plain words (what was NOT run on the tablet)
+  - [x] CPF1a read the newest uploads (tools/diag_digest.py + raw files): hangs, kills, memory, drawing mode, tabs - DONE: research/CPF1_CLAUDE_PROTON_FREEZE.md sections 1-2 (alpha159 run 02:26-07:48 UTC, page process 634 MB, claude.ai 455-1501 requests per load, Proton 97 s to first picture, no crash, no kill)
+  - [x] CPF1b find why claude.ai stops responding at log-out and why the whole browser stops drawing (Proton) without crashing - DONE: research/CPF1_CLAUDE_PROTON_FREEZE.md sections 3-4 (one page process for all tabs + the parent's shared request queue that a Shields-off tab still pays)
+  - [ ] CPF1c-F1 Shields-off tabs pay nothing: per-tab blocking listener in kestrel-shields/background.js (section 5-6), web test
+  - [ ] CPF1c-F2 Two page processes: Settings choice (default Two), GeckoPrefs override + prelaunch off, ProcMem sums both, tests
+  - [ ] CPF1d ship (bump, ship.sh gecko, dispatch, record), answer in plain words (what was NOT run on the tablet)
