@@ -30,6 +30,7 @@ class GeckoApp : Application() {
         Flavor.hasScrollFeel = true
         Flavor.hasEmbedWait = true
         Flavor.hasTabBudget = true
+        Flavor.hasPageProcs = true    // CPF1 F2
         Flavor.hasPullRefresh = true
         Flavor.hasPopupGuard = true
         Flavor.hasMiniNav = true
