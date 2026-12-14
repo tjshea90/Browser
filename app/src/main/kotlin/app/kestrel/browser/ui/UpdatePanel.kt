@@ -220,7 +220,7 @@ class UpdatePanel(ctx: Context, private val pal: Pal, private val prefs: Prefs, 
         val row = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ctx.dp(14), 0, 0); minimumHeight = ctx.dp(56) }
         val txt = LinearLayout(ctx).apply { orientation = VERTICAL }
         txt.addView(label(ctx, "Look for updates by itself", 15f, pal.fg).apply { includeFontPadding = true })
-        txt.addView(label(ctx, "Once a day, when the app opens: one tiny request, no background activity.", 12f, pal.muted).apply { includeFontPadding = true; setPadding(0, ctx.dp(2), 0, 0) })
+        txt.addView(label(ctx, "Every time the app opens (at most every 3 hours) and once a day in the background: one tiny request.", 12f, pal.muted).apply { includeFontPadding = true; setPadding(0, ctx.dp(2), 0, 0) })
         row.addView(txt, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         row.addView(Switch(ctx).apply { isChecked = prefs.autoUpdateCheck; setOnCheckedChangeListener { _, on -> prefs.autoUpdateCheck = on } })
         addView(row)
