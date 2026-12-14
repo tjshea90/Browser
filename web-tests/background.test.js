@@ -2538,3 +2538,14 @@ test('CPF1 F1: a provisional answer (the app\'s lists still loading) never takes
   reqT(h, 2, 'script', AD, PAGE);
   assert.equal(h.hits.last, 1, 'the tab\'s requests still reach the extension');
 });
+
+test('AH: a tab whose next page starts is the newest known tab, so the cap evicts an idle one and not the tab in use', async () => {
+  const h = harness(hostApp(), { idb: savedCopy() });
+  await tick(30);
+  h.mainFrame(PAGE);                                           // tab 1 is the oldest known tab
+  for (let id = 2; id <= 59; id++) h.mainFrame(PAGE, { tabId: id });
+  h.mainFrame(PAGE);                                           // tab 1 opens its next page
+  for (let id = 60; id <= 64; id++) h.mainFrame(PAGE, { tabId: id });   // five more tabs push the cap
+  assert.ok(h.ctx.knownTabs.has(1), 'the tab that kept navigating is still known');
+  assert.ok(!h.ctx.knownTabs.has(2), 'an idle old tab was evicted instead');
+});
