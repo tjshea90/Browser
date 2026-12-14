@@ -223,6 +223,8 @@ object FilterUpdater {
                 }
             }
         }
+        // the marker first, then the saved ETags: a kill between the two would otherwise leave new ETags and no marker (every list then answers 304 and the new set is never compiled)
+        if (changed > 0) File(srcDir, "needs-compile").writeText("1")
         meta.save()
 
         val compiled = File(dir, "current.kfs")
@@ -231,7 +233,6 @@ object FilterUpdater {
         // Sources are cached and their ETags saved BEFORE compiling, so a failed compile would otherwise look like "up to date" next week
         // (every list answers 304). The marker survives until a compiled set was actually installed.
         val pending = File(srcDir, "needs-compile")
-        if (changed > 0) pending.writeText("1")
         // RX3-B2: the set of lists that went into the installed compile; a different set (the owner switched the extra tracker lists) needs a compile even when every list answers 304
         val setFile = File(dir, "sources.txt")
         val setNow = sources.map { it.id }.sorted().joinToString(",")
