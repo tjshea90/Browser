@@ -156,6 +156,8 @@ object GeckoPrefs {
         "Parallel script clean-up" to p.labGcPar.toString(),
         "Page processes" to p.pageProcs.toString(),          // CPF1 F2: the process count is read once, when the engine starts
         "Page accessibility" to p.a11yMode.toString(),      // VF2k: read once per process (a11yEngineStarting), so a change waits for a real restart
+        "Downloads at the same time" to p.dlActive.toString(),   // DownloadController.init builds its Config once per process
+        "Connections per download" to p.dlConns.toString(),
         "Auto-tune settings" to p.optPrefs,
     )
 

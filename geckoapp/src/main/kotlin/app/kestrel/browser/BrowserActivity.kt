@@ -628,7 +628,7 @@ open class BrowserActivity : Activity(), DockListener {
             val states = HashMap<Long, String>()
             if (session != null && TabStateStore.useEngine(applicationContext, Flavor.engineVersion)) for (r in session.tabs) TabStateStore.read(applicationContext, r.id)?.let { states[r.id] = it }
             val selThumb = if (launch == null && session != null) ThumbStore.load(applicationContext, session.selectedId, session.tabs.firstOrNull { it.id == session.selectedId }?.url ?: "") else null   // (TP1: only when it was taken for the page the tab is on) // the preview that covers the page area while the saved page loads
-            Io.ui { restore(session, savedInstanceState, launch, states, selThumb) }
+            Io.ui { if (!isFinishing && !isDestroyed) restore(session, savedInstanceState, launch, states, selThumb) }
         }
         Io.exec { db?.purge(5000, 90); UpdateJob.schedule(applicationContext); app.kestrel.browser.update.ReleaseCheckJob.schedule(applicationContext) } // after the session read: nothing at launch waits for this
     }
@@ -691,6 +691,7 @@ open class BrowserActivity : Activity(), DockListener {
     override fun onResume() {
         super.onResume()
         onScreenNow = true
+        if (kbWatching) { Io.main.removeCallbacks(typingTick); Io.main.post(typingTick) }   // one poll, not two: it ends typing mode itself when no field has focus any more
         fsTurner.resumed()
         Health.log("life", "resume"); Health.startWatchdog(); Health.watchFrames(window); app.kestrel.browser.diag.CpuMeter.start(packageName); app.kestrel.browser.diag.ProcMem.start(applicationContext)
         flushStateWanted = false
@@ -840,7 +841,7 @@ open class BrowserActivity : Activity(), DockListener {
             if (app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, System.currentTimeMillis(), app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS)) Health.count("looks.cancelledByLeave.due")
         }
         if (Io.main.hasCallbacks(tidyRunnable)) { Health.count("tidy.cancelledByLeave"); val c = applicationContext; Io.exec { if (app.kestrel.browser.diag.StorageTidy.due(c)) Health.count("tidy.cancelledByLeave.due") } }   // AUD6 Z2 (due asks the package manager: off the UI thread)
-        for (r in arrayOf(updateNoticeRunnable, selfSwitchRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable)) Io.main.removeCallbacks(r)
+        for (r in arrayOf(updateNoticeRunnable, selfSwitchRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable, typingTick)) Io.main.removeCallbacks(r)   // typingTick: no keyboard poll while the app is away (onResume starts it again if a field is still being typed in)
         if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
         else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
@@ -1352,7 +1353,7 @@ open class BrowserActivity : Activity(), DockListener {
             override fun closeAll(privateTab: Boolean) {
                 val n = tabs.count { it.isPrivateTab == privateTab }
                 askYesNo(if (privateTab) "Close all private tabs?" else "Close all tabs?", "$n ${if (n == 1) "tab" else "tabs"} will be closed.", "Close", "Cancel") { yes ->
-                    if (yes) { for (t in tabs.filter { it.isPrivateTab == privateTab }) doCloseTab(t); tabGrid.rebind(tabs, current) }
+                    if (yes) { for (t in tabs.filter { it.isPrivateTab == privateTab }.sortedBy { it === current }) doCloseTab(t); tabGrid.rebind(tabs, current) }   // the tab in front last: closing it earlier would wake (show) a hibernated tab that is closed a moment later
                 }
             }
             override fun dismiss() { hideTabGrid() }
@@ -2725,7 +2726,7 @@ open class BrowserActivity : Activity(), DockListener {
                 }
             }
             M.SETTINGS -> showSettings()
-            M.CLOSE_ALL -> { for (x in tabs.toList()) { x.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* ignore */ } }; x.session = null }; tabs.clear(); syncPrivateAnchor(); current = null; show(newTabInternal()) }
+            M.CLOSE_ALL -> { for (x in tabs.toList().sortedBy { it === current }) doCloseTab(x) }   // the same per-tab clean-up as one close; the tab in front goes last and, with none left, doCloseTab opens the one new tab
         }
     }
 
@@ -3342,7 +3343,8 @@ open class BrowserActivity : Activity(), DockListener {
 
     internal fun saveSessionNow() {
         val keep = tabs.filter { !it.isPrivateTab } // private tabs are never written anywhere
-        if (keep.isEmpty() || !sessionRestored) return
+        if (!sessionRestored) return
+        if (keep.isEmpty()) { val f0 = sessionFile(); Io.fast { f0.delete() }; return }   // only private tabs are left: the file must not keep listing regular tabs that were closed
         val sel = current?.takeIf { !it.isPrivateTab }?.id ?: keep.last().id
         val records = keep.map { TabRecord(it.id, withoutUserinfo(it.url).ifEmpty { "about:blank" }, it.title, it.lastActive, it.parentId, it.desktop, it.homeOverPage) }
         val text = SessionCodec.encode(Session(records, sel))
@@ -3377,8 +3379,8 @@ open class BrowserActivity : Activity(), DockListener {
 
     private fun flushCounters() {
         var n = 0L
-        for (t in tabs) n += t.pendingLifetime.getAndSet(0)
-        if (n > 0 && !isPrivate) prefs.blockedTotal = prefs.blockedTotal + n
+        for (t in tabs) { val c = t.pendingLifetime.getAndSet(0); if (!t.isPrivateTab) n += c }   // PV1: a private tab's count is dropped, never saved
+        if (n > 0) prefs.blockedTotal = prefs.blockedTotal + n
     }
 
     private fun refreshNtpIfShown() { if (homeShown()) refreshNtp() }
