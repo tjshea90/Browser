@@ -25,8 +25,8 @@ class ShieldsPanel(private val ctx: Context, private val pal: Pal, private val o
         Spec(ShieldFlag.ADS, "Block ads & trackers", "Stops known ad and tracking requests (saves data too)") { it.blockAds },
         Spec(ShieldFlag.COSMETIC, "Hide ad spaces & cookie banners", "Removes leftover empty ad boxes") { it.cosmetic },
         Spec(ShieldFlag.HTTPS, "Upgrade to HTTPS", "Prefers encrypted connections; warns before using plain HTTP") { it.https != HttpsPolicy.Mode.OFF },
-        Spec(ShieldFlag.COOKIES, "Block cross-site cookies", "Stops sites from following you through embedded content") { it.blockThirdPartyCookies },
-        Spec(ShieldFlag.FINGERPRINT, "Block fingerprinting", "Adds noise to canvas/audio readouts used to identify this device") { it.blockFingerprinting },
+        if (app.kestrel.browser.Flavor.shieldsEngineWide) null else Spec(ShieldFlag.COOKIES, "Block cross-site cookies", "Stops sites from following you through embedded content") { it.blockThirdPartyCookies },
+        if (app.kestrel.browser.Flavor.shieldsEngineWide) null else Spec(ShieldFlag.FINGERPRINT, "Block fingerprinting", "Adds noise to canvas/audio readouts used to identify this device") { it.blockFingerprinting },
         if (app.kestrel.browser.Flavor.hasEmbedWait) Spec(ShieldFlag.EMBEDS, "Embeds wait for a tap", "Video and social players load when you tap them: the page opens faster and nothing in them runs unseen") { it.waitEmbeds } else null,
         Spec(ShieldFlag.SCRIPTS, "Block scripts", "Turns JavaScript off on this site (many pages stop working)") { it.blockScripts },
     )

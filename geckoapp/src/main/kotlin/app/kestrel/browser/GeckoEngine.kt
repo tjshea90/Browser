@@ -14,6 +14,7 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
  */
 object GeckoEngine {
     @Volatile private var rt: GeckoRuntime? = null
+    @Volatile private var fppApplied: Boolean? = null   // what the engine was last told for normal tabs: the setter is called only when the switch changed
     @Volatile private var appCtx: Context? = null
     @Volatile private var exec: org.mozilla.geckoview.GeckoWebExecutor? = null
 
@@ -155,7 +156,8 @@ object GeckoEngine {
         return GeckoRuntime.create(EngineTrimGate.install(ctx), settings).also { r ->
             app.kestrel.browser.diag.Health.log("engine", "runtime-create-took", "${android.os.SystemClock.uptimeMillis() - createAt}ms") // on the UI thread: the owner's Diagnostics show what it costs on the tablet
             r.settings.setFetchPriorityEnabled(true)                      // fetchpriority=high/low on img/script/link is honoured (GeckoView's Java default is false)
-            r.settings.setFingerprintingProtection(true)                  // FPP in normal tabs too (the engine default is private tabs only)
+            r.settings.setFingerprintingProtection(prefs.shieldFingerprint)   // FPP in normal tabs too (the engine default is private tabs only); default ON, Settings > Block fingerprinting turns it off for normal tabs
+            fppApplied = prefs.shieldFingerprint
             r.settings.setFingerprintingProtectionPrivateBrowsing(true)
             r.settings.setCertificateTransparencyMode(2)                  // enforce (= the engine default, pinned so a future default cannot weaken it)
             r.settings.setPostQuantumKeyExchangeEnabled(true)             // X25519MLKEM768 for TLS / HTTP-3 (= default, pinned)
@@ -293,6 +295,7 @@ object GeckoEngine {
         r.settings.preferredColorScheme = colorScheme(prefs)
         r.settings.setDoubleTapZoomingEnabled(prefs.doubleTapZoom)
         r.settings.setInputAutoZoomEnabled(prefs.inputAutoZoom)
+        if (prefs.shieldFingerprint != fppApplied) { r.settings.setFingerprintingProtection(prefs.shieldFingerprint); fppApplied = prefs.shieldFingerprint }   // private tabs keep it on (setFingerprintingProtectionPrivateBrowsing(true) at start)
         applyScrollFeel(prefs.scrollFeel)
         applyNetwork(prefs)
         applyLab(prefs)

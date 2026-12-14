@@ -33,6 +33,7 @@ class GeckoApp : Application() {
         Flavor.hasPageProcs = true    // CPF1 F2
         Flavor.hasPullRefresh = true
         Flavor.hasPopupGuard = true
+        Flavor.shieldsEngineWide = true
         Flavor.hasMiniNav = true
         Flavor.hasScriptlets = true
         Flavor.hasAdSkipper = true

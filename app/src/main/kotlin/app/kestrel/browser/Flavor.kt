@@ -26,6 +26,9 @@ object Flavor {
     /** Video and social embeds can wait for a tap (Gecko build only: the built-in extension does it): Shields and Settings show the "Embeds wait for a tap" switch. */
     @JvmField var hasEmbedWait = false
 
+    /** Kestrel G: the engine's cookie and fingerprint protection are engine-wide (fixed when it starts, or one global switch), so the per-site cookie and fingerprint rows and the global cookie row would do nothing: they are hidden. */
+    @JvmField var shieldsEngineWide = false
+
     /** The pop-up and forced-redirect guard runs in the Gecko extension only (Gecko build): Settings shows its switch. */
     @JvmField var hasPopupGuard = false
 
