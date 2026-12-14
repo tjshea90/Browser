@@ -193,7 +193,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
 
     private fun placeColumn(w: Int, h: Int) {
         val ctx = context
-        val contentH = ctx.dp(34 + GAP_DP + FIELD_DP)
+        val contentH = ctx.dp(BRAND_DP + GAP_DP + FIELD_DP)
         val top = ((h * 0.44f) - contentH / 2f).toInt().coerceAtLeast(ctx.dp(24))
         val sideMax = ctx.dp(MAX_W_DP)
         val side = maxOf(ctx.dp(20), (w - sideMax) / 2)
@@ -201,7 +201,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         val g = ctx.dp(GLOW_DP)
         (glow.layoutParams as LayoutParams).let {
             it.width = w - 2 * side + 2 * g; it.height = ctx.dp(FIELD_DP) + 2 * g
-            it.leftMargin = side - g; it.topMargin = top + ctx.dp(34 + GAP_DP) - g
+            it.leftMargin = side - g; it.topMargin = top + ctx.dp(BRAND_DP + GAP_DP) - g
         }
     }
 
@@ -215,7 +215,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         val top = (column.layoutParams as LayoutParams).topMargin
         // room for the wordmark (and its PRIVATE badge) above the field while the visible area is tall enough; on a short window only the field matters
         val keepBrand = keyboardTop > ctx.dp(400)
-        val anchor = if (keepBrand) top else top + ctx.dp(34 + GAP_DP)
+        val anchor = if (keepBrand) top else top + ctx.dp(BRAND_DP + GAP_DP)
         column.translationY = -(anchor - ctx.dp(16)).coerceAtLeast(0).toFloat()
         glow.translationY = column.translationY
     }
@@ -224,7 +224,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
     fun suggestionRoom(keyboardTop: Int): Int {
         val ctx = context
         val bottom = if (keyboardTop in 1 until height) keyboardTop else height
-        val fieldBottomShifted = (column.layoutParams as LayoutParams).topMargin + ctx.dp(34 + GAP_DP + FIELD_DP) + column.translationY.toInt()
+        val fieldBottomShifted = (column.layoutParams as LayoutParams).topMargin + ctx.dp(BRAND_DP + GAP_DP + FIELD_DP) + column.translationY.toInt()
         return (bottom - fieldBottomShifted - ctx.dp(24)).coerceAtLeast(ctx.dp(56))
     }
 
