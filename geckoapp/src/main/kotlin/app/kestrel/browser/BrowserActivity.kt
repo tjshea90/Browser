@@ -1056,7 +1056,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }
         if (::player.isInitialized) player.fullscreen(false)
-        turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); frameThread?.quitSafely(); frameThread = null; Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
+        Io.main.removeCallbacks(typingTick); turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); frameThread?.quitSafely(); frameThread = null; Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
         if (::downloadPopup.isInitialized) downloadPopup.detach()
         UpdateManager.removeListener(updateListener)
         kbProbe.detach()

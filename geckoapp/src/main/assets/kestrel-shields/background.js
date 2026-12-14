@@ -809,6 +809,7 @@ function planTabs() {
 // A tab's next page starts (its main_frame request): until the app says otherwise its sub-resources are judged again.
 function tabNavigates(tabId) {
   if (!(tabId >= 0)) return;
+  knownTabs.delete(tabId);   // a Map keeps an old key's place: take it out and put it back so the tabs in use stay the newest and the cap evicts the idle ones
   noteTab(tabId);
   if (offTabs.delete(tabId)) { if (allLst === null) lstAdd(tabId); planTabs(); }
 }
