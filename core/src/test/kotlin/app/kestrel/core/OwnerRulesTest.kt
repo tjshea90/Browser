@@ -1579,6 +1579,9 @@ class OwnerRulesTest {
         assertTrue("the restore waits for a live screen", act.contains("if (!isFinishing && !isDestroyed) restore(session, savedInstanceState, launch, states, selThumb)"))
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt").substringAfter("internal fun startOnly(").substringBefore("@Volatile private var startedOnly")
         assertTrue("the two download switches are read once per process, so a change shows the restart bar", gp.contains("\"Downloads at the same time\"") && gp.contains("\"Connections per download\""))
+        val eng = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt")
+        assertTrue("Block fingerprinting drives the engine for normal tabs (default ON in Prefs), private tabs stay on, and the setter runs only when the value changed", eng.contains("setFingerprintingProtection(prefs.shieldFingerprint)") && eng.contains("if (prefs.shieldFingerprint != fppApplied)") && eng.contains("setFingerprintingProtectionPrivateBrowsing(true)") && source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var shieldFingerprint: Boolean get() = bool(\"shield_fp\", true)".let { it.substringBefore("bool(") }))
+        assertTrue("the switches that do nothing in Kestrel G are hidden there", source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoApp.kt").contains("Flavor.shieldsEngineWide = true") && source("app/src/main/kotlin/app/kestrel/browser/ui/ShieldsPanel.kt").contains("if (app.kestrel.browser.Flavor.shieldsEngineWide) null else Spec(ShieldFlag.COOKIES") && source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("if (!app.kestrel.browser.Flavor.shieldsEngineWide) toggle(\"Block cross-site cookies\""))
         assertTrue("the selected tab card is swiped through its clickable card", source("app/src/main/kotlin/app/kestrel/browser/ui/TabGrid.kt").contains("outer.setOnTouchListener(SwipeToClose(ctx, wrap)"))
     }
 
