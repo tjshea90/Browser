@@ -1568,6 +1568,20 @@ class OwnerRulesTest {
         assertTrue("the person's own restart has its own wording in the way-back notification", source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/ProcessRestart.kt").contains("setContentTitle(\"\$who is restarting Kestrel\")"))
     }
 
+    /** AI Hub audit 2026-12-14: the small fixes of that audit stay in place (session file, private counters, close-all order, keyboard poll, restart bar). */
+    @Test fun auditFixesOfTheAiHubStayInPlace() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val save = body(act, "internal fun saveSessionNow() {")
+        assertTrue("with only private tabs left the session file is deleted, not left listing closed regular tabs", save.contains("if (!sessionRestored) return") && save.contains("if (keep.isEmpty()) {") && save.contains("f0.delete()"))
+        assertTrue("a private tab's blocked count is never added to the saved total", body(act, "private fun flushCounters() {").contains("if (!t.isPrivateTab) n += c"))
+        assertTrue("both close-all paths close the tab in front last, through doCloseTab", act.contains(".sortedBy { it === current }) doCloseTab(t)") && act.contains("M.CLOSE_ALL -> { for (x in tabs.toList().sortedBy { it === current }) doCloseTab(x) }"))
+        assertTrue("the keyboard poll stops when the app is left and restarts once on return", act.contains("tidyRunnable, typingTick)) Io.main.removeCallbacks(r)") && act.contains("if (kbWatching) { Io.main.removeCallbacks(typingTick); Io.main.post(typingTick) }"))
+        assertTrue("the restore waits for a live screen", act.contains("if (!isFinishing && !isDestroyed) restore(session, savedInstanceState, launch, states, selThumb)"))
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt").substringAfter("internal fun startOnly(").substringBefore("@Volatile private var startedOnly")
+        assertTrue("the two download switches are read once per process, so a change shows the restart bar", gp.contains("\"Downloads at the same time\"") && gp.contains("\"Connections per download\""))
+        assertTrue("the selected tab card is swiped through its clickable card", source("app/src/main/kotlin/app/kestrel/browser/ui/TabGrid.kt").contains("outer.setOnTouchListener(SwipeToClose(ctx, wrap)"))
+    }
+
     /** VF2g (owner 2026-12-05: the film site lags with no film started, an ordinary page does not): the "Lighter motion (experiment)" switch reaches the page and nothing else, and is off by default. */
     @Test fun lighterMotionIsAnOffByDefaultCssSwitchOnly() {
         val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
