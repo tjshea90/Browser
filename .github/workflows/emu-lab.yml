@@ -184,6 +184,26 @@ jobs:
           adb shell wm density
           emulator -version | head -2
 
+      - name: TEST BRANCH ONLY - make the emulator a real Go device (low-RAM flag, 128 MB app memory class, 600x973)
+        if: env.PROFILE == 'tablet'
+        run: |
+          # lab-test/a162-gotablet (2026-12-15, Claude Duet review of alpha162): the -prop ro.config.low_ram=true option left the property EMPTY on this image and the app memory class
+          # stayed 512 MB, so the app's low-RAM code paths (isLowRamDevice) never ran in the lab. An unset ro.* property can be set once as root; system_server reads it when it starts again.
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb root; sleep 4; adb wait-for-device
+          echo "before: low_ram='$(adb shell getprop ro.config.low_ram | tr -d '\r')' growthlimit='$(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r')'"
+          adb shell setprop ro.config.low_ram true || true
+          adb shell setprop dalvik.vm.heapgrowthlimit 128m || true
+          adb shell setprop sys.boot_completed 0 || true
+          adb shell stop; sleep 3; adb shell start
+          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 5; done' || { echo "::error::Android did not come back after the framework restart"; exit 1; }
+          sleep 15
+          adb shell wm size 600x973 || true
+          echo "after: low_ram='$(adb shell getprop ro.config.low_ram | tr -d '\r')' growthlimit='$(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r')'"
+          adb shell dumpsys activity settings 2>/dev/null | head -3 || true
+          adb shell wm size
+          echo "go-props: low_ram=$(adb shell getprop ro.config.low_ram | tr -d '\r') growthlimit=$(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r') size=600x973" >> "$RUNNER_TEMP/lowram-attempt.txt"
+
       - name: Install the app and start the lab server
         if: inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'aot'
         run: |
