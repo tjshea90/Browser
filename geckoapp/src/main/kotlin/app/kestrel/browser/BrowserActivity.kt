@@ -691,6 +691,7 @@ open class BrowserActivity : Activity(), DockListener {
     override fun onResume() {
         super.onResume()
         onScreenNow = true
+        downloadsKeepOnce = false      // CF2-F1: a chooser that only paused the screen must not keep the list for a later, real leave
         if (kbWatching) { Io.main.removeCallbacks(typingTick); Io.main.post(typingTick) }   // one poll, not two: it ends typing mode itself when no field has focus any more
         fsTurner.resumed()
         Health.log("life", "resume"); Health.startWatchdog(); Health.watchFrames(window); app.kestrel.browser.diag.CpuMeter.start(packageName); app.kestrel.browser.diag.ProcMem.start(applicationContext)
@@ -851,6 +852,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.fast { NetworkMonitor.stop() }
         Neon.foreground(false)
         ProcessLife.uiVisible = false; DownloadController.uiVisibilityChanged()
+        if (downloadsView?.parent != null) { if (downloadsKeepOnce) downloadsKeepOnce = false else closeDownloads() }      // CF2-F1: the list does not wait for the person when the app is left (opening or sharing a file from it keeps it once)
         app.kestrel.browser.diag.AwayLedger.left()                  // AUD1c: two counter reads now, two at the return: what the app did while it was away
         keepReadyOnLeave()
     }
@@ -1117,10 +1119,12 @@ open class BrowserActivity : Activity(), DockListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val link = urlFromIntent(intent)
+        if (link != null) dismissOverlays()      // CF2-F1: a link from another app opens its page in plain sight, not behind a Downloads list (or Settings, grid) left open
         if (openDownloadsAsked(intent, false)) showDownloads()
         handleUpdateIntent(intent)
         labIntent(intent)
-        urlFromIntent(intent)?.let { openInNewTabOrCurrent(it) }
+        link?.let { openInNewTabOrCurrent(it) }
     }
 
     /**
@@ -4513,6 +4517,7 @@ open class BrowserActivity : Activity(), DockListener {
         downloadPopup.suppress(true) // the full list is open: the small window would only repeat it
     }
 
+    private var downloadsKeepOnce = false      // CF2-F1: set just before a file is opened or shared from the list, so coming back finds the list
     private fun closeDownloads() { downloadsView?.let { root.removeView(it) }; downloadsView = null; if (::downloadPopup.isInitialized) downloadPopup.suppress(false) }
 
     private val inspecting = HashSet<Long>() // downloads whose file is being looked into before it opens (RV6)
@@ -4520,8 +4525,9 @@ open class BrowserActivity : Activity(), DockListener {
     private fun openDownload(v: DownloadView) {
         val uri = v.destUri ?: run { toast("The file is not available"); return }
         val go = {
+            downloadsKeepOnce = true
             try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), v.mime ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-            catch (e: Exception) { toast("No app on this tablet can open this file") }
+            catch (e: Exception) { downloadsKeepOnce = false; toast("No app on this tablet can open this file") }
         }
         val installerMaybe = v.name.endsWith(".apk", true) || v.name.endsWith(".xapk", true) || v.mime == "application/vnd.android.package-archive" || app.kestrel.core.download.ApkIdentity.extensionCanLie(v.name)
         val risky = Downloads.isRisky(v.name, v.mime)
@@ -4563,7 +4569,8 @@ open class BrowserActivity : Activity(), DockListener {
     private fun shareDownload(v: DownloadView) {
         val uri = v.destUri ?: run { toast("The file is not available"); return }
         val i = Intent(Intent.ACTION_SEND).setType(v.mime ?: "*/*").putExtra(Intent.EXTRA_STREAM, Uri.parse(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        try { startActivity(Intent.createChooser(i, "Share file")) } catch (e: Exception) { toast("Nothing to share with") }
+        downloadsKeepOnce = true
+        try { startActivity(Intent.createChooser(i, "Share file")) } catch (e: Exception) { downloadsKeepOnce = false; toast("Nothing to share with") }
     }
 
     internal fun externalLaunch(tab: Tab, url: String, userGesture: Boolean): Boolean {
