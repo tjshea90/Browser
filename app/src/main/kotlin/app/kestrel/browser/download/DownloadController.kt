@@ -201,7 +201,7 @@ object DownloadController {
             override fun onFailed(v: DownloadView) { noteFailed(v) }
         })
         engine = e
-        val store = StreamStoreFiles(File(app.filesDir, "streams"), File(app.cacheDir, "streams-private")).also { streamStore = it; it.wipePrivate() }
+        val store = StreamStoreFiles(File(app.filesDir, "streams"), File(app.cacheDir, "streams-private")).also { streamStore = it }
         val streamSinks = AppSinks(MediaStoreSinks(app), FileSinks(File(app.filesDir, "updates")))
         val st = StreamEngine(
             { fetchers[it] ?: fetchers[0] }, streamSinks, store, net, control, Clock.System, cfg,
@@ -225,6 +225,7 @@ object DownloadController {
         phone = pb
         PageProxy.init(app)                                   // pages through the phone: starts its own light thread, only does anything once a phone is paired and the helper is on
         control.execute {
+            store.wipePrivate()                                              // CF2-F3: left-over private segment files go on the downloads thread, before anything can write there (every enqueue is queued behind this); it was a delete on the UI thread at start
             e.restore(); st.restore(); e.resumeInterrupted(); st.resumeInterrupted()
             pb.restore(); if (PhoneBridge.wanted(app)) pb.start()            // after the engines: the rows from the last run find their downloads again
             restored = true                                                  // DM1: now the small window may take the list as "old news"
