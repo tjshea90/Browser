@@ -1065,7 +1065,7 @@ open class BrowserActivity : Activity(), DockListener {
         NetworkMonitor.removeListener(netListener)
         Io.main.removeCallbacks(saveRunnable)
         Io.main.removeCallbacks(lookScrollTimer); Io.main.removeCallbacks(lookCheckTick); Io.main.removeCallbacks(lookNoteShow)
-        for (t in tabs) { try { t.session?.close() } catch (e: Exception) { /* already gone */ }; t.session = null }
+        for (t in tabs) { try { t.session?.close() } catch (e: Exception) { /* already gone */ }; t.session = null; app.kestrel.browser.diag.PageTimes.forget(t) }      // CF2-F2
         try { privateAnchor?.close() } catch (e: Throwable) { /* gone */ }; privateAnchor = null
         UpdateManager.beforeInstallScreen = null
         super.onDestroy()
@@ -2154,6 +2154,7 @@ open class BrowserActivity : Activity(), DockListener {
         endFullScreenOf(tab, "the tab was closed")
         video.clearTab(tab)                                                      // RVW1 P7: what the video finder learned for this tab (the playlists' text among it, 0.3-3 MB for a tab that opened "Save video") went with the tab only when the process died
         tabs.removeAt(idx)
+        app.kestrel.browser.diag.PageTimes.forget(tab)                           // CF2-F2
         syncPrivateAnchor()                                                      // ANS58c: the last private tab is gone: the anchor goes too
         if (tab === restoringTab) hideRestoring("closed")
         if (tab === curtainTab) curtainDown("closed")

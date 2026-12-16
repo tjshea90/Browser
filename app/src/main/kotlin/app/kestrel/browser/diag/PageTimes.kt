@@ -46,6 +46,9 @@ object PageTimes {
         while (loads.size > KEEP) loads.removeAt(0)
     }
 
+    /** CF2-F2: a closed tab leaves the two maps and the loop watch (a key that is a Tab would otherwise keep the dead screen alive). Only diagnostic entries of a tab that no longer exists; the finished-loads list stays. */
+    @Synchronized fun forget(key: Any) { open.remove(key); late.remove(key); loop.forget(key) }
+
     @Synchronized fun paint(key: Any) {
         val l = open[key] ?: late[key] ?: return
         if (l.paintMs < 0) {
