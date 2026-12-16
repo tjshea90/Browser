@@ -47,4 +47,10 @@ class TrackingParamsTest {
         assertEquals("https://a.com/?a=1&b=2", s("https://a.com/?a=1&&utm_x=1&b=2"))
         assertEquals("https://a.com/?next=/x?y=z", s("https://a.com/?next=/x?y=z&utm_source=1"))
     }
+
+    /** CF2-S1: Cloudflare's check carries its own state in the address; stripping any of these would make the check start over. */
+    @Test
+    fun cloudflareChallengeParametersAreNeverStripped() {
+        assertNull(s("https://x.example/?__cf_chl_tk=a&__cf_chl_rt_tk=b&__cf_chl_f_tk=c&__cf_chl_jschl_tk__=d&__cf_chl_captcha_tk__=e"))
+    }
 }

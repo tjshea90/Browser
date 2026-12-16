@@ -769,6 +769,21 @@ class OwnerRulesTest {
         assertTrue("restored turns true after the interrupted downloads were carried on", ctl.indexOf("e.resumeInterrupted()") in 0 until ctl.indexOf("restored = true"))
         assertTrue("only the person's Resume / Retry / Restart can bring an old row into the window", ctl.contains("fun resume(ctx: Context, id: Long) { mini.requested(id)") && ctl.contains("fun restart(ctx: Context, id: Long) { mini.requested(id)"))
     }
+    /** CF2-F1/F2/F3 (AI Hub audit 0.1.1): the Downloads list does not wait behind a link or after the app was left; closed tabs leave the page-time maps; the private stream wipe is off the UI thread. */
+    @Test fun cf2TheDownloadsListClosesOnALinkAndOnLeavingAndStaleTabsAreForgotten() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val ni = act.substring(act.indexOf("override fun onNewIntent"), act.indexOf("private fun labIntent").takeIf { it > 0 } ?: act.length)
+        assertTrue("a link intent closes the open panels before it opens", ni.indexOf("dismissOverlays()") in 0 until ni.indexOf("openInNewTabOrCurrent"))
+        assertTrue("the notification rule is untouched", ni.contains("if (openDownloadsAsked(intent, false)) showDownloads()"))
+        val stop = act.indexOf("ProcessLife.uiVisible = false; DownloadController.uiVisibilityChanged()")
+        assertTrue("onStop closes the list after the popup was told the screen is gone, unless a file was just opened or shared", stop > 0 && act.indexOf("if (downloadsKeepOnce) downloadsKeepOnce = false else closeDownloads()", stop) in stop..(stop + 400))
+        assertTrue("the keep flag is set only where a file goes to another app, and cleared on resume", act.split("downloadsKeepOnce = true").size == 3 && act.contains("downloadsKeepOnce = false      // CF2-F1"))
+        assertTrue("a closed tab and a destroyed screen forget the tab's page-time entries", act.split("PageTimes.forget(").size == 3)
+        val pt = source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt")
+        assertTrue("forget clears both maps and the loop watch", pt.contains("fun forget(key: Any) { open.remove(key); late.remove(key); loop.forget(key) }"))
+        val ctl = source("app/src/main/kotlin/app/kestrel/browser/download/DownloadController.kt")
+        assertTrue("the private stream wipe runs first on the downloads thread, not at construction", !ctl.contains("it.wipePrivate()") && ctl.indexOf("store.wipePrivate()") in ctl.indexOf("control.execute {")..(ctl.indexOf("control.execute {") + 80))
+    }
     /** QL1 (owner: "When i put YouTube video in full screen, it doesn't let me choose the video quality. I want to be able to choose the video quality on as many sites and videos as possible"). */
     @Test fun ql1TheFullScreenQualityButtonComesFromThePagesOwnPlayerToo() {
         val man = source("geckoapp/src/main/assets/kestrel-shields/manifest.json")
