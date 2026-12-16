@@ -159,6 +159,7 @@ object GeckoEngine {
             r.settings.setFingerprintingProtection(prefs.shieldFingerprint)   // FPP in normal tabs too (the engine default is private tabs only); default ON, Settings > Block fingerprinting turns it off for normal tabs
             fppApplied = prefs.shieldFingerprint
             r.settings.setFingerprintingProtectionPrivateBrowsing(true)
+            applyChallengeFpp()                                           // CF2: FPP off ONLY inside Cloudflare's check frame (core ChallengeFpp), every other page and frame keeps it
             r.settings.setCertificateTransparencyMode(2)                  // enforce (= the engine default, pinned so a future default cannot weaken it)
             r.settings.setPostQuantumKeyExchangeEnabled(true)             // X25519MLKEM768 for TLS / HTTP-3 (= default, pinned)
             applyScrollFeel(prefs.scrollFeel)                             // live apz.* prefs of the "Scroll feel" setting
@@ -262,6 +263,8 @@ object GeckoEngine {
             "dom.screenorientation.allow-lock", "browser.safebrowsing.malware.enabled", "browser.safebrowsing.phishing.enabled", "browser.safebrowsing.downloads.enabled", "urlclassifier.malwareTable", "urlclassifier.phishTable",
             // LAB5: Mozilla's captcha-frame actor (telemetry only) and the login / form-history machinery are off (config v10)
             "captchadetection.actor.enabled", "signon.rememberSignons", "browser.formfill.enable",
+            // CF2: the FPP exception for Cloudflare's check frame really reached the engine (and whether Mozilla's own remote list of exceptions is on in this build)
+            "privacy.fingerprintingProtection.granularOverrides", "privacy.fingerprintingProtection.remoteOverrides.enabled", "privacy.fingerprintingProtection",
             // YL2: the engine's own accessibility (1 = never started, written by GeckoPrefs.a11yLines); a name this engine does not hold for a user is simply left out of the line
             "accessibility.force_disabled")
         try {
@@ -320,6 +323,18 @@ object GeckoEngine {
             org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("dom.speculation_rules.enabled", prefs.labSpec > 0, d)
             org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("dom.speculation_rules.prefetch.dry_run", prefs.labSpec == 1, d)
         } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "lab-prefs-failed", e.toString().take(140)) }
+    }
+
+    /**
+     * CF2 (research/CF2_CLOUDFLARE_CHECKS.md): Cloudflare's human check reads the canvas and hardware details that fingerprinting protection adds noise to, and fails or loops on them.
+     * The engine's per-site FPP setting switches FPP off inside frames from cloudflare.com only (core [app.kestrel.core.shield.ChallengeFpp]); it is a JSON string, so it is set here on the
+     * default branch (the config file grammar cannot carry quotes). The engine re-reads the setting when it changes (fixed in Firefox 162), so pages opened before it arrives get it on their next load.
+     */
+    fun applyChallengeFpp() {
+        if (hopToMain { applyChallengeFpp() }) return
+        try {   // the name is written out (not ChallengeFpp.PREF) so tools/check-gecko-prefs.sh proves in CI that the bundled engine has it
+            org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("privacy.fingerprintingProtection.granularOverrides", app.kestrel.core.shield.ChallengeFpp.value(), org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_DEFAULT)
+        } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "challenge-fpp-failed", e.toString().take(140)) }
     }
 
     /** What applyVideo last decided, in words (Diagnostics). */

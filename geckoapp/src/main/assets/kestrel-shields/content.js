@@ -220,6 +220,7 @@
     var host = location.hostname;
     if (!host) return;
     var top = window.top === window;
+    if (top) { try { var kn = performance.getEntriesByType('navigation')[0]; if (kn && (kn.responseStatus === 403 || kn.responseStatus === 503)) return; } catch (e0) { /* no timing entry: carry on */ } } // CF2 (as FL1c): a 403/503 top page is a human-check interstitial ("Just a moment..."): no ad-hiding CSS (18 KB) or name watching on it, so the check's own scripts get the slow tablet's main thread
     browser.runtime.sendMessage({ k: 'css', h: host, top: top }).then(function (css) {
       if (!css) return;
       var ks = css.indexOf('/*ks');

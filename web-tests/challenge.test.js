@@ -46,3 +46,25 @@ test('every page-side script carries the challenge skip, in the same words', () 
     assert.ok(s.includes("kn.responseStatus === 403 || kn.responseStatus === 503"), f + ' lacks the FL1c challenge skip');
   }
 });
+
+// CF2 (2026-12-16, research/CF2_CLOUDFLARE_CHECKS.md): the ad-hiding content script (content.js) also stays out of a 403 / 503 top page: no 18 KB of CSS and no name watching on the slow tablet's
+// main thread while the check's own scripts run. A 200 page still asks for its CSS.
+const CONTENT = fs.readFileSync(path.join(DIR, 'content.js'), 'utf8');
+async function cssAsks(status) {
+  const context = await browser.newContext();
+  await context.route('https://**/*', (r) => r.fulfill({ status, contentType: 'text/html', body: '<!doctype html><title>t</title><body>x</body>' }));
+  const page = await context.newPage();
+  await page.addInitScript(() => { window.__msgs = []; window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); return Promise.resolve(undefined); } } }; });
+  await page.addInitScript({ content: CONTENT });
+  await page.goto('https://site.example/');
+  const n = await page.evaluate(() => window.__msgs.filter((m) => m.k === 'css').length);
+  await context.close();
+  return n;
+}
+test('content.js asks for the hiding CSS on a 200 page', async () => { assert.equal(await cssAsks(200), 1); });
+for (const status of [403, 503]) {
+  test('content.js asks for no hiding CSS on a ' + status + ' challenge page', async () => { assert.equal(await cssAsks(status), 0); });
+}
+test('content.js carries the challenge skip in the same words as the page-side scripts', () => {
+  assert.ok(CONTENT.includes("kn.responseStatus === 403 || kn.responseStatus === 503"));
+});

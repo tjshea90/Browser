@@ -19,6 +19,16 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## CF2 - Cloudflare checks still slow or failing (owner 2026-12-16)
+Owner (verbatim): "On my browser repo, the browser app still either takes a very long time to pass cloudflare bot checks in websites or it doesn't work at all" (research/CF2_CLOUDFLARE_CHECKS.md)
+- [x] Find the causes: FPP noise inside Cloudflare's check frame (Kestrel), datacenter VPN tunnel address (outside), heavy check JS on 4x A53 (hardware)
+- [x] FPP off only inside cloudflare.com frames (core ChallengeFpp + GeckoEngine.applyChallengeFpp) - ChallengeFppTest; CI check-gecko-prefs proves the pref name exists
+- [x] content.js skips 403/503 challenge pages - web-tests/challenge.test.js (CI)
+- [x] Diagnostics read back the FPP override prefs
+- [ ] Fresh review session before release
+- [ ] Release alpha163 (gecko code 264)
+- [ ] OWNER: tablet checks in research/CF2_CLOUDFLARE_CHECKS.md (tunnel off vs on, a site that never passed, Block fingerprinting off test, Send now)
+
 ## Kestrel G (Firefox engine) - waits on real-tablet feedback
 - [ ] OWNER: install `kestrel-g` from the Releases page; report claude.ai, Google search, YouTube, speed and memory on the 1.9 GB tablet; compare with Cromite (arm32 APK) on the same sites
 - [ ] Generic cosmetic hiding: class/id token index (content script reports ids/classes, the bridge returns matching selectors from all ~29k; today an alphabetical prefix of 1200 is applied, `.adsbygoogle` is missed)
