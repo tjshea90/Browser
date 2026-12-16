@@ -264,12 +264,12 @@ object GeckoEngine {
             // LAB5: Mozilla's captcha-frame actor (telemetry only) and the login / form-history machinery are off (config v10)
             "captchadetection.actor.enabled", "signon.rememberSignons", "browser.formfill.enable",
             // CF2: the FPP exception for Cloudflare's check frame really reached the engine (and whether Mozilla's own remote list of exceptions is on in this build)
-            "privacy.fingerprintingProtection.granularOverrides", "privacy.fingerprintingProtection.remoteOverrides.enabled", "privacy.fingerprintingProtection",
+            "privacy.fingerprintingProtection.granularOverrides", "privacy.baselineFingerprintingProtection.granularOverrides", "privacy.fingerprintingProtection.remoteOverrides.enabled", "privacy.fingerprintingProtection",
             // YL2: the engine's own accessibility (1 = never started, written by GeckoPrefs.a11yLines); a name this engine does not hold for a user is simply left out of the line
             "accessibility.force_disabled")
         try {
             org.mozilla.geckoview.GeckoPreferenceController.getGeckoPrefs(names).accept({ list ->
-                prefReadback = "Engine prefs: " + (list?.joinToString(", ") { "${shortPref(it.pref)}=${it.value.toString().take(if (it.pref.startsWith("urlclassifier")) 220 else 40)}(${when (it.type) { org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_BOOL -> "b"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_INT -> "i"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_STRING -> "s"; else -> "?" }})" } ?: "none")
+                prefReadback = "Engine prefs: " + (list?.joinToString(", ") { "${shortPref(it.pref)}=${it.value.toString().take(if (it.pref.startsWith("urlclassifier")) 220 else if (it.pref.endsWith("granularOverrides")) 160 else 40)}(${when (it.type) { org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_BOOL -> "b"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_INT -> "i"; org.mozilla.geckoview.GeckoPreferenceController.PREF_TYPE_STRING -> "s"; else -> "?" }})" } ?: "none")
                 done()
             }, { e -> prefReadback = "Engine prefs: read failed ($e)"; done() })
         } catch (e: Exception) { prefReadback = "Engine prefs: unavailable ($e)"; done() }
@@ -327,14 +327,17 @@ object GeckoEngine {
 
     /**
      * CF2 (research/CF2_CLOUDFLARE_CHECKS.md): Cloudflare's human check reads the canvas and hardware details that fingerprinting protection adds noise to, and fails or loops on them.
-     * The engine's per-site FPP setting switches FPP off inside frames from cloudflare.com only (core [app.kestrel.core.shield.ChallengeFpp]); it is a JSON string, so it is set here on the
-     * default branch (the config file grammar cannot carry quotes). The engine re-reads the setting when it changes (fixed in Firefox 162), so pages opened before it arrives get it on their next load.
+     * The engine's per-site FPP setting switches FPP off inside frames from cloudflare.com only (core [app.kestrel.core.shield.ChallengeFpp]), in both of its prefs: the FPP one (Block fingerprinting
+     * on, and private tabs) and the baseline one (Block fingerprinting off: Firefox's baseline protection still adds canvas noise). It is a JSON string, so it is set here on the default branch
+     * (the config file grammar cannot carry quotes); the engine watches these prefs and lasts for the process, so once per start is enough.
      */
     fun applyChallengeFpp() {
         if (hopToMain { applyChallengeFpp() }) return
-        try {   // the name is written out (not ChallengeFpp.PREF) so tools/check-gecko-prefs.sh proves in CI that the bundled engine has it
-            org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("privacy.fingerprintingProtection.granularOverrides", app.kestrel.core.shield.ChallengeFpp.value(), org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_DEFAULT)
-        } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "challenge-fpp-failed", e.toString().take(140)) }
+        val v = app.kestrel.core.shield.ChallengeFpp.value()
+        val d = org.mozilla.geckoview.GeckoPreferenceController.PREF_BRANCH_DEFAULT
+        // the names are written out (ChallengeFppTest pins them equal to ChallengeFpp.PREF / BASELINE_PREF) so tools/check-gecko-prefs.sh proves in CI that the bundled engine has them
+        try { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("privacy.fingerprintingProtection.granularOverrides", v, d) } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "challenge-fpp-failed", e.toString().take(140)) }
+        try { org.mozilla.geckoview.GeckoPreferenceController.setGeckoPref("privacy.baselineFingerprintingProtection.granularOverrides", v, d) } catch (e: Exception) { app.kestrel.browser.diag.Health.log("engine", "challenge-fpp-baseline-failed", e.toString().take(140)) }
     }
 
     /** What applyVideo last decided, in words (Diagnostics). */

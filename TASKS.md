@@ -22,10 +22,10 @@ Use the checkpoint and save system from my other repos"
 ## CF2 - Cloudflare checks still slow or failing (owner 2026-12-16)
 Owner (verbatim): "On my browser repo, the browser app still either takes a very long time to pass cloudflare bot checks in websites or it doesn't work at all" (research/CF2_CLOUDFLARE_CHECKS.md)
 - [x] Find the causes: FPP noise inside Cloudflare's check frame (Kestrel), datacenter VPN tunnel address (outside), heavy check JS on 4x A53 (hardware)
-- [x] FPP off only inside cloudflare.com frames (core ChallengeFpp + GeckoEngine.applyChallengeFpp) - ChallengeFppTest; CI check-gecko-prefs proves the pref name exists
+- [x] FPP off only inside cloudflare.com frames, FPP and baseline prefs (core ChallengeFpp + GeckoEngine.applyChallengeFpp) - ChallengeFppTest; check-gecko-prefs.sh now also reads names with capitals (it skipped them before)
 - [x] content.js skips 403/503 challenge pages - web-tests/challenge.test.js (CI)
 - [x] Diagnostics read back the FPP override prefs
-- [ ] Fresh review session before release
+- [x] Fresh review session before release: 2 medium (pref check missed names with capitals; baseline pref) + 5 low, each checked in code; fixed, readback widened, comments and note corrected
 - [ ] Release alpha163 (gecko code 264)
 - [ ] OWNER: tablet checks in research/CF2_CLOUDFLARE_CHECKS.md (tunnel off vs on, a site that never passed, Block fingerprinting off test, Send now)
 

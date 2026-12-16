@@ -26,19 +26,19 @@ while IFS= read -r name; do
   [ -n "$name" ] || continue
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (set live from the Kotlin code, but not in this GeckoView)"; MISSING=$((MISSING+1)); fi
-done < <(grep -rhoE '\b(setGeckoPref|clearGeckoUserPref|tri|triInt|setStringPref|setIntPref|setBoolPref)\("[a-z0-9_.-]+"' geckoapp/src/main/kotlin | sed -E 's/^[A-Za-z]+\("//; s/"$//' | sort -u)
+done < <(grep -rhoE '\b(setGeckoPref|clearGeckoUserPref|tri|triInt|setStringPref|setIntPref|setBoolPref)\("[A-Za-z0-9_.-]+"' geckoapp/src/main/kotlin | sed -E 's/^[A-Za-z]+\("//; s/"$//' | sort -u)
 # the prefs GeckoPrefs.kt writes into the config file from the Settings switches (labLines, drawLines: `append("  name: value`) are held to the same rule
 while IFS= read -r name; do
   [ -n "$name" ] || continue
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (written by GeckoPrefs.kt from a Settings switch, but not in this GeckoView)"; MISSING=$((MISSING+1)); fi
-done < <( { grep -hoE 'append\("  [a-z0-9_.-]+:' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^append\("  //; s/:$//'; grep -hoE '\bline\("[a-z0-9_.-]+"' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^line\("//; s/"$//'; } | sort -u)   # drawLines writes through line("name", "value") since HWA1d
+done < <( { grep -hoE 'append\("  [A-Za-z0-9_.-]+:' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^append\("  //; s/:$//'; grep -hoE '\bline\("[A-Za-z0-9_.-]+"' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^line\("//; s/"$//'; } | sort -u)   # drawLines writes through line("name", "value") since HWA1d
 # the prefs the Network lab experiments override (GeckoPrefs.labOverrides: `add("name=value")`) are held to the same rule
 while IFS= read -r name; do
   [ -n "$name" ] || continue
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (overridden by GeckoPrefs.labOverrides from a Settings switch, but not in this GeckoView)"; MISSING=$((MISSING+1)); fi
-done < <(grep -hoE 'add\("[a-z0-9_.-]+=' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^add\("//; s/=$//' | sort -u)
+done < <(grep -hoE 'add\("[A-Za-z0-9_.-]+=' geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt | sed -E 's/^add\("//; s/=$//' | sort -u)
 # the prefs of the hardware drawing trial (core DrawTrial: `"name" to "value"`) are held to the same rule
 while IFS= read -r name; do
   [ -n "$name" ] || continue
@@ -50,7 +50,7 @@ while IFS= read -r name; do
   [ -n "$name" ] || continue
   N=$((N+1))
   if grep -a -q -F -- "$name" "$W/aar/jni/armeabi-v7a/libxul.so" || grep -r -a -q -F -- "$name" "$W/omni" 2>/dev/null; then :; else echo "  MISSING  $name (an Auto-tune experiment names it, but it is not in this GeckoView)"; MISSING=$((MISSING+1)); fi
-done < <(grep -hoE '(\bp\("|Change\.Flip\(")[a-z0-9_.-]+' core/src/main/kotlin/app/kestrel/core/optimizer/Catalog.kt | sed -E 's/^(p\("|Change\.Flip\(")//' | sort -u)
+done < <(grep -hoE '(\bp\("|Change\.Flip\(")[A-Za-z0-9_.-]+' core/src/main/kotlin/app/kestrel/core/optimizer/Catalog.kt | sed -E 's/^(p\("|Change\.Flip\(")//' | sort -u)
 # CPF1 F1 (research/CPF1_CLAUDE_PROTON_FREEZE.md section 6): the Shields extension lists the engine's request types itself (SUB_TYPES in background.js: every type except the two frame types) so that a tab
 # whose page is Shields-off can get no listener at all. A type the engine adds later and the list lacks would never be judged: compare the list with this engine's own web_request.json.
 WR="$(find "$W/omni" -name web_request.json 2>/dev/null | head -1)"
