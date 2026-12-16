@@ -26,7 +26,7 @@ Owner (verbatim): "On my browser repo, the browser app still either takes a very
 - [x] content.js skips 403/503 challenge pages - web-tests/challenge.test.js (CI)
 - [x] Diagnostics read back the FPP override prefs
 - [x] Fresh review session before release: 2 medium (pref check missed names with capitals; baseline pref) + 5 low, each checked in code; fixed, readback widened, comments and note corrected
-- [ ] Release alpha163 (gecko code 264)
+- [x] Release alpha163 (gecko code 264) - run 49694896610 green (check-gecko-prefs: 114 names, 0 missing), https://github.com/tjshea90/Browser/releases/tag/kestrel-g-v0.3.0-alpha163
 - [ ] OWNER: tablet checks in research/CF2_CLOUDFLARE_CHECKS.md (tunnel off vs on, a site that never passed, Block fingerprinting off test, Send now)
 
 ## Kestrel G (Firefox engine) - waits on real-tablet feedback
