@@ -19,6 +19,13 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## FAV1 - Pinned favorites on Home + Google search suggestions (owner 2026-12-17)
+Owner (verbatim): "For the browser app repo, build a feature for the home page under the search bar which allows me to add up to 5 pinned favorites which i can press one time and it will go directly to that website. Design it based on popular browsers such as brave browser, which is a good gui for this feature.Then for the search bar, incorporate the Google feature which suggests searches based on what was typed so far in the search bar. For example, if i type "comp" in the search bar, under the search bar there may be recommendations for computers, computer degrees, composition notebooks, etc. If possible, pull this directly from Google suggestions. Make sure these updates do not negatively affect any other code in the browser or have negative side effects such as slowing other things down."
+- [ ] FAV1a: up to 5 pinned sites under the Home search field, round tiles with a label (Brave-like), one tap opens; + tile to add; long press: edit, move left/right, remove; private Home shows them but never adds or edits
+- [ ] FAV1b: pin icons: the site's own touch icon or favicon fetched ONCE when pinned (off the UI thread, size-capped, small PNG cache), a coloured letter until then; never fetched from a private tab
+- [ ] FAV1c: Google suggestions while typing (Home field and address bar): own idle-timeout thread, debounce, stale request cancelled, small cache, max 5, quiet failure, never in a private tab, Settings switch (owner asked: on by default)
+- [ ] FAV1d: tests (core parser + pin list model) green, release with the pinned certificate, report what to check on the tablet
+
 ## CF2 - Cloudflare checks still slow or failing (owner 2026-12-16)
 Owner (verbatim): "On my browser repo, the browser app still either takes a very long time to pass cloudflare bot checks in websites or it doesn't work at all" (research/CF2_CLOUDFLARE_CHECKS.md)
 - [x] Find the causes: FPP noise inside Cloudflare's check frame (Kestrel), datacenter VPN tunnel address (outside), heavy check JS on 4x A53 (hardware)
