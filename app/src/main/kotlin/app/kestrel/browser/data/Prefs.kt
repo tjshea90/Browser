@@ -236,7 +236,10 @@ class Prefs private constructor(ctx: Context) {
     var doubleTapZoom: Boolean get() = bool("tap_zoom", false); set(v) = put("tap_zoom", v)
     /** Kestrel G: zoom the page to a text box that gets focus (the engine's default, so ON). OFF removes an animated zoom + repaint at the moment typing starts (EX-8, an A/B for the typing lag). */
     var inputAutoZoom: Boolean get() = bool("input_zoom", true); set(v) = put("input_zoom", v)
-    var searchSuggestions: Boolean get() = bool("suggest", false); set(v) = put("suggest", v) // off: each keystroke would cost data + privacy
+    /** FAV1c (owner 2026-12-17 asked for them): Google's search suggestions under the search field while typing words (never an address being typed, never in a private tab). A few hundred bytes per pause in typing. */
+    var searchSuggestions: Boolean get() = bool("google_suggest", true); set(v) = put("google_suggest", v)
+    /** FAV1a (owner 2026-12-17): the sites pinned under the Home search field, at most 5 (core Pins.encode/decode). */
+    var homePins: String get() = sp.getString("home_pins", "") ?: ""; set(v) = put("home_pins", v)
     /** CLR1: the sites kept signed in when browsing data is cleared (registrable domains, a comma list; core KeepSites.encode/decode) and the sites the planner ticked that the person un-ticked. */
     var keepSites: String get() = sp.getString("keep_sites", "") ?: ""; set(v) = put("keep_sites", v)
     var keepSitesOff: String get() = sp.getString("keep_sites_off", "") ?: ""; set(v) = put("keep_sites_off", v)

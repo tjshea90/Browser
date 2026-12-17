@@ -38,6 +38,8 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
     private var continueText: String? = null
     var onContinue: (() -> Unit)? = null
     val suggest = SuggestionList(ctx, pal, reverse = false) { value -> l.onSubmit(value) }
+    /** FAV1a: up to 5 pinned sites under the field (Brave-like tiles); hidden while the suggestion list needs the room. */
+    val pins = PinsRow(ctx, pal)
     private var lastFieldFocus = false
     /** Behind everything: the mood of the owner's reaper photo (blue flames from the bottom corners, the scythe's arc). Static. */
     private val backdrop = HomeBackdrop(ctx, pal.accent, pal.deep, pal.accentHi)
@@ -100,6 +102,8 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         column.gravity = Gravity.CENTER_HORIZONTAL
         column.addView(brandRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ctx.dp(BRAND_DP)))
         column.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ctx.dp(FIELD_DP)).apply { topMargin = ctx.dp(GAP_DP) })
+        pins.visibility = GONE
+        column.addView(pins, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(PINS_GAP_DP) })
         cont.apply {
             gravity = Gravity.CENTER
             setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
@@ -151,6 +155,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         hint.text = if (pal.isPrivate) "Private tabs leave no history, cookies or cache on this device" else ""
         hint.visibility = if (pal.isPrivate) VISIBLE else GONE
         suggest.setPal(pal)
+        pins.setPal(pal)
         backdrop.setColors(pal.accent, pal.deep, pal.accentHi)
         glow.background = NeonGlowDrawable(pal.accent, context.dpf(FIELD_CUT_DP), ChamferDrawable.TL or ChamferDrawable.BR, context.dpf(GLOW_DP.toFloat()), coreColor = pal.accentHi, coreWidthPx = context.dpf(1.8f))
         paintBox()
@@ -172,9 +177,14 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         suggest.bind(typed, entries)
         suggest.layoutParams = (suggest.layoutParams as LinearLayout.LayoutParams).also { it.height = minOf(suggest.contentHeightPx(), maxHeightPx) }
         suggest.visibility = VISIBLE
+        showPins()
     }
 
-    fun hideSuggestions() { suggest.visibility = GONE }
+    fun hideSuggestions() { suggest.visibility = GONE; showPins() }
+
+    /** FAV1a: fills the pinned-site row ([canEdit] false on the private Home: its pins open, but none is added or changed there). */
+    fun bindPins(list: List<app.kestrel.core.home.Pin>, icons: Map<String, android.graphics.Bitmap>, canEdit: Boolean) { pins.bind(list, icons, canEdit); showPins() }
+    private fun showPins() { val v = if (pins.hasContent && suggest.visibility != VISIBLE) VISIBLE else GONE; if (pins.visibility != v) pins.visibility = v }
 
     private var placedW = -1
     private var placedH = -1
@@ -233,6 +243,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         const val BRAND_DP = 44
         const val FIELD_DP = 72
         const val GAP_DP = 26
+        const val PINS_GAP_DP = 22
         const val MAX_W_DP = 560
         const val GLOW_DP = 10
         const val FIELD_CUT_DP = 18f
