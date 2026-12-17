@@ -60,6 +60,16 @@ class PinsRow(ctx: Context, private var pal: Pal) : LinearLayout(ctx) {
         }
     }
 
+    /** Tiles share the width: 76 dp each at most, narrower on a narrow window so six tiles (5 pins and "+") never run off the edge. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val n = childCount
+        if (n > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val each = minOf((TILE_W_DP * resources.displayMetrics.density + 0.5f).toInt(), MeasureSpec.getSize(widthMeasureSpec) / n)
+            for (i in 0 until n) { val lp = getChildAt(i).layoutParams; if (lp.width != each) lp.width = each }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private fun sameIcons(other: Map<String, Bitmap>): Boolean {
         if (other.size != icons.size) return false
         for ((k, v) in other) if (icons[k] !== v) return false
@@ -118,7 +128,7 @@ private class PinTile(ctx: Context, private val pal: Pal, private val name: Stri
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = (PinsRow.TILE_W_DP * d + 0.5f).toInt()
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else (PinsRow.TILE_W_DP * d + 0.5f).toInt()
         val fm = namePaint.fontMetrics
         val h = (top + circle + gap + (fm.descent - fm.ascent) + 6 * d + 0.5f).toInt()
         setMeasuredDimension(w, h)
