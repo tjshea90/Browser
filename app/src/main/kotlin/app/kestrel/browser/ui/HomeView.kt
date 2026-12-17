@@ -173,8 +173,8 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         stats.text = (if (blocked > 0) "$n ads & trackers blocked" else "Shields are on") + (if (metered) "  ·  metered connection" else "") + (if (fastWifi) "  ·  Fast Wi-Fi" else "")
     }
 
-    fun bindSuggestions(typed: String, entries: List<Entry>, maxHeightPx: Int) {
-        suggest.bind(typed, entries)
+    fun bindSuggestions(typed: String, entries: List<Entry>, maxHeightPx: Int, web: List<String> = emptyList()) {
+        suggest.bind(typed, entries, web)
         suggest.layoutParams = (suggest.layoutParams as LinearLayout.LayoutParams).also { it.height = minOf(suggest.contentHeightPx(), maxHeightPx) }
         suggest.visibility = VISIBLE
         showPins()

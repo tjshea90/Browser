@@ -212,7 +212,8 @@ class FindBar(ctx: Context, private val pal: Pal, private val l: Listener) : Lin
 
 /** Omnibox dropdown: 56 dp rows (icon, title, address). In the bottom dock the best match sits nearest the address bar, so that list is reversed. */
 class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Boolean = false, private val onPick: (String) -> Unit) : ListView(ctx) {
-    private class Row(val primary: String, val secondary: String, val value: String, val first: Boolean)
+    /** [first]: the typed text itself; [web]: a search Google suggested (FAV1c), drawn with a quiet search mark; else a site from history or bookmarks. */
+    private class Row(val primary: String, val secondary: String, val value: String, val first: Boolean, val web: Boolean = false)
     private class SugViews(val pal: Pal, val icon: ImageView, val primary: TextView, val secondary: TextView)
 
     private var rows: List<Row> = emptyList()
@@ -231,7 +232,7 @@ class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Bo
                 val r = rows[i]
                 // AUD9 R3-10: a row that scrolled off (or the list filled again as the person types) is filled again, not built again; a new colour set builds fresh rows
                 (convert?.tag as? SugViews)?.takeIf { it.pal === pal }?.let { h ->
-                    h.icon.setImageResource(if (r.first) R.drawable.ic_search else R.drawable.ic_history)
+                    h.icon.setImageResource(if (r.first || r.web) R.drawable.ic_search else R.drawable.ic_history)
                     h.icon.setColorFilter(if (r.first) pal.accent else pal.muted)
                     h.primary.text = r.primary
                     h.secondary.text = r.secondary; h.secondary.visibility = if (r.secondary.isNotEmpty()) View.VISIBLE else View.GONE
@@ -246,7 +247,7 @@ class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Bo
                     layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, rowPx)
                 }
                 v.addView(ImageView(ctx).apply {
-                    setImageResource(if (r.first) R.drawable.ic_search else R.drawable.ic_history)
+                    setImageResource(if (r.first || r.web) R.drawable.ic_search else R.drawable.ic_history)
                     setColorFilter(if (r.first) pal.accent else pal.muted)
                 }, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)).apply { marginEnd = ctx.dp(14) })
                 val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -270,10 +271,19 @@ class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Bo
         (adapter as BaseAdapter).notifyDataSetChanged()
     }
 
-    fun bind(typed: String, entries: List<Entry>) {
+    /**
+     * FAV1c: [web] is what Google suggests for the typed text (empty when off, private, offline or not yet back). Order: the typed text, the best site from history,
+     * Google's searches (at most 5), then up to 3 more sites, so the list stays short enough for the space above the keyboard.
+     */
+    fun bind(typed: String, entries: List<Entry>, web: List<String> = emptyList()) {
         val out = ArrayList<Row>()
         out.add(Row(typed, "Search or go to address", typed, true))
-        for (e in entries) out.add(Row(e.title.ifBlank { e.url }, e.url, e.url, false))
+        if (web.isEmpty()) for (e in entries) out.add(Row(e.title.ifBlank { e.url }, e.url, e.url, false))
+        else {
+            entries.firstOrNull()?.let { out.add(Row(it.title.ifBlank { it.url }, it.url, it.url, false)) }
+            for (w in web) out.add(Row(w, "", w, false, web = true))
+            for (e in entries.drop(1).take(3)) out.add(Row(e.title.ifBlank { e.url }, e.url, e.url, false))
+        }
         rows = if (reverse) out.reversed() else out
         (adapter as BaseAdapter).notifyDataSetChanged()
         if (reverse) setSelection(rows.size - 1)

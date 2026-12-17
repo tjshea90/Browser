@@ -1286,6 +1286,7 @@ open class BrowserActivity : Activity(), DockListener {
         root.addView(column, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
         home = HomeView(this, pal, "KESTREL", this)
+        home.pins.host = pinHost
         home.onContinue = { continueLazy() }   // PERF17b
         dock.urlField.addTextChangedListener(typingWatcher); home.field.addTextChangedListener(typingWatcher)   // PERF3c: how long a typed character waits for its frame
         errorView = ErrorView(this, pal, errorListener)
@@ -2599,14 +2600,46 @@ open class BrowserActivity : Activity(), DockListener {
         if (q.isEmpty() || (!toHome && q == current?.url)) { hideSuggestions(); return }
         val seq = ++suggestSeq
         val dbRef = db
+        if (sugQ != q || sugToHome != toHome) sugEntries = emptyList()
+        sugQ = q; sugToHome = toHome
+        // FAV1c: Google's suggestions, never from a private tab, never for an address, only with the Settings switch on. What the cache already has shows at once;
+        // the network is asked ~150 ms after typing pauses, on its own thread, and only for the newest text.
+        Io.main.removeCallbacks(askGoogle)
+        val google = prefs.searchSuggestions && current?.isPrivateTab != true && app.kestrel.core.url.GoogleSuggest.worthAsking(q)
+        sugWeb = if (google) app.kestrel.browser.net.GoogleSuggestClient.lookup(q) ?: emptyList() else emptyList()
+        if (!google) app.kestrel.browser.net.GoogleSuggestClient.cancel()
+        else if (!app.kestrel.browser.net.GoogleSuggestClient.answered(q)) Io.main.postDelayed(askGoogle, 150)
         fun showRows(entries: List<Entry>) {
             if (seq != suggestSeq || !typing()) return
             entries.firstOrNull()?.let { preconnect(it.url) }
-            if (toHome) home.bindSuggestions(q, entries, home.suggestionRoom(homeKeyboardTop()))
-            else { suggestions.bind(q, entries); suggestions.visibility = View.VISIBLE; positionSuggestions() }
+            sugEntries = entries
+            drawSuggestions()
         }
         if (dbRef == null) { showRows(emptyList()); return }
         Io.fast { val entries = dbRef.suggest(q, 6); Io.ui { showRows(entries) } }
+    }
+
+    // FAV1c: what the open suggestion list shows (main thread only): the text, the rows from history and bookmarks, and Google's searches.
+    private var sugQ = ""
+    private var sugToHome = false
+    private var sugEntries: List<Entry> = emptyList()
+    private var sugWeb: List<String> = emptyList()
+
+    private fun drawSuggestions() {
+        if (!typing()) return
+        if (sugToHome) home.bindSuggestions(sugQ, sugEntries, home.suggestionRoom(homeKeyboardTop()), sugWeb)
+        else { suggestions.bind(sugQ, sugEntries, sugWeb); suggestions.visibility = View.VISIBLE; positionSuggestions() }
+    }
+
+    private val askGoogle = Runnable {
+        val q = sugQ
+        val seq = suggestSeq
+        if (q.isEmpty() || !typing()) return@Runnable
+        app.kestrel.browser.net.GoogleSuggestClient.ask(q) { list ->
+            if (seq != suggestSeq || sugQ != q || !typing() || current?.isPrivateTab == true) return@ask
+            sugWeb = list
+            drawSuggestions()
+        }
     }
 
     private val warmPolicy = app.kestrel.core.net.WarmPolicy()
@@ -2653,7 +2686,10 @@ open class BrowserActivity : Activity(), DockListener {
         Io.exec { GeckoEngine.speculativeConnect(o) } // on the Gecko thread: the public call is dropped by GeckoView 160 (EX-2)
     }
 
-    private fun hideSuggestions() { suggestSeq++; suggestions.visibility = View.GONE; home.hideSuggestions() }
+    private fun hideSuggestions() {
+        suggestSeq++; suggestions.visibility = View.GONE; home.hideSuggestions()
+        Io.main.removeCallbacks(askGoogle); app.kestrel.browser.net.GoogleSuggestClient.cancel(); sugWeb = emptyList() // FAV1c: nothing pending once the list is gone
+    }
     private fun focusUrlBar() { val f = activeField; f.requestFocus(); getSystemService(InputMethodManager::class.java)?.showSoftInput(f, 0) }
     private fun clearUrlFocus() {
         dock.urlField.clearFocus(); home.field.clearFocus()
@@ -3391,7 +3427,106 @@ open class BrowserActivity : Activity(), DockListener {
     private fun refreshNtpIfShown() { if (homeShown()) refreshNtp() }
 
     /** The Home screen has one data-driven line: what Shields blocked so far. */
-    private fun refreshNtp() { home.bindStats(prefs.blockedTotal, NetworkMonitor.metered, NetworkMonitor.vpn) }
+    private fun refreshNtp() { home.bindStats(prefs.blockedTotal, NetworkMonitor.metered, NetworkMonitor.vpn); bindPins() }
+
+    // ---- FAV1a/b: up to 5 pinned sites on Home (owner 2026-12-17). Stored in one setting (backed up with the rest); icons fetched once and kept as small files.
+    // A private tab's Home shows the pins and opens them, but adds, changes and fetches nothing.
+
+    private var pinList: List<app.kestrel.core.home.Pin>? = null
+    private fun pins(): List<app.kestrel.core.home.Pin> = pinList ?: app.kestrel.core.home.Pins.decode(prefs.homePins).also { pinList = it }
+
+    private fun bindPins() {
+        val list = pins()
+        val canEdit = current?.isPrivateTab != true
+        home.bindPins(list, app.kestrel.browser.ui.PinIcons.cached(list), canEdit)
+        if (list.isNotEmpty()) app.kestrel.browser.ui.PinIcons.ensure(this, list, mayFetch = canEdit) {
+            if (isFinishing || isDestroyed) return@ensure
+            val now = pins()
+            home.bindPins(now, app.kestrel.browser.ui.PinIcons.cached(now), current?.isPrivateTab != true)
+        }
+    }
+
+    private fun savePins(list: List<app.kestrel.core.home.Pin>) {
+        pinList = list
+        prefs.homePins = app.kestrel.core.home.Pins.encode(list)
+        bindPins()
+    }
+
+    private val pinHost = object : app.kestrel.browser.ui.PinsRow.Host {
+        override fun onPinOpen(pin: app.kestrel.core.home.Pin) {
+            hideSuggestions(); clearUrlFocus()
+            current?.let { navigate(it, pin.url) }
+        }
+        override fun onPinAdd() { if (current?.isPrivateTab != true) editPin(-1) }
+        override fun onPinMenu(index: Int, anchor: View) {
+            if (current?.isPrivateTab == true) return
+            val list = pins()
+            if (index !in list.indices) return
+            val items = ArrayList<MenuItemSpec>()
+            items.add(MenuItemSpec(1, "Edit"))
+            if (index > 0) items.add(MenuItemSpec(2, "Move left"))
+            if (index < list.size - 1) items.add(MenuItemSpec(3, "Move right"))
+            items.add(MenuItemSpec(4, "Remove"))
+            app.kestrel.browser.ui.MenuPopup.show(this@BrowserActivity, pal, anchor, items) { id ->
+                val now = pins()
+                if (index !in now.indices) return@show
+                when (id) {
+                    1 -> editPin(index)
+                    2 -> savePins(app.kestrel.core.home.Pins.move(now, index, -1))
+                    3 -> savePins(app.kestrel.core.home.Pins.move(now, index, 1))
+                    4 -> {
+                        val gone = now[index]
+                        val left = app.kestrel.core.home.Pins.remove(now, index)
+                        savePins(left)
+                        app.kestrel.browser.ui.PinIcons.forget(this@BrowserActivity, gone.url, left)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Adds a pin ([index] -1) or edits one. A new pin starts from the page under Home, if there is one. The dialog stays open until the address is a web address. */
+    private fun editPin(index: Int) {
+        if (isFinishing || isDestroyed) return
+        val list = pins()
+        val old = list.getOrNull(index)
+        if (old == null && list.size >= app.kestrel.core.home.Pins.MAX) { toast("You can pin up to ${app.kestrel.core.home.Pins.MAX} sites. Remove one first."); return }
+        val t = current
+        val under = t?.takeIf { it.showHome && !it.isNewTab && !it.isPrivateTab && app.kestrel.core.home.Pins.isWeb(it.url) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        val name = EditText(this).apply { hint = "Name (optional)"; setSingleLine(); setText(old?.title ?: under?.title.orEmpty()) }
+        val addr = EditText(this).apply {
+            hint = "Address, like youtube.com"; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(old?.url ?: under?.url.orEmpty())
+        }
+        box.addView(name); box.addView(addr)
+        val dlg = AlertDialog.Builder(this).setTitle(if (old == null) "Pin a site" else "Edit pinned site").setView(box)
+            .setPositiveButton(if (old == null) "Pin" else "Save", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val typed = addr.text.toString().trim()
+                val nav = if (typed.isEmpty()) null else app.kestrel.core.url.Omnibox.resolve(typed, prefs.searchTemplate)
+                val url = (nav as? app.kestrel.core.url.Nav.Go)?.url
+                if (url == null || !app.kestrel.core.home.Pins.isWeb(url)) { addr.error = "Type a web address, like youtube.com"; return@setOnClickListener }
+                val pin = app.kestrel.core.home.Pin(name.text.toString().trim(), url)
+                val now = pins()
+                val r = if (old == null) app.kestrel.core.home.Pins.add(now, pin) else app.kestrel.core.home.Pins.update(now, now.indexOf(old).takeIf { it >= 0 } ?: index, pin)
+                when (r.refused) {
+                    app.kestrel.core.home.Pins.Refusal.DUPLICATE -> { addr.error = "That site is already pinned"; return@setOnClickListener }
+                    app.kestrel.core.home.Pins.Refusal.FULL -> { toast("You can pin up to ${app.kestrel.core.home.Pins.MAX} sites."); dlg.dismiss(); return@setOnClickListener }
+                    app.kestrel.core.home.Pins.Refusal.NOT_WEB -> { addr.error = "Type a web address, like youtube.com"; return@setOnClickListener }
+                    null -> {}
+                }
+                savePins(r.list)
+                if (old != null && !app.kestrel.core.home.Pins.same(old.url, url)) app.kestrel.browser.ui.PinIcons.forget(this, old.url, r.list)
+                dlg.dismiss()
+            }
+        }
+        dlg.show()
+    }
 
     private var lastVpn = NetworkMonitor.vpn
     private var lastTunnel = NetworkMonitor.fastTunnel
