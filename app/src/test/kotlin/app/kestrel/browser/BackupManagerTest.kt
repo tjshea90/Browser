@@ -111,6 +111,28 @@ class BackupManagerTest {
         assertEquals("the larger count wins: 9 from the file, 10 after one more visit", 10, db.history(10).single().visits)
     }
 
+    /** AUD9 K3/K5: Home pins (over 200 characters), the kept-signed-in sites and the Settings rows that were missing all survive a real file; a damaged pin list is cleaned, never trusted. */
+    @Test fun pinsKeptSitesAndTheFormerlyMissingRowsSurviveAFile_andADamagedPinListIsCleaned() {
+        val pins = (1..5).joinToString("\n") { "Site $it\thttps://www.example$it.com/" + "p".repeat(60) }
+        prefs.homePins = pins; prefs.keepSites = "mail.example,bank.example"; prefs.videoPicture = app.kestrel.core.media.VideoPicture.LAST
+        prefs.shieldScripts = false; prefs.glideTyping = false; prefs.fullscreenBars = 1; prefs.videoControls = 2
+        val file = BackupCodec.encode(BackupManager.build(db, prefs, emptyList(), "x"))
+        sp().edit().clear().commit()
+        prefs.restoreBackup(BackupCodec.decode(file).settings)
+        assertEquals(pins, prefs.homePins); assertEquals("mail.example,bank.example", prefs.keepSites)
+        assertEquals(app.kestrel.core.media.VideoPicture.LAST, prefs.videoPicture)
+        assertFalse(prefs.shieldScripts); assertFalse(prefs.glideTyping); assertEquals(1, prefs.fullscreenBars); assertEquals(2, prefs.videoControls)
+
+        prefs.restoreBackup(mapOf("home_pins" to "A\thttps://a.example/\nbroken line\nB\tjavascript:alert(1)\nC\thttps://a.example\n" + (1..9).joinToString("\n") { "S$it\thttps://s$it.example/" }))
+        val back = app.kestrel.core.home.Pins.decode(prefs.homePins)
+        assertEquals(app.kestrel.core.home.Pins.MAX, back.size)
+        assertEquals("https://a.example/", back[0].url)
+        assertFalse(prefs.homePins.contains("javascript:")); assertFalse(prefs.homePins.contains("broken line"))
+
+        for (k in listOf("sh_scripts", "skip_video_ads", "tap_seek", "instant_back", "extra_tracker_lists", "last_look", "light_motion", "mini_nav_toggle", "glide_typing", "key_haptics",
+                "fs_turn2", "fs_bars", "fs_controls", "video_controls", "keep_sites", "keep_sites_off", "home_pins")) assertTrue(k, k in BackupManager.KEYS)
+    }
+
     @Test fun aFileCanNeverSetAnythingOutsideTheListOrOutOfRange() {
         val evil = mapOf<String, Any>(
             "phone_code" to "123456", "phone_mode" to 2L, "eng_ext" to false, "blocked_total" to 5L, "upd_sig" to "x", // keys that are not carried
