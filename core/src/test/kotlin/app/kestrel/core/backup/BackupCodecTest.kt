@@ -127,4 +127,18 @@ class BackupCodecTest {
         assertFalse(BackupCodec.okUrl("https://a.example/\n"))
         assertFalse(BackupCodec.okUrl(""))
     }
+
+    /** AUD9 K3: five ordinary pins are far over 200 characters; they used to be dropped, so Home came back empty after a restore. */
+    @Test fun homePinsAndTheKeptSiteListsHaveTheirOwnLongerLimit_everyOtherSettingKeeps200() {
+        val pins = (1..5).joinToString("\n") { "Site $it\thttps://www.example$it.com/" + "p".repeat(300) }
+        assertTrue(pins.length > BackupCodec.MAX_SETTING_TEXT)
+        val d = BackupCodec.decode(BackupCodec.encode(data(settings = mapOf("home_pins" to pins, "keep_sites" to "a.example,b.example"))))
+        assertEquals(pins, d.settings["home_pins"])
+        assertEquals("a.example,b.example", d.settings["keep_sites"])
+        fun one(key: String, len: Int) = BackupCodec.decode("{\"format\":\"kestrel-backup\",\"version\":1,\"settings\":{\"$key\":\"" + "x".repeat(len) + "\"}}").settings.containsKey(key)
+        assertTrue(one("search", 199)); assertTrue(one("search", 200)); assertFalse(one("search", 201))
+        assertTrue(one("home_pins", BackupCodec.MAX_PINS_TEXT)); assertFalse(one("home_pins", BackupCodec.MAX_PINS_TEXT + 1))
+        assertFalse(one("keep_sites", BackupCodec.MAX_SITE_LIST_TEXT + 1))
+        assertEquals(10_449, 5 * (40 + 1 + 2048) + 4); assertTrue(BackupCodec.MAX_PINS_TEXT >= 10_449)
+    }
 }
