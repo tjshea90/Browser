@@ -95,12 +95,12 @@ class Engine(
 
     /** Load what the last run left behind. Call once, before anything else, from any thread. Interrupted downloads come back PAUSED_SYSTEM (never started by themselves). */
     fun restore() {
-        val recs = store.loadAll()
+        val recs = stored { store.loadAll() } ?: emptyList() // AUD9 (K6): an unreadable database starts the list empty (rows are not deleted), it never crashes the app
         synchronized(lock) {
             var max = 0L
             for (r in recs) {
                 if (r.id > max) max = r.id
-                if (r.state == DlState.CANCELED) { dropLeftover(r); store.delete(r.id); continue } // a cancel that was cut off half way: the partial file must not outlive it
+                if (r.state == DlState.CANCELED) { dropLeftover(r); stored { store.delete(r.id) }; continue } // a cancel that was cut off half way: the partial file must not outlive it
                 val wanted = r.state == DlState.RUNNING || r.state == DlState.STARTING || r.state == DlState.VERIFYING || r.state == DlState.QUEUED || r.state == DlState.WAITING_NETWORK || r.state == DlState.PAUSED_SYSTEM
                 val unclean = r.state == DlState.RUNNING || r.state == DlState.STARTING || r.state == DlState.VERIFYING // the process ended while it was working
                 if (!r.state.terminal && r.state != DlState.PAUSED_USER && r.state != DlState.NEEDS_DECISION) r.state = DlState.PAUSED_SYSTEM
@@ -171,7 +171,7 @@ class Engine(
         val uri = synchronized(lock) { rec.destUri }
         if (uri != null && (deleteFile || st != DlState.COMPLETED)) try { sinks.delete(uri) } catch (e: Exception) { /* already gone */ }
         synchronized(lock) { jobs.remove(rec.id) }
-        if (!rec.priv) store.delete(rec.id)
+        if (!rec.priv) stored { store.delete(rec.id) }
         changed(rec.id)
     }
 
@@ -181,7 +181,7 @@ class Engine(
         for (id in ids) {
             val j = get(id) ?: continue
             if (synchronized(lock) { j.rec.state } != DlState.COMPLETED) dropLeftover(j.rec)
-            synchronized(lock) { jobs.remove(id) }; if (!j.rec.priv) store.delete(id); changed(id)
+            synchronized(lock) { jobs.remove(id) }; if (!j.rec.priv) stored { store.delete(id) }; changed(id)
         }
     }
 
@@ -254,7 +254,7 @@ class Engine(
         // PDL1: a blob: or data: file made by the page can only come from the engine's own stream
         val handedAddress = (s.fetcher == FETCHER_HANDED || s.fetcher == FETCHER_ONE_SHOT) && (s.url.startsWith("blob:", true) || s.url.startsWith("data:", true))
         if (!(s.url.startsWith("http://", true) || s.url.startsWith("https://", true) || handedAddress)) { r.state = DlState.FAILED; r.reason = Reason.BAD_URL; r.finished = r.created }
-        if (!r.priv) store.insert(r.snapshot())
+        if (!r.priv) stored { store.insert(r.snapshot()) } // a failed first write is redone by the next checkpoint (save = insert or replace)
         synchronized(lock) { jobs[id] = Job(r) }
         changed(id)
         startQueued()
@@ -842,7 +842,7 @@ class Engine(
             val uri = synchronized(lock) { rec.destUri }
             try { if (job.sink != null) job.sink?.discard() else if (uri != null) sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
             synchronized(lock) { jobs.remove(rec.id); rec.headers = emptyMap() }
-            if (!rec.priv) store.delete(rec.id)
+            if (!rec.priv) stored { store.delete(rec.id) }
             changed(rec.id)
             startQueued()
             return
@@ -874,7 +874,14 @@ class Engine(
      */
     private val snapSeq = AtomicLong()
     private val savedSeq = HashMap<Long, Long>()
-    private fun saveSnapshot(id: Long, n: Long, snap: Rec) = synchronized(savedSeq) { if (n > (savedSeq[id] ?: 0L)) { store.save(snap); savedSeq[id] = n } }
+    private fun saveSnapshot(id: Long, n: Long, snap: Rec) = synchronized(savedSeq) { if (n > (savedSeq[id] ?: 0L) && stored { store.save(snap) } != null) savedSeq[id] = n }
+
+    /**
+     * AUD9 (K6): the download list lives in SQLite, and a full or failing disk (this tablet is often over 90 % full) makes a write throw. Thrown on the downloads thread, that ended the whole app.
+     * Now a failed write is skipped and the next checkpoint (or the next change) writes the row again; null = it failed.
+     */
+    @Volatile var storeFailures = 0; private set
+    private inline fun <T> stored(block: () -> T): T? = try { block() } catch (e: RuntimeException) { storeFailures++; null }
 
     private fun persist(job: Job) {
         if (job.rec.priv) return
