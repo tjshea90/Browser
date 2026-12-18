@@ -87,6 +87,7 @@ object GoogleSuggestClient {
                 useCaches = false
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Kestrel") // AUD9 (K15): Android's default names the tablet's model and build to Google
             }
             if (c.responseCode != 200) return null
             val out = ByteArrayOutputStream(4096)

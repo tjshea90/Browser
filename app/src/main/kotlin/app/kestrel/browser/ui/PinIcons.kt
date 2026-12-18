@@ -23,6 +23,9 @@ object PinIcons {
 
     private val mem = HashMap<String, Bitmap>()     // UI thread only
     private val tried = HashSet<String>()           // UI thread only: hosts asked for in this process (one fetch per host per app start)
+    /** AUD9 (K14): UI thread only: a host whose fetch found no connection may be asked again after this uptime (a pin added while the hotspot was down got its icon only after a restart, and keep-ready holds the process for an hour). */
+    private val retryAt = HashMap<String, Long>()
+    private const val RETRY_MS = 120_000L
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "pin-icons")
 
@@ -56,15 +59,18 @@ object PinIcons {
                 if (loaded.isNotEmpty()) { mem.putAll(loaded); changed() }
                 if (!mayFetch) return@ui
                 for ((key, url) in missing) {
+                    if ((retryAt[key] ?: 0L) > android.os.SystemClock.uptimeMillis()) continue
                     if (!tried.add(key)) continue
                     Io.net {
                         when (val r = fetch(url)) {
-                            is Got.Ok -> {
-                                Io.ui { mem[key] = r.bmp; changed() }
+                            // AUD9 (K14): forget() drops the key from [tried]: an answer that comes back for a pin removed meanwhile is dropped, so its icon cannot come back
+                            is Got.Ok -> Io.ui {
+                                if (!tried.contains(key)) return@ui
+                                mem[key] = r.bmp; changed()
                                 Io.exec { save(app, key, r.bmp) }   // files belong on the IO lane, not the network lane
                             }
-                            Got.None -> Io.exec { mark(app, key) }
-                            Got.Offline -> {}  // try again at the next app start
+                            Got.None -> Io.ui { if (tried.contains(key)) Io.exec { mark(app, key) } }
+                            Got.Offline -> Io.ui { if (tried.remove(key)) retryAt[key] = android.os.SystemClock.uptimeMillis() + RETRY_MS }  // asked again the next time Home shows its pins, 2 minutes on at the earliest
                         }
                     }
                 }
@@ -76,7 +82,7 @@ object PinIcons {
     fun forget(ctx: Context, oldUrl: String, stillPinned: List<app.kestrel.core.home.Pin>) {
         val key = Pins.iconKey(oldUrl)
         if (stillPinned.any { Pins.iconKey(it.url) == key }) return
-        mem.remove(key); tried.remove(key)
+        mem.remove(key); tried.remove(key); retryAt.remove(key)
         val app = ctx.applicationContext
         Io.exec { File(dir(app), key).delete(); File(dir(app), "$key.none").delete() }
     }
@@ -102,9 +108,10 @@ object PinIcons {
                 instanceFollowRedirects = true
                 useCaches = false
                 setRequestProperty("Accept", "image/png,image/x-icon,image/*;q=0.8")
+                setRequestProperty("User-Agent", "Kestrel") // AUD9 (K15): Android's default names the tablet's model and build to every pinned site
             }
             val code = c.responseCode
-            if (code >= 500) return Got.Offline   // the site is having a bad moment: ask again at the next app start
+            if (code >= 500 || code == 408 || code == 429) return Got.Offline   // the site is having a bad moment (or asks us to slow down, AUD9 K14): ask again later, never "no icon" for good
             if (code !in 200..299) return Got.None
             if (c.contentLengthLong > MAX_BYTES) return Got.None
             val bytes = c.inputStream.use { ins ->
