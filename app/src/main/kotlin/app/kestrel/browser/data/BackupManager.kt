@@ -37,7 +37,15 @@ object BackupManager {
         Spec("pull_refresh", T.BOOL), Spec("google_suggest", T.BOOL), Spec("home_pins", T.STR, clean = cleanPins), Spec("clear_exit", T.BOOL), Spec("tap_zoom", T.BOOL), Spec("input_zoom", T.BOOL), Spec("google_lite", T.BOOL),
         Spec("pdf_in_page", T.BOOL), Spec("vid_picture", T.INT, 0, app.kestrel.core.media.VideoPicture.LAST), Spec("lab_dns", T.BOOL), Spec("lab_noavif", T.BOOL), Spec("lab_buf", T.BOOL), Spec("lab_font", T.BOOL), Spec("lab_draw", T.BOOL), Spec("lab_soft", T.BOOL), Spec("draw_trial", T.INT, 0, 2), Spec("lab_fps30", T.BOOL), Spec("lab_dither", T.BOOL), Spec("lab_bytecode", T.BOOL), Spec("lab_gcpar", T.BOOL), Spec("lab_boost", T.BOOL), Spec("lazy_start", T.BOOL), Spec("limit_clips", T.BOOL), Spec("hold_false_trims", T.BOOL), Spec("site_fixes", T.BOOL), Spec("lab_spec", T.INT, 0, 2), Spec("lab_wifi", T.BOOL), Spec("lab_helper_vpn", T.BOOL), Spec("vid_muted_auto", T.BOOL), Spec("vid_drm", T.INT, 0, 1), Spec("vid_codecs", T.INT, 0, 2), Spec("vid_fps30", T.BOOL), Spec("vid_press_play", T.BOOL), Spec("web_in_kestrel", T.INT, 0, 2), Spec("web_inline", T.BOOL), Spec("video_gestures", T.BOOL), Spec("video_gestures_hold", T.BOOL), Spec("inline_max_h", T.INT, 0, 2160), Spec("video_cap", T.INT, 0, 4), Spec("native_max_h", T.INT, 0, 4320), Spec("calm_pages", T.BOOL),
         Spec("upd_policy", T.INT, 0, 2), Spec("upd_unmetered", T.BOOL), Spec("app_upd_auto", T.BOOL), Spec("app_upd_dl", T.BOOL), Spec("app_upd_inst", T.BOOL),
+        // AUD9 (K5): ordinary Settings rows that were missing, so a restore silently put them back to their defaults; ranges are the ones Prefs coerces to.
+        Spec("sh_scripts", T.BOOL), Spec("skip_video_ads", T.BOOL), Spec("tap_seek", T.BOOL), Spec("instant_back", T.BOOL), Spec("extra_tracker_lists", T.BOOL),
+        Spec("last_look", T.BOOL), Spec("light_motion", T.BOOL), Spec("mini_nav_toggle", T.BOOL), Spec("glide_typing", T.BOOL), Spec("key_haptics", T.BOOL),
+        Spec("fs_turn2", T.INT, 0, app.kestrel.core.media.FullscreenTurn.MODES - 1), Spec("fs_bars", T.INT, 0, 1), Spec("fs_controls", T.INT, 0, 1), Spec("video_controls", T.INT, 0, 2),
+        Spec("keep_sites", T.STR, clean = cleanSites), Spec("keep_sites_off", T.STR, clean = cleanSites),
     )
+
+    /** Every key a backup may carry (for the test that checks Settings rows are covered). */
+    internal val KEYS: Set<String> get() = SPECS.map { it.key }.toSet()
 
     /** The choices that were really made (a default nobody touched stays a default on the new install), as the file carries them. */
     fun settingsSnapshot(sp: SharedPreferences): Map<String, Any> {
