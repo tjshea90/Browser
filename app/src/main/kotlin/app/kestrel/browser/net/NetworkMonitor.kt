@@ -49,8 +49,9 @@ object NetworkMonitor {
         val m = rawMetered && on
         if (m == metered) return
         metered = m
-        val copy = synchronized(listeners) { ArrayList(listeners) }
-        for (l in copy) l()
+        // AUD9 (K10): listeners touch views; a backup restore calls this from the IO lane, so they are told on the main thread like every other change (synchronously when already there).
+        val tell = { val copy = synchronized(listeners) { ArrayList(listeners) }; for (l in copy) l() }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) tell() else Io.main.post { tell() }
     }
 
     private val listeners = ArrayList<() -> Unit>()
