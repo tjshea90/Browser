@@ -3228,7 +3228,7 @@ open class BrowserActivity : Activity(), DockListener {
             // AUD9 (K4): the restored choices take effect now, the same way their Settings rows apply them. The pin cache is dropped FIRST, or Home showed the old pins and the next
             // pin edit saved that stale list over the restored one.
             pinList = null
-            prefsChanged() // Shields of every tab, engine prefs, site fixes, mini panel + glide, Wi-Fi boost, phone proxy, filter-update schedule
+            settingsListener.prefsChanged() // Shields of every tab, engine prefs, site fixes, mini panel + glide, Wi-Fi boost, phone proxy, filter-update schedule
             Neon.mode = prefs.neon; Neon.refresh()
             app.kestrel.browser.download.DownloadController.setSpeedLimit(prefs.dlLimitKBps)
             app.kestrel.browser.download.DownloadController.setYieldToPages(prefs.dlYield)
