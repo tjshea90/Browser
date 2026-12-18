@@ -48,5 +48,18 @@ class StreamStoreFilesTest {
         assertTrue(back.headerSets.isEmpty())
         assertEquals(0L, back.madeAt); assertEquals(0L, back.expiresAt)
         assertEquals(site, back.headers)
+        assertEquals(0L, back.companionId); assertEquals(0L, back.parentId)
+    }
+
+    /** AUD9 (K1): a picture job and its sound job keep their link across a restart, or the picture finished with no sound and the sound job showed up as a row of its own. */
+    @Test fun aPictureAndSoundPairKeepsItsLinkAcrossASaveAndALoad() {
+        val store = StreamStoreFiles(tmp.newFolder("streams"), tmp.newFolder("private"))
+        val pic = StreamRec(1_000_000_010L).apply { state = DlState.PAUSED_SYSTEM; url = "https://cdn.test/v/720.m3u8"; companionId = 1_000_000_011L }
+        val snd = StreamRec(1_000_000_011L).apply { state = DlState.PAUSED_SYSTEM; url = "https://cdn.test/a/128.m3u8"; parentId = 1_000_000_010L }
+        store.save(pic); store.save(snd)
+        val back = store.loadAll()
+        assertEquals(listOf(1_000_000_010L, 1_000_000_011L), back.map { it.id })
+        assertEquals(1_000_000_011L, back[0].companionId); assertEquals(0L, back[0].parentId)
+        assertEquals(1_000_000_010L, back[1].parentId); assertEquals(0L, back[1].companionId)
     }
 }
