@@ -3225,9 +3225,14 @@ open class BrowserActivity : Activity(), DockListener {
         override fun say(message: String) { Toast.makeText(this@BrowserActivity, message, Toast.LENGTH_LONG).show() }
         override fun ask(title: String, message: String, yes: String, no: String, result: (Boolean) -> Unit) { askYesNo(title, message, yes, no, result) }
         override fun afterRestore() {
-            for (t in tabs) { t.shields = Shields.effective(prefs, t.topHost); syncEngineProtection(t) }
-            GeckoEngine.applyPrefs(applicationContext)
-            Io.exec { UpdateJob.schedule(applicationContext) }
+            // AUD9 (K4): the restored choices take effect now, the same way their Settings rows apply them. The pin cache is dropped FIRST, or Home showed the old pins and the next
+            // pin edit saved that stale list over the restored one.
+            pinList = null
+            prefsChanged() // Shields of every tab, engine prefs, site fixes, mini panel + glide, Wi-Fi boost, phone proxy, filter-update schedule
+            Neon.mode = prefs.neon; Neon.refresh()
+            app.kestrel.browser.download.DownloadController.setSpeedLimit(prefs.dlLimitKBps)
+            app.kestrel.browser.download.DownloadController.setYieldToPages(prefs.dlYield)
+            app.kestrel.browser.update.ReleaseCheckJob.reschedule(applicationContext)
             settingsView?.rebuild()
             refreshNtpIfShown()
             updateUi()
