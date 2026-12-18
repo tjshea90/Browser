@@ -71,7 +71,7 @@ object BackupManager {
             when (s.t) {
                 T.BOOL -> if (v is Boolean) { e.putBoolean(s.key, v); n++ }
                 T.INT -> if (v is Number && v.toLong() in s.min..s.max) { e.putInt(s.key, v.toInt()); n++ }
-                T.STR -> if (v is String && (s.oneOf == null || v in s.oneOf)) { e.putString(s.key, v); n++ }
+                T.STR -> if (v is String && (s.oneOf == null || v in s.oneOf)) { e.putString(s.key, s.clean?.invoke(v) ?: v); n++ }
             }
         }
         e.apply()
