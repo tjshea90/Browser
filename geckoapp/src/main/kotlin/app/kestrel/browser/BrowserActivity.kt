@@ -2880,7 +2880,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (::inline.isInitialized) inline.stop("a screen opened over the page")      // ANS55f: nothing plays under Settings, the lists or Downloads
         val panel = listPanel ?: ListPanel(this, pal, object : ListPanel.Listener {
             override fun open(url: String) { closeList(); current?.let { navigateTo(it, url) } }
-            override fun delete(url: String) { Io.exec { if (listIsBookmarks) db?.removeBookmark(url) else db?.deleteHistory(url); reloadList() } }
+            override fun delete(url: String) { val bm = listIsBookmarks; Io.exec { if (bm) db?.removeBookmark(url) else db?.deleteHistory(url); reloadList() } } // AUD9 (K18): the list shown when the row was deleted, read on the UI thread (a busy IO lane ran it after a switch of lists, and deleted the bookmark of a history row)
             override fun clearData() { showClearData() }
             override fun close() { closeList() }
         }).also { listPanel = it }
