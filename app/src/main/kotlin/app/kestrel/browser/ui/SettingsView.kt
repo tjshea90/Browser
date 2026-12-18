@@ -497,7 +497,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
     private fun liveDiagSendNow() {
         val wait = AlertDialog.Builder(ctx).setTitle("Sending").setMessage("This takes a few seconds. Please keep the hotspot on.").setCancelable(false).show()
         app.kestrel.browser.diag.LiveDiag.sendNow({ l.liveDiagSnapshot() }) { text ->
-            app.kestrel.browser.Io.main.post { wait.dismiss(); AlertDialog.Builder(ctx).setTitle("Live diagnostics").setMessage(text).setPositiveButton("OK", null).show(); rebuild() }
+            app.kestrel.browser.Io.main.post { if (screenGone(wait)) return@post; AlertDialog.Builder(ctx).setTitle("Live diagnostics").setMessage(text).setPositiveButton("OK", null).show(); rebuild() }
         }
     }
 
@@ -517,10 +517,20 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         val bridge = app.kestrel.browser.download.PhoneBridge
         val wait = AlertDialog.Builder(ctx).setTitle("Testing the phone link").setMessage("This takes up to half a minute. Please keep the hotspot on.").setCancelable(false).show()
         bridge.testLink(ctx) { report, error ->
-            wait.dismiss()
+            if (screenGone(wait)) return@testLink
             AlertDialog.Builder(ctx).setTitle(if (report != null) "Phone link" else "No test").setMessage(if (report != null) bridge.describe(report) else error).setPositiveButton("OK", null).show()
             rebuild()
         }
+    }
+
+    /**
+     * AUD9 (K11): a result that arrives seconds later closes the "please wait" box, then shows the answer; when Android has meanwhile closed the screen behind it (a download keeps the
+     * process alive), show() threw BadTokenException and ended the app. True = the screen is gone, nothing more is shown (the upload or test itself has finished anyway).
+     */
+    private fun screenGone(wait: android.app.Dialog): Boolean {
+        try { wait.dismiss() } catch (e: RuntimeException) { /* its window is already gone */ }
+        val a = ctx as? android.app.Activity ?: return false
+        return a.isFinishing || a.isDestroyed
     }
 
     private fun confirm(title: String, message: String, ok: () -> Unit) {
