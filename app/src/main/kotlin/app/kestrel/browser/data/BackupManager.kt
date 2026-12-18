@@ -16,7 +16,11 @@ import java.text.NumberFormat
  */
 object BackupManager {
     private enum class T { BOOL, INT, STR }
-    private class Spec(val key: String, val t: T, val min: Int = 0, val max: Int = 0, val oneOf: Set<String>? = null)
+    /** [clean] re-writes a free-text value through its own parser on restore, so a file can only set a well-formed list (a damaged or edited one loses its bad lines, never more). */
+    private class Spec(val key: String, val t: T, val min: Int = 0, val max: Int = 0, val oneOf: Set<String>? = null, val clean: ((String) -> String)? = null)
+
+    private val cleanPins: (String) -> String = { app.kestrel.core.home.Pins.encode(app.kestrel.core.home.Pins.decode(it)) }
+    private val cleanSites: (String) -> String = { app.kestrel.core.clear.KeepSites.encode(app.kestrel.core.clear.KeepSites.decode(it)) }
 
     /**
      * The choices a backup carries, and the only keys a backup may set (a file is untrusted: any other key, a wrong type, or a value out of range is ignored). Not in it, on purpose: the phone helper's
