@@ -166,6 +166,12 @@ object GeckoEngine {
             applyNetwork(prefs)
             applyLab(prefs)
             applyVideo(ctx, prefs)
+            // AUD9 (K8): the user-branch "Safe Browsing off" overrides of a private tab live in the profile; when the process was killed while one was open, nothing ever cleared them
+            // (private tabs are not restored, so the last-private-tab-closed path never runs). A new process has no private tab yet: put the engine's own malware / phishing checks back.
+            if (!safeBrowsingPaused) try {
+                org.mozilla.geckoview.GeckoPreferenceController.clearGeckoUserPref("browser.safebrowsing.malware.enabled")
+                org.mozilla.geckoview.GeckoPreferenceController.clearGeckoUserPref("browser.safebrowsing.phishing.enabled")
+            } catch (e: Throwable) { app.kestrel.browser.diag.Health.log("engine", "safebrowsing-reset-failed", e.toString().take(80)) }
             // DEBUG builds only (the emulator experiments): `setprop debug.kestrel.pref1 "name=value"` (also pref2, pref3) sets an engine preference on the USER branch at every start;
             // true / false, a whole number, anything else is a string. DebugProps answers null in a release build, so nothing here can reach the owner.
             for (k in listOf("debug.kestrel.pref1", "debug.kestrel.pref2", "debug.kestrel.pref3")) app.kestrel.browser.diag.DebugProps.get(ctx, k)?.let { kv ->
