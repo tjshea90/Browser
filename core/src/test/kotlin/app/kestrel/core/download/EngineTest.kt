@@ -54,7 +54,7 @@ class EngineTest {
     }
 
     /** AUD9 (K6): a database that cannot be written (full disk) never ends the app: the download carries on to the end, and an unreadable list starts empty instead of throwing. */
-    @Test(timeout = 60_000) fun aFailingStoreNeverCrashesAndIsWrittenAgainOnceItWorks() {
+    @Test(timeout = 60_000) fun aFailingStoreNeverCrashesTheDownloadOrTheRestore() {
         val data = testBytes(2 * MiB)
         val h = H(FakeServer(data))
         h.store.failing = true
