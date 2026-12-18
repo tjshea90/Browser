@@ -530,8 +530,9 @@ class StreamEngine(
 
     private fun persist(r: StreamRec) {
         if (r.priv) return
-        if (synchronized(lock) { r.id in dropped }) return
-        try { store.save(r.snapshot()) } catch (e: Exception) { /* the next checkpoint retries */ }
+        // AUD9 (K16): the copy is taken under the lock the segment writer holds while it moves `next` and `appended`, so a saved record never pairs one with the other's old value
+        val snap = synchronized(lock) { if (r.id in dropped) null else r.snapshot() } ?: return
+        try { store.save(snap) } catch (e: Exception) { /* the next checkpoint retries */ }
     }
 
     private fun dropJob(id: Long) { synchronized(lock) { jobs.remove(id); dropped.add(id) } }
