@@ -1,15 +1,13 @@
-# CHECKPOINT 7076 — read me first, then TASKS.md
+# CHECKPOINT 7077 — read me first, then TASKS.md
 
-**Written:** 2026-12-18T20:44:48Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-favorites-suggest` · **builds on:** `b6e62ff6` (this checkpoint is the commit after it)
+**Written:** 2026-12-18T20:45:36Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-favorites-suggest` · **builds on:** `51f8233b` (this checkpoint is the commit after it)
 
 ## Just done
-gated kestrel-g-v0.3.0-alpha166 (gecko code 267) and pushed it: handoff self-test, unit suites and the versionCode check passed here. NOT yet built - GitHub has not been asked.
+Dispatched android.yml run 50384775912 (gecko, full_build) for kestrel-g-v0.3.0-alpha166 on claude/kestrel-favorites-suggest @ 51f8233b
 
 ## Do this next
-TRIGGER THE BUILD: mcp__github__actions_run_trigger, method run_workflow, workflow_id android.yml, ref claude/kestrel-favorites-suggest, inputs {"app":"gecko","full_build":"true","note":"AUD9 audit fixes: backups keep Home pins, kept sites and 14 more settings; restore applies everything at once; video+sound downloads keep their pair and never stall with one slot; full disk no longer crashes downloads; notification buttons act on the right download; Safe Browsing restored after a kill; no suggestions for IP addresses; pin icons retried; clearer texts. Not run on the tablet."}.
-When the run is green, confirm the Release shows the APK (mcp__github__get_release_by_tag kestrel-g-v0.3.0-alpha166), then:  bash tools/record-release.sh kestrel-g-v0.3.0-alpha166 "AUD9 audit fixes: backups keep Home pins, kept sites and 14 more settings; restore applies everything at once; video+sound downloads keep their pair and never stall with one slot; full disk no longer crashes downloads; notification buttons act on the right download; Safe Browsing restored after a kill; no suggestions for IP addresses; pin icons retried; clearer texts. Not run on the tablet."
-NEVER ship kestrel-g-v0.3.0-alpha166 twice (check BUILDLOG.md and the Releases first).
+When run 50384775912 is green: verify tag + APK asset, bash tools/record-release.sh kestrel-g-v0.3.0-alpha166 with the identical note (scratchpad ship.log), push, ff claude/aihub-access-check-k3b0xo
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -18,6 +16,7 @@ NEVER ship kestrel-g-v0.3.0-alpha166 twice (check BUILDLOG.md and the Releases f
 
 ## Last ten checkpoints
 ```
+  51f8233b ckpt 7076: gated kestrel-g-v0.3.0-alpha166 (gecko code 267) and pushed it: handoff self
   b6e62ff6 ckpt 7075: AUD9 gate green (core 2558, app 568, lint, gecko compile); version 267 / 0.3
   a34bf880 ckpt 7072: AUD9 K20 lambda fix (comment had swallowed clearFinished), research/AUDIT_AU
   39b58e4c ckpt 7069: AUD9 all 22 items written (K11 screenGone, K12 re-creation ignores old launc
@@ -27,5 +26,4 @@ NEVER ship kestrel-g-v0.3.0-alpha166 twice (check BUILDLOG.md and the Releases f
   96b3897a ckpt 7027: AUD9 work order written into TASKS.md (AI Hub merged audit, 22 items K1-K22)
   31f00d16 ckpt 7025: FAV1 done: kestrel-g-v0.3.0-alpha165 released and recorded
   8229f9c9 ckpt 7023: Dispatched android.yml run 49956748517 for kestrel-g-v0.3.0-alpha165 (FAV1);
-  af99237f ckpt 7022: pre-ship: FAV1 pinned sites on Home and Google search suggestions
 ```
