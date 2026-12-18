@@ -41,8 +41,16 @@ object Notifier {
         return PendingIntent.getActivity(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE).also { openAppPi = it }
     }
 
+    /**
+     * AUD9 (K7): Android tells two PendingIntents apart by action, component and data, never by extras; with the same request code, download B's "Cancel" rewrote the token that download
+     * A's cached one points at, so a later tap on A's button acted on B (and cancel deletes the unfinished file). A per-download address makes each one its own.
+     */
     private fun serviceAction(ctx: Context, action: String, code: Int, id: Long = 0L): PendingIntent =
-        actionPis.getOrPut("$action|$code|$id") { PendingIntent.getService(ctx, code, Intent(ctx, DownloadService::class.java).setAction(action).putExtra(DownloadService.EXTRA_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        actionPis.getOrPut("$action|$code|$id") {
+            val i = Intent(ctx, DownloadService::class.java).setAction(action).putExtra(DownloadService.EXTRA_ID, id)
+            if (id != 0L) i.data = Uri.parse("kestrel-dl://$id/$action")
+            PendingIntent.getService(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
 
     private fun title(v: DownloadView) = if (v.kind == DEST_APP_PRIVATE) "Downloading the Kestrel update" else v.name
 
@@ -52,10 +60,13 @@ object Notifier {
     }
 
     fun progressModel(views: List<DownloadView>): ProgressModel {
-        val running = views.filter { it.state == DlState.RUNNING || it.state == DlState.STARTING }
+        // AUD9 (K19): a download that is checking or joining its file (VERIFYING) is still busy: it used to make the notification say "Downloads paused / Nothing to do"
+        val running = views.filter { it.state == DlState.RUNNING || it.state == DlState.STARTING || it.state == DlState.VERIFYING }
+        val finishing = running.isNotEmpty() && running.all { it.state == DlState.VERIFYING }
         val waiting = views.filter { it.state == DlState.QUEUED || it.state == DlState.WAITING_NETWORK }
         val paused = views.filter { it.state == DlState.PAUSED_USER || it.state == DlState.PAUSED_SYSTEM }
         return when {
+            finishing -> ProgressModel(if (running.all { it.priv }) "Downloading (private)" else if (running.size == 1) title(running[0]) else "Finishing ${running.size} files", "Finishing…", ProgressModel.INDETERMINATE, ProgressModel.NONE, 0L, false)
             running.isNotEmpty() -> {
                 val priv = running.all { it.priv }
                 val total = running.filter { it.total > 0 }.sumOf { it.total }
@@ -127,7 +138,7 @@ object Notifier {
             .setContentText(if (v.priv) "A private download" else v.name + if (!ok) "  ·  " + Format.failure(v) else "")
             .setAutoCancel(true)
             .setContentIntent(openApp(ctx))
-        if (!ok && !v.priv) b.addAction(Notification.Action.Builder(null, "Retry", serviceAction(ctx, DownloadService.ACTION_RESUME_ID, 7 + (v.id and 0xff).toInt(), v.id)).build())
+        if (!ok && !v.priv && Action.RETRY in v.actions) b.addAction(Notification.Action.Builder(null, "Retry", serviceAction(ctx, DownloadService.ACTION_RESUME_ID, 7 + (v.id and 0xff).toInt(), v.id)).build())
         val uri = v.destUri
         // RVW1 S1: "Open" goes straight to the system, so it is not offered for a file the package installer would take (a page chooses a file's name and type): those open from the Downloads list, which looks inside first
         if (ok && uri != null && !v.priv && !app.kestrel.core.download.ApkIdentity.installerMaybe(v.name, v.mime)) {
