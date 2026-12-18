@@ -234,6 +234,8 @@ class StreamEngine(
         @Volatile var resumeAt = 0L
         var lastCkpt = 0L
         var running = false             // a supervisor thread exists for this job
+        /** AUD9 (K2): a picture whose bytes are all in and that only waits for its own sound job: it moves no bytes, so it does not hold one of the "at the same time" slots (with 1 slot, or another download in the second, the sound could otherwise never start). Written under lock. */
+        var waitingForSound = false
         var restartAfterStop = false
         var wipeAfterStop = false
         var base = 0L                   // bytes already on the tablet when this run started (output + staged segments)
@@ -537,7 +539,7 @@ class StreamEngine(
     private fun startQueued() {
         val go = ArrayList<Job>()
         synchronized(lock) {
-            var active = jobs.values.count { it.rec.state.active }
+            var active = jobs.values.count { it.rec.state.active && !it.waitingForSound }
             for (j in jobs.values.sortedBy { it.rec.created }) {
                 if (active >= cfg.maxActive) break
                 if (j.rec.state == DlState.QUEUED && !j.running && j.stopState == null) { j.rec.state = DlState.STARTING; j.running = true; go.add(j); active++ }
@@ -912,7 +914,11 @@ class StreamEngine(
         sink.sync()
         // a picture whose sound is a job of its own waits for it before anything is published
         val comp: Job? = synchronized(lock) { if (rec.companionId != 0L) jobs[rec.companionId] else null }
-        if (comp != null) awaitCompanion(job, comp)
+        if (comp != null) {
+            synchronized(lock) { job.waitingForSound = true }
+            control.execute { startQueued() }                                   // the slot this picture held goes to its sound (or whatever waits)
+            try { awaitCompanion(job, comp) } finally { synchronized(lock) { job.waitingForSound = false } }
+        }
         val uri = sink.publish()
         synchronized(lock) { rec.destUri = uri ?: rec.destUri; job.sink = null }
         if (mux != null && comp == null && finisher != null && uri != null) {                // the MP4 was written by our own code: ask Android's parser whether it opens it (recorded in Diagnostics; the row says so when it does not)
