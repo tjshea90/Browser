@@ -34,8 +34,14 @@ object GoogleSuggest {
             if (tail.length in 2..24 && tail.all { it.isLetter() }) return false // "example.com", "news.bbc.co.uk": an address
         }
         if (!t.any { it.isWhitespace() } && t.contains('/')) return false // a path being typed
+        // AUD9 (K9): a bare IP address ("192.168.1.1", "10.0.0") and a host with a port ("localhost:3000", "example.com:8443", "10.0.0.1:8080") are addresses too;
+        // "3.14", "2024" and a time like "10:30" are not.
+        if (!t.any { it.isWhitespace() } && t.count { it == '.' } >= 2 && t.all { it.isDigit() || it == '.' }) return false
+        if (HOST_PORT.matches(t)) return false
         return true
     }
+
+    private val HOST_PORT = Regex("(?i)(localhost|[a-z0-9-]+(\\.[a-z0-9-]+)+):\\d{2,5}")
 
     /** The suggestions in Google's order, without repeats, without the typed text itself, at most [max]. Anything damaged reads as "none". */
     fun parse(json: String, typed: String, max: Int = MAX): List<String> {
