@@ -81,7 +81,7 @@ object BackupCodec {
                 when (v) {
                     is Boolean -> settings[key] = v
                     is Number -> settings[key] = v.toLong()
-                    is String -> if (v.length <= MAX_SETTING_TEXT) settings[key] = v else skipped++
+                    is String -> if (v.length <= settingTextLimit(key)) settings[key] = v else skipped++
                     else -> skipped++
                 }
             }
