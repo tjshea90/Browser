@@ -732,6 +732,31 @@ class StreamEngineTest {
         h.eventually("the hidden sound record is gone too") { h.store.rows.size == 1 && h.store.rows.values.count { it.parentId == 0L && it.id == id } == 1 }
     }
 
+    /** AUD9 (K2): with "Downloads at the same time" = 1 the picture took the only slot, then waited for a sound job that could never start. */
+    @Test(timeout = 180_000) fun aPairFinishesWithOneSlot() {
+        val sinks = FakeSinks(); val fin = FakeFinisher(sinks)
+        val h = H(sinks = sinks, finisher = fin, config = cfg().copy(maxActive = 1))
+        val (url, video, sound) = dashPair(h)
+        val v = h.completed(h.engine.enqueue(pairSource(url)))
+        assertEquals(1, fin.merges.size)
+        assertArrayEquals(video, sinks.sinks[fin.merges[0].videoUri]!!.bytes); assertArrayEquals(sound, sinks.sinks[fin.merges[0].audioUri]!!.bytes)
+        assertEquals("Clip - 360p.mp4", v.name)
+    }
+
+    /** AUD9 (K2): two slots, one held by another long download: the pair's sound gets the slot its waiting picture frees, and the limit is never exceeded by two byte-moving jobs. */
+    @Test(timeout = 180_000) fun aPairFinishesWhileAnotherDownloadHoldsTheSecondSlot() {
+        val sinks = FakeSinks(); val fin = FakeFinisher(sinks)
+        val h = H(sinks = sinks, finisher = fin)
+        val (other, _) = plainStream(h, 40, 20_000)
+        h.cdn.chunkDelayMs = 3; h.cdn.chunk = 2048
+        val busy = h.enqueue(other)
+        h.await(busy, "the other download runs") { it?.state == DlState.RUNNING }
+        val (url, _, _) = dashPair(h)
+        val v = h.completed(h.engine.enqueue(pairSource(url)))
+        assertEquals(DlState.COMPLETED, v.state); assertEquals(1, fin.merges.size)
+        h.completed(busy)
+    }
+
     @Test(timeout = 180_000) fun aMergeThatIsRefusedKeepsBothFiles() {
         val sinks = FakeSinks(); val fin = FakeFinisher(sinks).also { it.mergeResult = { null } }
         val h = H(sinks = sinks, finisher = fin)
