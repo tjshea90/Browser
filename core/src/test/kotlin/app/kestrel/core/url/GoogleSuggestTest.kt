@@ -40,4 +40,10 @@ class GoogleSuggestTest {
         assertFalse(GoogleSuggest.worthAsking("192.168.1.1/admin"))
         assertFalse(GoogleSuggest.worthAsking(""))
     }
+
+    /** AUD9 (K9): the router's address and local servers are addresses, never search words. */
+    @Test fun ipAddressesAndHostsWithAPortAreNotSentEither() {
+        for (a in listOf("192.168.1.1", "192.168.1", "10.0.0.1:8080", "localhost:3000", "example.com:8443", "192.168.0.254:8080")) assertFalse(a, GoogleSuggest.worthAsking(a))
+        for (q in listOf("3.14", "2024", "comp", "3.5 mm jack", "10:30", "psalm:23", "1.5")) assertTrue(q, GoogleSuggest.worthAsking(q))
+    }
 }
