@@ -19,6 +19,13 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## AUD9 - AI Hub merged audit of 31f00d1 (owner work order 2026-12-18): check each claim in code, fix the real ones in order, keep only changes that cannot break a feature, build + test, release from claude/kestrel-favorites-suggest above alpha165
+- [ ] AUD9a K3 backup keeps Home pins (home_pins over 200 chars) + validated on restore; K4 afterRestore clears pin cache, re-applies Neon + download limits + release job
+- [ ] AUD9b K5 missing backup keys + vid_picture 0..3; K1 stream companion/parent ids saved; K2 picture waiting for sound frees its slot
+- [ ] AUD9c K6 download store errors never crash; K7 per-download PendingIntent identity; K19 Retry only when allowed, Finishing text; K8 Safe Browsing prefs cleared at engine start
+- [ ] AUD9d K9 no suggestions for IPs/ports; K13 no install without checksum; K14 pin icon retry; K15 generic User-Agent; K10-K12, K16-K18 small fixes; K20-K22 wording
+- [ ] AUD9e tests green, release above alpha165 from claude/kestrel-favorites-suggest, report kept/left out
+
 ## FAV1 - Pinned favorites on Home + Google search suggestions (owner 2026-12-17)
 Owner (verbatim): "For the browser app repo, build a feature for the home page under the search bar which allows me to add up to 5 pinned favorites which i can press one time and it will go directly to that website. Design it based on popular browsers such as brave browser, which is a good gui for this feature.Then for the search bar, incorporate the Google feature which suggests searches based on what was typed so far in the search bar. For example, if i type "comp" in the search bar, under the search bar there may be recommendations for computers, computer degrees, composition notebooks, etc. If possible, pull this directly from Google suggestions. Make sure these updates do not negatively affect any other code in the browser or have negative side effects such as slowing other things down."
 - [x] FAV1a (alpha165, compiled and tested by android.yml run 49956748517; core PinsTest): up to 5 pinned sites under the Home search field, round tiles with a label (Brave-like), one tap opens; + tile to add; long press: edit, move left/right, remove; private Home shows them but never adds or edits
