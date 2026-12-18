@@ -615,7 +615,7 @@ open class BrowserActivity : Activity(), DockListener {
         show(firstTab)
         val launch = urlFromIntent(intent)
         if (prefs.preconnect && launch != null && savedInstanceState == null) GeckoEngine.warmOrigin(launch)?.let { GeckoEngine.warmAtStart(it) } // the link that launched the app: its handshakes overlap with the engine starting (EX-2 B)
-        if (launch == null) earlyCover(savedInstanceState == null) // closed on a page, now starting without a link: "Opening <host>" from the first frame, not the Home screen for a moment
+        if (launch == null || savedInstanceState != null) earlyCover(savedInstanceState == null) // (AUD9 K12: a re-creation ignores its old link) closed on a page, now starting without a link: "Opening <host>" from the first frame, not the Home screen for a moment
         if (openDownloadsAsked(intent, savedInstanceState != null)) Io.main.post { showDownloads() }
         handleUpdateIntent(intent)
         Io.fast {
