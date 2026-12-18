@@ -155,10 +155,13 @@ class FakeSinks : SinkFactory {
 
 class FakeStore : Store {
     val rows = ConcurrentHashMap<Long, Rec>()
-    override fun loadAll(): List<Rec> = rows.values.map { it.snapshot() }
-    override fun insert(r: Rec) { rows[r.id] = r.snapshot() }
-    override fun save(r: Rec) { rows[r.id] = r.snapshot() }
-    override fun delete(id: Long) { rows.remove(id) }
+    /** AUD9 (K6): true = every call throws, like SQLite on a full or failing disk. */
+    @Volatile var failing = false
+    private fun check() { if (failing) throw IllegalStateException("database or disk is full") }
+    override fun loadAll(): List<Rec> { check(); return rows.values.map { it.snapshot() } }
+    override fun insert(r: Rec) { check(); rows[r.id] = r.snapshot() }
+    override fun save(r: Rec) { check(); rows[r.id] = r.snapshot() }
+    override fun delete(id: Long) { check(); rows.remove(id) }
 }
 
 class FakeNet : NetGate { @Volatile override var online = true; override val metered = true }

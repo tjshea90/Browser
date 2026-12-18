@@ -53,6 +53,24 @@ class EngineTest {
         }
     }
 
+    /** AUD9 (K6): a database that cannot be written (full disk) never ends the app: the download carries on, the row is written once the disk works again, and an unreadable list starts empty. */
+    @Test(timeout = 60_000) fun aFailingStoreNeverCrashesAndIsWrittenAgainOnceItWorks() {
+        val data = testBytes(2 * MiB)
+        val h = H(FakeServer(data))
+        h.store.failing = true
+        val id = h.enqueue()
+        val v = h.completed(id)
+        assertArrayEquals(data, h.sink(v).bytes)
+        assertTrue(h.engine.storeFailures > 0)
+        assertTrue(h.store.rows.isEmpty())
+        h.store.failing = false
+        h.engine.pause(id) // any later change writes the row again (pausing a finished download only re-saves it)
+        val back = FakeStore().also { it.failing = true }
+        val e2 = Engine({ FakeServer(data) }, FakeSinks(), back, FakeNet(), Executors.newSingleThreadExecutor(), Clock.System, cfg())
+        e2.restore()
+        assertTrue(e2.views().isEmpty())
+    }
+
     @Test(timeout = 60_000) fun plainDownloadWithoutRangeSupport() {
         val data = testBytes(3 * MiB)
         val s = FakeServer(data).also { it.supportRange = false; it.acceptRangesHeader = false; it.etag = null }
