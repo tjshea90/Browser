@@ -614,7 +614,7 @@ open class BrowserActivity : Activity(), DockListener {
         tabs.add(firstTab)
         show(firstTab)
         val launch = urlFromIntent(intent)
-        if (prefs.preconnect && launch != null) GeckoEngine.warmOrigin(launch)?.let { GeckoEngine.warmAtStart(it) } // the link that launched the app: its handshakes overlap with the engine starting (EX-2 B)
+        if (prefs.preconnect && launch != null && savedInstanceState == null) GeckoEngine.warmOrigin(launch)?.let { GeckoEngine.warmAtStart(it) } // the link that launched the app: its handshakes overlap with the engine starting (EX-2 B)
         if (launch == null) earlyCover(savedInstanceState == null) // closed on a page, now starting without a link: "Opening <host>" from the first frame, not the Home screen for a moment
         if (openDownloadsAsked(intent, savedInstanceState != null)) Io.main.post { showDownloads() }
         handleUpdateIntent(intent)
@@ -1445,8 +1445,11 @@ open class BrowserActivity : Activity(), DockListener {
         attachContent(t); updateUi(); scheduleSave()
     }
 
-    private fun restore(session: Session?, saved: Bundle?, launch: String?, states: Map<Long, String> = emptyMap(), selThumb: android.graphics.Bitmap? = null) {
+    private fun restore(session: Session?, saved: Bundle?, launchIntent: String?, states: Map<Long, String> = emptyMap(), selThumb: android.graphics.Bitmap? = null) {
         sessionRestored = true // from now on saving cannot clobber the saved session
+        // AUD9 (K12): Android re-creates the activity with the intent that FIRST started it (after it ended the process, or a configuration change): with a saved state and saved tabs that
+        // link was already opened last time, so it is not opened again over the tabs (the same rule as openDownloadsAsked). A link tapped while the app was gone has no saved state.
+        val launch = if (saved != null && session != null && session.tabs.isNotEmpty()) null else launchIntent
         if (session != null && session.tabs.isNotEmpty()) {
             // Replace the placeholder tab. Nothing is loaded here except the selected tab (lazy: no network at startup).
             for (t in tabs.toList()) { try { t.session?.close() } catch (e: Exception) { /* ignore */ }; t.session = null }
