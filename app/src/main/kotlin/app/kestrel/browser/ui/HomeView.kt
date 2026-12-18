@@ -142,7 +142,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         badge.visibility = if (pal.isPrivate) VISIBLE else GONE
         field.setTextColor(pal.fg)
         field.setHintTextColor(pal.muted)
-        field.hint = if (pal.isPrivate) "Search privately or type a URL" else "Search Google or type a URL"
+        field.hint = if (pal.isPrivate) "Search privately or type a URL" else "Search or type a URL" // AUD9 (K21): Settings offers other engines; the address bar's own hint is neutral too
         field.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or (if (pal.isPrivate) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else 0)
         block.background = ChamferDrawable(pal.accent, context.dpf(15f), ChamferDrawable.TL)
         block.setColorFilter(pal.accentOn)
