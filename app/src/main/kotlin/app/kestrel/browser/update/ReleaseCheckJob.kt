@@ -59,5 +59,8 @@ class ReleaseCheckJob : JobService() {
             if (js.getPendingJob(JOB_ID) != null) return
             js.schedule(JobInfo.Builder(JOB_ID, ComponentName(ctx, ReleaseCheckJob::class.java)).setPeriodic(DAY).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).build())
         }
+
+        /** AUD9 (K17): the "Look for updates by itself" switch (and a restore) takes effect now, not at the next launch: [schedule] on the IO thread (it never resets a pending job's timer). */
+        fun reschedule(ctx: Context) { val app = ctx.applicationContext; app.kestrel.browser.Io.exec { schedule(app) } }
     }
 }
