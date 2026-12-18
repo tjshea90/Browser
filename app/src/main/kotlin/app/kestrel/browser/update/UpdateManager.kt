@@ -487,8 +487,15 @@ object UpdateManager {
             try {
                 val f = File(dir(app), offer.apkName)
                 if (!f.isFile || (offer.size > 0 && f.length() != offer.size)) { fail(app, "The downloaded file is incomplete. Tap Try again."); DownloadController.remove(id, true); return@Thread }
+                // AUD9 (K13): every release this project makes publishes the checksum (.github/scripts/publish-release.sh, and GitHub's own asset digest); a release without one is
+                // not ours as made, so it is never installed unchecked (the signing key in signing/dev is public, so Android's same-certificate check alone is a weak backstop).
+                if (offer.sha256 == null) {
+                    DownloadController.remove(id, true)
+                    fail(app, "This release has no published checksum, so it was not installed.")
+                    return@Thread
+                }
                 val sum = sha256(f)
-                if (offer.sha256 != null && sum != offer.sha256) {
+                if (sum != offer.sha256) {
                     DownloadController.remove(id, true)
                     fail(app, "The downloaded file does not match its published checksum, so it was deleted. Try again.")
                     UpdateNotifier.failed(app, "The file did not match its checksum")
