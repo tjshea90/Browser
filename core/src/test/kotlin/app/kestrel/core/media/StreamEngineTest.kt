@@ -735,7 +735,7 @@ class StreamEngineTest {
     /** AUD9 (K2): with "Downloads at the same time" = 1 the picture took the only slot, then waited for a sound job that could never start. */
     @Test(timeout = 180_000) fun aPairFinishesWithOneSlot() {
         val sinks = FakeSinks(); val fin = FakeFinisher(sinks)
-        val h = H(sinks = sinks, finisher = fin, config = cfg().copy(maxActive = 1))
+        val h = H(sinks = sinks, finisher = fin, config = Config(maxActive = 1, maxConnsPerDownload = 3, maxConnsTotal = 6, windowBytes = 0, checkpointMs = 40, stallMs = 60_000, backoffBaseMs = 1, backoffCapMs = 4, denyDelaysMs = listOf(1L, 2L, 3L)))
         val (url, video, sound) = dashPair(h)
         val v = h.completed(h.engine.enqueue(pairSource(url)))
         assertEquals(1, fin.merges.size)
