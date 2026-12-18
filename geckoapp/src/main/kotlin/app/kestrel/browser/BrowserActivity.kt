@@ -3251,7 +3251,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
     private val keyboardFlow by lazy { app.kestrel.browser.ui.KeyboardFlow(this, keyboardHost) }
 
-    private val settingsListener = object : SettingsListener {
+    private val settingsListener: SettingsListener = object : SettingsListener {
         override fun openAutoTune() { startActivity(Intent(this@BrowserActivity, app.kestrel.browser.optimizer.OptimizerActivity::class.java)) }
         override fun keepReadyOff() { KeepReadyService.stop(applicationContext, "off") }   // KR1
         override fun drawModeRunning() = GeckoPrefs.startedMode   // VF2d-4c

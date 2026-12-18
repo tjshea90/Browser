@@ -61,6 +61,6 @@ class ReleaseCheckJob : JobService() {
         }
 
         /** AUD9 (K17): the "Look for updates by itself" switch (and a restore) takes effect now, not at the next launch: [schedule] on the IO thread (it never resets a pending job's timer). */
-        fun reschedule(ctx: Context) { val app = ctx.applicationContext; app.kestrel.browser.Io.exec { schedule(app) } }
+        fun reschedule(ctx: Context) { val c = ctx.applicationContext; app.kestrel.browser.Io.exec { schedule(c) } }
     }
 }
