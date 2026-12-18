@@ -71,7 +71,8 @@ class DownloadsScreen(ctx: Context, private var pal: Pal, private val l: Listene
     fun refresh() { signature = NONE; render() }
 
     private fun clearFinished() {
-        l.confirm("Clear the finished list?", "Finished files stay on your tablet. Failed downloads are removed too, with their unfinished files.", "Clear") // AUD9 (K20): the engines also drop failed rows and their half files { DownloadController.clearFinished() }
+        // AUD9 (K20): both engines also drop failed and cancelled rows with their half files, so the text says so
+        l.confirm("Clear the finished list?", "Finished files stay on your tablet. Failed downloads are removed too, with their unfinished files.", "Clear") { DownloadController.clearFinished() }
     }
 
     private fun render() {
