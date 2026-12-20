@@ -23,7 +23,7 @@ Use the checkpoint and save system from my other repos"
 - [x] AUD10a (core + app 577 tests green, lint green, gecko compile, 2026-12-20; Aud10Test, EngineTest.aFailedFsyncDoesNotMoveTheSavedOffsets) group A bugs: F1 link before restore, F2 fast-download notice, F3 suggest timers on stop, F4 LiveDiag erase sync, F5 fsync offsets, F6 store failures to Health, F7 Locale.ROOT, F8 crash window 60 s, F9 Io.replaceFile, F10 bookmarks without user:pass, F11 site-list limit 40000, F12 page-yield sync
 - [x] AUD10b (same run; F14 checked: mergeReleaseAssets has no en.klx / swipe_encoder.bin) group B: F13 BrowserDb.get per process, F14 glide assets out of the APK, F15 Home stats skip
 - [x] AUD10c (same run; Aud10Test.webViewIconAndMenu + smallerApkCalmerHomeAndHonestTexts) group C: F16 cancellable Sending dialog, F17 old keyboard wording, F18 WebView Quit only private, F19 favicon aspect
-- [ ] AUD10d F20 tests + gate, release, record
+- [x] AUD10d kestrel-g-v0.3.0-alpha167 (code 268) released by android.yml run 50670845018 (green) from claude/aihub-access-check-k3b0xo @ ab37bd1f; APK 102.95 -> 98.91 MB; decisions in research/AUDIT_AUD10.md; NOT run on the tablet
 
 ## AUD9 - AI Hub merged audit of 31f00d1 (owner work order 2026-12-18): check each claim in code, fix the real ones in order, keep only changes that cannot break a feature, build + test, release from claude/kestrel-favorites-suggest above alpha165
 - [x] AUD9a (core 2558 + app 568 tests green, lint green, 2026-12-18) K3 backup keeps Home pins (home_pins over 200 chars) + validated on restore; K4 afterRestore clears pin cache, re-applies Neon + download limits + release job
