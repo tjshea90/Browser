@@ -519,6 +519,7 @@ open class BrowserActivity : Activity(), DockListener {
     private var backCallback: Any? = null
     private var suggestSeq = 0
     @Volatile internal var sessionRestored = false // false until restore() ran: saving earlier could replace the saved session with a one-tab placeholder
+    private var linkBeforeRestore: String? = null // AUD10 F1: a link that arrived by onNewIntent before restore() ran; restore() replaces every tab, so it is opened there, after the saved tabs
 
     private val netListener: () -> Unit = { onNetworkChanged() }
     private val updateListener: () -> Unit = { if (::dock.isInitialized) dock.setMenuDot(UpdateManager.pending()); Io.main.post { maybeShowUpdateNotice() } }
@@ -1124,7 +1125,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (openDownloadsAsked(intent, false)) showDownloads()
         handleUpdateIntent(intent)
         labIntent(intent)
-        link?.let { openInNewTabOrCurrent(it) }
+        link?.let { if (sessionRestored) openInNewTabOrCurrent(it) else { linkBeforeRestore = it; Health.log("tabs", "link-before-restore", "") } } // AUD10 F1: opened by restore() (it would close the tab it was opened in)
     }
 
     /**
@@ -1449,7 +1450,9 @@ open class BrowserActivity : Activity(), DockListener {
         sessionRestored = true // from now on saving cannot clobber the saved session
         // AUD9 (K12): Android re-creates the activity with the intent that FIRST started it (after it ended the process, or a configuration change): with a saved state and saved tabs that
         // link was already opened last time, so it is not opened again over the tabs (the same rule as openDownloadsAsked). A link tapped while the app was gone has no saved state.
-        val launch = if (saved != null && session != null && session.tabs.isNotEmpty()) null else launchIntent
+        val first = if (saved != null && session != null && session.tabs.isNotEmpty()) null else launchIntent
+        val early = linkBeforeRestore; linkBeforeRestore = null // AUD10 F1: tapped in another app while the saved tabs were still being read
+        val launch = first ?: early
         if (session != null && session.tabs.isNotEmpty()) {
             // Replace the placeholder tab. Nothing is loaded here except the selected tab (lazy: no network at startup).
             for (t in tabs.toList()) { try { t.session?.close() } catch (e: Exception) { /* ignore */ }; t.session = null }
@@ -1481,6 +1484,7 @@ open class BrowserActivity : Activity(), DockListener {
             if (launch == null) { if (sel.thumb == null && selThumb != null) { sel.thumb = selThumb; sel.thumbPage = ThumbRule.pageOf(sel.url) }; show(sel) } else current = null
         }
         if (launch != null) openInNewTabOrCurrent(launch)
+        if (first != null && early != null && early != first) openInNewTabOrCurrent(early) // both: the newer link ends in front
         if (restoringTab == null) { restoreOverlay.hide(); clearLook() } // the early cover is only for a restore that really covers its page: nothing took over, so it must not stay
     }
 
