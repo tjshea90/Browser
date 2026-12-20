@@ -446,7 +446,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     }
 
     /** What menu > Diagnostics shows for it. */
-    fun glideLine(): String = glide?.stats?.line() ?: "Old mini keyboard: retired (the browser types with Swoop); its saved memory can still be handed over"   // AUD10 F17: it cannot open any more (R44-6)
+    fun glideLine(): String = glide?.stats?.line() ?: ("Old mini keyboard: retired, glide " + (if (glideOn) "not used yet" else "off") + " (the browser types with Swoop; its saved memory can still be handed over)")   // AUD10 F17: it cannot open any more (R44-6)
 
     private fun startGlideEngine() {
         if (!glideOn) return
