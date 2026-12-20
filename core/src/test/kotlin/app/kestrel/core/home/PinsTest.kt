@@ -51,4 +51,15 @@ class PinsTest {
         assertEquals(listOf("http://router.local:8080/apple-touch-icon.png", "http://router.local:8080/favicon.ico"), Pins.iconCandidates("http://router.local:8080/x"))
         assertEquals(Pins.iconKey("https://www.youtube.com/a"), Pins.iconKey("https://youtube.com/b"))
     }
+
+    /** AUD10 F7: the scheme check does not depend on the phone's language (Turkish lowercases "I" to a dotless i). */
+    @Test fun schemeCheckIgnoresTheDefaultLocale() {
+        val old = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale("tr", "TR"))
+            org.junit.Assert.assertTrue(Pins.isWeb("HTTPS://EXAMPLE.COM/"))
+            org.junit.Assert.assertTrue(Pins.isWeb("HTTP://IBM.COM/"))
+            org.junit.Assert.assertFalse(Pins.isWeb("FILE:///sdcard/x"))
+        } finally { java.util.Locale.setDefault(old) }
+    }
 }
