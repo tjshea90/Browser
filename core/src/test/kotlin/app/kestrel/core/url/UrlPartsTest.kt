@@ -155,4 +155,14 @@ class UrlPartsTest {
         for (h in listOf("10.5", "127.1", "192.168.1", "::ffff:192.168.1.1", "0x7f.0.0.1")) assertFalse("isLocal is strict: $h", NetHosts.isLocal(h))
         for (h in listOf("10.1.2.3", "::1", "fe80::1", "localhost", "nas")) assertTrue("isLocal: $h", NetHosts.isLocal(h))
     }
+
+    /** AUD10 F10: the one copy of "no credentials in a stored address" (history, session, bookmarks). */
+    @Test fun withoutUserinfoDropsOnlyTheCredentials() {
+        assertEquals("https://h/x", UrlParts.withoutUserinfo("https://u:p@h/x"))
+        assertEquals("https://h/a@b", UrlParts.withoutUserinfo("https://h/a@b"))
+        assertEquals("http://h:80/?x=@", UrlParts.withoutUserinfo("http://u@h:80/?x=@"))
+        assertEquals("https://h#a@b", UrlParts.withoutUserinfo("https://h#a@b"))
+        assertEquals("no scheme@here", UrlParts.withoutUserinfo("no scheme@here"))
+        assertEquals("https://example.com/", UrlParts.withoutUserinfo("https://example.com/"))
+    }
 }

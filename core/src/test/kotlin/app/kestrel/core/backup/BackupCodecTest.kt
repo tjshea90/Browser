@@ -139,6 +139,10 @@ class BackupCodecTest {
         assertTrue(one("search", 199)); assertTrue(one("search", 200)); assertFalse(one("search", 201))
         assertTrue(one("home_pins", BackupCodec.MAX_PINS_TEXT)); assertFalse(one("home_pins", BackupCodec.MAX_PINS_TEXT + 1))
         assertFalse(one("keep_sites", BackupCodec.MAX_SITE_LIST_TEXT + 1))
+        // AUD10 F11: KeepSites keeps up to 300 "off" sites under 120 characters each: about 36,000 characters, all of which must survive a restore
+        val longest = (1..300).joinToString(",") { "s$it." + "a".repeat(113 - "s$it.".length) + ".example" }
+        assertTrue(longest.length >= 35_000)
+        assertTrue(one("keep_sites_off", longest.length)); assertTrue(BackupCodec.MAX_SITE_LIST_TEXT >= 300 * 120)
         assertEquals(10_449, 5 * (40 + 1 + 2048) + 4); assertTrue(BackupCodec.MAX_PINS_TEXT >= 10_449)
     }
 }
