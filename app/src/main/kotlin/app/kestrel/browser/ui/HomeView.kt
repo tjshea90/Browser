@@ -168,7 +168,11 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
     }
 
     /** A faint line under everything: what Shields did (the only "stat" on Home). */
+    private var statsKey: String? = null
     fun bindStats(blocked: Long, metered: Boolean, fastWifi: Boolean = false) {
+        val key = "$blocked/$metered/$fastWifi"                    // AUD10 F15: Home refreshes often; the line is rebuilt (a NumberFormat and a re-layout) only when what it says changed
+        if (key == statsKey && stats.text.isNotEmpty()) return
+        statsKey = key
         val n = java.text.NumberFormat.getIntegerInstance().format(blocked)
         stats.text = (if (blocked > 0) "$n ads & trackers blocked" else "Shields are on") + (if (metered) "  ·  metered connection" else "") + (if (fastWifi) "  ·  Fast Wi-Fi" else "")
     }
