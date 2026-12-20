@@ -441,7 +441,7 @@ object LiveDiag {
     private fun weekView(): DiagStats = DiagStats().also { it.mergeFrom(roll); it.mergeFrom(stats) }
 
     /** Everything this feature keeps on the tablet is removed: the journal in memory and its file, the tables and the week. (The token is the person's to forget: [forgetToken].) */
-    fun erase() {
+    @Synchronized fun erase() {   // AUD10 F4: the same lock as save(): a save already writing cannot put the erased files back (lock order this -> lock, as in save)
         journal.clear()
         synchronized(lock) { sinceFlush = 0 }
         stats.reset(); roll.reset(); rollSince = 0L
