@@ -14,6 +14,23 @@ class Entry(val url: String, val title: String, val visits: Int = 0, val last: L
  */
 class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browser.db", null, 1) {
 
+    private val owner: Context = ctx.applicationContext
+
+    companion object {
+        @Volatile private var inst: BrowserDb? = null
+        /**
+         * AUD10 F13: ONE helper (one connection pool, one set of file handles) per process. Every activity made its own and never closed it; with the keep-ready hold a process can see
+         * several activities, and two helpers opening the file at once raced on the first open (see onCreate). Keyed on the application context, so a test with a new context gets a new one.
+         * Never closed: it lives as long as the process. The constructor stays for tests.
+         */
+        @JvmStatic fun get(ctx: Context): BrowserDb {
+            val a = ctx.applicationContext
+            inst?.takeIf { it.owner === a }?.let { return it }
+            return synchronized(this) { inst?.takeIf { it.owner === a } ?: BrowserDb(a).also { inst = it } }
+        }
+        private fun clean(url: String): String = UrlParts.withoutUserinfo(url)   // AUD10 F10: no user:pass@ in a bookmark
+    }
+
     override fun onConfigure(db: SQLiteDatabase) {
         // write-ahead log: a visit being recorded after every page no longer makes the address bar's suggestions wait for the disk (two fsyncs less per write, readers never block)
         db.enableWriteAheadLogging()
@@ -95,14 +112,14 @@ class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browse
     // ---- bookmarks
 
     fun bookmarks(): List<Entry> = query("SELECT url, title, 0, added FROM bookmarks ORDER BY added DESC")
-    fun isBookmarked(url: String): Boolean = readableDatabase.rawQuery("SELECT 1 FROM bookmarks WHERE url = ?", arrayOf(url)).use { it.moveToFirst() }
+    fun isBookmarked(url: String): Boolean = readableDatabase.rawQuery("SELECT 1 FROM bookmarks WHERE url = ? OR url = ?", arrayOf(clean(url), url)).use { it.moveToFirst() }   // (an older row may still hold the raw address)
 
     fun addBookmark(url: String, title: String) {
-        val cv = ContentValues().apply { put("url", url); put("title", title.take(200)); put("added", System.currentTimeMillis()) }
+        val cv = ContentValues().apply { put("url", clean(url)); put("title", title.take(200)); put("added", System.currentTimeMillis()) }
         writableDatabase.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun removeBookmark(url: String) { writableDatabase.delete("bookmarks", "url = ?", arrayOf(url)) }
+    fun removeBookmark(url: String) { writableDatabase.delete("bookmarks", "url = ? OR url = ?", arrayOf(clean(url), url)) }
 
     // ---- backup (Settings > Back up and restore): the addresses were checked by BackupCodec
 
@@ -113,7 +130,7 @@ class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browse
         try {
             val now = System.currentTimeMillis()
             for (m in items) {
-                val cv = ContentValues().apply { put("url", m.url); put("title", m.title.take(200)); put("added", if (m.added > 0) m.added else now) }
+                val cv = ContentValues().apply { put("url", clean(m.url)); put("title", m.title.take(200)); put("added", if (m.added > 0) m.added else now) }
                 if (db.insertWithOnConflict("bookmarks", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L) n++
             }
             db.setTransactionSuccessful()

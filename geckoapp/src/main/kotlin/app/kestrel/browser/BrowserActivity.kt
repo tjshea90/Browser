@@ -580,7 +580,7 @@ open class BrowserActivity : Activity(), DockListener {
         dock.setMenuDot(UpdateManager.pending())
         installBackHandling()
         NetworkMonitor.addListener(netListener)
-        db = BrowserDb(this)
+        db = BrowserDb.get(this)
         // Start the engine right AFTER the first frame (it takes a moment on this CPU; the native UI is already on screen), pre-launch its content process,
         // then attach the ad/tracker blocking extension to the app's filter engine.
         android.view.Choreographer.getInstance().postFrameCallback {
@@ -1092,7 +1092,7 @@ open class BrowserActivity : Activity(), DockListener {
         val appCtx = applicationContext
         File(filesDir, "session.txt").delete()
         TabStateStore.wipe(this)
-        Io.exec { try { BrowserDb(appCtx).clearHistory() } catch (e: Exception) { /* ignore */ }; ThumbStore.clearAll(appCtx); LastLook.clearAll(appCtx) }
+        Io.exec { try { BrowserDb.get(appCtx).clearHistory() } catch (e: Exception) { /* ignore */ }; ThumbStore.clearAll(appCtx); LastLook.clearAll(appCtx) }
         Io.main.post { try { clearFlow.clearSiteDataKeepingSaved { } } catch (e: Exception) { /* engine not ready: next time */ } } // CLR1: the sites chosen in Clear browsing data stay signed in
     }
 
@@ -3352,8 +3352,8 @@ open class BrowserActivity : Activity(), DockListener {
             store = store,
             clearer = GeckoSiteClearer { GeckoEngine.runtime(this).storageController },
             profile = { ProfileSites.read(appCtx.filesDir, appCtx.cacheDir) },
-            historyVisits = { try { (db ?: BrowserDb(appCtx)).visitsByHost() } catch (e: Exception) { emptyMap() } },
-            bookmarkHosts = { try { (db ?: BrowserDb(appCtx)).bookmarkHosts() } catch (e: Exception) { emptyList() } },
+            historyVisits = { try { (db ?: BrowserDb.get(appCtx)).visitsByHost() } catch (e: Exception) { emptyMap() } },
+            bookmarkHosts = { try { (db ?: BrowserDb.get(appCtx)).bookmarkHosts() } catch (e: Exception) { emptyList() } },
             openHosts = { tabs.filter { !it.isPrivateTab }.mapNotNull { app.kestrel.core.url.UrlParts.hostOf(it.url) } },
             wipeHistory = { wipeHistoryLocal() },
             io = { Io.exec(it) },
@@ -3381,14 +3381,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun sessionFile() = File(filesDir, "session.txt")
 
     /** `https://user:pass@host/` -> `https://host/`: credentials in a URL must not be written to history or the session file (storage is unencrypted). */
-    private fun withoutUserinfo(url: String): String {
-        val schemeEnd = url.indexOf("://")
-        if (schemeEnd < 0) return url
-        var authEnd = schemeEnd + 3
-        while (authEnd < url.length && url[authEnd] != '/' && url[authEnd] != '?' && url[authEnd] != '#') authEnd++
-        val at = url.lastIndexOf('@', authEnd - 1)
-        return if (at > schemeEnd + 2) url.substring(0, schemeEnd + 3) + url.substring(at + 1) else url
-    }
+    private fun withoutUserinfo(url: String): String = app.kestrel.core.url.UrlParts.withoutUserinfo(url)   // AUD10 F10: the shared copy (core)
 
     private fun scheduleSave() {
         Io.main.removeCallbacks(saveRunnable)

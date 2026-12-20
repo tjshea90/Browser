@@ -151,7 +151,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         buildUi()
         installBackHandling()
         NetworkMonitor.addListener(netListener)
-        if (!isPrivate) db = BrowserDb(this)
+        if (!isPrivate) db = BrowserDb.get(this)
         val firstTab = Tab(nextTabId++)
         tabs.add(firstTab)
         show(firstTab)
@@ -857,14 +857,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
     private fun sessionFile() = File(filesDir, "session.txt")
 
     /** `https://user:pass@host/` -> `https://host/`: credentials in a URL must not be written to history or the session file (storage is unencrypted). */
-    private fun withoutUserinfo(url: String): String {
-        val schemeEnd = url.indexOf("://")
-        if (schemeEnd < 0) return url
-        var authEnd = schemeEnd + 3
-        while (authEnd < url.length && url[authEnd] != '/' && url[authEnd] != '?' && url[authEnd] != '#') authEnd++
-        val at = url.lastIndexOf('@', authEnd - 1)
-        return if (at > schemeEnd + 2) url.substring(0, schemeEnd + 3) + url.substring(at + 1) else url
-    }
+    private fun withoutUserinfo(url: String): String = app.kestrel.core.url.UrlParts.withoutUserinfo(url)   // AUD10 F10: the shared copy (core)
 
     // CookieManager.flush() blocks and does disk I/O: never on the UI thread, and not after every page.
     private val cookieFlush = Runnable { Io.exec { CookieManager.getInstance().flush() } }

@@ -115,6 +115,17 @@ class UrlParts private constructor(
         @JvmStatic
         fun hostOf(url: String): String? = parse(url)?.host
 
+        /** `https://user:pass@host/` -> `https://host/`: credentials in a URL must never be written to history, bookmarks or the session file (storage is unencrypted). AUD10 F10: one copy for both apps. */
+        @JvmStatic
+        fun withoutUserinfo(url: String): String {
+            val schemeEnd = url.indexOf("://")
+            if (schemeEnd < 0) return url
+            var authEnd = schemeEnd + 3
+            while (authEnd < url.length && url[authEnd] != '/' && url[authEnd] != '?' && url[authEnd] != '#') authEnd++
+            val at = url.lastIndexOf('@', authEnd - 1)
+            return if (at > schemeEnd + 2) url.substring(0, schemeEnd + 3) + url.substring(at + 1) else url
+        }
+
         private fun parsePort(s: String, from: Int): Int? {
             if (from >= s.length) return -1 // "host:" with empty port is tolerated
             var v = 0
