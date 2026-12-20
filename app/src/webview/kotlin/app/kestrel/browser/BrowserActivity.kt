@@ -641,7 +641,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         items.add(MenuItemSpec(M.DOWNLOADS, "Downloads"))
         items.add(MenuItemSpec(M.SETTINGS, "Settings")) // in private windows too (owner 2026-11-13)
         if (tabs.size > 1) items.add(MenuItemSpec(M.CLOSE_ALL, "Close all tabs"))
-        items.add(MenuItemSpec(M.QUIT, if (isPrivate) "Close private window" else "Quit"))
+        if (isPrivate) items.add(MenuItemSpec(M.QUIT, "Close private window"))   // AUD10 F18 (owner V3: "Remove the 'quit' button from the menu. I will swipe to close the app to quit.")
         MenuPopup.show(this, pal, anchor, items) { id -> onMenuPick(id) }
     }
 

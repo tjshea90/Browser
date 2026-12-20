@@ -27,7 +27,7 @@ class BrowserChromeClient(private val host: TabHost, private val tab: Tab) : Web
     }
 
     override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
-        tab.favicon = icon?.let { if (it.width > 48) Bitmap.createScaledBitmap(it, 32, 32, true) else it }
+        tab.favicon = icon?.let { scaledIcon(it) }
         host.tabChanged(tab)
     }
 
@@ -65,4 +65,10 @@ class BrowserChromeClient(private val host: TabHost, private val tab: Tab) : Web
 
     override fun onShowCustomView(view: View, callback: CustomViewCallback) = host.enterFullscreen(view, callback)
     override fun onHideCustomView() = host.exitFullscreen()
+
+    companion object {
+        /** AUD10 F19: a big icon is scaled to 32 px wide keeping its shape (a 64x32 one was squashed into 32x32). */
+        @JvmStatic fun iconSize(w: Int, h: Int): Pair<Int, Int> = if (w > 48) 32 to (h.toLong() * 32 / w).toInt().coerceAtLeast(1) else w to h
+        @JvmStatic fun scaledIcon(b: Bitmap): Bitmap { val (w, h) = iconSize(b.width, b.height); return if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true) }
+    }
 }

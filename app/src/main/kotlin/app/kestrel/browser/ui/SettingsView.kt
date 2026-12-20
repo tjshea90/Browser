@@ -138,10 +138,10 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
             toggle("Show the last page right away", "When the browser opens it shows a picture of the page you left, sharp, while the real page loads under it. The picture stays on this tablet. Turn this off and the pictures are deleted.", prefs.lastLook) { prefs.lastLook = it; if (!it) l.lastLookOff() }
             button("Clear browsing data now", "History, cookies, cache and permissions. You choose the sites to stay signed in to.") { l.clearBrowsingData() }
             button("Tidy storage now", "Deletes old update files and installers, cache older than 3 weeks, old crash reports, stopped downloads older than 2 weeks and pictures of closed tabs. It also happens by itself about once a day. Nothing you are using is touched.") { l.tidyStorage() }
-            if (app.kestrel.browser.Flavor.hasMiniNav) button("Export what the keyboard learned", "Saves one plain-text file in Downloads with the words you use, the word pairs, the corrections you made and the shapes of your glides, to take to another keyboard. Do it before you uninstall Kestrel: what the keyboard learned is deleted with the app. The file lists words you typed: keep it private.") { l.exportKeyboard() }
-            if (app.kestrel.browser.Flavor.hasMiniNav) button("Import what the keyboard learned", "Pick such a file from Downloads. It is added to what this keyboard already learned; the same file twice changes nothing.") { l.importKeyboard() }
-            if (app.kestrel.browser.Flavor.hasMiniNav && app.kestrel.browser.SwoopLink.isInstalled(ctx)) button("Send what the keyboard learned to Swoop", "One tap hands the words, word pairs and corrections this small keyboard learned before to your Swoop keyboard. Swoop shows what is in it and adds it only when you tap Import. From now on Kestrel types with Swoop itself, so there is nothing more to send.") { l.handOverToSwoop() }
-            if (app.kestrel.browser.Flavor.hasMiniNav) button("Forget what the keyboard learned", "The mini keyboard's glide typing learns from the words you pick, keep and type, the shapes of your glides and how your thumb lands: it stays on this tablet. This deletes all of it; it starts learning again from the next word.") { confirm("Forget what the keyboard learned?", "Your own words, word habits, glide shapes and thumb habit for glide typing will be deleted.", "Forget") { l.forgetGlide() } }
+            if (app.kestrel.browser.Flavor.hasMiniNav) button("Export what the old mini keyboard learned", "The browser now types only with Swoop; this is the memory of the small keyboard it had before. Saves one plain-text file in Downloads with those words, word pairs, corrections and glide shapes, to take to another keyboard. Do it before you uninstall Kestrel: the memory is deleted with the app. The file lists words you typed: keep it private.") { l.exportKeyboard() }
+            if (app.kestrel.browser.Flavor.hasMiniNav) button("Import what the old mini keyboard learned", "Pick such a file from Downloads. It is added to the old mini keyboard's memory (so it can be handed to Swoop); the same file twice changes nothing.") { l.importKeyboard() }
+            if (app.kestrel.browser.Flavor.hasMiniNav && app.kestrel.browser.SwoopLink.isInstalled(ctx)) button("Send what the old mini keyboard learned to Swoop", "One tap hands the words, word pairs and corrections the old mini keyboard learned to your Swoop keyboard. Swoop shows what is in it and adds it only when you tap Import. From now on Kestrel types with Swoop itself, so there is nothing more to send.") { l.handOverToSwoop() }
+            if (app.kestrel.browser.Flavor.hasMiniNav) button("Forget what the old mini keyboard learned", "The browser now types only with Swoop. The old mini keyboard's memory (your words, glide shapes and thumb habit from before) is still on this tablet; this deletes all of it.") { confirm("Forget what the old mini keyboard learned?", "Your own words, word habits, glide shapes and thumb habit for glide typing will be deleted.", "Forget") { l.forgetGlide() } }
             button("Reset per-site Shields", "Forget the choices you made in the Shields panel") { confirm("Reset per-site Shields?", "Every site goes back to the defaults above.", "Reset") { l.resetSiteShields() } }
         }
 
@@ -495,7 +495,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
     }
 
     private fun liveDiagSendNow() {
-        val wait = AlertDialog.Builder(ctx).setTitle("Sending").setMessage("This takes a few seconds. Please keep the hotspot on.").setCancelable(false).show()
+        val wait = AlertDialog.Builder(ctx).setTitle("Sending").setMessage("This takes a few seconds. Please keep the hotspot on. You can close this; the result still shows.").setCancelable(true).show()   // AUD10 F16: Back closes it (screenGone handles a dismissed dialog)
         app.kestrel.browser.diag.LiveDiag.sendNow({ l.liveDiagSnapshot() }) { text ->
             app.kestrel.browser.Io.main.post { if (screenGone(wait)) return@post; AlertDialog.Builder(ctx).setTitle("Live diagnostics").setMessage(text).setPositiveButton("OK", null).show(); rebuild() }
         }
@@ -515,7 +515,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
 
     private fun linkTest() {
         val bridge = app.kestrel.browser.download.PhoneBridge
-        val wait = AlertDialog.Builder(ctx).setTitle("Testing the phone link").setMessage("This takes up to half a minute. Please keep the hotspot on.").setCancelable(false).show()
+        val wait = AlertDialog.Builder(ctx).setTitle("Testing the phone link").setMessage("This takes up to half a minute. Please keep the hotspot on. You can close this; the result still shows.").setCancelable(true).show()
         bridge.testLink(ctx) { report, error ->
             if (screenGone(wait)) return@testLink
             AlertDialog.Builder(ctx).setTitle(if (report != null) "Phone link" else "No test").setMessage(if (report != null) bridge.describe(report) else error).setPositiveButton("OK", null).show()
