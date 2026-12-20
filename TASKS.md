@@ -20,9 +20,9 @@ Use the checkpoint and save system from my other repos"
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
 ## AUD10 - AI Hub merged audit of 54fc204 (owner work order 2026-12-20, Browser 0.1.1): build W1-W4 + F1-F20, release above alpha166 from claude/aihub-access-check-k3b0xo (work on claude/aihub-access-check-p9twjp, fast-forward merge)
-- [ ] AUD10a group A bugs: F1 link before restore, F2 fast-download notice, F3 suggest timers on stop, F4 LiveDiag erase sync, F5 fsync offsets, F6 store failures to Health, F7 Locale.ROOT, F8 crash window 60 s, F9 Io.replaceFile, F10 bookmarks without user:pass, F11 site-list limit 40000, F12 page-yield sync
-- [ ] AUD10b group B: F13 BrowserDb.get per process, F14 glide assets out of the APK, F15 Home stats skip
-- [ ] AUD10c group C: F16 cancellable Sending dialog, F17 old keyboard wording, F18 WebView Quit only private, F19 favicon aspect
+- [x] AUD10a (core + app 577 tests green, lint green, gecko compile, 2026-12-20; Aud10Test, EngineTest.aFailedFsyncDoesNotMoveTheSavedOffsets) group A bugs: F1 link before restore, F2 fast-download notice, F3 suggest timers on stop, F4 LiveDiag erase sync, F5 fsync offsets, F6 store failures to Health, F7 Locale.ROOT, F8 crash window 60 s, F9 Io.replaceFile, F10 bookmarks without user:pass, F11 site-list limit 40000, F12 page-yield sync
+- [x] AUD10b (same run; F14 checked: mergeReleaseAssets has no en.klx / swipe_encoder.bin) group B: F13 BrowserDb.get per process, F14 glide assets out of the APK, F15 Home stats skip
+- [x] AUD10c (same run; Aud10Test.webViewIconAndMenu + smallerApkCalmerHomeAndHonestTexts) group C: F16 cancellable Sending dialog, F17 old keyboard wording, F18 WebView Quit only private, F19 favicon aspect
 - [ ] AUD10d F20 tests + gate, release, record
 
 ## AUD9 - AI Hub merged audit of 31f00d1 (owner work order 2026-12-18): check each claim in code, fix the real ones in order, keep only changes that cannot break a feature, build + test, release from claude/kestrel-favorites-suggest above alpha165

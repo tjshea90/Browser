@@ -96,6 +96,7 @@ The repo is the ONLY memory: what a session pushed is safe; what it knew only in
 3. Branches: develop and push ONLY on the branch the session was assigned; never force-push; `tools/MIRROR_MAIN` is `off` (landing on `main` is the owner's call).
 
 ## 7. What waits on the owner
+- AUD10 (alpha167, research/AUDIT_AUD10.md): not tested on a device: F1 link tapped during the session restore, F2 notice of a download under 250 ms, F12 download speed after a tab switch, F14 the APK without the old keyboard files, F16 closing the Sending dialog.
 See the `OWNER` lines in TASKS.md: tablet feedback on Kestrel G, the Cromite comparison, the optional main-branch and private-key decisions.
 
 ### Lessons from alpha69 (2026-11-18), for the next session
