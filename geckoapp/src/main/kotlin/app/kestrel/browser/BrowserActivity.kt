@@ -843,7 +843,8 @@ open class BrowserActivity : Activity(), DockListener {
             if (app.kestrel.core.update.AutoUpdate.due(prefs.lastUpdateMs, listRefreshTriedAt, System.currentTimeMillis(), app.kestrel.core.update.AutoUpdate.LISTS_GAP_MS)) Health.count("looks.cancelledByLeave.due")
         }
         if (Io.main.hasCallbacks(tidyRunnable)) { Health.count("tidy.cancelledByLeave"); val c = applicationContext; Io.exec { if (app.kestrel.browser.diag.StorageTidy.due(c)) Health.count("tidy.cancelledByLeave.due") } }   // AUD6 Z2 (due asks the package manager: off the UI thread)
-        for (r in arrayOf(updateNoticeRunnable, selfSwitchRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable, typingTick)) Io.main.removeCallbacks(r)   // typingTick: no keyboard poll while the app is away (onResume starts it again if a field is still being typed in)
+        for (r in arrayOf(updateNoticeRunnable, selfSwitchRunnable, decodersWarmRunnable, artNoteRunnable, launchLooksRunnable, tidyRunnable, typingTick, suggestLater, askGoogle)) Io.main.removeCallbacks(r)   // typingTick: no keyboard poll while the app is away (onResume starts it again if a field is still being typed in)
+        app.kestrel.browser.net.GoogleSuggestClient.cancel()   // AUD10 F3: no suggestion request leaves after the app was left (the next key arms both timers again)
         if (::blockedChip.isInitialized) blockedChip.hide()
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
         else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
