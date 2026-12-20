@@ -963,7 +963,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         tab.pendingLoad = url.takeIf { it.startsWith("http") }
         tab.cacheFirstOnce = true
         val now = SystemClock.elapsedRealtime()
-        tab.crashCount = if (now - tab.lastCrash < 15_000) tab.crashCount + 1 else 1
+        tab.crashCount = if (now - tab.lastCrash < 60_000) tab.crashCount + 1 else 1   // AUD10 F8: three crashes within a minute -> the crash screen, never an endless reload
         tab.lastCrash = now
         if (tab === current) {
             if (tab.crashCount >= 3) { tab.error = ErrorScreen.Crashed(url); tab.pendingLoad = null }

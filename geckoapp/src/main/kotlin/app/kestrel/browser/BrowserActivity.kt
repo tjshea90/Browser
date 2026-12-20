@@ -3849,9 +3849,10 @@ open class BrowserActivity : Activity(), DockListener {
         tab.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* already unusable */ } }
         tab.session = null
         val now = SystemClock.elapsedRealtime()
-        tab.crashCount = if (now - tab.lastCrash < 15_000) tab.crashCount + 1 else 1
+        val quick = now - tab.lastCrash < 15_000
+        tab.crashCount = if (now - tab.lastCrash < 60_000) tab.crashCount + 1 else 1   // AUD10 F8: a page that takes its process down every 20-50 s showed no end; three within a minute -> the crash screen (tap to reload)
         tab.lastCrash = now
-        val withState = saved != null && tab.crashCount <= 1
+        val withState = saved != null && (tab.crashCount <= 1 || !quick)               // the saved Back stack is dropped only after a QUICK second crash, as before
         tab.gecko.state = if (withState) saved else null
         tab.pendingLoad = if (withState) null else url.takeIf { it.startsWith("http") }
         Health.log("gecko", if (crashed) "recover-after-crash" else "recover-after-kill", "n=${tab.crashCount} state=$withState current=${tab === current} ${memFacts()} ${Health.where(tab.isPrivateTab, url, 60)}")
