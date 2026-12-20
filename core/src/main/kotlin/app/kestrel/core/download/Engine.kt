@@ -895,7 +895,7 @@ class Engine(
         val rec = job.rec
         val n: Long
         val snap = synchronized(lock) { job.ckptPending = false; job.lastCkpt = clock.now(); job.sinceCkpt = 0; rec.updated = job.lastCkpt; n = snapSeq.incrementAndGet(); rec.snapshot() }
-        try { job.sink?.sync() } catch (e: SinkException) { /* a failing disk shows up on the next write */ }
+        try { job.sink?.sync() } catch (e: SinkException) { return } // AUD10 F5: bytes that did not reach the disk must not be saved as done; the next checkpoint tries again (a failing disk shows up on the next write)
         if (!rec.priv) saveSnapshot(rec.id, n, snap)
     }
 

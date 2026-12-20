@@ -135,6 +135,11 @@ object DownloadController {
     @Volatile private var netMetered = true
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private val lastStates = HashMap<Long, DlState>()
+    // AUD10 F2: a download that ends between two snapshots (under 250 ms) was never seen in another state, so "finished" stayed silent. Once the rows of the last run are known (seeded), a row
+    // seen for the first time already finished is announced too, but only if it was made in this process (initAtMs): rows read back from disk stay quiet. Main thread only.
+    private var seeded = false
+    @Volatile private var initAtMs = 0L
+    private var lastStoreFailures = 0
     /**
      * Threads of the download engine (control thread + workers): nice 9 while the browser is on screen, normal priority otherwise (full speed with the screen off).
      * Nice 9, not 10: Android moves every thread at nice 10 or more into its BACKGROUND scheduling group (a small share of few cores; research/HW_SPEED.md H1), where a download at Fast Wi-Fi speed
@@ -170,6 +175,7 @@ object DownloadController {
     @Synchronized fun init(ctx: Context): Engine {
         engine?.let { return it }
         app = ctx.applicationContext
+        initAtMs = System.currentTimeMillis()
         val ht = HandlerThread("kestrel-downloads", threadPrio()).also { it.start(); engineTids.add(it.threadId) }
         handler = Handler(ht.looper)
         val control = Executor { r -> handler.post(r) }
@@ -455,13 +461,20 @@ object DownloadController {
         if (!dirty.compareAndSet(false, true)) return
         Io.main.postDelayed({
             dirty.set(false)
+            val wasRestored = restored                                       // read BEFORE the snapshot: rows of the last run are all in it once this is true
             val now = allViews()
             for (v in now) {
                 val before = lastStates.put(v.id, v.state)
+                val terminal = v.state == DlState.COMPLETED || v.state == DlState.FAILED
+                val fresh = before == null && seeded && v.created >= initAtMs
                 // the update file has its own notifications (UpdateNotifier)
-                if (v.kind != DEST_APP_PRIVATE && before != null && before != v.state && (v.state == DlState.COMPLETED || v.state == DlState.FAILED)) Notifier.finished(app, v)
+                if (v.kind != DEST_APP_PRIVATE && terminal && ((before != null && before != v.state) || fresh)) Notifier.finished(app, v)
             }
+            if (wasRestored) seeded = true
             lastStates.keys.retainAll(now.map { it.id }.toSet())
+            val sf = engine?.storeFailures ?: 0                              // AUD10 F6: the download list could not be written (full or failing disk): counted, never silent
+            if (sf > lastStoreFailures) { repeat(sf - lastStoreFailures) { Health.count("download.store.failed") }; Health.log("download", "store-failed", "n=$sf") }
+            lastStoreFailures = sf
             for (l in uiListeners) l()
         }, 250)
     }
