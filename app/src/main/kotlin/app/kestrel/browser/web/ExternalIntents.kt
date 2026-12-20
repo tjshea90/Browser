@@ -27,7 +27,7 @@ object ExternalIntents {
     fun plan(ctx: Context, url: String): Plan? = try { planUnchecked(ctx, url) } catch (e: Exception) { null }
 
     private fun planUnchecked(ctx: Context, url: String): Plan? {
-        val scheme = url.substringBefore(':', "").lowercase()
+        val scheme = url.substringBefore(':', "").lowercase(java.util.Locale.ROOT)
         if (scheme.isEmpty() || scheme in BLOCKED) return null
         val intent: Intent
         var fallback: String? = null
@@ -40,7 +40,7 @@ object ExternalIntents {
             intent.component = null
             intent.selector = null
             intent.sourceBounds = null
-            val dataScheme = intent.data?.scheme?.lowercase()
+            val dataScheme = intent.data?.scheme?.lowercase(java.util.Locale.ROOT)
             if (dataScheme != null && dataScheme in BLOCKED) return null
             // RVW1 S8: an `intent:` link is for OTHER apps. Aimed at Kestrel itself it could drive its own screens through extras (the extra names of the Updates sheet and its install button are public constants in this open
             // repository): refused when it names this app as its package, or carries any extra in this app's own namespace.

@@ -27,7 +27,7 @@ object GoogleSuggest {
     fun worthAsking(typed: String): Boolean {
         val t = typed.trim()
         if (t.isEmpty() || t.length > MAX_QUERY) return false
-        val l = t.lowercase()
+        val l = t.lowercase(java.util.Locale.ROOT)
         if (l.startsWith("http:") || l.startsWith("https:") || l.startsWith("www.") || l.startsWith("about:") || l.contains("://")) return false
         if (!t.any { it.isWhitespace() } && t.contains('.') && !t.endsWith('.')) {
             val tail = t.substringAfterLast('.')
@@ -52,14 +52,14 @@ object GoogleSuggest {
             r.skipWs(); if (!r.eat(',')) return emptyList()
             r.skipWs(); if (!r.eat('[')) return emptyList()
             val out = ArrayList<String>(max)
-            val typedKey = typed.trim().lowercase()
+            val typedKey = typed.trim().lowercase(java.util.Locale.ROOT)
             r.skipWs()
             if (r.eat(']')) return out
             while (true) {
                 r.skipWs()
                 val s = r.string() ?: return out
                 val clean = s.trim()
-                if (clean.isNotEmpty() && clean.length <= 200 && clean.lowercase() != typedKey && out.none { it.equals(clean, ignoreCase = true) } && out.size < max) out.add(clean)
+                if (clean.isNotEmpty() && clean.length <= 200 && clean.lowercase(java.util.Locale.ROOT) != typedKey && out.none { it.equals(clean, ignoreCase = true) } && out.size < max) out.add(clean)
                 r.skipWs()
                 if (r.eat(',')) continue
                 return out

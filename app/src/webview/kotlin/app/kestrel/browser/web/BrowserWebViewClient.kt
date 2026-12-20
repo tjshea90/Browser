@@ -36,7 +36,7 @@ class BrowserWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url.toString()
-        val scheme = request.url.scheme?.lowercase()
+        val scheme = request.url.scheme?.lowercase(java.util.Locale.ROOT)
         if (scheme == "http" || scheme == "https") {
             if (!request.isForMainFrame || request.method != "GET") return false
             val targetHost = UrlParts.hostOf(url)

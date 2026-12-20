@@ -27,7 +27,7 @@ object Downloads {
     )
 
     fun isRisky(name: String, mime: String? = null): Boolean =
-        name.substringAfterLast('.', "").lowercase() in RISKY || (mime != null && mime.substringBefore(';').trim().lowercase() in RISKY_MIME)
+        name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in RISKY || (mime != null && mime.substringBefore(';').trim().lowercase(java.util.Locale.ROOT) in RISKY_MIME)
 
     /** @return true if queued */
     fun enqueue(ctx: Context, url: String, userAgent: String?, contentDisposition: String?, mime: String?, pageUrl: String?): Boolean {

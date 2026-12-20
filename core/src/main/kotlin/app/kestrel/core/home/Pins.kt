@@ -49,7 +49,7 @@ object Pins {
     /** Only http and https may be pinned (the same rule as everything the address bar opens). */
     fun isWeb(url: String): Boolean {
         if (url.length > MAX_URL) return false
-        val l = url.lowercase()
+        val l = url.lowercase(java.util.Locale.ROOT)
         return (l.startsWith("https://") || l.startsWith("http://")) && UrlParts.parse(url) != null
     }
 
@@ -61,7 +61,7 @@ object Pins {
         val schemeEnd = t.indexOf("://")
         if (schemeEnd < 0) return t
         val pathStart = t.indexOf('/', schemeEnd + 3).let { if (it < 0) t.length else it }
-        return t.substring(0, pathStart).lowercase() + t.substring(pathStart)
+        return t.substring(0, pathStart).lowercase(java.util.Locale.ROOT) + t.substring(pathStart)
     }
 
     private fun clean(t: String): String = t.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim().take(MAX_TITLE)
@@ -104,7 +104,7 @@ object Pins {
 
     /** File name of a pin's cached icon: one per host, so two pins of one site share it. */
     fun iconKey(url: String): String {
-        val h = hostOf(url).lowercase()
+        val h = hostOf(url).lowercase(java.util.Locale.ROOT)
         val safe = h.filter { it.isLetterOrDigit() || it == '.' || it == '-' }.take(80)
         return "pin-" + safe.ifEmpty { "x" } + "-" + Integer.toHexString(h.hashCode()) + ".png"
     }
