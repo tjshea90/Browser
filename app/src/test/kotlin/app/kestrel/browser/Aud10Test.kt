@@ -12,10 +12,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 
 /** AUD10 (AI Hub audit of 54fc204): the fixes that can be checked on the JVM; the rest are guarded by reading the source (the Gecko activity has no JVM test folder). */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29])
 class Aud10Test {
     private val ctx: Context get() = RuntimeEnvironment.getApplication()
     private fun src(rel: String): String = File(rel).readText()
@@ -89,5 +91,25 @@ class Aud10Test {
         assertTrue(s.contains("val fresh = before == null && seeded && v.created >= initAtMs"))
         assertTrue(s.contains("if (wasRestored) seeded = true"))
         assertTrue(s.contains("Health.count(\"download.store.failed\")"))
+    }
+
+    /** F19 (WebView build): a wide favicon keeps its shape; F18: no Quit in a normal window's menu. */
+    @Test fun webViewIconAndMenu() {
+        assertEquals(32 to 16, app.kestrel.browser.web.BrowserChromeClient.iconSize(64, 32))
+        assertEquals(32 to 32, app.kestrel.browser.web.BrowserChromeClient.iconSize(64, 64))
+        assertEquals(40 to 20, app.kestrel.browser.web.BrowserChromeClient.iconSize(40, 20))
+        val w = src("src/webview/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertFalse(w.contains("else \"Quit\""))
+        assertTrue(w.contains("if (isPrivate) items.add(MenuItemSpec(M.QUIT, \"Close private window\"))"))
+    }
+
+    /** F14, F15, F16, F17. */
+    @Test fun smallerApkCalmerHomeAndHonestTexts() {
+        assertTrue(src("../geckoapp/build.gradle.kts").contains("\"!en.klx\", \"!swipe_encoder.bin\""))
+        assertTrue(src("src/main/kotlin/app/kestrel/browser/ui/HomeView.kt").contains("if (key == statsKey && stats.text.isNotEmpty()) return"))
+        val st = src("src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt")
+        assertFalse(st.contains("setCancelable(false)"))
+        assertTrue(st.contains("Export what the old mini keyboard learned"))
+        assertTrue(src("src/main/kotlin/app/kestrel/browser/ui/MiniNav.kt").contains("Old mini keyboard: retired"))
     }
 }
