@@ -72,6 +72,18 @@ if [ "$APP" = "gecko" ] && command -v unzip >/dev/null 2>&1; then
   else bad "baseline profile is only $PROF bytes: our own rules did not get in (expected about 3500 with the catch-all rule, 6000 without; the libraries alone give 246)"; fi
 fi
 
+# AUD10 F14: the assets the app cannot run without must be there; the old keyboard's two data files should NOT be (a note only: the app works either way).
+if command -v unzip >/dev/null 2>&1; then
+  LIST="$(unzip -l "$APK" 2>/dev/null)"
+  NEED="assets/psl.txt assets/filters/default.kfs"; [ "$APP" = "gecko" ] && NEED="$NEED assets/omni.ja assets/kestrel-shields/manifest.json"
+  [ "$APP" = "courier" ] && NEED=""
+  for a in $NEED; do echo "$LIST" | grep -q " $a\$" && ok "$a is in the APK" || bad "$a is missing from the APK"; done
+  if [ "$APP" = "gecko" ]; then
+    if echo "$LIST" | grep -qE 'assets/glide/(en\.klx|swipe_encoder\.bin)'; then echo "  note  the old keyboard's glide files are still in the APK (androidResources ignoreAssetsPatterns did not take): about 6.5 MB that nothing reads"
+    else ok "the old keyboard's glide files are left out (about 6.5 MB)"; fi
+  fi
+fi
+
 KB=$(( $(stat -c %s "$APK") / 1024 ))
 case "$APP" in web) BUDGET="${KESTREL_APK_BUDGET_KB:-6000}" ;; gecko) BUDGET="${KESTREL_GECKO_BUDGET_KB:-130000}" ;; courier) BUDGET="${KESTREL_COURIER_BUDGET_KB:-4000}" ;; esac
 [ "$KB" -le "$BUDGET" ] && ok "size ${KB} KB (budget ${BUDGET} KB)" || bad "size ${KB} KB exceeds the budget ${BUDGET} KB"

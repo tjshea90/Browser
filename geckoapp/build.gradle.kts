@@ -130,6 +130,10 @@ android {
 
     androidResources {
         if (omniStored) noCompress += "ja"
+        // AUD10 F14: the old mini keyboard's word list (4.0 MB) and shape network (2.5 MB) stay in the repo (the vendored keyboard tests read them, KEYBOARD_PIN hashes them) but not in the APK:
+        // the only reader (MiniNav.startGlideEngine) cannot run since the browser always types with Swoop (R44-6), and it already falls back to null when they are absent.
+        // AGP's own default patterns are repeated first, so nothing else changes; tools/verify-apk.sh says whether they are really gone.
+        ignoreAssetsPatterns += listOf("!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db", "!picasa.ini", "!*~", "!en.klx", "!swipe_encoder.bin")
     }
 
     packaging {
