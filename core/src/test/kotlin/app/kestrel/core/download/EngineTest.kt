@@ -332,6 +332,23 @@ class EngineTest {
         assertTrue(after.drop(1).all { it.url == "https://cdn.test/b" })              // later windows reuse the fresh link
     }
 
+    /** AUD10 F5: when the fsync fails, the saved offsets must not move past the bytes that reached the disk. */
+    @Test(timeout = 60_000) fun aFailedFsyncDoesNotMoveTheSavedOffsets() {
+        val data = testBytes(8 * MiB, 16)
+        val s1 = FakeServer(data).also { it.chunkDelayMs = 2 }
+        val h = H(s1); val id = h.enqueue()
+        h.await(id, "a checkpoint with progress") { v -> v != null && v.done > 1L * MiB && (h.store.rows[id]?.done ?: 0) > 0 }
+        val sink = h.sinks.sinks.values.first()
+        sink.failSync = SinkException(Reason.STORAGE, "fsync failed")
+        Thread.sleep(60)                                                                 // a checkpoint already past its fsync may still land
+        val stored = h.store.rows[id]!!.done
+        val writes = sink.writes.get()
+        Thread.sleep(400)                                                                // ten checkpoint intervals while bytes keep coming
+        assertTrue("the download went on", sink.writes.get() > writes)
+        assertEquals("the saved offsets stayed where the last good fsync left them", stored, h.store.rows[id]!!.done)
+        h.net.online = false; h.engine.onNetwork(); h.stop()
+    }
+
     @Test(timeout = 60_000) fun aKilledProcessLosesAtMostOneCheckpointOfBytes() {
         val data = testBytes(8 * MiB, 15)
         val s1 = FakeServer(data).also { it.chunkDelayMs = 2 }

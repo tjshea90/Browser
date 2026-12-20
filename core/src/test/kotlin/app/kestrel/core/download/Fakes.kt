@@ -124,7 +124,9 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
             System.arraycopy(b, off, bytes, pos.toInt(), len)
         }
     }
-    override fun sync() { synchronized(this) { durable = bytes.copyOf() } }
+    /** AUD10 F5: a disk whose fsync fails. */
+    @Volatile var failSync: SinkException? = null
+    override fun sync() { failSync?.let { throw it }; synchronized(this) { durable = bytes.copyOf() } }
     override fun length(): Long = bytes.size.toLong()
     override fun truncate(len: Long) { synchronized(this) { if (len < bytes.size) bytes = bytes.copyOf(len.toInt()) } }
     override val readable: Boolean get() = true
