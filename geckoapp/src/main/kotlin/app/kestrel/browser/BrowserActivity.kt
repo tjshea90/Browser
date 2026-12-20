@@ -1582,6 +1582,7 @@ open class BrowserActivity : Activity(), DockListener {
         enforceLiveLimit()
         updateUi()
         scheduleSave()
+        syncPageYield()
         if (prev != null && prev !== tab) silenceStraysSoon() // SND1: the tab that was left must not go on making sound
     }
 
@@ -1812,9 +1813,15 @@ open class BrowserActivity : Activity(), DockListener {
     internal fun navStopAnswered(t: Tab) {
         val stamp = t.gecko.navStopAt
         Io.main.postDelayed({
-            if (t.gecko.navStopAt == stamp && t.gecko.pageStartedAt < stamp && t.loading && tabs.contains(t)) { t.loading = false; t.progress = 100; pageFinished(t, false) }
+            if (t.gecko.navStopAt == stamp && t.gecko.pageStartedAt < stamp && t.loading && tabs.contains(t)) { t.loading = false; t.progress = 100; pageFinished(t, false); if (t === current) syncPageYield() }
         }, 4_000L)
     }
+
+    /**
+     * AUD10 F12: downloads are held to the page rate while the page IN FRONT loads. Only the page events of the tab in front set and cleared that, so a tab switch in the middle of a load, a stop the
+     * app asked for, or a failed load left it on until the 30 s backstop. Now the tab in front decides whenever it changes or its load ends this way. (A removeCallbacks + postDelayed; nothing else.)
+     */
+    internal fun syncPageYield() = app.kestrel.browser.download.DownloadController.pageLoading(current?.loading == true)
 
     /**
      * NAV1: stops the page in front of [t] (the engine cancels what it still loads) right before the app asks the engine to load or step to another page. The two messages reach the engine in the order they were

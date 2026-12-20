@@ -155,6 +155,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
     override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? = GeckoResult.fromValue(a.newPopupSession(tab, uri))
 
     override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
+        if (a.isCurrentTab(tab)) app.kestrel.browser.download.DownloadController.pageLoading(false) // AUD10 F12: a failed load no longer holds the downloads back (the error page's own start re-arms it)
         val failing = uri ?: tab.url
         val host = UrlParts.hostOf(failing) ?: ""
         tab.gecko.loadErrorAt = android.os.SystemClock.uptimeMillis()

@@ -48,8 +48,8 @@ object BackupCodec {
     const val MAX_SHIELDS_TEXT = 512 * 1024
     /** Home pins: 5 x (40 title + tab + 2048 address) + 4 line breaks = 10,449 characters at most (core/home/Pins). */
     const val MAX_PINS_TEXT = 11_000
-    /** The kept-signed-in site lists (core/clear/KeepSites: comma-separated host names under 120 characters each). */
-    const val MAX_SITE_LIST_TEXT = 16_000
+    /** The kept-signed-in site lists (core/clear/KeepSites: comma-separated host names under 120 characters each; up to 300 names = about 36,000 characters). AUD10 F11: was 16,000, so a long list was dropped on restore. */
+    const val MAX_SITE_LIST_TEXT = 40_000
 
     /** The longest text a setting may carry: a few list-valued settings need more room than a plain choice; every other key keeps [MAX_SETTING_TEXT]. */
     fun settingTextLimit(key: String): Int = when (key) {
