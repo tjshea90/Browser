@@ -16,7 +16,7 @@ object OptimizerStore {
     /** Writes through a temporary file and a rename: a run killed in the middle of a save keeps its previous complete state. */
     @Synchronized fun save(ctx: Context, s: RunState) {
         val tmp = f(ctx, "state.tmp"); tmp.writeText(RunStateCodec.encode(s))
-        if (!tmp.renameTo(f(ctx, "state.txt"))) { f(ctx, "state.txt").delete(); tmp.renameTo(f(ctx, "state.txt")) }
+        app.kestrel.browser.Io.replaceFile(tmp, f(ctx, "state.txt"))
     }
 
     @Synchronized fun clearActive(ctx: Context) { f(ctx, "state.txt").delete(); f(ctx, "state.tmp").delete() }

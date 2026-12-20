@@ -83,7 +83,7 @@ object Shields {
         Io.exec {
             val tmp = File(f.parentFile, f.name + ".tmp")
             tmp.writeText(text)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            app.kestrel.browser.Io.replaceFile(tmp, f)
         }
     }
 

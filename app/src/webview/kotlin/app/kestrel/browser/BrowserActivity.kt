@@ -885,7 +885,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
         Io.exec {
             val tmp = File(f.parentFile, "session.tmp")
             tmp.writeText(text)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            app.kestrel.browser.Io.replaceFile(tmp, f)
         }
     }
 

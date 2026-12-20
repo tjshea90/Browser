@@ -176,7 +176,7 @@ open class BrowserActivity : Activity(), DockListener {
             try {
                 val f = learnedFile; val tmp = java.io.File(f.parentFile, f.name + ".tmp")
                 if (text.isEmpty()) { f.delete(); return }
-                tmp.writeText(text, Charsets.UTF_8); if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                tmp.writeText(text, Charsets.UTF_8); app.kestrel.browser.Io.replaceFile(tmp, f)
             } catch (e: Exception) { /* the next change tries again */ }
         }
         // typing into the page's own text field (AU3)
@@ -3421,7 +3421,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.fast {   // RVW2 P8: the interactive lane, not the nice-13 one (Io.exec sits in Android's BACKGROUND group, shared with thumbnail saves and the CPU meter): this write is what survives a kill, and onPause may be the last moment
             val tmp = File(f.parentFile, "session.tmp")
             tmp.writeText(text)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            app.kestrel.browser.Io.replaceFile(tmp, f)
             for ((id, raw) in writes) {
                 val clean = TabStateStore.sanitize(raw)
                 if (clean != null) TabStateStore.write(appCtx, id, clean, Flavor.engineVersion) else TabStateStore.delete(appCtx, id)

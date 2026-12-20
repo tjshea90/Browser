@@ -69,7 +69,7 @@ object TabStateStore {
             if (!marker.isFile) marker.writeText(engineVersion)
             val tmp = File(d, "$id.tmp"); val f = File(d, "$id.json")
             tmp.writeText(json)
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+            app.kestrel.browser.Io.replaceFile(tmp, f)
         } catch (e: Exception) { /* storage full or gone: the address in session.txt is still there */ }
     }
 

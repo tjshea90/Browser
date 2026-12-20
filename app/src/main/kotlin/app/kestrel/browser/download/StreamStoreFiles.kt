@@ -71,6 +71,6 @@ class StreamStoreFiles(private val root: File, private val privateRoot: File) : 
     private fun atomic(f: File, text: String) {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(text)
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        app.kestrel.browser.Io.replaceFile(tmp, f)
     }
 }
