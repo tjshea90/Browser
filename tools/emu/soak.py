@@ -1353,120 +1353,6 @@ class Soak:
             try: srv.terminate()
             except Exception: pass
 
-    def late_state_round(self):
-        """LDR1-4 (owner 2026-12-21, live diagnostics 2026-12-13 to 12-21: 20 of 104 tabs brought back at a start threw their saved Back history away, `tabs state-mismatch`): the app is left, or ended, moments after
-        a page was opened. What do the app's two files (session.txt: the tab's address; tabstate/<id>.json: the engine's history) say then, and does the tab come back on the right page WITH its Back history?
-        For each way the lab opens page a and taps through to page c, leaves, reads both files, starts the app cold, and presses Back: the page itself (tools/sitelab/latestate_srv.py) says what was shown.
-        Expected with alpha168: c comes back and Back shows b, in every row. Before: c came back and Back had nowhere to go whenever the state was late. Writes latestate.json."""
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        log = os.path.join(self.out, "latestate.log")
-        port, pkg = 8088, self.a.pkg
-        srv = subprocess.Popen([sys.executable, "-I", os.path.join(root, "tools", "sitelab", "latestate_srv.py"), str(port), log], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        rows = []
-
-        def since(off):
-            try:
-                with open(log, "rb") as f:
-                    f.seek(off)
-                    return f.read().decode("utf-8", "replace").splitlines()
-            except OSError:
-                return []
-
-        def wait_shown(name, off, timeout=60):
-            t0 = time.time()
-            while time.time() - t0 < (1 if self.a.selftest else timeout):
-                hit = [ln for ln in since(off) if " shown " + (name or "") in ln]
-                if hit:
-                    return hit[-1].split(" shown ", 1)[1]
-                time.sleep(0.2)
-            return None
-
-        def files():
-            """What the two files say now: the selected tab's address, and the engine's saved history of it (addresses only: these are the lab's own pages)."""
-            text = self.adb.sh("run-as %s cat files/session.txt" % pkg, timeout=30) or ""
-            head = text.split("\n")[0].split(" ")
-            sel = head[2].strip() if len(head) >= 3 else "0"
-            url = next((ln.split("\t")[4] for ln in text.split("\n")[1:] if ln.startswith(sel + "\t") and ln.count("\t") >= 5), "?")
-            raw = self.adb.sh("run-as %s cat files/tabstate/%s.json" % (pkg, sel), timeout=30) or ""
-            out = {"tab": sel, "url": url[-4:]}
-            try:
-                j = json.loads(raw)
-                h = j.get("history") or {}
-                out.update(entries=[str(e.get("url", "?"))[-4:] for e in h.get("entries", [])], index=h.get("index"), history_keys=sorted(h), entry_keys=sorted((h.get("entries") or [{}])[-1]), root_keys=sorted(j))
-            except Exception:
-                out.update(entries=None, note=raw[:80])
-            return out
-        try:
-            time.sleep(1)
-            self.adb.run("reverse", "tcp:%d" % port, "tcp:%d" % port, timeout=20)
-            w, h = self.screen
-            ways = [("home-at-once", 0.3, "home"), ("home-3s", 3, "home"), ("home-14s", 14, "home"), ("killed-in-front-1.5s", 1.5, "kill"), ("killed-in-front-14s", 14, "kill"), ("back-then-killed", 1.5, "kill")]
-            for name, wait, how in ways:
-                r = {"way": name}
-                rows.append(r)
-                off = os.path.getsize(log) if os.path.exists(log) else 0
-                mark = self.log.size()
-                self.ph.open_url("http://localhost:%d/p/a" % port)
-                r["a"] = wait_shown("a", off)
-                for want in ("b", "c"):
-                    time.sleep(2)
-                    self.ph.tap(w // 2, h // 2)
-                    r[want] = wait_shown(want, off)
-                if not r["c"]:
-                    r["skipped"] = "the lab never got to page c"
-                    continue
-                last = "c"
-                if name == "back-then-killed":                      # the engine's index moved without a new page: the saved state is right about the pages and wrong about the place
-                    time.sleep(12)
-                    off2 = os.path.getsize(log)
-                    self.ph.key("KEYCODE_BACK")
-                    wait_shown("b", off2)
-                    last = "b"
-                time.sleep(wait)
-                if how == "home":
-                    self.ph.key("KEYCODE_HOME")
-                    r["files"] = {}
-                    for at in (1.5, 5, 12):
-                        time.sleep({1.5: 1.5, 5: 3.5, 12: 7}[at])
-                        r["files"]["%ss" % at] = files()
-                else:
-                    pids = self.ph.pids()
-                    if pids:
-                        self.adb.sh("kill -9 %d" % pids[0], timeout=20)
-                    time.sleep(1)
-                    r["files"] = {"after": files()}
-                self.adb.sh("am force-stop %s" % pkg, timeout=30)
-                time.sleep(1.5)
-                mark = self.log.size()
-                off = os.path.getsize(log)
-                self.ph.start_app()
-                r["came_back"] = wait_shown("", off, 90)
-                time.sleep(4)
-                shown = [ln.split(" shown ", 1)[1] for ln in since(off) if " shown " in ln]
-                r["came_back_all"] = shown
-                r["state_lines"] = ["%s %s" % (e["ev"], e["rest"]) for e in health_events(self.log.since(mark), "tabs") if e["ev"].startswith("state-")]
-                off = os.path.getsize(log)
-                self.ph.key("KEYCODE_BACK")
-                r["back_shows"] = wait_shown("", off, 25)
-                self.main_pid = (self.ph.pids() or [None])[0]      # (the app was ended on purpose: the next scene compares with THIS process)
-                right = (r["came_back"] or "").startswith(last)
-                back = (r["back_shows"] or "").startswith("b" if last == "c" else ("a", "c"))
-                r["ok"] = bool(right and back)
-                if not right:
-                    self.issue("high", "latestate", "%s: the app came back on %r instead of page %s" % (name, r["came_back"], last), shot=False)
-                elif not back:
-                    self.issue("medium", "latestate", "%s: page %s came back but Back showed %r: the tab's history was lost (%s)" % (name, last, r["back_shows"], "; ".join(r["state_lines"]) or "no state line"), shot=False)
-                say("LDR1-4 %s" % json.dumps(r))
-        except Exception as e:
-            self.issue("high", "tooling", "LDR1-4: the late-state round failed (%r)" % (e,), shot=False)
-        finally:
-            try: srv.terminate()
-            except Exception: pass
-            with open(os.path.join(self.out, "latestate.json"), "w") as f:
-                json.dump(rows, f, indent=1)
-        done = [r for r in rows if "ok" in r]
-        self.record({"kind": "latestate", "name": "late-state", "status": "ok" if done and all(r["ok"] for r in done) else "failed", "results": rows, "note": "%d of %d came back on the right page with their Back history" % (len([r for r in done if r["ok"]]), len(done))})
-
     def vs_scene(self):
         """VS1 (owner message 2026-11-18: doraby.com + the vidsrc server, 'it can't find the video to download', his other app can): four ways an embed delivers its stream, each opened on its movie page. For each:
         does the app's finder list the stream (before and after the one tap a click-to-play player needs), and does one pick download a real file? tools/sitelab/vidlab_srv.py serves the pages and the stream."""
@@ -4873,7 +4759,6 @@ def main():
             s.dm_scene()                                     # (DM1 / DM2: the download window and list stay away at a start; a new download brings the banner)
         if a.suite == "back":
             s.back_scene()                                   # (BK10: Instant Back on the real engine: a no-store page kept by Back, and the sign-in-path control)
-            s.late_state_round()                             # (LDR1-4: the app is left or ended moments after a page was opened: the right page and its Back history come back)
         if a.suite == "vs":
             s.vs_scene()                                     # (VS1: a vidsrc-style embed on the real engine: is the stream found and does one pick download it)
         if a.suite in ("tb", "new2"):

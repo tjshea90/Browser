@@ -95,6 +95,12 @@ The repo is the ONLY memory: what a session pushed is safe; what it knew only in
 2. Before dispatching anything: `actions_list list_workflow_runs` for android.yml and `list_releases`, compare with BUILDLOG.md ("RELEASED BUT NEVER RECORDED" is printed by resume.sh).
 3. Branches: develop and push ONLY on the branch the session was assigned; never force-push; `tools/MIRROR_MAIN` is `off` (landing on `main` is the owner's call).
 
+## 6b. In progress: LDR1, live diagnostics review (owner 2026-12-21), branch claude/kestrel-diagnostics-review-jl00da
+- DONE: all 27 uploads 2026-12-13/210850 .. 2026-12-21/225514 read (the next review starts after the last one); findings `research/LDR1_DIAG_REVIEW_2026-12-21.md`; three fixes coded with tests (list in TASKS.md LDR1c).
+- NEXT, in this order: CI gate (`android.yml` app=gecko full_build=false on this branch), a separate review of `git diff ab37bd1f..HEAD` , then alpha168 (code 269) by the routine in section 2, `tools/record-release.sh`, tick LDR1c/LDR1d.
+- FILES: core/optimizer/{RunState,Config,Machine}.kt, core/livediag/LoopWatch.kt, app/diag/PageTimes.kt, app/update/UpdateManager.kt, geckoapp optimizer/{OptimizerGuard,OptimizerRunner}.kt, GeckoPrefs.kt, BrowserActivity.loadUrl, assets/kestrel-shields/background.js.
+- RESUME: read the findings file, `git log --oneline -8`, CHECKPOINT.md "Do this next"; check the Releases for alpha168 before dispatching anything.
+
 ## 7. What waits on the owner
 - AUD10 (alpha167, research/AUDIT_AUD10.md): not tested on a device: F1 link tapped during the session restore, F2 notice of a download under 250 ms, F12 download speed after a tab switch, F14 the APK without the old keyboard files, F16 closing the Sending dialog.
 See the `OWNER` lines in TASKS.md: tablet feedback on Kestrel G, the Cromite comparison, the optional main-branch and private-key decisions.

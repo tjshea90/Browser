@@ -22,9 +22,9 @@ Use the checkpoint and save system from my other repos"
 ## LDR1 - Live diagnostics review 2026-12-21 (owner 2026-12-21, relayed by the main chat; branch claude/kestrel-diagnostics-review-jl00da; written down BEFORE any code)
 Owner (verbatim): "For my browser and kestrel-private repos and the kestrel browser app, the live diagnostics have not been reviewed in a long time. There are many days of live diagnostics that claude has not reviewed. Review them now and determine if any updates should be made to kestrel, and if so, build them and release"
 Last upload a session had read before this: `2026-12-13/150845` (CPF1, alpha160). To read now: 27 uploads, `2026-12-13/210850` (alpha161) to `2026-12-21/225514` (alpha167).
-- [ ] LDR1a read all 27 uploads (digest + raw files), findings into research/LDR1_DIAG_REVIEW_2026-12-21.md (no visited sites beyond the public ones already named in research/, no raw files: this repo is PUBLIC)
-- [ ] LDR1b for each problem: cause in the current code, checked against alpha167 (is it already fixed?)
-- [ ] LDR1c fix what the numbers support, each with a test; separate review of the changes
+- [x] LDR1a (2026-12-21, 27 uploads, 156 starts, all log lines) read all 27 uploads (digest + raw files), findings into research/LDR1_DIAG_REVIEW_2026-12-21.md (no visited sites beyond the public ones already named in research/, no raw files: this repo is PUBLIC)
+- [x] LDR1b (findings file sections 2 and 3) for each problem: cause in the current code, checked against alpha167 (is it already fixed?)
+- [ ] LDR1c fix what the numbers support, each with a test; separate review of the changes. CODED: LDR1-1 paused Auto-tune run (Machine.bootPlan, RunState.holdsSettings, OptimizerGuard, OptimizerRunner, GeckoPrefs.autoTuneActive), LDR1-2 the video finder's own probe (background.js maybeMedia), LDR1-3 log lines (LoopWatch, PageTimes, UpdateManager, BrowserActivity.loadUrl). Tests: OptimizerSimTest ldr1*, Ldr1WiringTest, LoopWatchTest, PageTimesTest, OwnerRulesTest, background.test.js LDR1. STILL TO DO: CI gate (app tests, Chromium tests, gecko compile), separate review
 - [ ] LDR1d ship alpha168 if anything held up, record it, say what was not run on the tablet; if nothing held up say so with the numbers
 
 ## AUD10 - AI Hub merged audit of 54fc204 (owner work order 2026-12-20, Browser 0.1.1): build W1-W4 + F1-F20, release above alpha166 from claude/aihub-access-check-k3b0xo (work on claude/aihub-access-check-p9twjp, fast-forward merge)
