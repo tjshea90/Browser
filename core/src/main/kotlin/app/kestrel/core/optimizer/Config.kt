@@ -10,6 +10,8 @@ class Config(val engine: Map<String, String> = emptyMap(), val settings: Map<Str
     fun enginePart(): String = (engine.toSortedMap().map { "p:${it.key}=${it.value}" } + settings.toSortedMap().filterKeys { it in BOOT_SETTINGS }.map { "s:${it.key}=${it.value}" }).joinToString(";")
     /** The settings that apply at once. */
     fun livePart(): String = settings.toSortedMap().filterKeys { it !in BOOT_SETTINGS }.map { "s:${it.key}=${it.value}" }.joinToString(";")
+    /** LDR1: does [now] (the settings as they are) still say the same for everything THIS configuration names? A name only [now] has (a setting a newer catalog knows) does not count. */
+    fun stillIn(now: Config): Boolean = engine == now.engine && settings.all { (k, v) -> now.settings[k] == v }
     override fun equals(other: Any?) = other is Config && other.canonical() == canonical()
     override fun hashCode() = canonical().hashCode()
     override fun toString() = canonical().ifEmpty { "(no changes)" }

@@ -307,8 +307,56 @@ class OptimizerSimTest {
         val old = "v|1\nrun|20261201-1\nstarted|5\npriority|BALANCED\nbudget|75\nbase|s:scroll_feel=1\ncursor|3\nstatus|RUNNING\nstep|BASELINE||2|2.6\n"
         val s = RunStateCodec.decode(old)!!
         assertEquals(Status.ABORTED, s.status)
-        assertEquals(Config.parse("s:scroll_feel=1"), s.bootConfig)
-        assertEquals(Status.ABORTED, RunMachine().onProcessStart(s).status)
+        val plan = RunMachine().bootPlan(s)
+        assertEquals("what the settings hold is not known: the owner's go back, once", Config.parse("s:scroll_feel=1"), plan.write)
+        assertEquals(Status.ABORTED, plan.state.status)
+        assertEquals(null, RunMachine().bootPlan(plan.state).write)
+    }
+
+    /** A run paused while a tested setting is on, exactly as the app leaves it (through its disk text). */
+    private fun pausedInATest(m: RunMachine, base: Config): RunState {
+        var s = m.start("r", 1L, RunMode.STANDARD, Priority.BALANCED, base, emptySet(), "162.0", "x", only = setOf("dither")).copy(bootMark = 5L)
+        s = m.onEngineUp(m.onProcessStart(s, 5L), base, emptyMap())
+        for (i in 0 until 50) {
+            val (s2, a) = m.next(s, 10L + i); s = s2
+            when (a) {
+                is Action.Restart -> { assertEquals("the state always says what the settings hold", a.config, s.bootConfig); s = m.onEngineUp(m.onProcessStart(s, 20L + i), a.config, emptyMap()); if (a.config != base) return RunStateCodec.decode(RunStateCodec.encode(m.onPause(s, "you left the app", 30L)))!! }
+                is Action.Measure -> s = m.onSample(s, Sample(mapOf(Metrics.SCRIPT to 1.0)), 20L + i)
+                else -> throw AssertionError("unexpected " + a.javaClass.simpleName)
+            }
+        }
+        throw AssertionError("no tested setting was started")
+    }
+
+    /** LDR1 (owner 2026-12-21, live diagnostics): a run paused on 2026-12-12 wrote its old settings over the owner's at EVERY start for nine days. */
+    @Test fun ldr1APausedRunGivesTheSettingsBackOnceAndNeverTouchesThemAgain() {
+        val m = RunMachine(); val base = Config(emptyMap(), World.BASE_SETTINGS)
+        val paused = pausedInATest(m, base)
+        assertEquals(Status.PAUSED, paused.status)
+        assertTrue("a tested setting is still in the app's settings: the run owns them", paused.holdsSettings && paused.bootConfig != base)
+        val first = m.bootPlan(paused, 100L)
+        assertEquals("the first start after the pause puts the owner's settings back", base, first.write)
+        val kept = RunStateCodec.decode(RunStateCodec.encode(first.state))!!
+        assertEquals(Status.PAUSED, kept.status); assertFalse(kept.holdsSettings)
+        for (i in 1..30) { val p = m.bootPlan(kept, 100L + i); assertEquals("start $i writes nothing", null, p.write); assertEquals(RunStateCodec.encode(kept), RunStateCodec.encode(p.state)) }
+        // the run as it stands on the owner's tablet (paused, its settings already back): not touched even once more
+        assertFalse(RunStateCodec.decode("v|2\nrun|r\nstarted|5\nmode|FOCUSED\nbase|s:draw_trial=0;s:lab_fps30=0\nbootConfig|s:draw_trial=0;s:lab_fps30=0\nstatus|PAUSED\n")!!.holdsSettings)
+        assertTrue("a run whose settings are not known gives them back", RunStateCodec.decode("v|2\nrun|r\nstarted|5\nbase|s:draw_trial=0\nstatus|PAUSED\n")!!.holdsSettings)
+    }
+
+    @Test fun ldr1ContinueAfterTheOwnerChangedSettingsEndsTheRunAndKeepsTheirs() {
+        val m = RunMachine(); val base = Config(emptyMap(), World.BASE_SETTINGS)
+        val back = m.bootPlan(pausedInATest(m, base), 100L).state
+        val same = m.onResume(back, 200L, base)
+        assertEquals(Status.RUNNING, same.status); assertTrue("a running run owns the settings", same.holdsSettings)
+        assertEquals("a setting only a newer version knows is no change", Status.RUNNING, m.onResume(back, 200L, Config(emptyMap(), World.BASE_SETTINGS + ("page_procs" to 2))).status)
+        for (now in listOf(Config(emptyMap(), World.BASE_SETTINGS + ("lab_fps30" to 1)), Config(mapOf("layout.css.stylo-threads" to "2"), World.BASE_SETTINGS))) {
+            val end = m.onResume(back, 200L, now)
+            assertEquals(Status.ABORTED, end.status); assertFalse("nothing is written over the owner's settings", end.holdsSettings)
+            assertTrue(OptReport.headline(end), OptReport.headline(end).contains("your settings changed while it was paused"))
+        }
+        // paused and continued in the same process: the tested setting is still on, so the settings are the run's and nothing can be compared
+        assertEquals(Status.RUNNING, m.onResume(pausedInATest(m, base), 200L, Config(emptyMap(), World.BASE_SETTINGS + ("lab_dither" to 1))).status)
     }
 
     @Test fun anUnreadableStateIsNoRun() {

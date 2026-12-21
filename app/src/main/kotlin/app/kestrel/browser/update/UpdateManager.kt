@@ -438,7 +438,7 @@ object UpdateManager {
                 val reuse = oldView != null && oldView.name == offer.apkName && oldView.state != DlState.FAILED && oldView.state != DlState.CANCELED && oldView.state != DlState.COMPLETED
                 // The owner's rule: TRY, whatever the numbers say (alpha18). Android is the only judge of whether an update fits: its refusal, if it comes, is explained after the fact. The figures
                 // below only go to Diagnostics, as a hint for later.
-                try { val sp0 = space(app, offer, null, pending = if (reuse) (offer.size - (oldView?.done ?: 0)).coerceAtLeast(0) else offer.size); Health.log("update", "download", "free=${sp0.free shr 20} MB, Android's rule asks about ${(sp0.free + sp0.plan.shortBy) shr 20} MB for an update in place; trying anyway") } catch (e: Exception) { /* a hint only */ }
+                try { val sp0 = space(app, offer, null, pending = if (reuse) (offer.size - (oldView?.done ?: 0)).coerceAtLeast(0) else offer.size); Health.log("update", "download", "free=${sp0.free shr 20} MB, the update needs about ${sp0.plan.needDrop shr 20} MB free (Android keeps ${sp0.plan.reserve shr 20} MB of it)" + (if (sp0.plan.shortBy > 0) ", ${sp0.plan.shortBy shr 20} MB short; trying anyway" else "")) } catch (e: Exception) { /* a hint only */ }
                 if (reuse) { DownloadController.resume(app, old); return@Thread } // paused or interrupted: continue where it stopped
                 if (old != 0L) DownloadController.remove(old, true) // a finished / failed / cancelled one: forget it
                 val src = Source(
@@ -719,7 +719,7 @@ object UpdateManager {
                 // Will the installer find room? (staged copy + unpacked new version while the old one stays + its reserve). Too little: say how much, keep the file, start nothing.
                 // No gate (alpha18): the installer is asked whatever our estimate says. Our own copy is only deleted early when the estimate says it fits that way; otherwise it stays for a retry.
                 val sp0 = space(app, offer, apk)
-                Health.log("update", "install", "free=${sp0.free shr 20} MB, Android's rule asks about ${(sp0.free + sp0.plan.shortBy) shr 20} MB; asking the installer anyway")
+                Health.log("update", "install", "free=${sp0.free shr 20} MB, the update needs about ${sp0.plan.needDrop shr 20} MB free (Android keeps ${sp0.plan.reserve shr 20} MB of it)" + (if (sp0.plan.shortBy > 0) ", ${sp0.plan.shortBy shr 20} MB short; asking the installer anyway" else ""))
                 val dropOwnCopy = sp0.plan.fitsDropping && sp0.plan.shortBy <= 0 // only enough room if our own copy goes once the installer has its own
                 // Sessions left over from earlier tries each still hold a full staged copy of the APK: give that space back first.
                 for (old in pi.mySessions) try { pi.abandonSession(old.sessionId) } catch (e: Exception) { /* already gone */ }

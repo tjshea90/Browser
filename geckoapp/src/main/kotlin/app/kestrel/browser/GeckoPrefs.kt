@@ -212,9 +212,9 @@ object GeckoPrefs {
         if (p.a11yStart != 0L) { p.a11yStart = 0L; p.a11yFails = 0L; app.kestrel.browser.diag.Health.log("engine", "a11y", "steady: $why") }
     }
 
-    /** An Auto-tune run that has not finished owns the drawing configuration of its steps. */
+    /** An Auto-tune run that still holds the settings (running, or paused in this process with a tested setting on) owns the drawing configuration of its steps. LDR1: a run that waits with the person's settings back owns nothing. */
     internal fun autoTuneActive(ctx: Context): Boolean =
-        try { app.kestrel.browser.optimizer.OptimizerStore.load(ctx)?.let { it.status != app.kestrel.core.optimizer.Status.DONE } == true } catch (e: Exception) { false }
+        try { app.kestrel.browser.optimizer.OptimizerStore.load(ctx)?.holdsSettings == true } catch (e: Exception) { false }
 
     /**
      * GL2b: the hardware trial ends itself (a start that never steadied, an early crash of the page process). It lands on the PROCESSOR (Software drawing on), never on the plain graphics chip: the trial's old

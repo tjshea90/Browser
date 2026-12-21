@@ -54,4 +54,14 @@ class PageTimesTest {
         val loops = Health.ring.last(60).filter { it.contains("page loop host=hop.example") }
         assertTrue(loops.toString(), loops.size == 1 && loops[0].contains("n=6"))
     }
+
+    /** LDR1: the same six pages, each looked at for two seconds before the next one is opened: a person, not a loop. */
+    @Test fun ldr1ASiteReadPageByPageIsNoLoop() {
+        val key = Any()
+        for (i in 0 until 8) {
+            PageTimes.start(key, "https://read.example/page$i", false); PageTimes.stop(key, 0, ok = i % 2 == 0, cut = i % 2 == 1)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2_000))
+        }
+        assertTrue(Health.ring.last(60).none { it.contains("page loop host=read.example") })
+    }
 }

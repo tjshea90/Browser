@@ -518,7 +518,7 @@ test('sniffer: a script-fetched response that says nothing about being media is 
   assert.equal(h.of('media').length, 0, 'nothing is claimed to be media before the bytes are read');
 });
 
-test('VS1e: a "maybe" carries the request method so the app does not ask an API POST again as a GET', async () => {
+test('VS1e / LDR1: a "maybe" carries the request method, and an API call (POST, OPTIONS ...) is not reported at all', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE);
   h.listeners.sendHeaders(sent('p1', 'https://player.test/', 'https://player.test'));
@@ -528,9 +528,56 @@ test('VS1e: a "maybe" carries the request method so the app does not ask an API 
   h.listeners.headers(g);
   const n = xhr('p3', 'https://cdn.example/hls/abc/other', 'text/plain', 900); n.method = 'x<y>"z';
   h.listeners.headers(n);
+  const o = xhr('p4', 'https://cdn.example/api/preflight', 'text/plain', 900); o.method = 'OPTIONS';
+  h.listeners.headers(o);
   await tick(10);
   const m = h.of('maybe');
-  assert.equal(m[0].mt, 'POST'); assert.equal(m[1].mt, 'GET'); assert.equal(m[2].mt, 'xyz', 'only letters, at most 8: ' + JSON.stringify(m[2].mt));
+  assert.deepEqual(m.map((x) => [x.u, x.mt]), [['https://cdn.example/hls/abc/playlist.txt', 'GET']]);
+});
+
+test('LDR1: API calls do not use up the looks of a page: a player that asks for its disguised playlist after forty POSTs is still found', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  for (let i = 0; i < 40; i++) { const r = xhr('post' + i, 'https://api.example/v1/call/' + i, 'text/plain', 900); r.method = 'POST'; h.listeners.headers(r); }
+  for (let i = 0; i < 40; i++) { h.listeners.sendHeaders({ requestId: 'au' + i, tabId: 1, requestHeaders: [{ name: 'authorization', value: 'Bearer secret-' + i }] }); h.listeners.headers(xhr('au' + i, 'https://api.example/v1/me/' + i, 'text/plain', 900)); }
+  const g = xhr('g', 'https://cdn.example/hls/abc/playlist.txt', 'text/plain', 900); g.method = 'GET';
+  h.listeners.headers(g);
+  await tick(10);
+  assert.deepEqual(h.of('maybe').map((x) => x.u), ['https://cdn.example/hls/abc/playlist.txt']);
+});
+
+test('LDR1: a request that carried an Authorization header is never reported, what the header said goes nowhere, and the next request is judged on its own', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  h.listeners.sendHeaders({ requestId: 'a1', tabId: 1, requestHeaders: [{ name: 'Authorization', value: 'Bearer top-secret' }, { name: 'Referer', value: 'https://player.test/' }] });
+  h.listeners.headers(xhr('a1', 'https://cloud.example/api/one', 'text/plain', 900));
+  h.listeners.sendHeaders(sent('a2', 'https://player.test/', 'https://player.test'));
+  h.listeners.headers(xhr('a2', 'https://cdn.example/hls/abc/index', 'application/octet-stream', 900));
+  // a real playlist (its type says so) is still offered, signed in or not
+  h.listeners.sendHeaders({ requestId: 'a3', tabId: 1, requestHeaders: [{ name: 'Authorization', value: 'Bearer top-secret' }] });
+  h.listeners.headers(xhr('a3', 'https://cdn.example/pl/master.m3u8', 'application/vnd.apple.mpegurl', 300));
+  await tick(10);
+  assert.deepEqual(h.of('maybe').map((x) => x.u), ['https://cdn.example/hls/abc/index']);
+  assert.deepEqual(h.of('media').map((x) => x.u), ['https://cdn.example/pl/master.m3u8']);
+  assert.ok(!JSON.stringify(h.sent || h.messages || []).includes('top-secret'));
+});
+
+test('LDR1: a human check\'s own files are never asked again: not by host, not from inside its frame; the hosts are the manifest\'s', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  const m = JSON.parse(fs.readFileSync(path.join(SHIELDS, 'manifest.json'), 'utf8'));
+  const checks = m.content_scripts[0].exclude_matches.filter((x) => !/youtube/.test(x));
+  assert.ok(checks.length >= 9);
+  checks.forEach((pat, i) => h.listeners.headers(xhr('c' + i, pat.replace('*.', 'fc1dad122128.w.').replace('/*', '/i/' + i), 'image/png', 2593)));
+  h.listeners.headers(xhr('in', 'https://cdn.example/odd/1', 'application/octet-stream', 900, { documentUrl: 'https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html' }));
+  await tick(10);
+  assert.deepEqual(h.of('maybe').map((x) => x.u), []);
+  // a name that only looks like one, and Google's other addresses, are judged as before
+  h.listeners.headers(xhr('n1', 'https://nothcaptcha.com/pl/1', 'text/plain', 900));
+  h.listeners.headers(xhr('n2', 'https://hcaptcha.com.evil.test/pl/2', 'text/plain', 900));
+  h.listeners.headers(xhr('n3', 'https://www.google.com/xjs/pl3', 'text/plain', 900));
+  await tick(10);
+  assert.equal(h.of('maybe').length, 3);
 });
 
 test('sniffer: a "maybe" is rare: not for pages, data, scripts, fonts, tiny or huge replies, <img>, and at most twelve per page', async () => {
