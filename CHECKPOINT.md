@@ -1,13 +1,13 @@
-# CHECKPOINT 7106 — read me first, then TASKS.md
+# CHECKPOINT 7107 — read me first, then TASKS.md
 
-**Written:** 2026-12-20T19:59:35Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/aihub-access-check-p9twjp` · **builds on:** `32b508c6` (this checkpoint is the commit after it)
+**Written:** 2026-12-21T23:15:02Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-diagnostics-review-jl00da` · **builds on:** `380b2eda` (this checkpoint is the commit after it)
 
 ## Just done
-AUD10 done: kestrel-g-v0.3.0-alpha167 released (run 50670845018 green) and recorded
+LDR1 started: the owner asked for a review of all unread live diagnostics (27 uploads, 2026-12-13/210850 .. 2026-12-21/225514); request written into TASKS.md
 
 ## Do this next
-Owner checks alpha167 on the tablet (link tapped while the app starts, a small download's notice, APK update); open: KBR44-2 delete dead keyboard UI, R1-07/R3-17/R6-05 need a tablet profile
+LDR1a: read the 27 uploads (python3 -B -I tools/diag_digest.py --days 9 + raw JSON in ../kestrel-private/diag), write findings into research/LDR1_DIAG_REVIEW_2026-12-21.md
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -16,6 +16,7 @@ Owner checks alpha167 on the tablet (link tapped while the app starts, a small d
 
 ## Last ten checkpoints
 ```
+  380b2eda ckpt 7106: AUD10 done: kestrel-g-v0.3.0-alpha167 released (run 50670845018 green) and r
   ccb21db1 ckpt 7104: AUD10 dispatched android.yml run 50670845018 (gecko full_build) for kestrel-
   ab37bd1f ckpt 7103: gated kestrel-g-v0.3.0-alpha167 (gecko code 268) and pushed it: handoff self
   ba1f486e ckpt 7099: AUD10 F1-F19 code written, Aud10Test + core tests added; test run 2 in progr
@@ -25,5 +26,4 @@ Owner checks alpha167 on the tablet (link tapped while the app starts, a small d
   51f8233b ckpt 7076: gated kestrel-g-v0.3.0-alpha166 (gecko code 267) and pushed it: handoff self
   b6e62ff6 ckpt 7075: AUD9 gate green (core 2558, app 568, lint, gecko compile); version 267 / 0.3
   a34bf880 ckpt 7072: AUD9 K20 lambda fix (comment had swallowed clearFinished), research/AUDIT_AU
-  39b58e4c ckpt 7069: AUD9 all 22 items written (K11 screenGone, K12 re-creation ignores old launc
 ```
