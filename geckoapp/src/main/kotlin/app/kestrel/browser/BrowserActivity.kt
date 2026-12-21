@@ -2230,9 +2230,6 @@ open class BrowserActivity : Activity(), DockListener {
         tab.error = null
         tab.pendingLoad = null
         tab.gecko.state = null
-        // LDR1 (live diagnostics 2026-12-13 to 12-21; DY1f): a tab that came back on the Home screen still holds the list the last run saved. The address opened now replaces it, as it always did: ensureSession read the whole
-        // list on the UI thread, in the middle of a cold start, compared it with the NEW address and threw it away with a `state-mismatch` line. 19 of the 20 such lines were this; one was a list that was really behind the address.
-        if (tab.session == null && tab.gecko.stateJson != null) { tab.gecko.stateJson = null; Health.count("tabstate.replaced") }
         tab.upgradedFrom = upgradedFrom
         tab.upgradedTo = if (upgradedFrom != null) url else null
         tab.url = url

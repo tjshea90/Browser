@@ -23,12 +23,6 @@ class Ldr1WiringTest {
         assertTrue("the only other writers of a configuration are a step of a running run and Undo", Regex("OptimizerApply\\.write\\(").findAll(runner).count() == 3)
     }
 
-    @Test fun anAddressOpenedInASleepingTabDropsTheOldListBeforeItIsRead() {
-        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
-        val load = act.substring(act.indexOf("private fun loadUrl(")).substringBefore("\n    }")
-        assertTrue(load.indexOf("tab.gecko.stateJson = null") in 1 until load.indexOf("ensureSession(tab, cover = false)"))
-    }
-
     @Test fun theUpdateLinesSayWhatTheUpdateNeedsNotWhatIsFree() {
         val m = source("app/src/main/kotlin/app/kestrel/browser/update/UpdateManager.kt")
         assertFalse(m.contains("Android's rule asks about"))

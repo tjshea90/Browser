@@ -25,9 +25,8 @@ Every number is [M] measured from those files unless marked [?].
   one visitor: [?] it may make a check stricter; it can never be a film); 28 went to a cloud provider's signed-in API, three tries each, all 401; ~180 messages were POST calls the app then threw away, each using up one of the
   twelve looks a page gets (a playlist asked for later on such a page was never looked at).
 - Fix: never for a human-check host or frame, a request that carried an Authorization header, or a method other than GET; decided in the extension, before the budget is touched.
-### 2c. Three log lines that misled this review (LDR1-3)
+### 2c. Two log lines that misled this review (LDR1-3)
 - `page loop` (18 lines) was the owner browsing one site quickly, every time (known false alarm: DY1, DIAG_2026-12-06). It now needs loads that begin before a person could have acted.
-- `tabs state-mismatch` (20 lines) looked like lost Back lists; 19 were an address opened from Home in a tab that was still asleep: the app read the old list on the UI thread in the middle of a cold start only to throw it away. The list is dropped first now.
 - `update download free=2573 MB, Android's rule asks about 2573 MB`: printed the free space as the need whenever it fits. It now prints the real need.
 
 ## 3. Seen, checked, left alone
@@ -41,7 +40,7 @@ Every number is [M] measured from those files unless marked [?].
 | `ui slow` 0.7-1.2 s | 9 in 9 days | the engine's own `syncPauseCompositor` (closing or leaving a tab while the processor is full), one relayout, one bitmap |
 | `tabs curtain-down why=timeout` | 4 | three with the app away, one on the sign-in page above |
 | Own player "8 pictures a second against the video's 24" | 7 plays, 0 stalls, 0 dropped | the figure divides by the whole time on screen, loading and pauses included |
-| `tabs state-mismatch` ("a tab's Back list is lost at a start", open since DY1f) | 20 lines, 84 tabs restored with their list | 19 of the 20 are the owner opening a NEW address from the Home screen in a tab that came back asleep: the address replaces the page, on purpose, as before. ONE was a list really behind the address (the app ended seconds after a page was opened). Only the needless read of the old list and its misleading line went (LDR1-3) |
+| `tabs state-mismatch` ("a tab's Back list is lost at a start", open since DY1f) | 20 lines, 84 tabs restored with their list | 19 of the 20 are the owner opening a NEW address from the Home screen in a tab that came back asleep: the address replaces the page, on purpose. ONE was a list really behind the address (the app ended seconds after a page was opened). Dropping the old list before that load was coded and taken out again: it saves one small read, and a Home icon of the SAME address would then have lost its Back list |
 
 ## 4. How to check alpha168 in the next uploads
 `opt guard` at most ONCE after a pause; `engine self-switch-shown` in the first upload, then `self-switch-kept` or `engine draw-choice put back`; `a11y_mode` 0 or 2 if put back; no `media maybe` line with a captcha host or
