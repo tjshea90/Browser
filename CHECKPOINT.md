@@ -1,13 +1,13 @@
-# CHECKPOINT 7138 — read me first, then TASKS.md
+# CHECKPOINT 7139 — read me first, then TASKS.md
 
-**Written:** 2026-12-22T17:32:29Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/speed-profile-kestrel` · **builds on:** `b7694771` (this checkpoint is the commit after it)
+**Written:** 2026-12-22T18:09:40Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/speed-profile-kestrel` · **builds on:** `4f866fe7` (this checkpoint is the commit after it)
 
 ## Just done
-SPF1: alpha170 (gecko code 271) is reviewed and ready: handoff self-test 119 ok, unit suites green (TikLive Actions run 51120762951, job kestrel unit tests, this code), installed by hand over the released code on Android 10 and 17 emulators without a crash
+SPF1 done: alpha170 released and recorded (kestrel-g-v0.3.0-alpha170, run 51124124230 attempt 2, APK on the Release page). Not tried on the tablet or the phone
 
 ## Do this next
-Release: android.yml dispatched on this branch (app=gecko, full_build=true). When it is green check that Release kestrel-g-v0.3.0-alpha170 shows the APK, then: bash tools/record-release.sh kestrel-g-v0.3.0-alpha170 "note". NEVER dispatch it twice (look at the Actions runs and the Releases first).
+Nothing in progress. The next review reads the tablet's uploads: after an install by hand the line start compile (compiled in N ms), then start art ... compiled=yes (HANDOFF section 7, SPF1); lab_jscache as SPD2 says
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
