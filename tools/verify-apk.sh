@@ -11,6 +11,8 @@
 # Also checks (cheap, from the APK itself): package name, versionCode/versionName equal what Gradle says, not debuggable,
 # no Google Mobile Services anywhere in the manifest (the tablet has none and a GMS dependency must never be added), size budget.
 set -uo pipefail
+# Look for text in a long variable with `grep -q ... <<< "$VAR"`, never `echo "$VAR" | grep -q`: grep -q stops at the first match, echo then dies of the closed pipe, and pipefail turns a FOUND into a NOT FOUND
+# (LDR1, run 50939802674: two files that were in the APK were called missing; the same flaw could have called a debuggable APK "not debuggable").
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; cd "$D" || exit 1
 . tools/appinfo.sh
 APP="${1:-}"; app_valid "$APP" || { echo "usage: bash tools/verify-apk.sh <web|gecko|courier> [apk]"; exit 2; }
@@ -46,7 +48,7 @@ if [ -n "$BT" ] && [ -x "$BT/aapt2" ]; then
   case "$APP" in web) WPKG="app.kestrel.browser" ;; gecko) WPKG="app.kestrel.browser.gecko" ;; courier) WPKG="app.kestrel.courier" ;; esac
   [ "$PKG" = "$WPKG" ] && ok "package $PKG" || bad "package is '$PKG', expected '$WPKG'"
   [ "$VC" = "$(app_vcode "$APP")" ] && [ "$VN" = "$(app_vname "$APP")" ] && ok "version $VN (code $VC) equals the Gradle file" || bad "APK says $VN/$VC, Gradle says $(app_vname "$APP")/$(app_vcode "$APP")"
-  echo "$BADGE" | grep -q "application-debuggable" && bad "APK is debuggable" || ok "not debuggable"
+  grep -q "application-debuggable" <<< "$BADGE" && bad "APK is debuggable" || ok "not debuggable"
   # A GMS DEPENDENCY (service, receiver, provider, uses-library, meta-data...) is forbidden. The one allowed mention is the
   # <queries><package .../> entry the About page uses to DETECT whether Play services exist (an element named `package`).
   GMS="$("$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml 2>/dev/null | awk '/^ *E: /{el=$2} /com\.google\.android\.gms/ && el!="package"{print el": "$0}' | head -3)"
@@ -59,7 +61,7 @@ fi
 if [ "$APP" = "gecko" ] && command -v unzip >/dev/null 2>&1; then
   OMNI="$(unzip -v "$APK" assets/omni.ja 2>/dev/null | grep 'assets/omni.ja' | head -1)"
   if [ -z "$OMNI" ]; then bad "assets/omni.ja is missing from the APK (the engine would not start)"
-  elif echo "$OMNI" | grep -q 'Stored'; then ok "assets/omni.ja is stored uncompressed (mapped from the APK, not inflated into every process)"
+  elif grep -q 'Stored' <<< "$OMNI"; then ok "assets/omni.ja is stored uncompressed (mapped from the APK, not inflated into every process)"
   else bad "assets/omni.ja is DEFLATED in the APK (androidResources noCompress 'ja' lost?): every Gecko process would inflate 14.5 MB into private heap: $OMNI"; fi
 fi
 
@@ -77,9 +79,9 @@ if command -v unzip >/dev/null 2>&1; then
   LIST="$(unzip -l "$APK" 2>/dev/null)"
   NEED="assets/psl.txt assets/filters/default.kfs"; [ "$APP" = "gecko" ] && NEED="$NEED assets/omni.ja assets/kestrel-shields/manifest.json"
   [ "$APP" = "courier" ] && NEED=""
-  for a in $NEED; do echo "$LIST" | grep -q " $a\$" && ok "$a is in the APK" || bad "$a is missing from the APK"; done
+  for a in $NEED; do grep -q " $a\$" <<< "$LIST" && ok "$a is in the APK" || bad "$a is missing from the APK"; done
   if [ "$APP" = "gecko" ]; then
-    if echo "$LIST" | grep -qE 'assets/glide/(en\.klx|swipe_encoder\.bin)'; then echo "  note  the old keyboard's glide files are still in the APK (androidResources ignoreAssetsPatterns did not take): about 6.5 MB that nothing reads"
+    if grep -qE 'assets/glide/(en\.klx|swipe_encoder\.bin)' <<< "$LIST"; then echo "  note  the old keyboard's glide files are still in the APK (androidResources ignoreAssetsPatterns did not take): about 6.5 MB that nothing reads"
     else ok "the old keyboard's glide files are left out (about 6.5 MB)"; fi
   fi
 fi
