@@ -154,7 +154,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val st = state ?: return
         if (PrivateGuard.active()) { ui.say("Close your private tabs first: Auto-tune never runs while one is open."); return }
         if (st.mode == RunMode.OVERNIGHT && !charging()) { ui.say("Plug the tablet in first: an Overnight run only runs on the charger."); return }
-        state = machine.onResume(st, System.currentTimeMillis()); persist(); engineReady()
+        val next = machine.onResume(st, System.currentTimeMillis(), OptimizerApply.snapshot(prefs)); state = next; persist()
+        if (next.status == Status.ABORTED) finish(Status.ABORTED) else engineReady()        // LDR1: the settings were changed while it waited: the run ends, the settings stay
     }
 
     /** The person left the app or pressed pause: nothing is lost, the run waits. */
@@ -554,7 +555,9 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         val sections = LinkedHashMap<String, String>()
         if (status == Status.DONE) sections["Video lab"] = VideoLabReport.markdown(labRows ?: emptyList(), listOf(labNote, labSkipped).filter { it.isNotEmpty() }.joinToString("; ").ifEmpty { if (labRows == null) "the video test did not run" else "" })
         val finalCfg = if (status == Status.DONE) (st.finalConfig ?: st.base) else st.base
-        OptimizerApply.write(prefs, finalCfg); applyLive()
+        // LDR1: a run that was paused gave the settings back at the next start; what they hold now is the person's own (they may have changed them since), so stopping it changes nothing
+        val alreadyBack = status == Status.ABORTED && !st.holdsSettings
+        if (!alreadyBack) { OptimizerApply.write(prefs, finalCfg); applyLive() }
         val device = deviceFacts()
         val json = OptReport.json(st, device, mapOf("answers" to st.answers.entries.joinToString(",") { it.key + "=" + it.value }), if (labRows != null) mapOf("videoLab" to VideoLabReport.json(labRows)) else emptyMap())
         val brief = app.kestrel.core.optimizer.AiBrief.markdown(st, device, sections)
@@ -562,8 +565,8 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
         // ATV2g: the AI report goes to Downloads/Kestrel by itself (never while a private tab is open: the owner's rule is that nothing is saved then; Share saves it later)
         if (!PrivateGuard.active()) Io.exec { val msg = AiExport.save(ctx, st.runId, json, brief); Io.main.post { ui.say(msg) } }
         OptimizerStore.clearActive(ctx)
-        Health.log("opt", "finish", "status=$status final=${finalCfg.canonical().take(160)}")
-        val restartNeeded = finalCfg.enginePart() != (st.running?.enginePart() ?: "")
+        Health.log("opt", "finish", "status=$status " + (if (alreadyBack) "settings already back, left as they are" else "final=${finalCfg.canonical().take(160)}"))
+        val restartNeeded = !alreadyBack && finalCfg.enginePart() != (st.running?.enginePart() ?: "")
         state = null
         upload(json, brief, force = false)
         ui.report(OptReport.words(st), canUndo = finalCfg != st.base, restartNeeded = restartNeeded)

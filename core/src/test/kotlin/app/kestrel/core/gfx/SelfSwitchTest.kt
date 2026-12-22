@@ -97,6 +97,7 @@ class SelfSwitchTest {
         assertTrue("a self-switch saves its line at once and keeps the choice from before", gp.contains("p.a11yBefore = p.a11yMode") && gp.split("LiveDiag.saveSoon()").size >= 3)
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertTrue("the browser asks once", act.contains("SelfSwitch.notice(prefs.labSoft, prefs.drawTrial, prefs.drawTrialWhy, prefs.drawNote, prefs.a11yMode, prefs.a11yWhy, prefs.selfSwitchAt, prefs.selfSwitchTold)"))
+        assertTrue("LDR1: a run that only waits, with the person's settings back, does not keep the message away", gp.contains("OptimizerStore.load(ctx)?.holdsSettings == true"))
         assertTrue("not during an Auto-tune run", act.substring(act.indexOf("private fun maybeShowSelfSwitch")).substringBefore("val n =").contains("GeckoPrefs.autoTuneActive(applicationContext)"))
     }
 }

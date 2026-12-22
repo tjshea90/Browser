@@ -1025,6 +1025,7 @@ function frameGone(tabId, f) {
 // What the browser itself sent with a request that may turn out to be media: its Referer and Origin. A video server often wants the embedded PLAYER's (the page the player sits in is not who asks), so the app
 // repeats these when it reads the playlist and fetches the parts. Kept briefly, by request id; a request that never gets an answer is pushed out by the next ones.
 var reqHdr = new Map();
+var authReq = new Set(); // LDR1: the requests that carried an Authorization header (only THAT they did, never what it said): an API call of a signed-in page, which the app cannot ask again and which is never a film
 var REQ_HDR_MAX = 320; // RVW1 F20: was 160; an entry is dropped when its response is read, so only a burst of unanswered requests ever pushes one out, and a busy page's burst was enough
 // AUD6 (Gemini r3 F2): the JSON reader below is a SECOND listener of the same answer and reads its own copy: the first one used to drop the entry before the JSON reader ever looked, so every media address
 // found in a player's JSON went to the app with no Referer / Origin (a server that checks them answers 403 to the app's player and downloader). An answered fetch's entry is kept here for the other listener,
@@ -1037,10 +1038,11 @@ browser.webRequest.onBeforeSendHeaders.addListener(lstTimed(LST.snd, function (d
   var ref = '', org = '';
   for (var i = 0; i < h.length; i++) {
     var nl = h[i].name.length;
-    if (nl !== 7 && nl !== 6) continue; // referer (7), origin (6): nothing else is read
+    if (nl !== 7 && nl !== 6 && nl !== 13) continue; // referer (7), origin (6), authorization (13: only that it is there): nothing else is read
     var n = h[i].name.toLowerCase();
     if (n === 'referer') ref = String(h[i].value || '').slice(0, 400);
     else if (n === 'origin') org = String(h[i].value || '').slice(0, 200);
+    else if (n === 'authorization') { if (authReq.size >= REQ_HDR_MAX) authReq.delete(authReq.values().next().value); authReq.add(d.requestId); }
   }
   if (!ref && !org) return;
   if (reqHdr.size >= REQ_HDR_MAX) reqHdr.delete(reqHdr.keys().next().value);
@@ -1052,6 +1054,9 @@ browser.webRequest.onBeforeSendHeaders.addListener(lstTimed(LST.snd, function (d
 var MAYBE_CT = /^(?:text\/plain|application\/octet-stream|binary\/octet-stream|application\/force-download|application\/x-download|application\/download|application\/unknown|)$/;
 var MAYBE_DISGUISE = /^(?:image\/|text\/css)/; // a "picture" or "stylesheet" that a SCRIPT fetched (an <img> or <link> has its own request type and is never probed)
 var NOT_MAYBE = /\.(?:json|html?|svg|ico|woff2?|ttf|otf|eot|map|wasm|gif)(?:$|[?#])/i; // never a playlist
+// LDR1 (live diagnostics 2026-12-13 to 12-21): never a human check's own files. hCaptcha makes a one-time host for every visitor (<random>.w.hcaptcha.com/...png); the app asked each of them a second time, from another client.
+// The same services as the manifest's exclude_matches, matched on the file's host and on the document that asked for it.
+var HUMAN_CHECK = /^https:\/\/(?:challenges\.cloudflare\.com|(?:[a-z0-9-]+\.)*(?:hcaptcha\.com|arkoselabs\.com|funcaptcha\.com|captcha-delivery\.com|perimeterx\.net|px-cloud\.net)|www\.google\.com\/recaptcha|www\.recaptcha\.net\/recaptcha)(?:[\/:]|$)/i;
 var maybeCount = new Map(); // tabId -> Map(frameId -> {n: probes asked for by that frame's current document, at: when the budget was last topped up})
 var MAYBE_REFILL = 4;       // EY-17: a page that stays open (a single-page site that swaps its content, a long-lived player) earns four probes back every twenty seconds, never above the twelve
 var MAYBE_REFILL_MS = 20000;
@@ -1062,8 +1067,11 @@ function topUp(q, now) {
   var steps = Math.floor((now - q.at) / MAYBE_REFILL_MS);
   if (steps > 0) { q.n = Math.max(0, q.n - steps * MAYBE_REFILL); q.at += steps * MAYBE_REFILL_MS; }
 }
-function maybeMedia(d, url, ct, size, ref, org) {
+function maybeMedia(d, url, ct, size, ref, org, authed) {
   if (d.type !== 'xmlhttprequest' && d.type !== 'other' && d.type !== 'media') return;
+  // LDR1: what can never be a stream the app could ask for again must not use up the page's looks (a page that talks to its server by POST had spent its twelve before its player asked for the playlist)
+  if (d.method && d.method !== 'GET') return;
+  if (authed || HUMAN_CHECK.test(url) || (d.documentUrl && HUMAN_CHECK.test(d.documentUrl))) return;
   if (NOT_MAYBE.test(url)) return;
   var base = ct.indexOf(';') >= 0 ? ct.slice(0, ct.indexOf(';')).trim() : ct.trim();
   var plain = MAYBE_CT.test(base);
@@ -1092,7 +1100,7 @@ function maybeMedia(d, url, ct, size, ref, org) {
 
 browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) {
   if (d.statusCode === 304) rv.h304++;                                               // RX4-M0b
-  var rh = reqHdr.get(d.requestId), ref = '', org = '';
+  var rh = reqHdr.get(d.requestId), ref = '', org = '', authed = authReq.size > 0 && (d.statusCode === 304 || d.statusCode === 206 ? authReq.has(d.requestId) : authReq.delete(d.requestId)); // a 304 or 206 can be told again as the cache's whole 200 under the same id
   if (rh !== undefined) {
     reqHdr.delete(d.requestId); var nlp = rh.indexOf('\n'); ref = rh.slice(0, nlp); org = rh.slice(nlp + 1);
     if (d.type === 'xmlhttprequest' && d.statusCode === 200) { if (xhrHdr.size >= XHR_HDR_MAX) xhrHdr.delete(xhrHdr.keys().next().value); xhrHdr.set(d.requestId, rh); } // AUD6 F2: for the JSON reader
@@ -1115,7 +1123,7 @@ browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) 
   }
   if (nostore && !bkRelaxed.has(d.requestId)) send({ k: 'ns', p: url.slice(0, 600) }).catch(function () {}); // RX3-BK1 (BK10: not for a page that was just made cacheable, its own message says so): this page forbids every cache, so Back has to load it again (the Back lab and the early picture use it)
   var size = total >= 0 ? total : (d.statusCode === 200 && len >= 0 ? len : -1);
-  if (!MEDIA_CT.test(ct) && !MEDIA_EXT.test(url)) { maybeMedia(d, url, ct, size, ref, org); return; }
+  if (!MEDIA_CT.test(ct) && !MEDIA_EXT.test(url)) { maybeMedia(d, url, ct, size, ref, org, authed); return; }
   if (ct.indexOf('video/mp2t') === 0 || ct.indexOf('iso.segment') > 0) return;
   if (size >= 0 && size < MIN_FILE_BYTES && !PLAYLIST.test(ct) && !PLAYLIST.test(url)) return;
   var key = d.frameId + '|' + dedupeKey(url, size >= 0 ? 1 : 0);

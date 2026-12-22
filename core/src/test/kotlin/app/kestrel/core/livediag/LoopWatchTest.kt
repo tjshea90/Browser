@@ -20,6 +20,18 @@ class LoopWatchTest {
         for (i in 0 until 40) assertEquals(0, w.hit(tab, "news.example", 200_000L + i * 20_000L))   // the same site, one load every 20 s: never 6 inside a minute
     }
 
+    /** LDR1: the owner's tablet, 2026-12-17: 30 loads of one site in a minute, a page and Back by turns, each begun 1.6 to 4 s after the last one was there. */
+    @Test fun ldr1APersonGoingThroughASiteIsNoLoopAndAPageThatSendsTheTabOnIs() {
+        val w = LoopWatch(); val tab = Any()
+        for (i in 0 until 40) assertEquals(0, w.hit(tab, "docs.example", i * 2_300L, restedMs = 1_600L + (i % 5) * 500L))
+        val said = ArrayList<Int>()
+        for (i in 0 until 7) { val n = w.hit(tab, "docs.example", 100_000L + i * 400L, restedMs = 20L); if (n > 0) said.add(n) }
+        assertEquals("the quick ones are counted from the person's last page on", listOf(6), said)
+        assertEquals("one page read in between starts the count again", 0, w.hit(tab, "docs.example", 103_200L, restedMs = LoopWatch.REST_MS))
+        for (i in 1..4) assertEquals(0, w.hit(tab, "docs.example", 103_200L + i * 400L))
+        assertEquals(6, w.hit(tab, "docs.example", 105_200L))
+    }
+
     @Test fun eachTabIsWatchedOnItsOwnAndAnEmptyHostIsIgnored() {
         val w = LoopWatch()
         val a = Any(); val b = Any()

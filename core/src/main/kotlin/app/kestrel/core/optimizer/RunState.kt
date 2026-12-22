@@ -51,6 +51,16 @@ data class RunState(
     val events: List<String> = emptyList(),
 ) {
     val metrics: List<Metric> get() = Metrics.forPriority(priority)
+    /**
+     * LDR1 (owner 2026-12-21, live diagnostics 2026-12-13 to 12-21): do the app's settings still hold what this run put there? [bootConfig] is always what the settings hold: every place that writes a
+     * configuration saves it here first. A running run owns them; a paused or stopped one only until the person's own ([base]) are back. Before, a PAUSED run counted as owning them for as long as it existed:
+     * the start guard wrote its nine-day-old [base] over the person's settings at every start, cleared the start safety marks each time, and kept the "Kestrel changed a setting by itself" message away.
+     */
+    val holdsSettings: Boolean get() = when (status) {
+        Status.RUNNING -> true
+        Status.DONE -> false
+        Status.PAUSED, Status.ABORTED -> bootConfig?.canonical().orEmpty() != base.canonical()
+    }
     /** Engine starts so far (measured or failed). */
     val startsDone: Int get() = samples.size + failedStarts
     /** Real minutes one start has cost so far (restart, warm-up, the suite, questions); 1.8 until two starts have shown it. */
@@ -140,7 +150,7 @@ object RunStateCodec {
         if (version < 1 || runId.isEmpty()) return null
         // an Auto-tune run of the first version (before ATV2) cannot be continued by this one: it is closed as stopped, and the next start uses the owner's own settings
         if (version < VERSION) return RunState(runId, started, RunMode.STANDARD, priority, budget, 0L, base, emptyList(), status = if (status == Status.DONE) Status.DONE else Status.ABORTED,
-            note = if (status == Status.DONE) "" else "a run of the older Auto-tune cannot be continued by this version: nothing was changed", bootConfig = base, finalConfig = if (status == Status.DONE) finalConfig else null,
+            note = if (status == Status.DONE) "" else "a run of the older Auto-tune cannot be continued by this version: nothing was changed", bootConfig = null /* LDR1: not known what the settings hold: the next start puts [base] back, once */, finalConfig = if (status == Status.DONE) finalConfig else null,
             finalNote = finalNote, engineVersion = engine, appVersion = app, catalogVersion = catalog)
         return RunState(runId, started, mode, priority, budget, seed, base, arms, slots, cursor, round, phase, samples, active, stops, decisions, answers, defaults,
             bootConfig, running, bootMark, bootStarts, failures, failedStarts, status, note, accepted, confirm, finalConfig, finalNote, doneMin, activeSince, engine, app, catalog, events)

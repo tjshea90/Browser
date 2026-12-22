@@ -780,7 +780,7 @@ class OwnerRulesTest {
         assertTrue("the keep flag is set only where a file goes to another app, and cleared on resume", act.split("downloadsKeepOnce = true").size == 3 && act.contains("downloadsKeepOnce = false      // CF2-F1"))
         assertTrue("a closed tab and a destroyed screen forget the tab's page-time entries", act.split("PageTimes.forget(").size == 3)
         val pt = source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt")
-        assertTrue("forget clears both maps and the loop watch", pt.contains("fun forget(key: Any) { open.remove(key); late.remove(key); loop.forget(key) }"))
+        assertTrue("forget clears the three maps and the loop watch", pt.contains("fun forget(key: Any) { open.remove(key); late.remove(key); since.remove(key); loop.forget(key) }"))
         val ctl = source("app/src/main/kotlin/app/kestrel/browser/download/DownloadController.kt")
         assertTrue("the private stream wipe runs first on the downloads thread, not at construction", !ctl.contains("it.wipePrivate()") && ctl.indexOf("store.wipePrivate()") in ctl.indexOf("control.execute {")..(ctl.indexOf("control.execute {") + 80))
     }
@@ -892,7 +892,7 @@ class OwnerRulesTest {
         assertTrue("a load that ends without success and without an engine load error is cut short, not failed", td.contains("val cut = !success && tab.error == null && tab.gecko.loadErrorAt < tab.gecko.pageStartedAt") && td.contains("tab.gecko.loadErrorAt = android.os.SystemClock.uptimeMillis()"))
         assertTrue("the live diagnostics do not count `cut=1` as a failure", source("core/src/main/kotlin/app/kestrel/core/livediag/DiagStats.kt").contains("m.groupValues[5] != \"1\""))
         assertTrue("the old consumers still see ok=false", source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").contains("ok=\$ok\" + (if (!ok && cut) \" cut=1\" else \"\")"))
-        assertTrue("a loop of one site in one tab is named (normal tabs only: PageTimes.start returns before it for a private tab)", source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").contains("loop.hit(key, host, l.startedAt)") && source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").indexOf("if (priv) { open.remove(key); return }") < source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").indexOf("loop.hit(key"))
+        assertTrue("a loop of one site in one tab is named (normal tabs only: PageTimes.start returns before it for a private tab)", source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").contains("loop.hit(key, host, l.startedAt, restedMs = ") && source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").indexOf("if (priv) { open.remove(key); since.remove(key); return }") in 1 until source("app/src/main/kotlin/app/kestrel/browser/diag/PageTimes.kt").indexOf("loop.hit(key"))
         assertTrue("the extension version the engine runs is logged against the one wanted", source("geckoapp/src/main/kotlin/app/kestrel/browser/web/ShieldsBridge.kt").contains("\"ext-version\", \"installed=\${ext.metaData.version} wanted=1.0.\${bridge.salt}\""))
         assertTrue("the attach beacon is sent before the test and logged as page-seen", source("geckoapp/src/main/assets/kestrel-shields/pagetime.js").contains("{ k: 'fc', n: fl.length, a: [] }") && source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt").contains("Health.log(\"filepick\", \"page-seen\""))
     }
@@ -1072,7 +1072,8 @@ class OwnerRulesTest {
         val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
         assertTrue("the run's start guard runs before the engine config is built and before the trial guard", gp.indexOf("OptimizerGuard.beforeEngine(ctx)") in 1 until gp.indexOf("guardTrial(ctx, app.kestrel.browser.data.Prefs.get(ctx))") && gp.contains("parseEngine(p.optPrefs)"))
         val guard = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerGuard.kt")
-        assertTrue("the guard asks the pure machine and writes the configuration it returns", guard.contains("RunMachine().onProcessStart(st, System.currentTimeMillis())") && guard.contains("OptimizerApply.write(Prefs.get(ctx), cfg)") && guard.contains("if (st.status == Status.DONE) return"))
+        assertTrue("the guard asks the pure machine and writes the configuration it returns", guard.contains("RunMachine().bootPlan(st, System.currentTimeMillis())") && guard.contains("OptimizerApply.write(Prefs.get(ctx), cfg)") && guard.contains("val cfg = plan.write ?: return"))
+        assertTrue("LDR1: the settings are on the disk before the run says they are back", guard.indexOf("OptimizerApply.write(") < guard.indexOf("endStartMarksNow()") && guard.indexOf("endStartMarksNow()") < guard.indexOf("OptimizerStore.save(ctx, after)"))
         val apply = source("geckoapp/src/main/kotlin/app/kestrel/browser/optimizer/OptimizerApply.kt")
         assertTrue("only catalog names and keys can be written", apply.contains("it in Catalog.engineNames()") && apply.contains("k in Catalog.settingKeys()") && apply.contains("n in allowed"))
         val machine = source("core/src/main/kotlin/app/kestrel/core/optimizer/Machine.kt")

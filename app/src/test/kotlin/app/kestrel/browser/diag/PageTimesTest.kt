@@ -54,4 +54,24 @@ class PageTimesTest {
         val loops = Health.ring.last(60).filter { it.contains("page loop host=hop.example") }
         assertTrue(loops.toString(), loops.size == 1 && loops[0].contains("n=6"))
     }
+
+    /** LDR1: the same six pages, each looked at for two seconds before the next one is opened: a person, not a loop. */
+    @Test fun ldr1ASiteReadPageByPageIsNoLoop() {
+        val key = Any()
+        for (i in 0 until 8) {
+            PageTimes.start(key, "https://read.example/page$i", false); PageTimes.stop(key, 0, ok = i % 2 == 0, cut = i % 2 == 1)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2_000))
+        }
+        assertTrue(Health.ring.last(60).none { it.contains("page loop host=read.example") })
+    }
+
+    /** A load the person cut short after they saw it is a tap; slow hops that never show a page are still one run, however long each takes. */
+    @Test fun ldr1ASlowRedirectThatNeverShowsAPageIsStillALoopAndATapInAShownPageIsNot() {
+        fun wait(ms: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms))
+        val hops = Any(); val taps = Any()
+        for (i in 0 until 7) { PageTimes.start(hops, "https://slowhop.example/$i", false); wait(4_000); PageTimes.stop(hops, 0, ok = false, cut = true) }
+        assertTrue(Health.ring.last(60).any { it.contains("page loop host=slowhop.example") })
+        for (i in 0 until 7) { PageTimes.start(taps, "https://tap.example/$i", false); wait(500); PageTimes.paint(taps); wait(2_000); PageTimes.stop(taps, 0, ok = false, cut = true) }
+        assertTrue(Health.ring.last(60).none { it.contains("page loop host=tap.example") })
+    }
 }

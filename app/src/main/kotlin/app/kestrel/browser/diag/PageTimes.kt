@@ -22,6 +22,10 @@ object PageTimes {
     private val seen = HashMap<String, Int>()
     private val loop = app.kestrel.core.livediag.LoopWatch()    // PERF12: the same site loaded again and again in one tab (a redirect chain, a page that reloads itself)
 
+    /** LDR1: per tab, since when the person has had something to act on: the end of the last load, or the beginning of one that was cut short after it had painted (a tap in the middle of a load; a page that never
+     *  painted gave nothing to tap, so slow redirects that never show a page still count as one run). Closed tabs leave it ([forget]). */
+    private val since = HashMap<Any, Long>()
+
     private fun hostOf(url: String): String {
         val s = url.indexOf("://")
         if (s < 0) return ""
@@ -32,14 +36,14 @@ object PageTimes {
 
     @Synchronized fun start(key: Any, url: String, priv: Boolean) {
         late.remove(key)
-        if (priv) { open.remove(key); return }
+        if (priv) { open.remove(key); since.remove(key); return }
         val host = hostOf(url)
         if (host.isEmpty()) { open.remove(key); return }
         val n = (seen[host] ?: 0) + 1
         seen[host] = n
         if (seen.size > 200) seen.clear()
         val l = Load(host, SystemClock.elapsedRealtime(), n)
-        val looping = loop.hit(key, host, l.startedAt)
+        val looping = loop.hit(key, host, l.startedAt, restedMs = l.startedAt - (open[key]?.startedAt ?: since[key] ?: l.startedAt))
         if (looping > 0) { Health.count("page.loop"); Health.log("page", "loop", "host=$host n=$looping secs=${loop.spanSeconds(key)} (the same site was loaded again and again in one tab: a redirect chain or a page that reloads itself)") }
         open[key] = l
         loads.add(l)
@@ -47,7 +51,7 @@ object PageTimes {
     }
 
     /** CF2-F2: a closed tab leaves the two maps and the loop watch (a key that is a Tab would otherwise keep the dead screen alive). Only diagnostic entries of a tab that no longer exists; the finished-loads list stays. */
-    @Synchronized fun forget(key: Any) { open.remove(key); late.remove(key); loop.forget(key) }
+    @Synchronized fun forget(key: Any) { open.remove(key); late.remove(key); since.remove(key); loop.forget(key) }
 
     @Synchronized fun paint(key: Any) {
         val l = open[key] ?: late[key] ?: return
@@ -61,6 +65,7 @@ object PageTimes {
     @Synchronized fun stop(key: Any, blocked: Int, ok: Boolean = true, cut: Boolean = false): Long {
         val l = open.remove(key) ?: return -1L
         if (l.doneMs < 0) l.doneMs = SystemClock.elapsedRealtime() - l.startedAt
+        since[key] = if (ok || l.paintMs < 0) l.startedAt + l.doneMs else l.startedAt
         l.blocked = blocked
         if (l.paintMs < 0) { if (late.size >= 8) late.clear(); late[key] = l }
         // SOAK1: one line per finished load (the host only), so the emulator lab and a Diagnostics paste can tell slow pages from fast ones

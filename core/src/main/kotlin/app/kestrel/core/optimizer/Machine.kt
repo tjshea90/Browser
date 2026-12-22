@@ -88,6 +88,17 @@ class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
         return if (f >= 2) ev(t.copy(status = Status.ABORTED, note = "two starts in a row failed: the tablet is not stable enough to test, nothing was changed"), now, "abort: two failed starts in a row") else t
     }
 
+    /**
+     * LDR1: what the start guard does with a run when a process starts: the state to keep and the configuration to write into the app's settings; [write] null = touch nothing. A paused or stopped run gives the
+     * person's settings back once, at the first start after the pause; from then on they are the person's again, and what they change is not undone by the next start.
+     */
+    class BootPlan(val state: RunState, val write: Config?)
+    fun bootPlan(s: RunState, now: Long = 0L): BootPlan {
+        if (!s.holdsSettings) return BootPlan(s, null)
+        val after = onProcessStart(s, now)
+        return BootPlan(after, after.bootConfig ?: after.base)
+    }
+
     /** After a failed tested start the next start is a baseline: it shows whether the tablet itself is fine (two failures in a row stop the run). */
     private fun insertBase(s: RunState): RunState {
         if (s.slots.getOrNull(s.cursor)?.kind == SlotKind.BASE) return s
@@ -123,7 +134,16 @@ class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
     }
 
     fun onPause(s: RunState, reason: String, now: Long = 0L): RunState = if (s.status == Status.RUNNING) ev(s.copy(status = Status.PAUSED, note = reason, activeSince = 0L), now, "pause: $reason") else s
-    fun onResume(s: RunState, now: Long = 0L): RunState = if (s.status == Status.PAUSED) ev(s.copy(status = Status.RUNNING, note = "", activeSince = 0L), now, "resume") else s
+    /**
+     * Continue a paused run. LDR1: [current] = the person's settings right now. Once they were put back after the pause ([RunState.holdsSettings] is false) the person may have changed them; the run's
+     * measurements then belong to other settings, and going on would put the old ones back: the run ends and the person's settings stay.
+     * A run whose process ended while it waited (running is unknown) goes on with a start of its own: the mark of the start it was paused in made the machine read "the settings did not hold" and write the setting off as failed.
+     */
+    fun onResume(s: RunState, now: Long = 0L, current: Config? = null): RunState = when {
+        s.status != Status.PAUSED -> s
+        current != null && !s.holdsSettings && !s.base.stillIn(current) -> onAbort(s, SETTINGS_CHANGED, now)
+        else -> ev(s.copy(status = Status.RUNNING, note = "", activeSince = 0L, bootMark = if (s.running == null) 0L else s.bootMark, bootStarts = if (s.running == null) 0 else s.bootStarts), now, "resume")
+    }
     fun onAbort(s: RunState, reason: String, now: Long = 0L): RunState = if (s.status == Status.RUNNING || s.status == Status.PAUSED) ev(s.copy(status = Status.ABORTED, note = reason), now, "abort: $reason") else s
 
     // ---------------------------------------------------------------------------------------------------------------- what is next
@@ -386,6 +406,8 @@ class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
     private fun done(s: RunState, now: Long): RunState = ev(s.copy(status = Status.DONE, phase = Phase.END, note = "", finalConfig = s.finalConfig ?: s.base), now, "done: ${s.finalNote}")
 
     companion object {
+        /** LDR1: the reason on the report screen when Continue finds other settings than the run was measured with. */
+        const val SETTINGS_CHANGED = "your settings changed while it was paused, so its measurements no longer fit them (start a new run)"
         const val GLITCH_TEXT = "Look at the screen. Is any text cut off, missing or covered by a block, or does anything look wrong?"
     }
 }
