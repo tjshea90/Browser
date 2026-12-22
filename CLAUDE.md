@@ -34,6 +34,19 @@ Everything decided and still open: `BRIEF.md`. New to the project with no contex
   describe them in words). INBOX/OUTBOX copy chat text into the repo (keys redacted): never paste secrets in chat. `tools/secretscan.sh` blocks key-shaped text and unstages key files / files over 90 MB; never bypass it.
 - Compaction is normal: `tools/toobig.sh` saves everything first and the SessionStart hook re-injects the briefing. `ckpt` with an exact "next" when the context is about 60 % full.
 
+## Cut-off handoff rule (Tj, 2026-12-20, permanent)
+
+Any session can be cut off by a usage limit at any moment, and the next session may be a different Claude account that has nothing but this GitHub repo. So:
+- **Before any work:** read `CLAUDE.md` and `HANDOFF.md`, then what they point to (`CHECKPOINT.md`, `TASKS.md`).
+- **During work:** commit and push after every finished step, never only at the end: `bash tools/ckpt.sh "did" "next"`. It pushes the branch this session was assigned (see Branches); the other sessions' `tools/sync.sh` merges it. Work that is not pushed does not exist for the next account.
+- **Keep the handoff current at every push:** `HANDOFF.md` (the entry point) and `CHECKPOINT.md` (the card `ckpt.sh` rewrites) must together always say what is done, what is in progress, the exact next step, the files touched (name them in ckpt's "did" text) and how to resume (branch and commands). If something in `HANDOFF.md` is no longer true, fix it in the same push.
+
+## Audit and improvement rule (Tj, 2026-12-21, permanent)
+
+Added on top of the standing rules in this file; it changes and removes none of them. In Tj's words:
+
+> If I ask claude to audit or look for improvements in apps, do not make up improvements if there are none or if they are likely to cause regressions. It is a legitimate response for claude to respond that it could not find updates or changes worth building into the app. Updates and changes must be legitimate and worth building, and unlikely to cause regressions or problems or slow down the app or waste battery.
+
 ## Private files (PRIV1, 2026-11-16)
 INBOX.md, OUTBOX.md and .handoff/ are NOT in this public repo: they are symlinks into the PRIVATE repo tjshea90/Kestrel-Private (clone at ../kestrel-private), hidden from git by .git/info/exclude; `tools/private.sh` sets that up (every autosave, capture and resume) and pushes the clone. The clone is found in ANY letter case (`find_clone` in `tools/private.sh`, same rule in `tools/diag_digest.py`): the cloud harness makes `../Kestrel-Private`, a manual one `../kestrel-private`, `KESTREL_PRIVATE` overrides. A new container without it: `add_repo` Kestrel-Private (push), then `git clone --depth 1 https://github.com/tjshea90/kestrel-private ../kestrel-private`; without the clone resume.sh warns loudly and nothing is saved.
 
