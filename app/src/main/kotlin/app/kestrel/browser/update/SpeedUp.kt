@@ -26,10 +26,13 @@ object SpeedUp {
         private set
     @Volatile private var started = false
 
-    /** Android's word that this app was replaced ([UpdatedReceiver]): compile now, before anybody opens it. This process was started for that word alone; it runs the old way, so it ends when nothing needs it. */
-    fun afterInstall(ctx: Context) = start(ctx) { ProcessLife.maybeExit(0) }
+    /**
+     * Android's word that this app was replaced ([UpdatedReceiver]): compile now, before anybody opens it. This process was started for that word alone; it runs the old way, so it ends when nothing needs it.
+     * The word can come 10 to 15 s late: when a screen is open by then, that start is not made slower still: [afterFirstScreen] does it 30 s after the first screen. A process that had a screen keeps its own time to end.
+     */
+    fun afterInstall(ctx: Context) { if (!ProcessLife.uiAlive) start(ctx) { if (!ProcessLife.coldStartHandled) ProcessLife.maybeExit(0) } }
 
-    /** The very first install (no such word is sent): the first screen has been up for a while. The running process is left alone; its next start is the fast one. */
+    /** The very first install (no such word is sent), or the app was opened right after an install by hand: the first screen has been up for a while. The running process is left alone; its next start is the fast one. */
     fun afterFirstScreen(ctx: Context) = start(ctx) { }
 
     private fun start(ctx: Context, compiledNow: () -> Unit) {

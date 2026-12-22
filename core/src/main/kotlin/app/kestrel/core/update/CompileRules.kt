@@ -7,7 +7,7 @@ package app.kestrel.core.update
  * installed by hand on Android 9 to 11 (the tablet): that one ran in the interpreter until Android's idle-and-charging job. Pure rules; the Android side is app/.../update/SpeedUp.kt.
  */
 object CompileRules {
-    /** Only these take the profile format in the APK from the app itself (newer Android refuses the request from an app). */
+    /** Only these take the profile format in the APK, from the app itself (Android 12 and newer refuse the request or need another format). */
     const val MIN_SDK = 28
     const val MAX_SDK = 30
     const val TRIES = 3
