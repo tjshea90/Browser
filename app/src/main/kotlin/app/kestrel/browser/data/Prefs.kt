@@ -176,6 +176,8 @@ class Prefs private constructor(ctx: Context) {
     var labDither: Boolean get() = bool("lab_dither", false); set(v) = put("lab_dither", v)
     var labBytecode: Boolean get() = bool("lab_bytecode", false); set(v) = put("lab_bytecode", v)
     var labGcPar: Boolean get() = bool("lab_gcpar", false); set(v) = put("lab_gcpar", v)
+    /** SPD2 (owner 2026-12-22; research/SPD2_SPEED_CLAIMS_2026-12-22.md): "Keep scripts in memory" (default OFF): the engine's own memory cache for scripts, which Mozilla has not released yet; read when the engine starts. */
+    var labJsCache: Boolean get() = bool("lab_jscache", false); set(v) = put("lab_jscache", v)
     /** YL2 (core perf/ScrollBoost.kt): "Keep the processor fast while scrolling" (default OFF): one lowest-priority thread holds the cores' shared clock up while a finger drags a page and for the glide after it. Read at every scroll start (no restart). */
     var labBoost: Boolean get() = bool("lab_boost", false); set(v) = put("lab_boost", v)
     /** EX-12: speculation rules (a site's own "fetch the next page early" hints): 0 off, 1 dry run (candidates recorded, nothing fetched), 2 on. A pre-release engine feature. */

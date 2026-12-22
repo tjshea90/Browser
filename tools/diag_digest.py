@@ -678,6 +678,16 @@ def focus_report(batches):
                 print('  info    %-36s %3d pages: late frames median %s %%, %s frames a second' % (key, len(vals), round(med([100.0 * v[1] / v[0] for v in vals]), 1), round(med([v[0] / 2.5 for v in vals]), 1)))
     else:
         print('  info  PAGE ANIMATION: no frame-cadence numbers yet (fm= appears in uploads from alpha100)')
+    # SPD2 (owner 2026-12-22, research/SPD2_SPEED_CLAIMS_2026-12-22.md): "Keep scripts in memory" (lab_jscache): jm = scripts a page ran from the engine's memory; the extension says how often it emptied that memory
+    jm_pages = [parse_timing(e) or {} for b in batches for e in b.get('events', []) if isinstance(e, str) and ' page timing ' in e and ' jm=' in e]
+    jm_on = sum(1 for b in batches if str((b.get('settings', {}) or {}).get('lab_jscache')).lower() == 'true')
+    if jm_pages or jm_on:
+        share = sorted(100 * t.get('jm', 0) // max(1, t.get('js', 0)) for t in jm_pages if t.get('js', 0) > 0)
+        print('  info  SCRIPTS FROM MEMORY (alpha169+): lab_jscache on in %d upload(s); %d timed page load(s) ran scripts from memory%s (how page times changed: SETTING A/B, lab_jscache)' % (
+            jm_on, len(jm_pages), ', median at least %d %% of a page\'s scripts' % share[len(share) // 2] if share else ''))
+        mem = [e for b in batches for e in b.get('events', []) if isinstance(e, str) and ' shields script-memory ' in e]
+        if mem:
+            print('        last word of the ad blocker: %s' % mem[-1].split(' shields script-memory ', 1)[1][:200])
     # VF2i (owner 2026-12-05: how to A/B Lighter motion): lk=1 = the page carried the Lighter motion style, lk=0 = it did not; alpha138+ (no lk = an older app, or the page could not look)
     lk_pages = [parse_timing(e) or {} for b in batches for e in b.get('events', []) if isinstance(e, str) and ' page timing ' in e and ' lk=' in e]
     if lk_pages:
@@ -1121,7 +1131,7 @@ def tab_analysis(batches):
 
 def setting_ab(batches):
     """PERF14: the uploads carry the owner's changed settings AND the pages' own load timing, so a setting can be judged by the numbers instead of by feel: for each watched setting, per site with at least 2 timed loads on each side, the median first contentful paint and load time with the setting ON against OFF (a setting that was never changed counts as OFF)."""
-    WATCH = ['lab_soft', 'draw_trial', 'lab_fps30', 'lab_draw', 'lab_dither', 'lab_bytecode', 'lab_gcpar', 'hold_false_trims', 'limit_clips', 'lazy_start', 'scroll_feel', 'lab_font', 'tabs_kept', 'instant_back', 'a11y_engine', 'a11y_mode', 'lab_boost', 'google_lite']
+    WATCH = ['lab_soft', 'draw_trial', 'lab_fps30', 'lab_draw', 'lab_dither', 'lab_bytecode', 'lab_gcpar', 'hold_false_trims', 'limit_clips', 'lazy_start', 'scroll_feel', 'lab_font', 'tabs_kept', 'instant_back', 'a11y_engine', 'a11y_mode', 'lab_boost', 'lab_jscache', 'google_lite']
     import statistics
     rows = []
     for b in batches:

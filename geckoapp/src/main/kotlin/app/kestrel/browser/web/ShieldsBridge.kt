@@ -109,6 +109,7 @@ class ShieldsBridge(
     // A HandlerThread (not an executor) so the GeckoResult can be created WITH its handler: its callbacks (the reply to Gecko) then run on this thread instead of being posted back to the
     // Android UI thread (the third UI task of every request; sendSuccess / sendError are dispatched to Gecko's own thread by the engine, any thread may call them).
     @Volatile private var lastExtState = ""
+    @Volatile private var lastScriptMemory = ""
     // AUD8 F2: the three lanes belong to the PROCESS (Lanes, below), not to this bridge: every screen used to start three threads that nothing ever ended. Quitting them when a screen goes is not safe:
     // the old bridge stays the extension's message delegate until the engine has handed the port to the new one, and a message it takes then would never be answered (Gecko holds that request).
     private val workerHandler get() = Lanes.worker
@@ -145,7 +146,7 @@ class ShieldsBridge(
                     "cfg" -> pageConfig(m.optString("h"))
                     "img" -> imageChunk(m.optInt("g"), m.optInt("i", -1))
                     "cnt" -> { counts(m); "" }
-                    "st" -> { stats = EngineStats.from(m); m.optString("w").let { w -> if (w != lastExtState) { lastExtState = w; app.kestrel.browser.diag.Health.log("shields", "ext-state", w) } }; "" }
+                    "st" -> { stats = EngineStats.from(m); m.optString("w").let { w -> if (w != lastExtState) { lastExtState = w; app.kestrel.browser.diag.Health.log("shields", "ext-state", w) } }; m.optString("jc").take(200).let { j -> if (j != lastScriptMemory) { lastScriptMemory = j; app.kestrel.browser.diag.Health.log("shields", "script-memory", j) } }; "" }   // SPD2: counts only, sent only while the engine keeps scripts in memory
                     "pop" -> { onPop(m); "" }
                     "sc" -> scriptletCalls(m.optString("h"))
                     "css" -> cosmeticCss(m.optString("h"), m.optBoolean("top", true))
@@ -261,7 +262,7 @@ class ShieldsBridge(
     }
 
     /**
-     * `cfg`: "<mode>:<generation>:<content id>:<flags>:<video policy>:<picture cap>" (flags: 1 = the pop-up and redirect guard applies to this site; the video policy is [app.kestrel.core.media.VideoLimits.policy], ANS52g; the picture cap is [app.kestrel.core.media.PictureCap.pixels], ANS52h). mode 1 = block on pages of this host, 0 = Shields off / site allowed, L = ask per request (compatibility mode).
+     * `cfg`: "<mode>:<generation>:<content id>:<flags>:<video policy>:<picture cap>" (flags: 1 = the pop-up and redirect guard applies to this site; the video policy is [app.kestrel.core.media.VideoLimits.policy], ANS52g; the picture cap is [app.kestrel.core.media.PictureCap.pixels], ANS52h; then ":<instant Back 1|0>", BK10, and ":<the engine keeps scripts in memory 1|0>", SPD2). mode 1 = block on pages of this host, 0 = Shields off / site allowed, L = ask per request (compatibility mode).
      * While the lists are still loading (cold start) the answer is provisional - generation 0, no id, the site allow-list unknown - so the extension can already judge requests with the
      * copy it saved last time and asks again within seconds; before this, those first requests went unfiltered.
      */
@@ -284,7 +285,7 @@ class ShieldsBridge(
         val pressToPlay = prefs().videoPressToPlay && !s.autostartVideo   // VD1: the owner's rule, except on a site where the person allowed videos to start by themselves (Shields panel)
         val guard = (if (prefs().blockPopups && s.shieldsUp) 1 else 0) or (if (s.shieldsUp && s.waitEmbeds) 2 else 0) or (if (s.shieldsUp && prefs().shieldScripts) 4 else 0) or (if (s.shieldsUp && prefs().skipVideoAds) 8 else 0) or (if (prefs().tapSeek) 16 else 0) or (if (prefs().measureScroll) 32 else 0) or (if (prefs().fsControls == 0) 512 else 0) or (if (prefs().videoControls != 2) 64 else 0) or (if (prefs().videoControls == 1) 128 else 0) or (if (labBuild()) 256 else 0) or (if (prefs().limitClips) 4096 else 0) or (if (prefs().lightMotion) 8192 else 0) or (if (pressToPlay) 1024 else 0) or (if (pressToPlay && prefs().webVideoMode != app.kestrel.core.media.WebHandOver.NEVER) 2048 else 0)
         val on = s.shieldsUp && s.blockAds && snap?.fs?.isPageAllowed(host) != true
-        return (if (on) "1:" else "0:") + gen + ":" + (if (snap != null) contentId(snap) else "") + ":" + guard + ":" + videoPolicy() + ":" + pictureCap() + ":" + (if (prefs().instantBack) 1 else 0)
+        return (if (on) "1:" else "0:") + gen + ":" + (if (snap != null) contentId(snap) else "") + ":" + guard + ":" + videoPolicy() + ":" + pictureCap() + ":" + (if (prefs().instantBack) 1 else 0) + ":" + (if (app.kestrel.browser.GeckoPrefs.jsCacheRunning) 1 else 0)
     }
 
     /** Set by [install]: the app build, part of the image identity (a new build may ship a new Public Suffix List). */

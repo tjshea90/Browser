@@ -84,6 +84,35 @@ test('ND2d: a <link> entry (Firefox says initiatorType link for a modulepreload 
   assert.equal(kind('other', 'https://x.example/a'), 'oth');
 });
 
+test('SPD2: a script that took no time and no bytes counts as run from the engine\'s memory; one from the network, a blocked one, a style sheet or a picture does not', async () => {
+  const { page, got, context } = await open(async (u, r) => {
+    if (u.pathname.endsWith('.js')) { await new Promise((x) => setTimeout(x, 30)); await r.fulfill({ contentType: 'application/javascript', body: 'window.a=1' }); return true; }
+    return false;
+  }, null, { body: '<script src="/net.js"></script>' });
+  // the engine's own entries for remembered scripts look like this (duration 0, transferSize 0, the body size of the first load): played here through the observer
+  await page.addInitScript(() => {
+    const Real = window.PerformanceObserver;
+    window.PerformanceObserver = function (cb) {
+      const o = new Real(cb), ob = o.observe.bind(o);
+      o.observe = (x) => { ob(x); if (x && (x.type === 'resource' || (x.entryTypes || []).indexOf('resource') >= 0)) cb({ getEntries: () => [
+        { initiatorType: 'script', name: 'https://site.example/m1.js', duration: 0, transferSize: 0, decodedBodySize: 900 },
+        { initiatorType: 'link', name: 'https://site.example/m2.js', duration: 0, transferSize: 0, decodedBodySize: 900 },
+        { initiatorType: 'script', name: 'https://ads.example/blocked.js', duration: 0, transferSize: 0, decodedBodySize: 0 },   // the blocker cancelled it: the engine reports it without a duration too
+        { initiatorType: 'script', name: 'https://site.example/disk.js', duration: 9, transferSize: 0, decodedBodySize: 900 },
+        { initiatorType: 'link', name: 'https://site.example/s.css', duration: 0, transferSize: 0, decodedBodySize: 900 },
+        { initiatorType: 'img', name: 'https://site.example/p.png', duration: 0, transferSize: 0, decodedBodySize: 900 } ] }); };
+      return o;
+    };
+  });
+  await page.addInitScript({ content: 'window.__kstPT = undefined;' + SRC });
+  await page.goto('https://site.example/');
+  await until(() => reports(got).some((m) => m.jm > 0), 'the report');
+  const m = reports(got).filter((x) => x.jm > 0)[0];
+  assert.equal(m.jm, 2, JSON.stringify(m));
+  assert.ok(m.js >= 5);
+  await context.close();
+});
+
 test('LD4: the requests are counted past the 250-entry buffer of the browser (claude.ai makes over a thousand)', async () => {
   const { page, got, context } = await open(async (u, r) => { if (u.pathname.startsWith('/q/')) { await r.fulfill({ contentType: 'text/plain', body: 'x' }); return true; } return false; },
     { grace: 4000 }, { body: '<script>for (var i = 0; i < 600; i++) fetch("/q/" + i);</script>' });   // (the report waits this long after the load event: the 600 fetches are still in flight then, and on a busy machine 600 ms was not enough: 450 counted, seen 2026-11-22)

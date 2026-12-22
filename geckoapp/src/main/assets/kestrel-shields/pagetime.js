@@ -4,7 +4,7 @@
 // This script, in the TOP page only, from the first moment of the page, keeps small counters and sends them ONCE, 3 s after the load event (or at 45 s if the load never ends, or when the page is left):
 //  - the main document's phases from Navigation Timing: dns, connect (con) and its TLS part, time to the first byte since the navigation began (fb), the server's wait (ttfb), dom ready (dcl), load, the first and the largest paint;
 //  - how many requests the page made (rn), how many came from the cache (rc), kilobytes over the network (kb), how many took 1 s or more (r1) and 3 s or more (r3), the sum of their times (rsum), their protocols (h2, h1, h3: only where the
-//    browser shows them) and their kinds (js, css, img, xhr, oth); the three slowest as [host, kind, ms] (a host name only: never a path, a query, a title or a page's text);
+//    browser shows them) and their kinds (js, css, img, xhr, oth), how many scripts at least the engine ran from its memory without asking (jm); the three slowest as [host, kind, ms] (a host name only: never a path, a query, a title or a page's text);
 //  - the page's lateness: a 100 ms timer shows how late the page answered (lm = [the worst lateness, the sum of every lateness over 50 ms, how many timers were over 50 ms]); a page whose scripts are the load has a big sum,
 //    a page that only waits for the network has none. The timer stops for good when the report is sent: nothing keeps running;
 //  - the weight: elements (nodes), scripts (scr), frames (fr); whether the person looked away (hid: then the numbers say nothing about speed) and whether the report was cut short (pt).
@@ -138,7 +138,7 @@
     timer = setTimeout(tick, TICK);
 
     // ---- the requests, as they finish
-    var R = { n: 0, cache: 0, kb: 0, r1: 0, r3: 0, sum: 0, h2: 0, h1: 0, h3: 0, js: 0, css: 0, img: 0, xhr: 0, oth: 0 }, slow = [];
+    var R = { n: 0, cache: 0, kb: 0, r1: 0, r3: 0, sum: 0, h2: 0, h1: 0, h3: 0, js: 0, css: 0, img: 0, xhr: 0, oth: 0, jm: 0 }, slow = [];
     function kind(t, name) {
       if (t === 'script') return 'js';
       if (t === 'link') {                                              // ND2d: a <link> is a stylesheet, a modulepreload (claude.ai: about 1,000 script modules were counted as css), an icon or a font: the file name says which
@@ -166,6 +166,7 @@
       var d = +e.duration || 0, ts = +e.transferSize || 0, g = kind(e.initiatorType, e.name), p = e.nextHopProtocol;
       R.n++; R[g]++;
       if (d > 0) R.sum += d;
+      if (g === 'js' && d < 1 && ts === 0 && (+e.decodedBodySize || 0) > 0) R.jm++;   // SPD2: a script that is there, but took no time and no bytes, came from the engine's memory (the experiment "Keep scripts in memory"). A BLOCKED script has no time and no bytes either, but no size; nor has a script of another site that hides its sizes: so this is "at least"
       if (d >= 1000) R.r1++;
       if (d >= 3000) R.r3++;
       R.kb += ts / 1024;
@@ -221,7 +222,7 @@
         load: (n && n.loadEventEnd > 0) ? ms(n.loadEventEnd) : -1,
         fcp: paint(), lcp: lcp,
         rn: R.n, rc: R.cache, kb: Math.round(R.kb), r1: R.r1, r3: R.r3, rsum: Math.min(Math.round(R.sum), 1e7),
-        h2: R.h2, h1: R.h1, h3: R.h3, js: R.js, css: R.css, img: R.img, xhr: R.xhr, oth: R.oth,
+        h2: R.h2, h1: R.h1, h3: R.h3, js: R.js, jm: R.jm, css: R.css, img: R.img, xhr: R.xhr, oth: R.oth,
         lm: [Math.round(lagMax), Math.round(lagTot), lagTicks],
         nodes: count('*'), scr: count('script'), fr: count('iframe'),
         lk: lighterMotionApplied(),     // VF2i: 1 = content.js put the Lighter motion style into this page, 0 = it did not
