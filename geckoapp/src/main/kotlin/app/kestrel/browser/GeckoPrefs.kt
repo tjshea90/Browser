@@ -58,6 +58,7 @@ object GeckoPrefs {
         if (p.labDither) add("gfx.webrender.dithering=false")                              // no dithering of gradients: less per-pixel work in CPU drawing, a little banding in smooth gradients
         if (p.labBytecode) add("dom.script_loader.bytecode_cache.strategy=-1")              // the compiled form of a script is saved the first time it is seen, not after the second load
         if (p.labGcPar) add("javascript.options.mem.gc_parallel_marking=true")              // the script engine's clean-up marks on more than one thread
+        if (p.labJsCache) add("dom.script_loader.experimental.navigation_cache=true")       // SPD2: a script that ran once runs again from memory on the site's next page (the extension must know: [jsCacheRunning])
         addAll(pageProcLines(p.pageProcs))                                                  // CPF1 F2: before the Auto-tune lines, so a run that tests the process count still decides it
         for ((name, value) in app.kestrel.browser.optimizer.OptimizerApply.parseEngine(p.optPrefs)) add("$name=$value")   // OPT1: what an Auto-tune run asked for (only names of its catalog)
         for ((name, value) in app.kestrel.core.gfx.DrawTrial.overrides(p.drawTrial)) add("$name=$value")   // PERF25: names gecko-prefs.txt already sets (the shader precompile at start)
@@ -154,6 +155,7 @@ object GeckoPrefs {
         "Cheaper gradients" to p.labDither.toString(),
         "Compile scripts on first load" to p.labBytecode.toString(),
         "Parallel script clean-up" to p.labGcPar.toString(),
+        "Keep scripts in memory" to p.labJsCache.toString(),   // SPD2: the page processes read it when they start
         "Page processes" to p.pageProcs.toString(),          // CPF1 F2: the process count is read once, when the engine starts
         "Page accessibility" to p.a11yMode.toString(),      // VF2k: read once per process (a11yEngineStarting), so a change waits for a real restart
         "Downloads at the same time" to p.dlActive.toString(),   // DownloadController.init builds its Config once per process
@@ -163,12 +165,20 @@ object GeckoPrefs {
 
     @Volatile private var startedOnly: Map<String, String>? = null
 
+    /**
+     * SPD2: the engine of THIS process was started with the script memory cache on. The Shields extension is told with every page answer (ShieldsBridge.pageConfig, 8th field): a script the engine runs from memory never
+     * reaches the blocker, so the extension empties that memory when a site is judged again. It follows what the engine runs with, not the switch, which counts only after a restart.
+     */
+    @Volatile var jsCacheRunning = false
+        private set
+
     /** The names of the start-only switches changed since this process started its engine (empty before it started). Cheap: a few string builds, no file or engine call. */
     fun changedSinceStart(p: app.kestrel.browser.data.Prefs): List<String> = app.kestrel.core.gfx.StartOnly.changed(startedOnly, startOnly(p))
 
     /** Called once, right before the first GeckoRuntime.create of the process, after the config file was written from [p]. */
     internal fun noteEngineStarted(p: app.kestrel.browser.data.Prefs) {
         if (startedMode == null) { startedMode = app.kestrel.core.gfx.DrawGuard.mode(p.labSoft, p.drawTrial); startedOnly = startOnly(p) }
+        if (p.labJsCache) jsCacheRunning = true
     }
 
     /**

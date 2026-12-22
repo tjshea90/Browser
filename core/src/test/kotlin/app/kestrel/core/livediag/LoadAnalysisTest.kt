@@ -148,6 +148,9 @@ class LoadAnalysisTest {
         val off = PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), listOf(PageTimingLine.Slow("a.example.com", "js", 900)), "", null, 0, -1L, 0)
         assertTrue(off, off.contains(" at=7000 lk=0 slow=a.example.com:js:900"))
         assertTrue("short enough for one journal line", on.length <= DiagScrub.MAX_LINE)
+        // SPD2: jm = scripts the engine ran from its memory; a page without any says nothing
+        assertFalse(on, on.contains(" jm="))
+        assertTrue(PageTimingLine.build("a.example", v, listOf(10L, 20L, 1L), emptyList(), "shields=up", null, 0, -1L, 0, 97).contains(" at=7000 lk=0 jm=97 | shields=up"))
     }
 
     /** PERF17c / PERF17d: frame cadence and the bot-check marker are optional tokens: absent unless measured, and the old keys keep their order. */

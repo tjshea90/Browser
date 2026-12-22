@@ -1148,6 +1148,7 @@ open class BrowserActivity : Activity(), DockListener {
             "clearcache" -> Io.main.post { try { GeckoEngine.runtime(this).storageController.clearData(StorageController.ClearFlags.ALL_CACHES); Health.log("lab", "clearcache", "done") } catch (e: Exception) { Health.log("lab", "clearcache-failed", e.toString().take(80)) } } // LAB2: both Shields passes start from a cold cache
             "bars" -> { val arg = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); prefs.fullscreenBars = if (arg == "hide") 1 else 0; Health.log("lab", "bars", if (arg == "hide") "hide" else "keep") } // FB1: the lab plays both settings
             "turnwait" -> { val arg = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); labTurnWaitOff = arg == "off"; Health.log("lab", "turnwait", if (labTurnWaitOff) "off (the cover lifts when the view is still: alpha51/52 behaviour)" else "on") } // ROT2: the lab plays a turn with and without the wait for the page
+            "jscache" -> { val arg = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); prefs.labJsCache = arg == "on"; Health.log("lab", "jscache", (if (prefs.labJsCache) "on" else "off") + " from the next start") } // SPD2: the lab measures the real switch
             "nolook" -> { prefs.lastLook = false; Health.log("lab", "nolook", "last look off") } // LAB2: the emulator's software GL makes the picture read-back stall the UI thread for seconds (an ANR on Yahoo in run 43747605584)
             "measure" -> { prefs.measureScroll = true; Health.log("lab", "measure", "on") } // LAB2: the scroll-gap counters on real pages are on for the whole run
             "shields" -> { // LAB2: "<on|off>|host,host,...": Shields down (or back to the default) for these sites, as if the person had turned the site's Shields switch (compatibility A/B)
@@ -2974,7 +2975,7 @@ open class BrowserActivity : Activity(), DockListener {
             val tab = tabForPage(page) ?: return@post
             val host = tab.topHost ?: return@post
             if (tab.isPrivateTab) return@post
-            val keys = listOf("nt", "dns", "con", "tls", "fb", "ttfb", "fcp", "lcp", "dcl", "load", "rn", "rc", "kb", "r1", "r3", "rsum", "h2", "h1", "h3", "js", "css", "img", "xhr", "oth", "nodes", "scr", "fr", "rd", "hid", "pt", "at")
+            val keys = listOf("nt", "dns", "con", "tls", "fb", "ttfb", "fcp", "lcp", "dcl", "load", "rn", "rc", "kb", "r1", "r3", "rsum", "h2", "h1", "h3", "js", "css", "img", "xhr", "oth", "nodes", "scr", "fr", "rd", "hid", "pt", "at")   // (jm, SPD2, goes separately: only a page that had some says it)
             val v = HashMap<String, Long>()
             for (k in keys) v[k] = m.optLong(k, -1L)
             val lm = m.optJSONArray("lm")
@@ -2989,7 +2990,7 @@ open class BrowserActivity : Activity(), DockListener {
                 " cpuP=" + cpuP + " cpuT=" + cpuT + " tabs=" + tabs.count { !it.isPrivateTab } + " live=" + tabs.count { it.session != null && !it.isPrivateTab }
             val fmA = m.optJSONArray("fm")
             val fm = if (fmA != null && fmA.length() == 4) listOf(fmA.optLong(0, 0L), fmA.optLong(1, 0L), fmA.optLong(2, 0L), fmA.optLong(3, 0L)) else null
-            Health.log("page", "timing", app.kestrel.core.livediag.PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt("ch", 0), m.optLong("chs", -1L), m.optInt("lk", -1)))
+            Health.log("page", "timing", app.kestrel.core.livediag.PageTimingLine.build(host, v, lag, sl, ctx, fm, m.optInt("ch", 0), m.optLong("chs", -1L), m.optInt("lk", -1), m.optInt("jm", 0)))
         }
     }
 

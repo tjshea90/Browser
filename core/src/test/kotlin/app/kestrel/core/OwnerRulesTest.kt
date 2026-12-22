@@ -813,6 +813,7 @@ class OwnerRulesTest {
         assertTrue("never in a private tab, never with a name or password in the address, never where no-store is a safety rule", bg.contains("if (d.incognito) return {}") && bg.contains("u.username || u.password || bkSensitive(u)"))
         val bridge = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/ShieldsBridge.kt")
         assertTrue("the page answer carries the switch as its seventh field", bridge.contains("""pictureCap() + ":" + (if (prefs().instantBack) 1 else 0)"""))
+        assertTrue("SPD2: and what the engine of this process was started with (not the switch, which counts after a restart) as its eighth", bridge.contains("""(if (prefs().instantBack) 1 else 0) + ":" + (if (app.kestrel.browser.GeckoPrefs.jsCacheRunning) 1 else 0)"""))
         val prefs = source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt")
         assertTrue("on by default, as the owner asked for caching", prefs.contains("""bool("instant_back", true)"""))
         assertTrue("the owner can turn it off", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").contains("toggle(\"Instant Back\""))
@@ -990,6 +991,26 @@ class OwnerRulesTest {
         val bk = source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt")
         assertTrue("and in a backup", bk.contains("Spec(\"lab_dither\", T.BOOL)") && bk.contains("Spec(\"lab_bytecode\", T.BOOL)") && bk.contains("Spec(\"lab_gcpar\", T.BOOL)"))
         assertTrue("the report script compares page loads by them", source("tools/diag_digest.py").contains("'lab_dither', 'lab_bytecode', 'lab_gcpar'"))
+    }
+
+    /**
+     * SPD2 (owner 2026-12-22: "Research and verify your claims, and if they are worth building, build them into a new release now. Be very careful not to cause regressions in the browser or break or slow anything down.
+     * The goal of this browser is speed first."; research/SPD2_SPEED_CLAIMS_2026-12-22.md): the engine's script memory cache is a switch, OFF by default, and never runs without the ad blocker knowing.
+     */
+    @Test fun spd2KeepScriptsInMemoryIsOffByDefaultAndTheBlockerAlwaysKnows() {
+        assertTrue("OFF by default", source("app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt").contains("var labJsCache: Boolean get() = bool(\"lab_jscache\", false)"))
+        val gp = source("geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt")
+        assertTrue("the engine reads it at its start, like the other experiments", gp.contains("if (p.labJsCache) add(\"dom.script_loader.experimental.navigation_cache=true\")"))
+        assertTrue("Settings asks for the restart it needs", gp.substringAfter("internal fun startOnly(").substringBefore("@Volatile private var startedOnly").contains("p.labJsCache"))
+        assertTrue("what the blocker is told follows the engine that runs, and is set once per process", gp.substringAfter("internal fun noteEngineStarted(").substringBefore("\n    }").contains("if (p.labJsCache) jsCacheRunning = true") && gp.split("jsCacheRunning = ").size == 3)
+        assertFalse("the shipped preference file does not switch it on behind the blocker's back", source("geckoapp/src/main/assets/gecko-prefs.txt").contains("navigation_cache"))
+        assertFalse("nor does an Auto-tune experiment", source("core/src/main/kotlin/app/kestrel/core/optimizer/Catalog.kt").contains("navigation_cache"))
+        val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
+        assertTrue("without the app's word nothing of it runs", bg.contains("var jc = 0;") && bg.contains("if (jc !== 1 || !docHost || !topHost) return;") && bg.contains("w = jc === 1 ? jcHold(d) : null;"))
+        assertTrue("an unjudged page is remembered, a judged one empties the engine's memory first, and so do new lists", bg.contains("if (jc === 1) { jcAnswer(host, mode);") && bg.contains("browser.webRequest.handlerBehaviorChanged()") && bg.contains("if (jc === 1) jcEmpty('lists');"))
+        assertTrue("in Settings, with what it gives and what can go wrong", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").let { it.contains("prefs.labJsCache) { prefs.labJsCache = it") && it.contains("if a site misbehaves, turn this off first") })
+        assertTrue("and in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"lab_jscache\", T.BOOL)"))
+        assertTrue("the report compares page loads by it and says what came from memory", source("tools/diag_digest.py").let { it.contains("'lab_jscache'") && it.contains("SCRIPTS FROM MEMORY") })
     }
 
     /** PERF24 (owner 2026-11-24: "Switching between tabs has to reload sites and this is slow"): the Settings number limits the REGULAR tabs, private tabs do not count against it, the cheapest tab to bring back sleeps first. */

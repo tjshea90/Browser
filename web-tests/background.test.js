@@ -60,6 +60,7 @@ function harness(app, opts) {
   opts = opts || {};
   const sent = [], raws = [], timers = [], tabMsgs = [], listeners = {}, clock = { now: 1700000000000 }, filters = [];
   const regs = {};                                    // ND2: the filters the end-of-request listeners were registered with
+  const emptied = [];                                 // SPD2: when the engine was told to empty its script memory
   const befores = [], hits = { last: 0, max: 0 };     // CPF1 F1: the onBeforeRequest registrations, and how many of them the last request reached (more than one = judged twice)
   listeners.before = (d) => {
     let out, n = 0;
@@ -96,6 +97,7 @@ function harness(app, opts) {
       } : undefined,
       tabs: { sendMessage: (tabId, m, o) => { tabMsgs.push({ tabId, m, o }); return opts.tabReply ? opts.tabReply(tabId, m, o) : Promise.resolve(); } }, // what the background page tells a tab's frames (RX3-G3); opts.tabReply: what a frame answers (VF1d)
       webRequest: {
+        handlerBehaviorChanged: () => { emptied.push(clock.now); return opts.emptying ? opts.emptying() : Promise.resolve(); },   // SPD2: the engine empties its script memory
         // CPF1 F1: several onBeforeRequest listeners, each with its own filter (frames of every tab; the sub-resources of every tab, or of one tab each): a request reaches every listener whose
         // types and tabId match, like Firefox (WebRequest.sys.mjs compares tabId and type before anything else). `listeners.before` plays the browser; `befores` are the registrations.
         onBeforeRequest: {
@@ -117,7 +119,7 @@ function harness(app, opts) {
   vm.runInContext(SRC, ctx);
   const req = (type, url, page) => listeners.before({ type, url, tabId: 1, frameId: 0, documentUrl: page, frameAncestors: [{ url: page, frameId: 0 }] });
   return {
-    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters, befores, hits,
+    sent, raws, ctx, listeners, regs, clock, tabMsgs, filters, befores, hits, emptied,
     mainFrame: (url, extra) => listeners.before(Object.assign({ type: 'main_frame', url, tabId: 1, frameId: 0 }, extra || {})),
     /** a message from a content script (the first listener that answers wins, like the browser) */
     message: (m, tabId, senderUrl, frameId) => { for (const f of listeners.message || []) { const r = f(m, { tab: tabId === undefined ? { id: 1 } : (tabId < 0 ? undefined : { id: tabId }), url: senderUrl, frameId: frameId === undefined ? 0 : frameId }); if (r !== undefined) return r; } return undefined; },
@@ -2613,4 +2615,217 @@ test('AH: a tab whose next page starts is the newest known tab, so the cap evict
   for (let id = 60; id <= 64; id++) h.mainFrame(PAGE, { tabId: id });   // five more tabs push the cap
   assert.ok(h.ctx.knownTabs.has(1), 'the tab that kept navigating is still known');
   assert.ok(!h.ctx.knownTabs.has(2), 'an idle old tab was evicted instead');
+});
+
+// ---------------------------------------------------------------- SPD2 (owner 2026-12-22, research/SPD2_SPEED_CLAIMS_2026-12-22.md): "Keep scripts in memory" (the engine's script memory cache, off by default).
+// A script the engine runs from memory never becomes a request, so the memory is emptied (webRequest.handlerBehaviorChanged) before a page that is judged can run what an unjudged one left in it.
+const cfgOf = (mode, gen, jc, id) => `${mode}:${gen}:${id === undefined ? ID : id}:0::0:0` + (jc === undefined ? '' : ':' + jc);
+/** The app with a table of sites: host -> mode ('0' = Shields off); every answer carries the 8th field [o.jc]. */
+function memApp(o) {
+  const std = standardApp();
+  return (m) => (m.k === 'cfg' ? (o.cfg ? o.cfg(m) : cfgOf((o.off || []).indexOf(m.h) >= 0 ? '0' : '1', o.gen === undefined ? 1 : o.gen, o.jc)) : (m.k === 'req' && o.req) ? o.req(m) : std(m));
+}
+const pageAnswer = (h, url, tabId, extra) => h.listeners.bkHeaders(Object.assign({ type: 'main_frame', url, tabId: tabId || 1, frameId: 0, method: 'GET', statusCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/html' }] }, extra || {}));
+const SITE_A = 'https://a.shop.test/', SITE_B = 'https://b.shop.test/';
+/** Opens a page and lets its answer arrive, like the browser: request, the app's word, headers. */
+async function open(h, url, tabId, extra) { h.mainFrame(url, Object.assign({ tabId: tabId || 1 }, extra || {})); await tick(10); return pageAnswer(h, url, tabId, extra); }
+/** A background page past its start: the engine loaded from the saved copy, the two emptyings of the start behind it. */
+async function started(o) {
+  const h = harness(memApp(o), { idb: savedCopy(), emptying: o.emptying });
+  await tick(30);
+  await open(h, 'https://start.test/', 9);
+  await open(h, 'https://start.test/2', 9);
+  return h;
+}
+
+test('SPD2: with the switch off (field 0, or an older app without the field) the memory is never touched and no page start waits', async () => {
+  for (const jc of [0, undefined]) {
+    const o = { jc, off: ['a.shop.test'] };
+    const h = await started(o);
+    const r1 = await (async () => { h.mainFrame(SITE_A, { tabId: 2 }); await tick(10); return pageAnswer(h, SITE_A, 2); })();
+    assert.ok(!isPromise(r1)); eq(r1, {});
+    reqT(h, 2, 'sub_frame', SITE_B, SITE_A);
+    o.off = [];                                                  // Shields up again
+    h.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+    const r2 = pageAnswer(h, SITE_A, 2);
+    assert.ok(!isPromise(r2), 'answered at once'); eq(r2, {});
+    assert.equal(h.emptied.length, 0);
+    assert.equal(h.ctx.jcTaint.size, 0, 'nothing is remembered');
+    assert.equal(h.ctx.jcText(), '');
+  }
+});
+
+test('SPD2: Shields go up again for a site that ran unjudged: the memory is emptied before its next document starts, once more when its answer is here, and never again after that', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  const n0 = h.emptied.length;
+  assert.equal(n0, 2, 'the start: once when the switch is known, once more with the first page answer');
+  const r0 = await open(h, SITE_A, 2);
+  eq(r0, {});
+  assert.equal(h.emptied.length, n0, 'a Shields-off page alone empties nothing');
+  assert.equal(h.ctx.offTabs.size, 1);
+  o.off = [];
+  h.mainFrame(SITE_A, { tabId: 2 });
+  await tick(10);
+  assert.equal(h.emptied.length, n0 + 1, 'the app says Shields are up: emptied');
+  const r = pageAnswer(h, SITE_A, 2);
+  assert.ok(isPromise(r), 'the document waits for the emptying');
+  assert.equal(h.emptied.length, n0 + 2, 'and once more: what the page that is being left still had on its way');
+  eq(await r, {});
+  for (let i = 0; i < 5; i++) assert.ok(!isPromise(await open(h, SITE_A, 2)));
+  assert.equal(h.emptied.length, n0 + 2, 'a judged site is not emptied again');
+  assert.ok(/on, emptied 4x \(start 1, Shields switched 1, new lists 0, once more after those 2\)/.test(h.ctx.jcText()), h.ctx.jcText());
+});
+
+test('SPD2: the page answer is here before the app has spoken: the document waits for the app, and the answer to change (instant Back) is not lost', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  const n0 = h.emptied.length;
+  let say;
+  o.cfg = () => new Promise((r) => { say = () => r(`1:1:${ID}:0::0:1:1`); });
+  h.ctx.bkMode = 1;
+  h.mainFrame(SITE_A, { tabId: 2 });
+  const r = pageAnswer(h, SITE_A, 2, { responseHeaders: [{ name: 'content-type', value: 'text/html' }, { name: 'cache-control', value: 'no-store' }] });
+  assert.ok(isPromise(r));
+  let done = false; r.then(() => { done = true; });
+  await tick(20);
+  assert.equal(done, false, 'the document of a site that ran unjudged does not start before the app said whether Shields are up');
+  assert.equal(h.emptied.length, n0);
+  say();
+  const v = await r;
+  assert.ok(h.emptied.length > n0, 'emptied before the document starts');
+  assert.ok(v.responseHeaders.some((x) => x.name === 'cache-control' && /no-cache/.test(x.value) && !/no-store/.test(x.value)), 'the header change of instant Back arrives as before');
+});
+
+test('SPD2: a site that stays Shields-off is never held up by its own mark, and another host of the same site is not either', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  const n0 = h.emptied.length;
+  for (let i = 0; i < 4; i++) { assert.ok(!isPromise(await open(h, SITE_A, 2))); assert.ok(!isPromise(await open(h, SITE_B, 3))); }
+  assert.equal(h.emptied.length, n0, 'console.cloud.google.com off and www.google.com on: no emptying at every search');
+});
+
+test('SPD2: a frame that ran in an unjudged page and shows up in a judged page of the same site waits for the emptying; other frames do not', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  const F = 'https://login.shop.test/f', G = 'https://other.test/g';
+  reqT(h, 2, 'sub_frame', F, SITE_A);                            // in the Shields-off page
+  await open(h, SITE_B, 3);
+  await until(() => !isPromise(reqT(h, 3, 'script', PLAIN, SITE_B)), 'the engine');
+  const n0 = h.emptied.length;
+  const g = reqT(h, 3, 'sub_frame', G, SITE_B);
+  assert.ok(!isPromise(g)); eq(g, {});
+  assert.equal(h.emptied.length, n0);
+  const f = reqT(h, 3, 'sub_frame', F, SITE_B);
+  assert.ok(isPromise(f), 'the frame waits');
+  assert.equal(h.emptied.length, n0 + 1);
+  eq(await f, {});
+  assert.ok(!isPromise(reqT(h, 3, 'sub_frame', F, SITE_B)), 'once');
+  await open(h, 'https://elsewhere.test/', 4);                   // (once more)
+  const n1 = h.emptied.length;
+  reqT(h, 4, 'sub_frame', 'https://a.shop.test/x', 'https://elsewhere.test/');
+  assert.equal(h.emptied.length, n1, 'the same document inside another site has a memory of its own');
+});
+
+test('SPD2: a Shields-off page that stays open keeps its mark when the memory is emptied for another reason', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  h.ctx.jcEmpty('lists');
+  o.off = [];
+  const n0 = h.emptied.length;
+  h.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+  assert.ok(h.emptied.length > n0, 'its site is judged again: emptied');
+});
+
+test('SPD2: new lists empty the memory; the same lists do not', async () => {
+  const o = { jc: 1, gen: 1 };
+  const h = await started(o);
+  const n0 = h.emptied.length;
+  o.gen = 2;                                                     // a new generation with the same content
+  await open(h, SITE_A, 2); await tick(20);
+  assert.equal(h.emptied.length, n0);
+  o.cfg = () => cfgOf('1', 3, 1, ID + '.new');
+  h.mainFrame(SITE_A, { tabId: 2 });
+  await until(() => h.ctx.engineId === ID, 'the image');         // (the test's app sends the old id with the bytes)
+  await until(() => h.emptied.length === n0 + 1, 'the emptying after the new lists');
+  await pageAnswer(h, SITE_A, 2);
+  assert.equal(h.emptied.length, n0 + 2, 'and once more with the next page');
+});
+
+test('SPD2: requests nobody could judge mark their page: the app does not answer, or its lists are still loading', async () => {
+  // the app fails for one site
+  const o = { jc: 1 };
+  o.cfg = (m) => (m.h === 'a.shop.test' && o.fail ? Promise.reject(new Error('gone')) : cfgOf('1', 1, 1));
+  const h = await started(o);
+  o.fail = true;
+  await open(h, SITE_A, 2);
+  eq(await reqT(h, 2, 'script', AD, SITE_A), {}, 'fail open');
+  const n0 = h.emptied.length;
+  o.fail = false;
+  h.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+  assert.equal(h.emptied.length, n0 + 1, 'the app is back: what ran meanwhile is gone');
+  // a cold start: generation 0, no saved copy, the app says "0" for everything because it has no lists yet
+  const p = { jc: 1, gen: 0, req: () => '0' };
+  const c = harness(memApp(p));
+  await tick(10);
+  await open(c, SITE_A, 2); await open(c, SITE_A, 2);
+  eq(await reqT(c, 2, 'script', AD, SITE_A), {});
+  assert.equal(c.ctx.jcTaint.size, 1);
+  p.gen = 1;
+  const n1 = c.emptied.length;
+  c.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+  assert.ok(c.emptied.length > n1, 'the lists are there: emptied');
+});
+
+test('SPD2: the engine ignores more than 20 emptyings in 10 minutes: the mark stays until one counts, and Diagnostics says so', async () => {
+  const o = { jc: 1, off: [] };
+  const h = await started(o);
+  for (let i = 0; i < 30; i++) { o.off = ['a.shop.test']; await open(h, SITE_A, 2); o.off = []; await open(h, SITE_A, 2); }
+  assert.equal(h.emptied.length, 20, 'no call is wasted');
+  assert.ok(h.ctx.jcDirty('a.shop.test', 'a.shop.test'), 'still remembered');
+  assert.ok(/over the engine's limit/.test(h.ctx.jcText()));
+  h.clock.now += 11 * 60000;
+  await open(h, SITE_A, 2);
+  assert.ok(h.emptied.length > 20, 'ten minutes later it is emptied');
+  assert.ok(!h.ctx.jcDirty('a.shop.test', 'a.shop.test'));
+});
+
+test('SPD2: an emptying that never comes back or fails does not hold a page for good', async () => {
+  const o = { jc: 1, off: ['a.shop.test'], emptying: () => (o.hang ? new Promise(() => {}) : o.fail ? Promise.reject(new Error('no')) : Promise.resolve()) };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  o.hang = true; o.off = [];
+  h.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+  const r = pageAnswer(h, SITE_A, 2);
+  assert.ok(isPromise(r));
+  await h.flushTimers();                                         // the ceiling of one second
+  eq(await r, {});
+  o.hang = false; o.fail = true;
+  h.ctx.jcEmpty('lists'); await tick(10);
+  assert.ok(h.ctx.jcOver, 'a failed one is tried again with the next judged page');
+  o.fail = false;
+  await open(h, 'https://later.test/', 5); await tick(10);
+  assert.ok(!h.ctx.jcOver);
+});
+
+test('SPD2: more unjudged documents than the map holds count as "any document"; a redirect is not a document; the numbers for Diagnostics name no site', async () => {
+  const o = { jc: 1, off: ['a.shop.test'] };
+  const h = await started(o);
+  await open(h, SITE_A, 2, { incognito: true });
+  for (let i = 0; i < 450; i++) reqT(h, 2, 'sub_frame', 'https://f' + i + '.canary-private.test/', SITE_A);
+  assert.ok(h.ctx.jcTaint.size <= 400);
+  assert.ok(h.ctx.jcOver);
+  const n0 = h.emptied.length;
+  h.mainFrame(SITE_B, { tabId: 3 }); await tick(10);
+  assert.equal(h.emptied.length, n0 + 1);
+  const hop = pageAnswer(h, SITE_B, 3, { statusCode: 302 });
+  assert.ok(!isPromise(hop)); eq(hop, {});
+  assert.equal(h.emptied.length, n0 + 1, 'the "once more" waits for the real document');
+  await h.flushTimers(); await h.flushTimers();
+  const st = h.of('st'); assert.ok(st.length > 0 && st.some((m) => /^on, emptied/.test(m.jc)));
+  assert.ok(!st.some((m) => /canary-private|shop\.test/.test(JSON.stringify(m))), 'the numbers for Diagnostics name no site');
 });

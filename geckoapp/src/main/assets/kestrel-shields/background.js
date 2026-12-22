@@ -32,7 +32,8 @@ function askCfg(host) {
   p = send({ k: 'cfg', h: host }).then(function (r) {
     cfgWait.delete(host);
     var parts = ((typeof r === 'string') ? r : '').split(':'); // "<mode>:<generation>:<content id>"
-    if (parts.length < 2) return MODE_OFF; // not an answer from the app: do not cache, never break the page
+    if (parts.length < 2) { jcMark(host, host); return MODE_OFF; } // not an answer from the app: do not cache, never break the page
+    if (parts.length > 7) jcSwitch(parts[7] === '1' ? 1 : 0); // SPD2: 8th = the engine of this process keeps scripts in memory (an older app sends none: off)
     var mode = parts[0] === '1' ? MODE_ON : (parts[0] === 'L' ? MODE_LEGACY : MODE_OFF);
     if (cfgMode.size >= CFG_MAX) { var old = cfgMode.keys().next().value; cfgMode.delete(old); cfgAt.delete(old); cfgFlags.delete(old); }
     // generation 0 = the app's lists are still loading: the answer is provisional (the site allow-list is not known yet), so it is asked again in a few seconds instead of after a minute
@@ -44,8 +45,9 @@ function askCfg(host) {
     if (parts.length > 6) bkMode = parts[6] === '1' ? 1 : 0; // BK10: 7th = instant Back for no-store pages (an older app sends none: off)
     noteGeneration(parseInt(parts[1], 10) || 0);
     if (mode !== MODE_LEGACY) wantImage(parseInt(parts[1], 10) || 0, parts[2] || '');
+    if (jc === 1) { jcAnswer(host, mode); if (jcBusy) return jcBusy.then(function () { return mode; }); } // SPD2: a site that ran unjudged is judged again: its remembered scripts go first
     return mode;
-  }, function () { cfgWait.delete(host); return MODE_OFF; }); // the app could not answer: fail open
+  }, function () { cfgWait.delete(host); jcMark(host, host); return MODE_OFF; }); // the app could not answer: fail open
   cfgWait.set(host, p);
   return p;
 }
@@ -121,6 +123,7 @@ function wantImage2(gen, id) {
       if (got !== total) throw new Error('image length');
       var tc = performance.now();
       engine = E.create(buf.buffer); engineGen = gen; engineId = newId; pullFailures = 0; stats.pulls++;
+      if (jc === 1) jcEmpty('lists');                                              // SPD2: a script the old lists let through may be on the new ones
       stats.loadMs = Math.round(performance.now() - t0);
       stats.last = 'image ' + gen + ' from the app: ' + i + ' chunks, waiting for the app ' + Math.round(tFetch) + ' ms (its encode ' + encMs + ' ms), base64 decode ' + Math.round(tDecode) + ' ms, verify+warm-up ' + Math.round(performance.now() - tc) + ' ms';
       idbDo('readwrite', function (st) { return st.put({ id: newId, buf: buf.buffer, sample: E.sample(buf.buffer) }, 'current'); }).catch(noop); // keep it for the next launch
@@ -182,7 +185,7 @@ function markStats() { // lazy timer: nothing is scheduled while no request is b
 function reportStats(force) {
   if (!force && !statsDirty) return;
   statsDirty = false;
-  send({ k: 'st', g: engineGen, n: stats.checks, us: Math.round(stats.us), mx: Math.round(stats.maxUs), sl: stats.slow, hg: stats.hist.join(','), lg: stats.legacy, lu: Math.round(stats.legacyUs), er: stats.errors, ld: stats.loadMs, by: engine ? engine.bytes : 0, pl: stats.pulls, off: engineOff ? 1 : 0, lt: lstText(), rv: rvText().slice(0, 300), vx: vcxText().slice(0, 240), hx: hlsText().slice(0, 300), vg: vgtText().slice(0, 300), w: (guardState + ', ' + guardBlocked + ' blocked' + assistText() + skipText() + ' | ' + slState + (slPages ? ', ' + slPages + ' pages ran ' + slCalls + ' calls' + (slBad ? ' (' + slBad + ' failed)' : '') + ', ' + slEarlyPages + ' before the page\'s first script' : '') + (slEarlySet ? ', ' + slEarlySet + ' sites set up early (' + slReg.size + ' kept, ' + slEarlyAsks + ' asks)' : '') + (standIns ? ', ' + standIns + ' blocked files answered with a stand-in' : '') + (slEarlyFail ? ', early error: ' + slEarlyFail : '') + ' | ' + stats.last).slice(0, 400) }).catch(function () {});
+  send({ k: 'st', g: engineGen, n: stats.checks, us: Math.round(stats.us), mx: Math.round(stats.maxUs), sl: stats.slow, hg: stats.hist.join(','), lg: stats.legacy, lu: Math.round(stats.legacyUs), er: stats.errors, jc: jcText(), ld: stats.loadMs, by: engine ? engine.bytes : 0, pl: stats.pulls, off: engineOff ? 1 : 0, lt: lstText(), rv: rvText().slice(0, 300), vx: vcxText().slice(0, 240), hx: hlsText().slice(0, 300), vg: vgtText().slice(0, 300), w: (guardState + ', ' + guardBlocked + ' blocked' + assistText() + skipText() + ' | ' + slState + (slPages ? ', ' + slPages + ' pages ran ' + slCalls + ' calls' + (slBad ? ' (' + slBad + ' failed)' : '') + ', ' + slEarlyPages + ' before the page\'s first script' : '') + (slEarlySet ? ', ' + slEarlySet + ' sites set up early (' + slReg.size + ' kept, ' + slEarlyAsks + ' asks)' : '') + (standIns ? ', ' + standIns + ' blocked files answered with a stand-in' : '') + (slEarlyFail ? ', early error: ' + slEarlyFail : '') + ' | ' + stats.last).slice(0, 400) }).catch(function () {});
 }
 
 // ---------------------------------------------------------------- the page report (Diagnostics > Page report)
@@ -332,9 +335,9 @@ function legacy(d, page) {
     var blocked = r === '1';
     if (verdicts.size >= VERDICT_MAX) verdicts.delete(verdicts.keys().next().value);
     verdicts.set(key, blocked);
-    if (blocked) logBlocked(d);
+    if (blocked) logBlocked(d); else if (jc === 1 && cssGen === 0) jcMiss(d, page);   // SPD2: generation 0 = the app's lists are still loading, its "0" is no judgement
     return blocked ? { cancel: true } : {};
-  }, function () { return {}; }); // never break a page because the app could not answer
+  }, function () { jcMiss(d, page); return {}; }); // never break a page because the app could not answer
 }
 
 // ---------------------------------------------------------------- pop-up and forced-redirect guard
@@ -405,7 +408,7 @@ onMsg(function (m, sender) {
     }
     send({ k: 'pt', p: tabTop.get(tabId) || '', nt: ptC(m.nt) % 4, dns: ptN(m.dns, 6e5), con: ptN(m.con, 6e5), tls: ptN(m.tls, 6e5), fb: ptN(m.fb, 6e5), ttfb: ptN(m.ttfb, 6e5),
       dcl: ptN(m.dcl, 6e5), load: ptN(m.load, 6e5), fcp: ptN(m.fcp, 6e5), lcp: ptN(m.lcp, 6e5), rn: ptC(m.rn), rc: ptC(m.rc), kb: ptC(m.kb), r1: ptC(m.r1), r3: ptC(m.r3), rsum: ptN(m.rsum, 1e7),
-      h2: ptC(m.h2), h1: ptC(m.h1), h3: ptC(m.h3), js: ptC(m.js), css: ptC(m.css), img: ptC(m.img), xhr: ptC(m.xhr), oth: ptC(m.oth),
+      h2: ptC(m.h2), h1: ptC(m.h1), h3: ptC(m.h3), js: ptC(m.js), jm: ptC(m.jm), css: ptC(m.css), img: ptC(m.img), xhr: ptC(m.xhr), oth: ptC(m.oth),
       lm: [ptN(ptL[0], 6e5), ptN(ptL[1], 6e6), ptC(ptL[2])], nodes: ptC(m.nodes), scr: ptC(m.scr), fr: ptC(m.fr), hid: m.hid === 1 ? 1 : 0, pt: m.pt === 1 ? 1 : 0, rd: ptC(m.rd) % 20, at: ptN(m.at, 6e5), sl: ptSl,
       fm: (m.fm && m.fm.length === 4) ? [ptC(m.fm[0]), ptC(m.fm[1]), ptC(m.fm[2]), ptN(m.fm[3], 6e5)] : null, ch: (+m.ch === 1 || +m.ch === 2) ? +m.ch : 0, chs: ptN(m.chs, 6e5), lk: (+m.lk === 0 || +m.lk === 1) ? +m.lk : -1 }).catch(function () {});
     return undefined;
@@ -711,6 +714,7 @@ function decide(d, page, host, mode) {
     } catch (e) {
       stats.errors++; stats.last = 'check failed: ' + (e && e.message); markStats();
       if (stats.errors >= 20) { engineOff = true; reportStats(true); }
+      jcMiss(d, page);
       return {}; // fail open and loud
     }
   }
@@ -746,9 +750,9 @@ function onRequest(d) {
   var host = pageHost(page);
   if (!host) return {};
   var mode = cfgMode.get(host);
-  if (mode === undefined) return askCfg(host).then(function (m) { return decide(d, page, host, m); }); // asked once per page, before its first sub-resource is judged
+  if (mode === undefined) return askCfg(host).then(function (m) { return jcFrame(d, host, m, decide(d, page, host, m)); }); // asked once per page, before its first sub-resource is judged
   if (Date.now() - cfgAt.get(host) > CFG_TTL) askCfg(host); // refresh in the background; this request still uses the answer we have
-  return decide(d, page, host, mode);
+  return jcFrame(d, host, mode, decide(d, page, host, mode));
 }
 var onReq = lstTimed(LST.req, function (d) {
   if (d.tabId !== undefined) noteTab(d.tabId);
@@ -839,6 +843,89 @@ function offRefresh() {
   }, CFG_TTL);
 }
 function splitLine() { return 'off tabs skipped (CPF1): ' + (allLst !== null ? 'none now' : offTabs.size + ' now, ' + tabLst.size + ' tab listeners') + ', split ' + split.on + 'x' + (split.err ? ', error ' + split.err : ''); }
+// ---------------------------------------------------------------- SPD2: the engine's memory cache for scripts ("Keep scripts in memory", Settings > Network lab; OFF by default)
+// Owner 2026-12-22: "Research and verify your claims, and if they are worth building, build them into a new release now ... The goal of this browser is speed first." (research/SPD2_SPEED_CLAIMS_2026-12-22.md).
+// With dom.script_loader.experimental.navigation_cache on, a script that a page process has compiled is run again from memory by the next https page of the same site. Such a script never becomes a request, so no
+// listener sees it: a script that ran while nobody judged it (Shields off for the site, no answer from the app, lists still loading, older lists) would run again on a judged page. The emulator lab showed exactly that:
+// an ad script of the lists still ran after Shields went up again. The engine empties that memory when an extension says that its answers changed (webRequest.handlerBehaviorChanged). So:
+//  * a document whose scripts are not judged is remembered as "<its host>|<the last two labels of the page's host>" (the engine keys a remembered script by the document's origin inside the site of the page around it;
+//    two labels are never narrower than that site, so nothing is missed, at worst the memory is emptied once too often);
+//  * when a page or a frame with the same name IS judged, the memory is emptied, and so it is by new lists; a frame waits for it at its request, a page when its answer is here (by then the app's word about the site has
+//    nearly always arrived, so the page start is not held up);
+//  * after every emptying the next page whose answer arrives empties it once more: a file that was on its way while nobody judged it may have landed in between (the page that was left lives until the new one starts).
+// A page alone cannot trigger it at will (it takes a change of the person's switch or of the lists), and only the person's own tabs are remembered here, in memory, never written and never sent.
+// While the app does not say that the engine of THIS process started with the cache (8th field of a page answer) none of this runs: `jc` stays 0.
+var jc = 0;
+var jcTaint = new Map();   // documents that ran unjudged since the memory was last emptied
+var jcOver = false;        // more of them than the map holds (or an emptying failed): every judged document counts as one until the next emptying
+var jcNext = false;        // the next page whose answer arrives empties the memory once more
+var jcBusy = null;         // the emptying on its way: what must not run old scripts waits for it
+var jcAt = [];             // when it was emptied lately: the engine ignores more than 20 calls in 10 minutes
+var jcN = { start: 0, shields: 0, lists: 0, again: 0, full: 0, err: '' };
+var JC_MAX = 400, JC_WAIT_MS = 1000, JC_LIMIT = 20, JC_SPAN = 605000;
+function jcKey(docHost, topHost) { return docHost + '|' + topHost.split('.').slice(-2).join('.'); }
+function jcMark(docHost, topHost) {
+  if (jc !== 1 || !docHost || !topHost) return;
+  if (jcTaint.size >= JC_MAX) { jcTaint.clear(); jcOver = true; }
+  jcTaint.set(jcKey(docHost, topHost), 1);
+}
+function jcDirty(docHost, topHost) { return jcOver || jcTaint.has(jcKey(docHost, topHost)); }
+function jcMiss(d, page) { // one request nobody could judge: its document and the page around it
+  if (jc !== 1) return;
+  var top = pageHost(page);
+  jcMark(top, top); jcMark(pageHost(d.documentUrl || ''), top);
+}
+function jcSwitch(on) {
+  if (on === jc) return;
+  jc = on;
+  if (on === 1) jcEmpty('start');   // pages that began before this script knew: from here on every document is watched
+}
+function jcEmpty(why) {
+  var now = Date.now();
+  while (jcAt.length && now - jcAt[0] > JC_SPAN) jcAt.shift();
+  markStats();
+  if (jcAt.length >= JC_LIMIT) { jcN.full++; if (why !== 'shields') jcNext = true; return; }   // the engine would ignore the call: what is remembered as unjudged stays remembered, the next judged page tries again
+  jcAt.push(now); jcN[why]++;
+  jcTaint.clear(); jcOver = false;
+  offTabs.forEach(function (h) { jcMark(h, h); });        // a Shields-off page that is still open goes on loading scripts nobody judges
+  if (why !== 'again') jcNext = true;
+  var p;
+  try { p = Promise.resolve(browser.webRequest.handlerBehaviorChanged()); } catch (e) { p = Promise.reject(e); }
+  var w = Promise.race([p.then(noop, function (e) { jcOver = true; jcN.err = String((e && e.message) || e).slice(0, 60); }), later(JC_WAIT_MS)]).then(function () { if (jcBusy === w) jcBusy = null; });
+  jcBusy = w;
+}
+/** The app answered for a page's host. */
+function jcAnswer(host, mode) {
+  if (mode === MODE_OFF) jcMark(host, host);
+  else if (jcDirty(host, host)) jcEmpty('shields');
+}
+/** The answer for a page is here and its document starts next: the promise it must wait for, or null (nearly always). */
+function jcHold(d) {
+  if (d.statusCode >= 300 && d.statusCode < 400 && d.statusCode !== 304) return null;   // a redirect: no document yet
+  var h = pageHost(d.url), w = (h && jcDirty(h, h)) ? cfgWait.get(h) : undefined;       // Shields up or down for this site now? The app's answer empties the memory when they are up (jcAnswer)
+  if (w) return Promise.race([w, later(JC_WAIT_MS)]).then(jcOnceMore);
+  return jcOnceMore();
+}
+function jcOnceMore() {
+  if (jcNext) { jcNext = false; jcEmpty('again'); }
+  return jcBusy;
+}
+/** A frame inside a page of [host], after its verdict [r]: remembered when the page is not judged; when it is, the frame waits for the emptying if the same frame ran unjudged before. */
+function jcFrame(d, host, mode, r) {
+  if (jc !== 1 || d.type !== 'sub_frame') return r;
+  if (r && typeof r.then === 'function') return r.then(function (v) { return jcFrame(d, host, mode, v); });
+  if (r && (r.cancel || r.redirectUrl)) return r;
+  var fh = pageHost(d.url);
+  if (!fh) return r;
+  if (mode === MODE_OFF) { jcMark(fh, host); return r; }
+  if (jcDirty(fh, host)) jcEmpty('shields');
+  return jcBusy ? jcBusy.then(function () { return r; }) : r;
+}
+function jcText() { // for Diagnostics: only while the cache is on
+  if (jc !== 1) return '';
+  return 'on, emptied ' + (jcN.start + jcN.shields + jcN.lists + jcN.again) + 'x (start ' + jcN.start + ', Shields switched ' + jcN.shields + ', new lists ' + jcN.lists + ', once more after those ' + jcN.again + ')' + (jcN.full ? ', ' + jcN.full + 'x over the engine\'s limit' : '') + (jcN.err ? ', error ' + jcN.err : '');
+}
+
 browser.webRequest.onBeforeRequest.addListener(onReq, FRAME_FILTER, ['blocking']);
 planTabs();
 
@@ -1220,7 +1307,7 @@ function bkRewrite(v) {
   if (!hasNoCache) out.push('no-cache');
   return out.join(', ');
 }
-browser.webRequest.onHeadersReceived.addListener(function (d) {
+function bkAnswer(d) {
   try {
     if (!bkMode || d.method !== 'GET' || d.statusCode !== 200 || d.type !== 'main_frame') return {};
     var h = d.responseHeaders, i, at = [], html = false;
@@ -1239,6 +1326,10 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     send({ k: 'ns', p: d.url.slice(0, 600), rx: 1 }).catch(function () {});                    // the app: this page CAN be kept now (and counts how many were made cacheable)
     return { responseHeaders: h };
   } catch (e) { return {}; }
+}
+browser.webRequest.onHeadersReceived.addListener(function (d) {
+  var r = bkAnswer(d), w = jc === 1 ? jcHold(d) : null;                                        // SPD2: scripts remembered from an unjudged page are gone before this document starts
+  return w ? w.then(function () { return r; }) : r;
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, ['blocking', 'responseHeaders']);
 
 // RVW1 F8: JSON answers that NAME media. Vimeo's player configuration (`progressive` MP4 files and `hls` playlists), JW Player's `v2/media/ID`, Wistia's `ID.json`, Dailymotion's metadata, Brightcove's playback API and

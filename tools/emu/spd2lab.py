@@ -7,6 +7,7 @@ Idea 1: the engine's memory cache for scripts (dom.script_loader.experimental.na
 listener. A site with Shields OFF has NO sub-resource listener at all since alpha161 (CPF1 F1), so "Shields down" is the upper limit of what idea 2 could ever give.
 One page, 300 small JavaScript modules in three levels (about 2.6 MB, the shape of claude.ai / github.com), served over https (the cache takes https only) with a one-year cache lifetime. After its last module ran and
 two frames were drawn, the page reports and opens itself again: --loads times per start, the last three with location.reload(). Arms (one restart of the app each, order rotated):
+  (the cache is switched with Kestrel's own switch "Keep scripts in memory"; --raw-pref sets only the engine's preference, which is how the hole in the blocking was found)
   up / up2 = Shields up, cache off, the same twice (their gap is the noise)     down = Shields down, cache off     upC / downC = the same two with the cache on
 Measured per warm load: time to the last module and to the first paint, processor time of the browser process and of the page process, memory after the last load.
 Then two correctness checks with the cache off and on: does a script the lists block still run from memory after Shields go up, and does <link rel=preload as=script> report an error on a repeat load.
@@ -219,6 +220,7 @@ def main():
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--loads", type=int, default=9)
     ap.add_argument("--port", type=int, default=8443)
+    ap.add_argument("--raw-pref", action="store_true", help="set only the engine preference instead of Kestrel's own switch")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--serve", action="store_true", help="only the https server (to look at the page with another browser)")
     a = ap.parse_args()
@@ -287,8 +289,18 @@ def main():
                 out[k] = out.get(k, 0) + t
         return out
 
+    switch = {"now": None}
+
     def start(cache, shields):
-        adb.sh("setprop debug.kestrel.gp1 '%s'" % (CACHE if cache else ""))
+        if a.raw_pref:                                          # the engine preference alone, as Mozilla ships it (run 51018099684): the ad blocker does not know
+            adb.sh("setprop debug.kestrel.gp1 '%s'" % (CACHE if cache else ""))
+        elif switch["now"] != cache:                            # the real switch of Settings > Network lab: saved while the app runs, read at the next start
+            if switch["now"] is None:
+                view("http://localhost:8092/ping")
+                time.sleep(20)
+            debug("jscache", "on" if cache else "off")
+            time.sleep(3)
+            switch["now"] = cache
         lab.kill()
         time.sleep(2)
         lab.logcat_clear()
@@ -343,6 +355,9 @@ def main():
             time.sleep(6)
             txt = adb.sh("run-as %s cat files/debug-diag.txt" % a.pkg, timeout=30)
             for ln in txt.splitlines():
+                if "script-memory" in ln:
+                    row["memory"] = ln[-220:]
+                    say(arm, ln[-220:])
                 if ln.startswith("Blocker:"):
                     row["blocker"] = ln[:900]
                     say(arm, ln[:500])
@@ -425,6 +440,8 @@ def report(rows, checks, bad, a):
     L += ["| %s | %d | %s | %s | %s |" % ("on" if c["cache"] else "off", c["load"], c["shields"], c["ad"], c["pre"]) for c in checks]
     L += ["", "Module requests that reached the lab server per start: " + ", ".join("%s r%d: %d" % (r["arm"], r["round"], r["module_requests_at_server"]) for r in rows), ""]
     for r in rows:
+        if r.get("memory"):
+            L += ["- %s: %s" % (r["arm"], r["memory"])]
         if r.get("blocker"):
             L += ["- %s: %s" % (r["arm"], r["blocker"])]
     if bad:
