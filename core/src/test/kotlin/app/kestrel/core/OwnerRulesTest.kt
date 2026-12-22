@@ -1008,7 +1008,7 @@ class OwnerRulesTest {
         val bg = source("geckoapp/src/main/assets/kestrel-shields/background.js")
         assertTrue("without the app's word nothing of it runs", bg.contains("var jc = 0;") && bg.contains("if (jc !== 1 || !docHost || !topHost) return;") && bg.contains("w = jc === 1 ? jcHold(d) : null;"))
         assertTrue("an unjudged page is remembered, a judged one empties the engine's memory first, and so do new lists", bg.contains("if (jc === 1) { jcAnswer(host, mode);") && bg.contains("browser.webRequest.handlerBehaviorChanged()") && bg.contains("if (jc === 1) jcEmpty('lists');"))
-        assertTrue("in Settings, with what it gives and what can go wrong", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").let { it.contains("prefs.labJsCache) { prefs.labJsCache = it") && it.contains("if a site misbehaves, turn this off first") })
+        assertTrue("in Settings, with what it gives and what can go wrong", source("app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt").let { it.contains("prefs.labJsCache) { prefs.labJsCache = it") && it.contains("If a site misbehaves, turn this off first") && it.contains("two small faults") })
         assertTrue("and in a backup", source("app/src/main/kotlin/app/kestrel/browser/data/BackupManager.kt").contains("Spec(\"lab_jscache\", T.BOOL)"))
         assertTrue("the report compares page loads by it and says what came from memory", source("tools/diag_digest.py").let { it.contains("'lab_jscache'") && it.contains("SCRIPTS FROM MEMORY") })
     }
