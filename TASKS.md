@@ -1787,5 +1787,5 @@ The three claims (made to him at 08:29Z): (1) Firefox's memory cache for scripts
 - [~] SPD2 verify the three claims, build only what is proven worth it and free of regressions, else say so with the evidence {claude/spd2-speed-claims-v8n4qa 2026-12-22T08:40Z}
   - [x] SPD2a verify each claim in the engine's source (Firefox 162.0.1), in our code and in the tablet's uploads
   - [x] SPD2b measure both speed ideas on the real engine (emulator lab, suite `spd2`): module-heavy page, Shields up / down, script memory cache on / off
-  - [ ] SPD2c decide, with the reason for each; build + web tests + separate review only for what passes
+  - [x] SPD2c decide, with the reason for each; build + web tests + separate review only for what passes
   - [ ] SPD2d ship if anything was built; answer in plain words with what was NOT run on the tablet

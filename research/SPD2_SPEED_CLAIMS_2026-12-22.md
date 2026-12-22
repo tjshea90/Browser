@@ -57,6 +57,19 @@ background.js remembers every document whose scripts nobody judged (`jcTaint`: "
 The engine ignores more than 20 calls in 10 minutes: the marks then stay until one counts, and Diagnostics says "over the engine's limit".
 **What the tablet's uploads will show:** `jm=N` in a page timing line (at least N scripts came from memory: a script of another site that hides its sizes is not counted), `shields script-memory on, emptied Nx (...), N pages or frames waited for it (... ms)`, the digest line SCRIPTS FROM MEMORY and SETTING A/B `lab_jscache`.
 
+### The same lab with the finished switch (run 51033768936, commit f155f08b, after the review's fixes; 5 rounds x 9 loads)
+| | Shields up | up again (noise) | Shields down | up + switch | down + switch |
+| :- | -: | -: | -: | -: | -: |
+| last module run, repeat visit | 1510 ms | 1481 | 1148 (-24 %) | **220 (-85 %)** | 207 |
+| the same after a reload | 1467 | 1437 | 1080 (-26 %) | **164 (-89 %)** | 172 |
+| first contentful paint | 181 | 168 | 179 | 193 | 181 |
+| first load after a start | 3282 | 3209 | 2579 | 3250 (-1 %) | 2869 |
+| processor time per load, browser process | 1827 | 1793 | 1517 | **400 (-78 %)** | 377 |
+| processor time per load, page process | 777 | 830 | 817 | **263 (-66 %)** | 257 |
+| page process memory after the last load | 235 MB | 233 | 238 | 233 | 226 |
+Blocking with the switch on: the ad script ran in both loads with Shields down and was **blocked in all four loads after Shields went up**, the last two of which used the memory again (their preload link said `error`: the engine's fault, bug 2100087, is still there). The page start waited 0 to 3 ms for the emptying. The page timing line said `jm=250`.
+An earlier run with the switch before the review's fixes (51026633467, a faster runner): 359 -> 105 ms (-71 %), reload 328 -> 75 ms (-77 %), same blocking result.
+
 ### The separate review (a reviewer that did not write the change), every finding checked in the code
 1. `jm` counted BLOCKED scripts too (a cancelled request is reported with no time and no bytes): true, fixed (a size is asked for as well), with the switch off as well.
 2. Back from a Shields-off site to a page the engine had kept: no main_frame request, so the tab stayed "Shields-off" and what the restored page loaded from then on was not judged. True, and OLDER than this change: since CPF1 F1 (alpha161), switch or no switch. Fixed for everybody: the restored page says so itself (`bf`), its tab gets its listener back and the app is asked once.
