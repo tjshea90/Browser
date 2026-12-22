@@ -49,3 +49,20 @@ An x86 emulator with two cores: the differences count, not the milliseconds. The
   It can only learn that a site has begun to serve an ad script by running it once, so blocking would get weaker: the owner's rule says no.
 - **Claim 3: nothing to build**, the switch is off already.
 - A verdict cache for the judge (PERF19) was looked at again as an alternative: 50 ms of the browser process per page on the tablet [M, judged x average / pages of the last seven uploads]: not worth it.
+
+## 6. What was built, and how the blocking gap is closed (alpha169)
+**The switch.** Settings > Network lab > "Keep scripts in memory (experiment)", `lab_jscache`, OFF. It writes `dom.script_loader.experimental.navigation_cache=true` into the engine's start file (GeckoPrefs.labOverrides), so it needs a restart like "Compile scripts". What the RUNNING engine was started with goes to the extension as the 8th field of every page answer (`GeckoPrefs.jsCacheRunning`, not the switch). With the field 0 the new code in background.js is one comparison per place.
+**The gap.** A script from memory is never a request, so no listener sees it. The engine's own way to say "my answers changed" is `browser.webRequest.handlerBehaviorChanged()`: it empties the script, style and picture memory of every page process (ext-webRequest.js, ChromeUtils::ClearResourceCache), and the message travels in the same ordered channel (PContent, no priority on either) as the next document, so it is there first [S].
+background.js remembers every document whose scripts nobody judged (`jcTaint`: "<document host>|<last two labels of the page's host>"; the engine's key is the document's origin inside the scheme + base domain of the page, so the name is never narrower) and empties the memory when such a document is judged, when new lists arrive, at the start, and once more when the next page's answer arrives (files still on their way). A page waits for it at its answer (onHeadersReceived), a frame at its request, both at most 1 s for the app and 1 s for the engine.
+The engine ignores more than 20 calls in 10 minutes: the marks then stay until one counts, and Diagnostics says "over the engine's limit".
+**What the tablet's uploads will show:** `jm=N` in a page timing line (at least N scripts came from memory: a script of another site that hides its sizes is not counted), `shields script-memory on, emptied Nx (...), N pages or frames waited for it (... ms)`, the digest line SCRIPTS FROM MEMORY and SETTING A/B `lab_jscache`.
+
+### The separate review (a reviewer that did not write the change), every finding checked in the code
+1. `jm` counted BLOCKED scripts too (a cancelled request is reported with no time and no bytes): true, fixed (a size is asked for as well), with the switch off as well.
+2. Back from a Shields-off site to a page the engine had kept: no main_frame request, so the tab stayed "Shields-off" and what the restored page loaded from then on was not judged. True, and OLDER than this change: since CPF1 F1 (alpha161), switch or no switch. Fixed for everybody: the restored page says so itself (`bf`), its tab gets its listener back and the app is asked once.
+3. An emptying forgot Shields-off sites whose tab was not in `offTabs` (answered before the lists were loaded): true, fixed (every host last answered "off" is marked again).
+4. A page that the site's own service worker answers has no "answer arrived" event, so its FIRST load right after Shields went up may still run what was in memory. True and left: holding every page of a Shields-off site at its request would cost 10 to 40 ms each time, for one load after a switch.
+5. The Settings text named one of the two faults of engine 162 and promised too much about blocking: rewritten.
+6. No test for the two ceilings: added; nine deliberate breaks of the code are each caught by a test.
+Checked and found right by the reviewer: nothing changes with the switch off apart from 2; the 8th field has one parser; no deadlock; a page alone cannot trigger an emptying; nothing names a site or a private tab.
+
