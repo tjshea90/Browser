@@ -25,5 +25,27 @@ What the tablet says about the gain [M, 1,080 page loads since alpha161]: since 
 | chatgpt.com (6 / 10) | 1.2 s / 2.3 s | 6.8 s / 7.7 s |
 - claude.ai (Shields off) before and after CPF1 took its handover away: waiting per request 1,162 ms -> 171 ms (median), load 16.2 s -> 16.8 s (15 and 5 big loads: few, and the site changed too). The queue got shorter; the page did not get faster, because its own thread is the limit (busy 60-90 % of every load in the digest).
 
-## 4. The emulator lab (suite `spd2`, tools/emu/spd2lab.py)
-(running)
+## 4. The emulator lab (suite `spd2`, tools/emu/spd2lab.py), run 51018099684, 5 rounds x 9 loads per arm [M]
+295 small modules (2.6 MB) over https, one-year lifetime, "Compile scripts" on as on the tablet, everything in the disk cache after the first load (0 module requests reached the server). Medians; `up` and `up2` are the same arm (noise 1-5 %).
+| | Shields up | Shields up again | Shields down (no handover at all) | up + memory cache | down + memory cache |
+| :- | -: | -: | -: | -: | -: |
+| last module run, repeat visit | 1449 ms | 1472 | 1089 (-25 %) | **207 (-86 %)** | 217 (-85 %) |
+| the same after a reload | 1331 | 1362 | 1045 (-22 %) | **153 (-89 %)** | 161 |
+| one module request, on average | 650 | 651 | 399 (-39 %) | 0 | 0 |
+| first contentful paint (of this page: text before the scripts) | 174 | 172 | 172 | 176 | 186 |
+| first load after a start | 2839 | 2937 | 2623 | 3041 (inside the noise of the two up arms) | 2455 |
+| processor time per load, browser process | 1713 | 1757 | 1427 (-17 %) | **380 (-78 %)** | 413 |
+| processor time per load, page process | 793 | 820 | 787 | **250 (-69 %)** | 253 |
+| page process memory after the last load | 237 MB | 249 | 238 | 226 | 223 |
+Correctness, cache OFF: a script the lists block ran while Shields were down and was blocked once they were up; a preload link said `load` every time.
+Correctness, cache ON as the engine ships it: **the blocked script still RAN after Shields went up** (from memory, the blocker never saw it), and **the preload link said `error`** on every repeat load (bug 2100087).
+An x86 emulator with two cores: the differences count, not the milliseconds. The tablet's page thread does more of the work of a real page, so its gain is smaller than 86 %.
+
+## 5. Decision (SPD2c)
+- **Claim 1: build it, as a switch that is OFF** (Settings > Network lab, "Keep scripts in memory"). The gain on repeat visits is the largest of any lever measured in this project, on processor time and memory too, and it makes the handover (claim 2) disappear on those loads without judging less.
+  Why not on for everybody at once: Mozilla ships it to no release build, our engine (162) still has the preload fault, which only an engine update repairs (fixed on 164), and nothing is measured on the tablet yet. Turn it on by default when the engine is 164 or newer AND the tablet's uploads show a gain.
+  Condition: the blocking gap is closed first (section 6).
+- **Claim 2: do not build.** The most it can give is 25 % on a page made only of modules; on the tablet's real pages 3 ms x the scripts of a page is 1.8 % of the load time (median of 797 loads, 90th percentile 9.6 %), on a thread that is not the limit, and sites seen with Shields up and down load no faster with them down (section 3).
+  It can only learn that a site has begun to serve an ad script by running it once, so blocking would get weaker: the owner's rule says no.
+- **Claim 3: nothing to build**, the switch is off already.
+- A verdict cache for the judge (PERF19) was looked at again as an alternative: 50 ms of the browser process per page on the tablet [M, judged x average / pages of the last seven uploads]: not worth it.
