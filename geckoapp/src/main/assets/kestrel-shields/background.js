@@ -1100,7 +1100,7 @@ function maybeMedia(d, url, ct, size, ref, org, authed) {
 
 browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) {
   if (d.statusCode === 304) rv.h304++;                                               // RX4-M0b
-  var rh = reqHdr.get(d.requestId), ref = '', org = '', authed = authReq.size > 0 && authReq.delete(d.requestId);
+  var rh = reqHdr.get(d.requestId), ref = '', org = '', authed = authReq.size > 0 && (d.statusCode === 304 || d.statusCode === 206 ? authReq.has(d.requestId) : authReq.delete(d.requestId)); // a 304 or 206 can be told again as the cache's whole 200 under the same id
   if (rh !== undefined) {
     reqHdr.delete(d.requestId); var nlp = rh.indexOf('\n'); ref = rh.slice(0, nlp); org = rh.slice(nlp + 1);
     if (d.type === 'xmlhttprequest' && d.statusCode === 200) { if (xhrHdr.size >= XHR_HDR_MAX) xhrHdr.delete(xhrHdr.keys().next().value); xhrHdr.set(d.requestId, rh); } // AUD6 F2: for the JSON reader

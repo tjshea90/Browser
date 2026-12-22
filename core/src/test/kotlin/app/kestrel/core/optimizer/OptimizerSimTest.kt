@@ -359,6 +359,25 @@ class OptimizerSimTest {
         assertEquals(Status.RUNNING, m.onResume(pausedInATest(m, base), 200L, Config(emptyMap(), World.BASE_SETTINGS + ("lab_dither" to 1))).status)
     }
 
+    /** The screen says "nothing is lost": a test cut short by leaving the app is run again after Continue, not written off as failed. */
+    @Test fun ldr1ATestCutShortByThePauseIsRunAgainAfterContinue() {
+        val m = RunMachine(); val base = Config(emptyMap(), World.BASE_SETTINGS); val paused = pausedInATest(m, base)
+        val later = m.onEngineUp(m.onResume(m.bootPlan(paused, 100L).state, 200L, base), base, emptyMap())      // the app was opened again since: the owner's settings run now
+        val (s, a) = m.next(later, 201L)
+        assertTrue("the tested setting gets a start of its own: $a", a is Action.Restart && a.config != base)
+        assertEquals("and no verdict yet", null, s.decisions["dither"])
+        // Continue in the same process, a moment after the pause: the tested setting still runs, it is measured without another restart (as before)
+        assertTrue(m.next(m.onResume(paused, 200L, paused.bootConfig), 201L).second is Action.Measure)
+    }
+
+    @Test fun ldr1ARunStoppedWithATestedSettingOnGivesTheSettingsBack() {
+        val m = RunMachine(); val base = Config(emptyMap(), World.BASE_SETTINGS)
+        val stopped = m.onAbort(pausedInATest(m, base), "you stopped it", 90L)
+        assertTrue(stopped.holdsSettings)
+        val plan = m.bootPlan(stopped, 100L)
+        assertEquals(base, plan.write); assertFalse(plan.state.holdsSettings)
+    }
+
     @Test fun anUnreadableStateIsNoRun() {
         assertEquals(null, RunStateCodec.decode(""))
         assertEquals(null, RunStateCodec.decode("garbage\nmore garbage"))

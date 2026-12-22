@@ -137,11 +137,12 @@ class RunMachine(private val catalog: List<Experiment> = Catalog.all) {
     /**
      * Continue a paused run. LDR1: [current] = the person's settings right now. Once they were put back after the pause ([RunState.holdsSettings] is false) the person may have changed them; the run's
      * measurements then belong to other settings, and going on would put the old ones back: the run ends and the person's settings stay.
+     * A run whose process ended while it waited (running is unknown) goes on with a start of its own: the mark of the start it was paused in made the machine read "the settings did not hold" and write the setting off as failed.
      */
     fun onResume(s: RunState, now: Long = 0L, current: Config? = null): RunState = when {
         s.status != Status.PAUSED -> s
         current != null && !s.holdsSettings && !s.base.stillIn(current) -> onAbort(s, SETTINGS_CHANGED, now)
-        else -> ev(s.copy(status = Status.RUNNING, note = "", activeSince = 0L), now, "resume")
+        else -> ev(s.copy(status = Status.RUNNING, note = "", activeSince = 0L, bootMark = if (s.running == null) 0L else s.bootMark, bootStarts = if (s.running == null) 0 else s.bootStarts), now, "resume")
     }
     fun onAbort(s: RunState, reason: String, now: Long = 0L): RunState = if (s.status == Status.RUNNING || s.status == Status.PAUSED) ev(s.copy(status = Status.ABORTED, note = reason), now, "abort: $reason") else s
 

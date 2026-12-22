@@ -22,7 +22,8 @@ object PageTimes {
     private val seen = HashMap<String, Int>()
     private val loop = app.kestrel.core.livediag.LoopWatch()    // PERF12: the same site loaded again and again in one tab (a redirect chain, a page that reloads itself)
 
-    /** LDR1: per tab, since when the person has had something to act on: the end of the last load, or the beginning of one that was cut short (a tap in the middle of a load). Closed tabs leave it ([forget]). */
+    /** LDR1: per tab, since when the person has had something to act on: the end of the last load, or the beginning of one that was cut short after it had painted (a tap in the middle of a load; a page that never
+     *  painted gave nothing to tap, so slow redirects that never show a page still count as one run). Closed tabs leave it ([forget]). */
     private val since = HashMap<Any, Long>()
 
     private fun hostOf(url: String): String {
@@ -64,7 +65,7 @@ object PageTimes {
     @Synchronized fun stop(key: Any, blocked: Int, ok: Boolean = true, cut: Boolean = false): Long {
         val l = open.remove(key) ?: return -1L
         if (l.doneMs < 0) l.doneMs = SystemClock.elapsedRealtime() - l.startedAt
-        since[key] = if (ok) l.startedAt + l.doneMs else l.startedAt
+        since[key] = if (ok || l.paintMs < 0) l.startedAt + l.doneMs else l.startedAt
         l.blocked = blocked
         if (l.paintMs < 0) { if (late.size >= 8) late.clear(); late[key] = l }
         // SOAK1: one line per finished load (the host only), so the emulator lab and a Diagnostics paste can tell slow pages from fast ones

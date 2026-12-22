@@ -562,13 +562,31 @@ test('LDR1: a request that carried an Authorization header is never reported, wh
   assert.ok(!JSON.stringify(h.sent || h.messages || []).includes('top-secret'));
 });
 
+test('LDR1: a signed-in answer the cache confirmed (a 304, then the whole 200 under the same id) is not reported either; a redirect\'s next leg is judged on its own', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE);
+  const auth = (id) => h.listeners.sendHeaders({ requestId: id, tabId: 1, requestHeaders: [{ name: 'Authorization', value: 'Bearer top-secret' }] });
+  for (let i = 0; i < 20; i++) {
+    auth('r' + i);
+    h.listeners.headers(xhr('r' + i, 'https://api.example/v1/item' + i, 'text/plain', 900, { statusCode: 304 }));
+    h.listeners.headers(xhr('r' + i, 'https://api.example/v1/item' + i, 'text/plain', 900));
+  }
+  await tick(10);
+  assert.deepEqual(h.of('maybe').map((x) => x.u), []);
+  auth('m1');
+  h.listeners.headers(xhr('m1', 'https://api.example/go', 'text/plain', 0, { statusCode: 302 }));
+  h.listeners.headers(xhr('m1', 'https://cdn.example/hls/next/index', 'text/plain', 900)); // the browser drops the header on the way to another site
+  await tick(10);
+  assert.deepEqual(h.of('maybe').map((x) => x.u), ['https://cdn.example/hls/next/index']);
+});
+
 test('LDR1: a human check\'s own files are never asked again: not by host, not from inside its frame; the hosts are the manifest\'s', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE);
   const m = JSON.parse(fs.readFileSync(path.join(SHIELDS, 'manifest.json'), 'utf8'));
   const checks = m.content_scripts[0].exclude_matches.filter((x) => !/youtube/.test(x));
   assert.ok(checks.length >= 9);
-  checks.forEach((pat, i) => h.listeners.headers(xhr('c' + i, pat.replace('*.', 'fc1dad122128.w.').replace('/*', '/i/' + i), 'image/png', 2593)));
+  checks.forEach((pat, i) => h.listeners.headers(xhr('c' + i, pat.replace('*.', 'abc123.w.').replace('/*', '/i/' + i), 'image/png', 2593)));
   h.listeners.headers(xhr('in', 'https://cdn.example/odd/1', 'application/octet-stream', 900, { documentUrl: 'https://newassets.hcaptcha.com/captcha/v1/x/static/hcaptcha.html' }));
   await tick(10);
   assert.deepEqual(h.of('maybe').map((x) => x.u), []);

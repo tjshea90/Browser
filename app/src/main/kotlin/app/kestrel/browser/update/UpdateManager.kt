@@ -438,7 +438,7 @@ object UpdateManager {
                 val reuse = oldView != null && oldView.name == offer.apkName && oldView.state != DlState.FAILED && oldView.state != DlState.CANCELED && oldView.state != DlState.COMPLETED
                 // The owner's rule: TRY, whatever the numbers say (alpha18). Android is the only judge of whether an update fits: its refusal, if it comes, is explained after the fact. The figures
                 // below only go to Diagnostics, as a hint for later.
-                try { val sp0 = space(app, offer, null, pending = if (reuse) (offer.size - (oldView?.done ?: 0)).coerceAtLeast(0) else offer.size); Health.log("update", "download", "free=${sp0.free shr 20} MB, the update needs about ${sp0.plan.needDrop shr 20} MB free (Android keeps ${sp0.plan.reserve shr 20} MB of it)" + (if (sp0.plan.shortBy > 0) ", ${sp0.plan.shortBy shr 20} MB short; trying anyway" else "")) } catch (e: Exception) { /* a hint only */ }
+                try { val sp0 = space(app, offer, null, pending = if (reuse) (offer.size - (oldView?.done ?: 0)).coerceAtLeast(0) else offer.size); Health.log("update", "download", "free after the download=${sp0.plan.free shr 20} MB, the update needs about ${sp0.plan.needDrop shr 20} MB free (Android keeps ${sp0.plan.reserve shr 20} MB of it)" + (if (sp0.plan.shortBy > 0) ", ${sp0.plan.shortBy shr 20} MB short; trying anyway" else "")) } catch (e: Exception) { /* a hint only */ }
                 if (reuse) { DownloadController.resume(app, old); return@Thread } // paused or interrupted: continue where it stopped
                 if (old != 0L) DownloadController.remove(old, true) // a finished / failed / cancelled one: forget it
                 val src = Source(
