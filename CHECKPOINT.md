@@ -1,21 +1,23 @@
-# CHECKPOINT 7120 — read me first, then TASKS.md
+# CHECKPOINT 7122 — read me first, then TASKS.md
 
-**Written:** 2026-12-22T01:12:32Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-diagnostics-review-jl00da` · **builds on:** `e211f5d7` (this checkpoint is the commit after it)
+**Written:** 2026-12-22T01:33:33Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-diagnostics-review-jl00da` · **builds on:** `120c2f9e` (this checkpoint is the commit after it)
 
 ## Just done
-release check fixed: tools/verify-apk.sh used echo LIST | grep -q under pipefail, which calls a file that IS there missing when grep stops early (run 50939802674: all tests green, APK built, the check failed falsely, nothing published; reproduced here 269 of 300, 0 of 300 with grep <<<)
+LDR1 finished: kestrel-g-v0.3.0-alpha168 (code 269) released by run 50942416630, recorded in BUILDLOG.md; TASKS LDR1 ticked, HANDOFF 7 says what the owner can check
 
 ## Do this next
-dispatch android.yml app=gecko full_build=true for kestrel-g-v0.3.0-alpha168 afresh; when green record-release.sh. No tag or release of alpha168 exists yet
+nothing open from LDR1. Next diagnostics review: uploads after 2026-12-21/225514, checked against section 4 of research/LDR1_DIAG_REVIEW_2026-12-21.md
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M tools/verify-apk.sh
+     M HANDOFF.md
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  d127108a ckpt 7120: release check fixed: tools/verify-apk.sh used echo LIST | grep -q under pipe
   e211f5d7 ckpt 7119: PageTimesTest: my new test shared the host name of an older one (hop.example
   612d39b1 ckpt 7118: alpha168 (code 269) bumped and pushed: handoff self-test green here, core su
   d870222e ckpt 7115: LDR1c after the separate review: 304 case of the video finder's probe, slow 
@@ -25,5 +27,4 @@ dispatch android.yml app=gecko full_build=true for kestrel-g-v0.3.0-alpha168 afr
   01e36470 ckpt 7110: LDR1a/b: all 27 uploads read, findings in research/LDR1_DIAG_REVIEW_2026-12-
   31152014 ckpt 7107: LDR1 started: the owner asked for a review of all unread live diagnostics (2
   380b2eda ckpt 7106: AUD10 done: kestrel-g-v0.3.0-alpha167 released (run 50670845018 green) and r
-  ccb21db1 ckpt 7104: AUD10 dispatched android.yml run 50670845018 (gecko full_build) for kestrel-
 ```
