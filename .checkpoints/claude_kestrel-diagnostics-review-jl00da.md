@@ -1,23 +1,22 @@
-# CHECKPOINT 7118 — read me first, then TASKS.md
+# CHECKPOINT 7119 — read me first, then TASKS.md
 
-**Written:** 2026-12-22T00:43:36Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-diagnostics-review-jl00da` · **builds on:** `14982092` (this checkpoint is the commit after it)
+**Written:** 2026-12-22T00:56:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-diagnostics-review-jl00da` · **builds on:** `612d39b1` (this checkpoint is the commit after it)
 
 ## Just done
-alpha168 (code 269) bumped and pushed: handoff self-test green here, core suite running here, app tests + Chromium tests + gecko compile run on GitHub before the build (no Android SDK in this container)
+PageTimesTest: my new test shared the host name of an older one (hop.example) in the one Health list, so the old test saw two loop lines (run 50937855834, test-jvm red, nothing built or published); renamed, reproduced and proven with a stand-in run here (7 of 7 pass)
 
 ## Do this next
-dispatch android.yml app=gecko full_build=true for kestrel-g-v0.3.0-alpha168 on this branch if no run or release of it exists; when green record-release.sh. NEVER ship the tag twice
+dispatch android.yml app=gecko full_build=true for kestrel-g-v0.3.0-alpha168 afresh (run 50937855834 failed in test-jvm before building); when green record-release.sh
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M HANDOFF.md
-     M geckoapp/build.gradle.kts
-     M geckoapp/src/main/assets/kestrel-shields/manifest.json
+     M app/src/test/kotlin/app/kestrel/browser/diag/PageTimesTest.kt
 
 ## Last ten checkpoints
 ```
+  612d39b1 ckpt 7118: alpha168 (code 269) bumped and pushed: handoff self-test green here, core su
   d870222e ckpt 7115: LDR1c after the separate review: 304 case of the video finder's probe, slow 
   471d7849 ckpt 7114: LDR1c: the loadUrl change taken out again (tiny gain, and a Home icon of the
   e4435b06 ckpt 7113: LDR1c part 2: loadUrl drops the old saved list of a sleeping tab first; Ldr1
@@ -27,5 +26,4 @@ dispatch android.yml app=gecko full_build=true for kestrel-g-v0.3.0-alpha168 on 
   380b2eda ckpt 7106: AUD10 done: kestrel-g-v0.3.0-alpha167 released (run 50670845018 green) and r
   ccb21db1 ckpt 7104: AUD10 dispatched android.yml run 50670845018 (gecko full_build) for kestrel-
   ab37bd1f ckpt 7103: gated kestrel-g-v0.3.0-alpha167 (gecko code 268) and pushed it: handoff self
-  ba1f486e ckpt 7099: AUD10 F1-F19 code written, Aud10Test + core tests added; test run 2 in progr
 ```

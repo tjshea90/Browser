@@ -69,8 +69,8 @@ class PageTimesTest {
     @Test fun ldr1ASlowRedirectThatNeverShowsAPageIsStillALoopAndATapInAShownPageIsNot() {
         fun wait(ms: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms))
         val hops = Any(); val taps = Any()
-        for (i in 0 until 7) { PageTimes.start(hops, "https://hop.example/$i", false); wait(4_000); PageTimes.stop(hops, 0, ok = false, cut = true) }
-        assertTrue(Health.ring.last(60).any { it.contains("page loop host=hop.example") })
+        for (i in 0 until 7) { PageTimes.start(hops, "https://slowhop.example/$i", false); wait(4_000); PageTimes.stop(hops, 0, ok = false, cut = true) }
+        assertTrue(Health.ring.last(60).any { it.contains("page loop host=slowhop.example") })
         for (i in 0 until 7) { PageTimes.start(taps, "https://tap.example/$i", false); wait(500); PageTimes.paint(taps); wait(2_000); PageTimes.stop(taps, 0, ok = false, cut = true) }
         assertTrue(Health.ring.last(60).none { it.contains("page loop host=tap.example") })
     }
