@@ -10,6 +10,7 @@ import app.kestrel.browser.diag.LastRun
 import app.kestrel.browser.diag.LiveDiag
 import app.kestrel.browser.download.DownloadController
 import app.kestrel.browser.shield.FilterUpdater
+import app.kestrel.browser.update.SpeedUp
 import app.kestrel.browser.update.UpdateManager
 
 /**
@@ -45,7 +46,7 @@ object ProcessLife {
         if (keepReady) return                                         // KR1: the person has not closed the app, it only waits in the background
         // AUD8 A11: a downloaded update being hashed, or filter lists being fetched and saved, end by themselves within seconds to minutes and nobody calls back afterwards: look again then.
         // AUD9 C7: every busy state of the updater is looked at again too (a check, the hand-over, Android's install dialog end without calling back); 60 s while that dialog waits for the person
-        if (UpdateManager.verifyingNow() || FilterUpdater.running || UpdateManager.busy()) {
+        if (UpdateManager.verifyingNow() || FilterUpdater.running || UpdateManager.busy() || SpeedUp.running) {   // SPF1: also while Android compiles a fresh install
             main.removeCallbacks(check); main.postDelayed(check, if (UpdateManager.state.phase == UpdateManager.Phase.INSTALLING) 60_000L else 10_000L); return
         }
         if (DownloadController.needsService()) return

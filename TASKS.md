@@ -1789,3 +1789,12 @@ The three claims (made to him at 08:29Z): (1) Firefox's memory cache for scripts
   - [x] SPD2b measure both speed ideas on the real engine (emulator lab, suite `spd2`): module-heavy page, Shields up / down, script memory cache on / off
   - [x] SPD2c decide, with the reason for each; build + web tests + separate review only for what passes
   - [x] SPD2d ship if anything was built; answer in plain words with what was NOT run on the tablet
+
+## Owner messages 2026-12-22T08:46Z and 16:11Z (verbatim): "Make the best profile possible for all of my apps. If the profile can be made to make any app faster, build it. And they should do the profile on install so they run as fast as possible immediately after installing" / "Can you do the speed profiles for the newest kestrel version and vigilant lite now"
+Kestrel's own updates are compiled whole while they install since alpha67 (.dm; 424 of 425 starts in the uploads say compiled=yes). Missing: an APK installed by hand on the tablet, and any install on Android 16 / 17.
+- [ ] SPF1 (branch `claude/speed-profile-kestrel`, from alpha169) build the missing part, prove it on emulators, review, release alpha170
+  - [ ] SPF1a `gradle/speed-profile.gradle` + `tools/SpeedProfile.java`: assets/art-profile/baseline.prof (Android 16+ compiles from it at every install) and assets/speed/primary.prof; `tools/verify-apk.sh` checks both against the APK's dex files
+  - [ ] SPF1b `update/SpeedUp.kt` (rules core `CompileRules`): after MY_PACKAGE_REPLACED, or 30 s after the first screen of a first install, Android 9 to 11 compiles the app once per install; `ProcessLife` waits for it and ends the unused process
+  - [ ] SPF1c measured on Android 10 and 17 emulators (x86_64 release build), installed over alpha169
+  - [ ] SPF1d fresh review, ship alpha170 (code 271)
+
