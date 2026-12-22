@@ -1784,8 +1784,8 @@ Evidence (research/SELF_SWITCH_2026-12-12.md): between the 00:08 and 06:31 UTC u
 
 ## Owner message 2026-12-22T08:34Z (verbatim): "Research and verify your claims, and if they are worth building, build them into a new release now. Be very careful not to cause regressions in the browser or break or slow anything down. The goal of this browser is speed first."
 The three claims (made to him at 08:29Z): (1) Firefox's memory cache for scripts makes reloads faster; (2) skipping the ad blocker's handover for scripts on sites where the lists never blocked one; (3) Calmer redrawing off. Verdicts and numbers: `research/SPD2_SPEED_CLAIMS_2026-12-22.md`.
-- [~] SPD2 verify the three claims, build only what is proven worth it and free of regressions, else say so with the evidence {claude/spd2-speed-claims-v8n4qa 2026-12-22T08:40Z}
+- [x] SPD2 verify the three claims, build only what is proven worth it and free of regressions, else say so with the evidence - alpha169 released (run 51043722512); research/SPD2_SPEED_CLAIMS_2026-12-22.md
   - [x] SPD2a verify each claim in the engine's source (Firefox 162.0.1), in our code and in the tablet's uploads
   - [x] SPD2b measure both speed ideas on the real engine (emulator lab, suite `spd2`): module-heavy page, Shields up / down, script memory cache on / off
   - [x] SPD2c decide, with the reason for each; build + web tests + separate review only for what passes
-  - [ ] SPD2d ship if anything was built; answer in plain words with what was NOT run on the tablet
+  - [x] SPD2d ship if anything was built; answer in plain words with what was NOT run on the tablet
