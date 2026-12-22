@@ -1,13 +1,13 @@
-# CHECKPOINT 7137 — read me first, then TASKS.md
+# CHECKPOINT 7139 — read me first, then TASKS.md
 
-**Written:** 2026-12-22T11:37:09Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/spd2-speed-claims-v8n4qa` · **builds on:** `4dbf399b` (this checkpoint is the commit after it)
+**Written:** 2026-12-22T18:09:40Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/speed-profile-kestrel` · **builds on:** `4f866fe7` (this checkpoint is the commit after it)
 
 ## Just done
-SPD2 done: alpha169 released and recorded (kestrel-g-v0.3.0-alpha169, run 51043722512, APK on the Release page). Not tried on the tablet
+SPF1 done: alpha170 released and recorded (kestrel-g-v0.3.0-alpha170, run 51124124230 attempt 2, APK on the Release page). Not tried on the tablet or the phone
 
 ## Do this next
-Nothing in progress. Next review reads the tablet's uploads with lab_jscache on (HANDOFF section 7, SPD2)
+Nothing in progress. The next review reads the tablet's uploads: after an install by hand the line start compile (compiled in N ms), then start art ... compiled=yes (HANDOFF section 7, SPF1); lab_jscache as SPD2 says
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
@@ -28,5 +28,3 @@ Nothing in progress. Next review reads the tablet's uploads with lab_jscache on 
   368719a5 ckpt 7122: LDR1 finished: kestrel-g-v0.3.0-alpha168 (code 269) released by run 50942416
 ```
 
-(1 automatic checkpoint(s) since the last deliberate one — the
-session was still mid-step. `git diff` against it shows what changed.)

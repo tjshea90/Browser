@@ -737,6 +737,7 @@ open class BrowserActivity : Activity(), DockListener {
                 } catch (e: Throwable) { Health.log("start", "art", "unknown: ${e.javaClass.simpleName}") }
             }, java.util.concurrent.Executor { r -> Io.exec { r.run() } })
         } catch (e: Throwable) { Health.log("start", "art", "unavailable: ${e.javaClass.simpleName}") }
+        try { app.kestrel.browser.update.SpeedUp.afterFirstScreen(applicationContext) } catch (e: Throwable) { Health.log("start", "compile", "unavailable: ${e.javaClass.simpleName}") }   // SPF1: a first install by hand (once per install, else it only looks)
     }
 
     /**

@@ -92,8 +92,8 @@ android {
         applicationId = "app.kestrel.browser.gecko"  // installs BESIDE the WebView build (app.kestrel.browser)
         minSdk = 29
         targetSdk = 36
-        versionCode = 270
-        versionName = "0.3.0-alpha169"
+        versionCode = 271
+        versionName = "0.3.0-alpha170"
         ndk { abiFilters += geckoAbi } // the tablet's userspace is 32-bit; only this engine build is bundled (~90 MB)
     }
 
@@ -184,3 +184,6 @@ dependencies {
         exclude(group = "com.google.android.gms") // WebAuthn via Google Play services: this tablet has none, and this project never depends on GMS
     }
 }
+
+// SPF1: the whole-app profile once more, where Android 16+ looks for it at EVERY install (assets/art-profile) and where the app itself finds it after an install by hand on the tablet (assets/speed). The script says how.
+apply(from = rootProject.file("gradle/speed-profile.gradle"))

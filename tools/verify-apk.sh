@@ -72,6 +72,10 @@ if [ "$APP" = "gecko" ] && command -v unzip >/dev/null 2>&1; then
   if [ -z "$PROF" ]; then bad "assets/dexopt/baseline.prof is missing (geckoapp/src/main/baseline-prof.txt not compiled in?)"
   elif [ "$PROF" -ge 2500 ]; then ok "baseline profile present (assets/dexopt/baseline.prof $PROF bytes)"
   else bad "baseline profile is only $PROF bytes: our own rules did not get in (expected about 3500 with the catch-all rule, 6000 without; the libraries alone give 246)"; fi
+  # SPF1: the same whole-app profile where Android 16+ reads it at every install, and where SpeedUp.kt finds it after an install by hand on the tablet; both must fit exactly the dex files in this APK
+  if command -v java >/dev/null 2>&1; then
+    if SP="$(java tools/SpeedProfile.java check "$APK" 2>/dev/null)"; then ok "$(sed -n 's/^ *OK *//p' <<< "$SP" | head -1)"; else bad "speed profile: $(sed -n 's/^ *FAIL *//p' <<< "$SP" | tr '\n' ';')"; fi
+  fi
 fi
 
 # AUD10 F14: the assets the app cannot run without must be there; the old keyboard's two data files should NOT be (a note only: the app works either way).

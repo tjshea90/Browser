@@ -12,5 +12,6 @@ class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         try { UpdateManager.announceInstalled(ctx, "replaced") } catch (e: Throwable) { /* a notice, never a risk */ }
+        try { SpeedUp.afterInstall(ctx) } catch (e: Throwable) { /* SPF1: an install by hand is compiled now; speed, never a risk */ }
     }
 }

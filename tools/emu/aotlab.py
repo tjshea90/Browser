@@ -411,7 +411,8 @@ def breadth_check(lab, pl, adb, srv, a, say, info, rows, mem, notes, progress):
     (INSTALL_PROFILE), `cmd package compile -f -m MODE`, then timed starts (alternating warm / dropped file cache) on the lab's ping page, then ONE more start followed by --link-probes links opened in the RUNNING app
     (code that runs a few times per session), then two memory snapshots (PSS per process, and `dumpsys meminfo` per kind: .oat mmap = compiled code, Dalvik Other = the JIT's code cache). Variant APKs differ ONLY in
     assets/dexopt/baseline.prof (the rules of geckoapp/src/main/baseline-prof.txt, rewritten by R8). --variants limits the list; the order alternates every round; a dead system server is waited for (recover).
-    Fills [info] (one dict per compile), [rows] (one per start / link), [mem] (one per snapshot)."""
+    Fills [info] (one dict per compile), [rows] (one per start / link), [mem] (one per snapshot).
+    SPF1: from alpha170 on the app compiles ITSELF 30 s after the first screen of an install; for the `verify` leg end it before that, or that leg no longer measures uncompiled code."""
     pkg = a.release_pkg
     apks = {"base": a.release_apk, "exercised": a.apk_exercised, "all": a.apk_all}
     present = {k: v for k, v in apks.items() if v and os.path.exists(v)}
