@@ -96,10 +96,10 @@ The repo is the ONLY memory: what a session pushed is safe; what it knew only in
 3. Branches: develop and push ONLY on the branch the session was assigned; never force-push; `tools/MIRROR_MAIN` is `off` (landing on `main` is the owner's call).
 
 ## 6b. In progress: LDR1, live diagnostics review (owner 2026-12-21), branch claude/kestrel-diagnostics-review-jl00da
-- DONE: all 27 uploads 2026-12-13/210850 .. 2026-12-21/225514 read (the next review starts after the last one); findings `research/LDR1_DIAG_REVIEW_2026-12-21.md`; three fixes coded with tests (list in TASKS.md LDR1c).
-- NEXT, in this order: CI gate (`android.yml` app=gecko full_build=false on this branch), a separate review of `git diff ab37bd1f..HEAD` , then alpha168 (code 269) by the routine in section 2, `tools/record-release.sh`, tick LDR1c/LDR1d.
+- DONE: all 27 uploads 2026-12-13/210850 .. 2026-12-21/225514 read (the next review starts after the last one); findings `research/LDR1_DIAG_REVIEW_2026-12-21.md`; three fixes coded, tested and separately reviewed (TASKS.md LDR1c; what was NOT built and why: findings file section 5).
+- NEXT: alpha168 (code 269) through android.yml app=gecko full_build=true on this branch (check the Releases and the runs first: it may be out), then `bash tools/record-release.sh kestrel-g-v0.3.0-alpha168 "note"`, tick LDR1c/LDR1d, remove this section.
 - FILES: core/optimizer/{RunState,Config,Machine}.kt, core/livediag/LoopWatch.kt, app/diag/PageTimes.kt, app/update/UpdateManager.kt, geckoapp optimizer/{OptimizerGuard,OptimizerRunner}.kt, GeckoPrefs.kt, assets/kestrel-shields/background.js.
-- RESUME: read the findings file, `git log --oneline -8`, CHECKPOINT.md "Do this next"; check the Releases for alpha168 before dispatching anything.
+- RESUME: read the findings file, `git log --oneline -8`, CHECKPOINT.md "Do this next".
 
 ## 7. What waits on the owner
 - AUD10 (alpha167, research/AUDIT_AUD10.md): not tested on a device: F1 link tapped during the session restore, F2 notice of a download under 250 ms, F12 download speed after a tab switch, F14 the APK without the old keyboard files, F16 closing the Sending dialog.
