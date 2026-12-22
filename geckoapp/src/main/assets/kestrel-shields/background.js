@@ -854,6 +854,7 @@ function splitLine() { return 'off tabs skipped (CPF1): ' + (allLst !== null ? '
 //    nearly always arrived, so the page start is not held up);
 //  * after every emptying the next page whose answer arrives empties it once more: a file that was on its way while nobody judged it may have landed in between (the page that was left lives until the new one starts).
 // A page alone cannot trigger it at will (it takes a change of the person's switch or of the lists), and only the person's own tabs are remembered here, in memory, never written and never sent.
+// Known and left: a page that the site's own service worker answers has no "answer arrived" event, so its first load right after Shields went up may still run what was in memory; the load after it cannot.
 // While the app does not say that the engine of THIS process started with the cache (8th field of a page answer) none of this runs: `jc` stays 0.
 var jc = 0;
 var jcTaint = new Map();   // documents that ran unjudged since the memory was last emptied
@@ -861,7 +862,7 @@ var jcOver = false;        // more of them than the map holds (or an emptying fa
 var jcNext = false;        // the next page whose answer arrives empties the memory once more
 var jcBusy = null;         // the emptying on its way: what must not run old scripts waits for it
 var jcAt = [];             // when it was emptied lately: the engine ignores more than 20 calls in 10 minutes
-var jcN = { start: 0, shields: 0, lists: 0, again: 0, full: 0, err: '' };
+var jcN = { start: 0, shields: 0, lists: 0, again: 0, full: 0, held: 0, ms: 0, max: 0, err: '' };
 var JC_MAX = 400, JC_WAIT_MS = 1000, JC_LIMIT = 20, JC_SPAN = 605000;
 function jcKey(docHost, topHost) { return docHost + '|' + topHost.split('.').slice(-2).join('.'); }
 function jcMark(docHost, topHost) {
@@ -887,7 +888,7 @@ function jcEmpty(why) {
   if (jcAt.length >= JC_LIMIT) { jcN.full++; if (why !== 'shields') jcNext = true; return; }   // the engine would ignore the call: what is remembered as unjudged stays remembered, the next judged page tries again
   jcAt.push(now); jcN[why]++;
   jcTaint.clear(); jcOver = false;
-  offTabs.forEach(function (h) { jcMark(h, h); });        // a Shields-off page that is still open goes on loading scripts nobody judges
+  cfgMode.forEach(function (m, h) { if (m === MODE_OFF) jcMark(h, h); });   // a page of a site that is Shields-off (still open, in another tab or in the back/forward cache) goes on loading scripts nobody judges
   if (why !== 'again') jcNext = true;
   var p;
   try { p = Promise.resolve(browser.webRequest.handlerBehaviorChanged()); } catch (e) { p = Promise.reject(e); }
@@ -919,11 +920,15 @@ function jcFrame(d, host, mode, r) {
   if (!fh) return r;
   if (mode === MODE_OFF) { jcMark(fh, host); return r; }
   if (jcDirty(fh, host)) jcEmpty('shields');
-  return jcBusy ? jcBusy.then(function () { return r; }) : r;
+  return jcBusy ? jcTimed(jcBusy).then(function () { return r; }) : r;
+}
+function jcTimed(p) { // how long pages and frames were held, for Diagnostics: this experiment must not cost what it gives
+  var t = performance.now();
+  return p.then(function () { var ms = Math.round(performance.now() - t); jcN.held++; jcN.ms += ms; if (ms > jcN.max) jcN.max = ms; markStats(); });
 }
 function jcText() { // for Diagnostics: only while the cache is on
   if (jc !== 1) return '';
-  return 'on, emptied ' + (jcN.start + jcN.shields + jcN.lists + jcN.again) + 'x (start ' + jcN.start + ', Shields switched ' + jcN.shields + ', new lists ' + jcN.lists + ', once more after those ' + jcN.again + ')' + (jcN.full ? ', ' + jcN.full + 'x over the engine\'s limit' : '') + (jcN.err ? ', error ' + jcN.err : '');
+  return 'on, emptied ' + (jcN.start + jcN.shields + jcN.lists + jcN.again) + 'x (start ' + jcN.start + ', Shields switched ' + jcN.shields + ', new lists ' + jcN.lists + ', once more after those ' + jcN.again + ')' + (jcN.held ? ', ' + jcN.held + ' pages or frames waited for it (' + jcN.ms + ' ms in all, slowest ' + jcN.max + ')' : '') + (jcN.full ? ', ' + jcN.full + 'x over the engine\'s limit' : '') + (jcN.err ? ', error ' + jcN.err : '');
 }
 
 browser.webRequest.onBeforeRequest.addListener(onReq, FRAME_FILTER, ['blocking']);
@@ -1329,7 +1334,7 @@ function bkAnswer(d) {
 }
 browser.webRequest.onHeadersReceived.addListener(function (d) {
   var r = bkAnswer(d), w = jc === 1 ? jcHold(d) : null;                                        // SPD2: scripts remembered from an unjudged page are gone before this document starts
-  return w ? w.then(function () { return r; }) : r;
+  return w ? jcTimed(w).then(function () { return r; }) : r;
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, ['blocking', 'responseHeaders']);
 
 // RVW1 F8: JSON answers that NAME media. Vimeo's player configuration (`progressive` MP4 files and `hls` playlists), JW Player's `v2/media/ID`, Wistia's `ID.json`, Dailymotion's metadata, Brightcove's playback API and
@@ -1653,6 +1658,12 @@ onMsg(function (m, sender) {
 onMsg(function (m, sender) {
   if (!m || m.k !== 'bf' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
   send({ k: 'bf', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, nt: String(m.nt || '').slice(0, 20), ts: Math.max(0, m.ts | 0), y: Math.max(0, Math.round(m.y) || 0) }).catch(function () {});
+  // SPD2 review (2026-12-22), a gap since CPF1 F1 (alpha161): Back from a Shields-off site to a page the engine had kept makes no main_frame request, so the tab stayed "Shields-off": what the restored page loaded from
+  // then on (ads that refresh, more of an endless list) was not judged until its next real load. The restored page says so itself, here: its tab gets its listener back at once and the app is asked about its site.
+  if (m.ps && offTabs.has(sender.tab.id)) {
+    var bt = sender.tab.id, bu = docOf(sender.url || m.p), bh = pageHost(bu);
+    if (bh && bh !== offTabs.get(bt)) { tabTop.delete(bt); tabTop.set(bt, bu); tabNavigates(bt); askCfg(bh); }
+  }
   return undefined;
 });
 

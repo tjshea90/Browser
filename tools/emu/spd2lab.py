@@ -355,6 +355,9 @@ def main():
             time.sleep(6)
             txt = adb.sh("run-as %s cat files/debug-diag.txt" % a.pkg, timeout=30)
             for ln in txt.splitlines():
+                if " page timing " in ln and HOST in ln and ln.count(" jm=") and "timing" not in row:   # what a tablet's upload would say about such a load
+                    row["timing"] = ln[:420]
+                    say(arm, ln[:420])
                 if "script-memory" in ln:
                     row["memory"] = ln[-220:]
                     say(arm, ln[-220:])
@@ -366,7 +369,7 @@ def main():
         """Shields down: the page loads the ad script (allowed). Then Shields go up and the page is opened again: it must be blocked."""
         name = "cache-on" if cache else "cache-off"
         start(cache, "off")
-        for i, sh in ((0, "off"), (1, "off"), (2, "on"), (3, "on")):
+        for i, sh in ((0, "off"), (1, "off"), (2, "on"), (3, "on"), (4, "on"), (5, "on")):   # (two page processes: a second visit in the SAME process is what uses the memory)
             if i == 2:
                 debug("shields", "on|%s" % HOST)
                 time.sleep(3)
@@ -436,10 +439,12 @@ def report(rows, checks, bad, a):
                 d = "%+.1f %%%s" % ((m - base) / base * 100.0, " **beyond noise**" if noise is not None and abs(m - base) > 2.0 * max(noise, mad(v), mad(col["up"])) else "")
             L.append("| %s | %d | %.1f | %.1f | %s |" % (arm, len(v), m, mad(v), d))
         L.append("")
-    L += ["### Correctness (Shields down twice, then up twice; the ad script must be blocked once they are up; the preload must say load every time)", "", "| Cache | load | Shields | ad script | preload event |", "| :- | -: | :- | :- | :- |"]
+    L += ["### Correctness (Shields down twice, then up four times; the ad script must be blocked once they are up; the preload must say load every time)", "", "| Cache | load | Shields | ad script | preload event |", "| :- | -: | :- | :- | :- |"]
     L += ["| %s | %d | %s | %s | %s |" % ("on" if c["cache"] else "off", c["load"], c["shields"], c["ad"], c["pre"]) for c in checks]
     L += ["", "Module requests that reached the lab server per start: " + ", ".join("%s r%d: %d" % (r["arm"], r["round"], r["module_requests_at_server"]) for r in rows), ""]
     for r in rows:
+        if r.get("timing"):
+            L += ["- %s: %s" % (r["arm"], r["timing"])]
         if r.get("memory"):
             L += ["- %s: %s" % (r["arm"], r["memory"])]
         if r.get("blocker"):

@@ -684,7 +684,7 @@ def focus_report(batches):
     if jm_pages or jm_on:
         share = sorted(100 * t.get('jm', 0) // max(1, t.get('js', 0)) for t in jm_pages if t.get('js', 0) > 0)
         print('  info  SCRIPTS FROM MEMORY (alpha169+): lab_jscache on in %d upload(s); %d timed page load(s) ran scripts from memory%s (how page times changed: SETTING A/B, lab_jscache)' % (
-            jm_on, len(jm_pages), ', median %d %% of a page\'s scripts' % share[len(share) // 2] if share else ''))
+            jm_on, len(jm_pages), ', median at least %d %% of a page\'s scripts' % share[len(share) // 2] if share else ''))
         mem = [e for b in batches for e in b.get('events', []) if isinstance(e, str) and ' shields script-memory ' in e]
         if mem:
             print('        last word of the ad blocker: %s' % mem[-1].split(' shields script-memory ', 1)[1][:200])

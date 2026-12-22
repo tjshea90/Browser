@@ -9,7 +9,7 @@ package app.kestrel.core.livediag
  * timers; nodes scr fr = elements, scripts, frames; rd redirects; hid = the person looked away (the numbers say nothing about speed); pt = report cut short; at = ms since the start when it was sent.
  * PERF17 (owner 2026-11-24: laggy page animations, slow bot checks), optional and only when measured: fm = the page's frame callbacks in 2.5 s right after the load as frames/gaps over 50 ms/gaps over 100 ms/longest gap ms;
  * VF2i (owner 2026-12-05: how to A/B Lighter motion), optional and only when the page could look: lk = 1 the page carries the Lighter motion style (content.js put it in), 0 it does not (the switch was off for this load, or the page was not told).
- * SPD2 (owner 2026-12-22), optional and only when there were some: jm = how many of the js entries the engine ran from its memory without asking for them (the experiment "Keep scripts in memory").
+ * SPD2 (owner 2026-12-22), optional and only when there were some: jm = how many of the js entries at least the engine ran from its memory without asking for them (the experiment "Keep scripts in memory").
  * ch = 1 the page is a full-page bot check ("Just a moment"), 2 a check widget inside a normal page, chs = ms from first seen to this report (for ch=1 sent when the page was left, that is the time the check took).
  */
 object PageTimingLine {

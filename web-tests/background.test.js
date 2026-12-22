@@ -2781,6 +2781,60 @@ test('SPD2: requests nobody could judge mark their page: the app does not answer
   assert.ok(c.emptied.length > n1, 'the lists are there: emptied');
 });
 
+test('SPD2: an emptying keeps the mark of a Shields-off site whose tab is not known as such (the app answered it before its lists were loaded)', async () => {
+  const p = { jc: 1, gen: 0, off: ['a.shop.test'], req: () => '0' };
+  const h = harness(memApp(p));
+  await tick(10);
+  await open(h, SITE_A, 2);
+  assert.equal(h.ctx.offTabs.size, 0, 'generation 0: the tab keeps its listener');
+  h.ctx.jcEmpty('lists');                                        // (or the "once more" of another page)
+  assert.ok(h.ctx.jcDirty('a.shop.test', 'a.shop.test'), 'its page may load more');
+  p.off = []; p.gen = 1;
+  const n0 = h.emptied.length;
+  h.mainFrame(SITE_A, { tabId: 2 }); await tick(10);
+  assert.ok(h.emptied.length > n0);
+});
+
+test('SPD2: neither the app nor the engine ever answers: the page starts all the same, after the ceilings', async () => {
+  const o = { jc: 1, off: ['a.shop.test'], emptying: () => (o.hang ? new Promise(() => {}) : Promise.resolve()) };
+  const h = await started(o);
+  await open(h, SITE_A, 2);
+  o.cfg = () => new Promise(() => {}); o.hang = true;
+  h.ctx.jcNext = true;
+  h.mainFrame(SITE_A, { tabId: 2 });
+  const r = pageAnswer(h, SITE_A, 2);
+  assert.ok(isPromise(r));
+  let done = false; r.then(() => { done = true; });
+  for (let i = 0; i < 3 && !done; i++) await h.flushTimers();    // one second for the app, one for the engine
+  assert.ok(done, 'never held for good');
+  assert.ok(/pages or frames waited for it/.test(h.ctx.jcText()), 'and Diagnostics says how long pages waited');
+});
+
+test('SPD2 review: Back from a Shields-off site to a kept page: the tab is judged again at once (with the switch off too)', async () => {
+  for (const jc of [undefined, 1]) {
+    const o = { jc, off: ['a.shop.test'] };
+    const h = await started(o);
+    await open(h, PAGE, 2);
+    await until(() => !isPromise(reqT(h, 2, 'script', PLAIN, PAGE)), 'the engine');
+    await open(h, SITE_A, 2);
+    assert.equal(h.ctx.offTabs.size, 1);
+    assert.equal(reqT(h, 2, 'script', AD, PAGE), undefined, 'the tab has no listener now');
+    const asked = h.of('cfg').length, told = h.of('bf').length;
+    h.message({ k: 'bf', p: PAGE, ps: 1, nt: 'navigate', ts: 0, y: 0 }, 2, PAGE, 0);   // content.js of the restored page; no request was made
+    assert.equal(h.of('bf').length, told + 1);
+    assert.equal(h.ctx.offTabs.size, 0);
+    eq(await reqT(h, 2, 'script', AD, PAGE), { cancel: true }, 'what the restored page loads now is judged');
+    assert.equal(h.hits.last, 1);
+    assert.equal(h.of('cfg').length, asked + 1, 'one question to the app');
+    await tick(10);
+    // Back to a page that is itself Shields-off, or a page loaded again (it has made its request): nothing to do
+    const n = h.of('cfg').length;
+    h.message({ k: 'bf', p: PAGE, ps: 1, nt: 'navigate', ts: 0, y: 0 }, 2, PAGE, 0);
+    h.message({ k: 'bf', p: SITE_A, ps: 0, nt: 'back_forward', ts: 9, y: 0 }, 2, SITE_A, 0);
+    assert.equal(h.of('cfg').length, n);
+  }
+});
+
 test('SPD2: the engine ignores more than 20 emptyings in 10 minutes: the mark stays until one counts, and Diagnostics says so', async () => {
   const o = { jc: 1, off: [] };
   const h = await started(o);
