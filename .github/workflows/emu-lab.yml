@@ -76,6 +76,7 @@ jobs:
           echo "cores: $(nproc), memory: $(free -m | awk '/Mem:/ {print $2}') MB, free disk: $(df -h / | awk 'NR==2 {print $4}')"
 
       - name: ffmpeg (the lab makes its own video clips)
+        if: inputs.suite != 'spd2' # no clips there, and this step can take 12 minutes and more on a slow mirror
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Choose the device profile (LAB3a)
