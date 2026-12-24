@@ -19,6 +19,8 @@ const LOOK_MS = 120, LOOKS = 250;        // one look every 120 ms, 30 s at most
 const { TYPE_INTERNAL_IMAGE_FAVICON: FAVICON, TYPE_INTERNAL_EVENTSOURCE: EVENTS, TYPE_MEDIA: MEDIA } = Ci.nsIContentPolicy;
 
 export class KestrelBackChild extends JSWindowActorChild {
+  pictures = new Set();
+
   handleEvent(event) {
     try {
       if (event.type !== 'beforeunload' || event.defaultPrevented || event.returnValue) return;   // the page may be about to ask "leave this page?": the person may stay
@@ -28,10 +30,11 @@ export class KestrelBackChild extends JSWindowActorChild {
       if (el && el.localName === 'a' && el.protocol && !STAYS.test(el.protocol)) return;            // mailto:, tel:, intent: ... hand over to another app: the page stays, the engine cancels nothing
       const time = doc.defaultView.performance.timing;
       if (doc.readyState === 'loading' || (time.navigationStart && !time.domContentLoadedEventStart)) return;   // the page's own scripts have not all run yet: it would come back half built (both times are 0 when the page may not see them)
-      const open = this.open();
-      if (open.fragile) return;
-      if (open.next || open.list.length) {                                                          // (`next` here: a second tap while the first link's page was still on its way)
-        this.unfinished();
+      if (this.open().fragile) return;
+      this.unfinished();
+      for (let i = 0; i < 3; i++) {                                                                 // a page may answer the end of a request with a new one at once (a log line): twice more, still before the engine looks
+        const open = this.open();
+        if (!open.next && !open.list.length) break;                                                // (`next` here: a second tap while the first link's page was still on its way)
         shell.QueryInterface(Ci.nsIDocumentLoader).nsIDocumentLoader.stop();
       }
       this.watch(LOOKS);
@@ -56,11 +59,14 @@ export class KestrelBackChild extends JSWindowActorChild {
 
   /** Pictures that are on their way: a cancelled one would stay a hole in the page, so they are asked for again when the page comes back. (A picture that is only waiting to be scrolled to has no address yet: it loads by itself.) */
   unfinished() {
-    const pictures = Array.from(this.document.images).filter((i) => !i.complete && i.currentSrc);
-    if (!pictures.length) return;
+    for (const i of this.document.images) if (!i.complete && i.currentSrc) this.pictures.add(i);
+    if (this.waits || !this.pictures.size) return;
+    this.waits = true;
     this.contentWindow.addEventListener('pageshow', (e) => {
-      if (e.persisted) for (const i of pictures) try { i.forceReload(true); } catch (x) { /* it has no address any more */ }
-    }, { once: true, mozSystemGroup: true });
+      if (!e.persisted) return;                                                                     // the page was still loading: the stop ends that, and the engine sends a `pageshow` for it
+      for (const i of this.pictures) try { i.forceReload(true); } catch (x) { /* it has no address any more */ }
+      this.pictures.clear();
+    }, { mozSystemGroup: true });
   }
 
   /** The requests the page and its frames have open, without the next page itself (`next`) and without site icons, as the engine counts them. `fragile`: one of them must not be cancelled (a film, live messages). */
@@ -83,15 +89,18 @@ export class KestrelBackChild extends JSWindowActorChild {
     return { next, list, fragile };
   }
 
-  receiveMessage(msg) {
+  async receiveMessage(msg) {
     if (msg.name !== 'KestrelBack:Quiet') return undefined;
     try {
-      const open = this.open();
-      if (!open.next || open.fragile) return true;
-      this.unfinished();
-      for (const [group, r] of open.list) {
-        r.cancel(Cr.NS_BINDING_ABORTED);
-        try { group.removeRequest(r, null, Cr.NS_BINDING_ABORTED); } catch (e) { /* it took itself out */ }
+      for (let i = 0; i < 2; i++) {                                                                 // twice, for the same reason as above
+        const open = this.open();
+        if (!open.next || open.fragile || !open.list.length) break;
+        this.unfinished();
+        for (const [group, r] of open.list) {
+          r.cancel(Cr.NS_BINDING_ABORTED);
+          try { group.removeRequest(r, null, Cr.NS_BINDING_ABORTED); } catch (e) { /* it took itself out */ }
+        }
+        if (!i) await new Promise((done) => setTimeout(done, 15));
       }
     } catch (e) { /* the page is gone */ }
     return true;

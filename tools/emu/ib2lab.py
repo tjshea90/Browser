@@ -229,15 +229,19 @@ def patch(root):
     assert t.count(old) == 1, "the closetabs line moved"
     new = ('            "go" -> { val u = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); Io.main.post { current?.let { navigateTo(it, u) }; Health.log("lab", "go", "done") } }\n'
            '            "trim" -> { val n = (i.getStringExtra("kestrel_arg") ?: "80").toIntOrNull() ?: 80; i.removeExtra("kestrel_arg"); Io.main.post { application.onTrimMemory(n); Health.log("lab", "trim", "$n") } }\n'
-           '            "helper" -> { val on = i.getStringExtra("kestrel_arg") != "0"; i.removeExtra("kestrel_arg"); Io.main.post { app.kestrel.browser.web.InstantBack.apply(applicationContext, on); Health.log("lab", "helper", "$on") } }\n')
+'            "helper" -> { val on = i.getStringExtra("kestrel_arg") != "0"; i.removeExtra("kestrel_arg"); applicationContext.getSharedPreferences("lab", 0).edit().putBoolean("helper", on).commit(); Health.log("lab", "helper", "$on") }\n')
     open(b, "w").write(t.replace(old, new + old))
+    b = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/web/InstantBack.kt"); t = open(b).read()   # the lab can start a run without the helper (= the app before IB2)
+    old = "Io.main.postDelayed({ if ("
+    assert t.count(old) == 1, "the helper's timer moved"
+    open(b, "w").write(t.replace(old, 'Io.main.postDelayed({ if (!app.getSharedPreferences("lab", 0).getBoolean("helper", true)) line = "lab: not started" else if ('))
     kb = os.path.join(root, "geckoapp/src/main/assets/kestrel-back")       # the helper says in the log what it does and why it could not
     for n in os.listdir(kb):
         if n.endswith((".js", ".mjs")):
             t = open(os.path.join(kb, n)).read()
             t = t.replace("catch (e) { /*", 'catch (e) { dump("KBACK %s error " + e + " " + String(e && e.stack).replace(/\\n/g, " < ") + "\\n"); /*' % n)
-            t = t.replace("  handleEvent(event) {\n", '  handleEvent(event) {\n    dump("KBACK leave " + this.docShell?.currentURI?.spec.slice(0, 90) + "\\n");\n').replace("    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n", "    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n    dump(\"KBACK quiet\\n\");\n")
-            t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n    try { this.go(); dump("KBACK registered\\n"); } catch (e) { dump("KBACK start error " + e + " " + String(e && e.stack).replace(/\\n/g, " < ") + "\\n"); }\n  }\n  go() {\n').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
+            t = t.replace("  handleEvent(event) {\n", '  handleEvent(event) {\n    dump("KBACK leave " + this.document?.documentURI?.slice(0, 90) + "\\n");\n').replace("    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n", "    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n    dump(\"KBACK quiet\\n\");\n")
+            t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n').replace("    } catch (e) {\n      if (e.name", '      dump("KBACK registered\\n");\n    } catch (e) {\n      dump("KBACK register error " + e + "\\n");\n      if (e.name').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
             assert "KBACK" in t, n
             open(os.path.join(kb, n), "w").write(t)
     if os.environ.get("IB2_PROBE") == "1":                                 # which ways of listening reach the page process at all
@@ -245,7 +249,7 @@ def patch(root):
         open(os.path.join(kb, "probe.sys.mjs"), "w").write("".join(
             "export class %sChild extends JSWindowActorChild { handleEvent(e) { dump('KBACK %s event ' + e.type + ' phase ' + e.eventPhase + '\\n'); } receiveMessage(m) { return '%s child answers ' + (this.docShell && this.docShell.currentURI && this.docShell.currentURI.spec); } }\n" % (n, n, n) for n in names))
         t = open(os.path.join(kb, "parent.js")).read()
-        t = t.replace("    this.registered = true;\n", """    this.registered = true;
+        t = t.replace("  getAPI() {", """  probe() {
     const uri = 'resource://android/assets/kestrel-back/probe.sys.mjs';
     try { Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler).setSubstitution('kestrel-back', this.extension.rootURI); } catch (e) { dump('KBACK subst ' + e + '\\n'); }
     const reg = (n, u, events) => { try { ChromeUtils.registerWindowActor(n, { safeForUntrustedWebProcess: true, child: { esModuleURI: u, events } }); } catch (e) { dump('KBACK reg ' + n + ' ' + e + '\\n'); } };
@@ -271,7 +275,8 @@ def patch(root):
         if (bc) for (const n of ['KBT1', 'KBT4', 'KestrelBack']) { try { bc.currentWindowGlobal.getActor(n).sendQuery('Ping').then((x) => dump('KBACK ' + n + ' ' + x + '\\n'), (e) => dump('KBACK ' + n + ' refused ' + e + ' ' + String(e && e.stack).replace(/\\n/g, ' < ') + '\\n')); } catch (e) { dump('KBACK ' + n + ' none ' + e + '\\n'); } }
       } } catch (e) { dump('KBACK ping ' + e + '\\n'); } };
     dump('KBACK timers set\\n'); setTimeout(ping, 2000); setTimeout(ping, 9000);
-""")
+  }
+  getAPI() {""").replace('dump("KBACK start\\n");', 'dump("KBACK start\\n"); this.probe();')
         open(os.path.join(kb, "parent.js"), "w").write(t)
     print("IB2 lab patch applied")
 
@@ -324,7 +329,7 @@ class Lab:
             if not m:
                 continue
             s = m.group(2).strip()
-            if s.startswith("Save of ") or s.startswith("* ") or s.startswith("** ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s:
+            if s.startswith("Save of ") or s.startswith("* ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s:
                 keep.append(re.sub(r"https?://[^ ]{80,}", lambda x: x.group(0)[:80] + "~", s))
         return keep
 
@@ -338,7 +343,7 @@ class Lab:
     def clear(self):
         self.adb.run("logcat", "-c")
 
-    def case(self, name, url, leave="tap", taps=1, backs=1, private=False, typed=None, before_back=None, settle=1.2, note="", again=False, works=True):
+    def case(self, name, url, leave="tap", taps=1, backs=1, private=False, typed=None, before_back=None, settle=1.2, note="", again=False, works=True, double=False):
         """Open page A (url), leave it (a tap, or a typed address), press Back `backs` times. Pages are a -> b (-> c)."""
         self.n += 1
         i = "%d" % self.n
@@ -362,6 +367,8 @@ class Lab:
                 self.debug("go", typed.replace("ID", i))
             else:
                 self.tap()
+            if double:                                              # an impatient second tap while the next page is still on its way
+                time.sleep(0.9); self.tap()
             if ("leave=spa" in url or "leave=play" in url) and t == 0:
                 self.wait(lambda: self.ev(mark, "spa", "a", i), 6); time.sleep(0.6); self.tap()
             nxt = "bcd"[t]
@@ -401,6 +408,11 @@ class Lab:
         self.n += 1; i = "%d" % self.n; self.debug("closetabs"); time.sleep(0.8); self.clear(); mark = len(EV)
         self.view(url.replace("ID", i))
         ok = self.wait(lambda: self.ev(mark, "show", "a", i), 25); time.sleep(1.2); self.tap()
+        if name.startswith("mail"):                                 # another app, or the question which one, covers the page: it is closed again
+            time.sleep(1.5); f = self.sh("dumpsys window | grep mCurrentFocus").strip()[-150:]; x = self.sh("uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml")
+            print("      on top: %s | %s" % (f, " / ".join(re.findall(r'text="([^"]+)"', x))[:300]), flush=True)
+            if "app.kestrel" not in f or "mailto" in x or "app" in " ".join(re.findall(r'text="([^"]+)"', x)).lower():
+                self.sh("input keyevent KEYCODE_BACK")
         s = self.wait(lambda: self.ev(mark, "stay", "a", i), 9) if ok else None
         row = {"case": name, "stay": s[0][1] if s else None, "backs": []}
         self.rows.append(row)
@@ -490,7 +502,9 @@ class Lab:
 
     # -------------------------------------------------------------- what it costs: the helper on and off, by turns, in one run
     def helper(self, on):
-        self.debug("helper", "1" if on else "0"); time.sleep(2.5)
+        """A new run of the app with or without the helper (without = the app before IB2); it starts 3 s after the first page."""
+        self.debug("helper", "1" if on else "0"); time.sleep(0.8); self.l.kill(); time.sleep(1.5)
+        self.n += 1; i = "%d" % self.n; m = len(EV); self.view("http://localhost:%d/a?id=%s" % (PORT, i)); self.wait(lambda: self.ev(m, "show", "a", i), 60); time.sleep(6.5)
 
     def chain(self, keep, n, settle=0.8):
         """a -> b -> c -> d, every one of [keep]; the ms from each tap (the page's own clock) to the next page's show."""
@@ -516,32 +530,42 @@ class Lab:
     def cost(self):
         med = lambda v: sorted(v)[len(v) // 2] if v else None
         res = {}
-        for rnd in range(5):                                                  # page to page
+        for rnd in range(4):                                                  # page to page
             for on in (0, 1) if rnd % 2 == 0 else (1, 0):
                 self.helper(on)
                 for keep in ("static", "poll", "ws"):
-                    for _ in range(2):
+                    for _ in range(3):
                         res.setdefault((keep, on), []).extend(self.chain(keep, 2))
         for (keep, on), v in sorted(res.items()):
             print("==IB2 COST tap to next page's show, %-7s helper %s: median %s ms, n=%d, min %s max %s" % (keep, "ON " if on else "off", med(v), len(v), min(v or [0]), max(v or [0])), flush=True)
-        mem = {}
-        for rnd in range(3):                                                  # three heavy pages behind the fourth
-            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
-                self.helper(on); self.l.kill(); time.sleep(1.5)
-                self.chain("heavy", 3, 2.0); time.sleep(8); mem.setdefault(on, []).append(self.pss())
-                self.debug("trim", "80"); time.sleep(8); mem.setdefault("%d after a trim" % on, []).append(self.pss())
-        for k, v in mem.items():
-            print("==IB2 COST memory with 3 heavy pages behind, helper %s: %s MB (pss, private)" % (k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
+        self.helper(1)
+
+    def mem(self):
+        for keep in ("heavy", "heavy&slow=1"):                                # two heavy pages and a plain one behind the fourth (about 40 MB each); with slow=1 the engine refused both before IB2 (they ask for something while the next page is on its way)
+            mem = {}
+            for rnd in range(3):
+                for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                    self.helper(on)
+                    self.chain(keep, 3, 2.0); time.sleep(8); mem.setdefault(on, []).append(self.pss())
+                    self.debug("trim", "80"); time.sleep(8); mem.setdefault("%d after a trim" % on, []).append(self.pss())
+            for k, v in mem.items():
+                print("==IB2 COST memory with 2 %s pages behind, helper %s: %s MB (pss, private)" % (keep, k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
+        self.helper(1)
+
+    def cold(self):
+        med = lambda v: sorted(v)[len(v) // 2] if v else None
         st = {}
-        for rnd in range(8):                                                  # cold starts on a page
+        for rnd in range(12):                                                 # cold starts on a page
             for on in (0, 1) if rnd % 2 == 0 else (1, 0):
-                self.helper(on); time.sleep(3); self.l.kill(); time.sleep(2); self.n += 1; i = "%d" % self.n; m = len(EV); t0 = time.time()
+                self.helper(on); self.l.kill(); time.sleep(2); self.n += 1; i = "%d" % self.n; m = len(EV); t0 = time.time()
                 self.view("http://localhost:%d/a?id=%s" % (PORT, i)); s = self.wait(lambda: self.ev(m, "show", "a", i), 60)
                 if s:
                     st.setdefault(on, []).append(round((s[0][0] - t0) * 1000))
-                time.sleep(5)
+                time.sleep(1)
         for k, v in sorted(st.items()):
-            print("==IB2 COST cold start to the first page's show, helper %s: median %s ms, %s" % ("ON" if k else "off", med(v), v), flush=True)
+            print("==IB2 COST cold start to the first page's show, helper %s: median %s ms, mean %d, %s" % ("ON " if k else "off", med(v), sum(v) / len(v), v), flush=True)
+        for e in self.health(r"^back helper")[-3:]:
+            print("==IB2 COST " + e["ev"] + " " + e["rest"][:120], flush=True)
         self.helper(1)
 
 
@@ -558,6 +582,8 @@ MATRIX = [  # (name, query of page A, keyword arguments of case())
     ("cross xhr", "keep=xhr&cross=1", {}), ("utm xhr", "keep=xhr&utm=1", {}),
     ("no-store", "keep=static&cc=no-store", {}), ("private static", "keep=static", {"private": True}), ("private xhr", "keep=xhr", {"private": True}), ("private no-store", "keep=static&cc=no-store", {"private": True}),
     ("slowpic", "keep=slowpic", {"settle": 0.8}), ("mp4", "keep=mp4", {}), ("mp4 playing", "keep=mp4&leave=play", {"settle": 2.0}), ("slowpic typed", "keep=slowpic", {"typed": "http://localhost:%d/b?id=ID" % PORT, "settle": 0.8}),
+    ("mp4 typed", "keep=mp4", {"typed": "http://localhost:%d/b?id=ID" % PORT, "settle": 2.0}), ("slow abort-log", "keep=abort-log&slow=1.5", {}), ("sse typed", "keep=sse", {"typed": "http://localhost:%d/b?id=ID" % PORT}), ("sse js", "keep=sse&leave=js", {}),
+    ("double tap static", "keep=static&slow=2.5", {"double": True}), ("double tap poll", "keep=poll&slow=2.5", {"double": True}),
     ("again static", "keep=static", {"again": True}), ("again xhr", "keep=xhr&keep2=xhr", {"again": True}), ("again fetch-retry-1s", "keep=fetch-retry-1s", {"again": True}), ("again ws", "keep=ws", {"again": True}), ("again js", "keep=ws&leave=js", {"again": True}),
     ("two backs static", "keep=static", {"taps": 2, "backs": 2}), ("two backs xhr", "keep=xhr&keep2=xhr", {"taps": 2, "backs": 2}), ("two backs poll", "keep=poll&keep2=poll", {"taps": 2, "backs": 2}), ("two backs ws", "keep=ws&keep2=ws", {"taps": 2, "backs": 2}),
     ("two backs js", "keep=xhr&leave=js&keep2=xhr&leave2=js", {"taps": 2, "backs": 2}),
@@ -566,7 +592,7 @@ MATRIX = [  # (name, query of page A, keyword arguments of case())
 SITES = [
     ("github repo", "https://github.com/tjshea90/Browser", [r"github\.com/tjshea90/Browser/(releases|tree|blob|actions|issues)", r"github\.com/.+"]),
     ("github releases", "https://github.com/mozilla/geckodriver/releases", [r"github\.com/mozilla/geckodriver/(releases/tag|commit|tree|issues|compare)", r"github\.com/.+"]),
-    ("google search", "https://www.google.com/search?q=best+vps+hosting+comparison", [r"^https?://(?!www\.google|google|accounts\.|support\.|maps\.|policies\.)", r"^https?://"]),
+    ("google search", "https://www.google.com/search?q=best+vps+hosting+comparison", [r"^https?://(?!www\.google\.com/(?!goto|url)|google\.|accounts\.|support\.|maps\.|policies\.)", r"^https?://"]),
     ("bing search", "https://www.bing.com/search?q=best+vps+hosting+comparison", [r"^https?://(?!www\.bing|go\.micro|login\.)|bing\.com/ck/", r"^https?://"]),
     ("duckduckgo", "https://duckduckgo.com/?q=best+vps+hosting+comparison", [r"^https?://(?!duckduckgo)", r"^https?://"]),
     ("wikipedia", "https://en.wikipedia.org/wiki/Web_browser", [r"wikipedia\.org/wiki/[A-Z][^:]+$", r"wikipedia\.org/wiki/[A-Z][^:]+$"]),
@@ -647,8 +673,9 @@ def main():
         for nx in ("dl", "204", "mail"):
             for keep in ("ws", "poll", "fetch-retry-1s", "sse"):
                 lab.stay("%s %s" % (nx, keep), "http://localhost:%d/a?id=ID&keep=%s&next=%s" % (PORT, keep, nx))
-    if "cost" in a.parts:
-        lab.cost()
+    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold)):
+        if part in a.parts:
+            what()
     if "sites" in a.parts:
         for name, url, pats in SITES:
             if only and not any(o in name for o in only):

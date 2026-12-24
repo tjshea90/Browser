@@ -32,7 +32,7 @@ function child(requests, active, page) {
   const h = load('child1.sys.mjs'), a = new h.Actor(), log = [], sent = [];
   a.docShell = shellOf(requests, log); const shown = [];                                                        // the listeners the helper puts on the page's window
   a.document = Object.assign({ activeElement: active || null, readyState: 'complete', images: [], defaultView: { performance: { timing: { navigationStart: 100, domContentLoadedEventStart: 200 } } } }, page);
-  a.contentWindow = { addEventListener: (n, f, o) => { assert.equal(n, 'pageshow'); assert.ok(o.once && o.mozSystemGroup); shown.push(f); } }; h.back = (persisted) => shown.splice(0).forEach((f) => f({ persisted }));
+  a.contentWindow = { addEventListener: (n, f, o) => { assert.equal(n, 'pageshow'); assert.ok(o.mozSystemGroup); shown.push(f); } }; h.show = (persisted) => shown.slice().forEach((f) => f({ persisted }));
    a.sendAsyncMessage = (n) => sent.push(n);
   return Object.assign(h, { a, log, sent, leave: (ev) => a.handleEvent(Object.assign({ type: 'beforeunload', defaultPrevented: false, returnValue: '' }, ev)) });
 }
@@ -69,16 +69,16 @@ test('IB2: a second tap while the first link\'s page is still on its way: that l
   const k = child([]); k.leave(); assert.deepEqual(k.log, [], 'nothing open: nothing to stop');
 });
 
-test('IB2: pictures that were on their way when the page was left are asked for again when it comes back, and only those', () => {
+test('IB2: pictures that were on their way when the page was left are asked for again when it comes back, and only those', async () => {
   const pic = (complete, currentSrc) => ({ complete, currentSrc, again: 0, forceReload() { this.again++; if (this.gone) throw new Error('no address'); } });
   const done = pic(true, 'https://a/1.jpg'), half = pic(false, 'https://a/2.jpg'), gone = Object.assign(pic(false, 'https://a/3.jpg'), { gone: true }), half2 = pic(false, 'https://a/4.jpg'), later = pic(false, '');
   const h = child([new Channel()], null, { images: [done, half, gone, half2, later] });
   h.leave(); half.complete = half2.complete = gone.complete = true;                       // a cancelled picture counts as "complete"
-  h.back(true); assert.deepEqual([done, half, gone, half2, later].map((p) => p.again), [0, 1, 1, 1, 0]);
-  h.back(true); assert.equal(half.again, 1, 'once');
+  h.show(false); assert.equal(half.again, 0, 'the page was still loading: the stop ends that and the engine says so with a pageshow of its own');
+  h.show(true); assert.deepEqual([done, half, gone, half2, later].map((p) => p.again), [0, 1, 1, 1, 0]);
+  h.show(true); assert.equal(half.again, 1, 'once');
   const reqs = [], late = pic(false, 'https://a/5.jpg'), k = child(reqs, null, { images: [late] });
-  k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.back(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
-  const l = child([new Channel()], null, { images: [half] }); half.complete = false; l.leave(); l.back(false); assert.equal(half.again, 1, 'not when the page is a new load');
+  k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.show(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
 });
 
 test('IB2: nothing is stopped when the page asks "leave this page?" or when the tapped link hands over to another app; web, blob and script links do stop', () => {
@@ -102,10 +102,20 @@ test('IB2: the page that is being left is watched: a new request is told once; a
   assert.deepEqual(g.sent, [], 'a site icon does not count (the engine does not count it either)');
 });
 
-test('IB2: asked by the parent half, the old page cancels everything it and its frames have open, but never the next page itself', () => {
+test('IB2: a page that answers the end of a request with a new one (a log line) is stopped again before the engine looks; one that does so for ever is given up after three times', () => {
+  const reqs = [new Channel()], h = child(reqs), stop = h.a.docShell.nsIDocumentLoader.stop; let logs = 1;
+  h.a.docShell.nsIDocumentLoader.stop = () => { stop(); if (logs-- > 0) reqs.push(new Channel()); };
+  h.leave(); assert.deepEqual(h.log, ['stop', 'stop']); assert.equal(reqs.length, 0);
+  const q = [new Channel()], k = child(q), s = k.a.docShell.nsIDocumentLoader.stop;
+  k.a.docShell.nsIDocumentLoader.stop = () => { s(); q.push(new Channel()); };
+  k.leave(); assert.equal(k.log.length, 3); assert.equal(q.length, 1);
+});
+
+test('IB2: asked by the parent half, the old page cancels everything it and its frames have open, but never the next page itself; what it starts in answer to that is cancelled too', async () => {
   const next = nextPage(), a = new Channel(), b = new Socket(), c = new Channel(), reqs = [], h = child(reqs);
   reqs.push(next, a, b); h.a.docShell.kids = [shellOf([c], [])];
-  assert.equal(h.a.receiveMessage({ name: 'KestrelBack:Quiet' }), true);
+  const told = h.a.receiveMessage({ name: 'KestrelBack:Quiet' }), log = new Channel(); reqs.push(log);
+  h.tick(15); assert.equal(await told, true); assert.equal(log.cancelled, 1);
   assert.equal(next.cancelled, 0); assert.deepEqual([a.cancelled, b.cancelled, c.cancelled], [1, 1, 1]);
   assert.deepEqual(reqs, [next]);
   const stays = new Channel(), k = child([stays]);
@@ -160,19 +170,17 @@ test('IB2: the extension asks for no permission, has no page scripts, and names 
   for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.sys.mjs'))) assert.ok(/^(?:child|parent)\d+\.sys\.mjs$/.test(f) && p.includes("'" + f + "'"), f);
 });
 
-test('IB2: the actor really is registered when the extension starts, once, and taken away when it stops (the engine\'s ExtensionAPI already has methods named on, off, once and emit: a flag with one of those names is always "true")', () => {
-  const calls = [];
-  class ExtensionAPI { constructor(extension) { this.extension = extension; } on() {} off() {} once() {} emit() {} onManifestEntry() {} onShutdown() {} destroy() {} getAPI() {} }
-  const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => calls.push(['add', n, o]), unregisterWindowActor: (n) => calls.push(['remove', n]) } };
+test('IB2: the actor really is registered when the extension starts, from the engine\'s own kind of address, and stays when the app switches the extension off again (it is only on for a moment: an extension that is on slows every start of the engine)', () => {
+  const calls = []; let known = false, broken = null;
+  class ExtensionAPI { constructor(extension) { this.extension = extension; } on() {} off() {} once() {} emit() {} onManifestEntry() {} onShutdown() {} destroy() {} getAPI() {} }   // the engine's own class has methods of these names: a flag called `on` is always "true"
+  const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => { if (broken) throw broken; if (known) throw Object.assign(new Error('exists'), { name: 'NotSupportedError' }); known = true; calls.push([n, o]); }, unregisterWindowActor: () => assert.fail('it stays') } };
   vm.createContext(ctx); vm.runInContext(read('parent.js'), ctx, { filename: 'parent.js' });
-  const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'jar:file:///data/app/base.apk!/assets/kestrel-back/' + f } });   // what the engine really gives
-  api.onShutdown(); assert.deepEqual(calls, []);
-  api.onStartup(); api.onStartup();
-  assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(0, 2), ['add', 'KestrelBack']);
-  const o = calls[0][2];
+  const start = () => { const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'jar:file:///data/app/base.apk!/assets/kestrel-back/' + f } }); api.onStartup(); api.onShutdown(); };   // the address the engine really gives
+  start(); start();
+  assert.equal(calls.length, 1); assert.equal(calls[0][0], 'KestrelBack');
+  const o = calls[0][1];
   assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
   for (const half of [o.parent, o.child]) { const [, f] = /^resource:\/\/android\/assets\/kestrel-back\/([\w.]+)$/.exec(half.esModuleURI) || []; assert.ok(f && fs.existsSync(path.join(DIR, f)), half.esModuleURI); }   // the engine refuses modules from jar: addresses
   assert.deepEqual(Object.keys(o.child.events), ['beforeunload']);
-  api.onShutdown(); api.onShutdown();
-  assert.deepEqual(calls.slice(1), [['remove', 'KestrelBack']]);
+  broken = new Error('something else'); assert.throws(start, /something else/);        // told in the engine's log, not swallowed
 });
