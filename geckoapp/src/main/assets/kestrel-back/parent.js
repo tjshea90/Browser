@@ -15,7 +15,7 @@ this.kestrelBack = class extends ExtensionAPI {
         parent: { esModuleURI: HERE + 'parent1.sys.mjs' },
         child: {
           esModuleURI: HERE + 'child1.sys.mjs',
-          events: { beforeunload: { capture: true, mozSystemGroup: true } },
+          events: { DOMContentLoaded: { capture: true, mozSystemGroup: true }, beforeunload: { capture: true, mozSystemGroup: true } },   // the system group: after the page's own listeners
         },
       });
     } catch (e) {

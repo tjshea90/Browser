@@ -43,6 +43,8 @@ KEEP = {
     # a heavy page that polls: 6000 elements and about 24 MB of its own data
     "heavy": "var big=[];for(var i=0;i<24;i++){var u=new Uint8Array(1048576);for(var j=0;j<u.length;j+=512)u[j]=j;big.push(u);}var h='';for(i=0;i<3000;i++)h+='<p><b>line '+i+'</b></p>';var d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d);setInterval(function(){fetch('/tick?ms=400').catch(function(){});},250);",
     # a picture that was still on its way when the page was left (served after 3 s): is it there 4.5 s after Back?
+    "ws1": "var sk=0,s1;function op(){sk++;s1=new WebSocket('ws://'+location.host+'/ws');s1.onclose=function(){setTimeout(op,500);};}op();WORKS=function(){return sk===1&&s1.readyState===1?'the first socket is still open':'SOCKET LOST ('+sk+' sockets, state '+s1.readyState+')';};",
+    "latepic": "var im=new Image();im.width=50;im.onerror=function(){window.LOST=1;};addEventListener('load',function(){setTimeout(function(){im.src='/pic?s=3&r='+ID;document.getElementById('x').appendChild(im);},300);});WORKS=function(){return window.LOST?'PICTURE LOST':im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
     "slowpic": "var im=new Image();im.width=50;addEventListener('load',function(){setTimeout(function(){im.src='/pic?s=4&r='+ID;document.getElementById('x').appendChild(im);},200);});WORKS=function(){return im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
     "mp4": "var v=document.createElement('video');v.muted=true;v.loop=true;v.autoplay=true;v.width=200;v.src='/clip.mp4';document.getElementById('x').appendChild(v);WORKS=function(){return v.error?'ERROR '+v.error.code:(v.paused?'paused':'playing')+' at '+v.currentTime.toFixed(1);};",
     "img": "var im=new Image();im.src='/hang?s=60&k=img';document.getElementById('x').appendChild(im);",
@@ -79,6 +81,11 @@ LEAVE = {
     "spa": "var taps=0;addEventListener('click',function(){removeEventListener('click',hb,false);addEventListener('click',hb,false);},true);function hb(e){var a=e.target.closest('a');if(!a||taps++>0)return;e.preventDefault();history.pushState({},'',location.pathname+location.search+'&spa=1');fetch('/tick?ms=100');L('spa');}",
     # the first tap starts the film (Kestrel lets no film start by itself), the second one leaves
     "play": "var pl=0;addEventListener('click',function(e){if(pl++)return;e.preventDefault();var v=document.querySelector('video');v.play().then(function(){L('spa',{v:v.currentTime});},function(x){L('spa',{v:String(x)});});});",
+    # a button of the page, not a link: its script asks for the next page, or for an app that is not there (then the page stays and must keep its requests), or a timer asks for the app without any tap
+    "btn": "addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;var h=a.href;a.removeAttribute('href');a.blur();e.preventDefault();setTimeout(function(){location.href=h;},0);},true);",
+    "app": "addEventListener('click',function(e){if(e.target.closest('a')){e.preventDefault();location.href='ib2lab://open';}},true);",
+    "applink": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){a.href='ib2lab://open';}},true);",
+    "apptimer": "addEventListener('click',function(e){e.preventDefault();},true);addEventListener('load',function(){setTimeout(function(){location.href='ib2lab://open';},900);});",
     "form": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();var f=document.createElement('form');f.action=a.href.split('?')[0];f.innerHTML='<input name=id value='+ID+'><input name=slow value=0><button>go</button>';document.body.appendChild(f);f.requestSubmit(f.querySelector('button'));}});",
 }
 
@@ -403,6 +410,10 @@ class Lab:
         self.rows.append(row); self.say(row)
         return row
 
+    def away(self):
+        """Home for ten seconds and back into the app (does a kept page survive that?)."""
+        self.sh("input keyevent KEYCODE_HOME"); time.sleep(10); self.sh("am start -n %s/app.kestrel.browser.MainActivity" % self.a.pkg); time.sleep(3)
+
     def stay(self, name, url):
         """The tap leads nowhere (a download, an empty answer, another app): does the page that stays go on working?"""
         self.n += 1; i = "%d" % self.n; self.debug("closetabs"); time.sleep(0.8); self.clear(); mark = len(EV)
@@ -574,7 +585,7 @@ MATRIX = [  # (name, query of page A, keyword arguments of case())
     ("poll", "keep=poll", {}), ("poll-slow", "keep=poll-slow", {}), ("pixel", "keep=pixel", {}), ("ws", "keep=ws", {}), ("sse", "keep=sse", {}), ("script", "keep=script", {}), ("iframe", "keep=iframe", {}), ("iframe-poll", "keep=iframe-poll", {}),
     ("worker", "keep=worker", {}), ("sharedworker", "keep=sharedworker", {}), ("click-pixel", "keep=click-pixel", {}), ("click-fetch", "keep=click-fetch", {}), ("abort-log", "keep=abort-log", {}),
     ("unload", "keep=unload", {}), ("beforeunload", "keep=beforeunload", {}), ("lock", "keep=lock", {}), ("mse", "keep=mse", {}), ("bcast", "keep=bcast", {}), ("idb", "keep=idb", {}),
-    ("js static", "keep=static&leave=js", {}), ("js xhr", "keep=xhr&leave=js", {}), ("js ws", "keep=ws&leave=js", {}), ("js poll", "keep=poll&leave=js", {}), ("js-late xhr", "keep=xhr&leave=js-late", {}), ("form xhr", "keep=xhr&leave=form", {}),
+    ("js static", "keep=static&leave=js", {}), ("js xhr", "keep=xhr&leave=js", {}), ("js ws", "keep=ws&leave=js", {}), ("js poll", "keep=poll&leave=js", {}), ("btn ws", "keep=ws&leave=btn", {}), ("btn poll", "keep=poll&leave=btn", {}), ("js-late xhr", "keep=xhr&leave=js-late", {}), ("form xhr", "keep=xhr&leave=form", {}),
     ("spa then plain xhr", "keep=xhr&leave=spa", {}), ("spa then plain poll", "keep=poll&leave=spa", {}),
     ("typed static", "keep=static", {"typed": "http://localhost:%d/b?id=ID" % PORT}), ("typed xhr", "keep=xhr", {"typed": "http://localhost:%d/b?id=ID" % PORT}), ("typed ws", "keep=ws", {"typed": "http://localhost:%d/b?id=ID" % PORT}),
     ("typed poll", "keep=poll", {"typed": "http://localhost:%d/b?id=ID" % PORT}),
@@ -673,6 +684,10 @@ def main():
         for nx in ("dl", "204", "mail"):
             for keep in ("ws", "poll", "fetch-retry-1s", "sse"):
                 lab.stay("%s %s" % (nx, keep), "http://localhost:%d/a?id=ID&keep=%s&next=%s" % (PORT, keep, nx))
+        for lv in ("app", "applink", "apptimer"):                          # nothing of the page may be cancelled: the same socket, the same polls, the picture that was on its way
+            for keep in ("ws1", "latepic", "sse"):
+                lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
+        lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)
     for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold)):
         if part in a.parts:
             what()

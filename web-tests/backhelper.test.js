@@ -18,10 +18,10 @@ class Socket { constructor() { this.cancelled = 0; } QueryInterface() { return t
 function load(name, extra) {
   const timers = []; let now = 0, id = 0;
   const src = read(name).replace(/^import .*$/m, '').replace(/^export /gm, '') + '\n;globalThis.__out = typeof KestrelBackChild !== "undefined" ? KestrelBackChild : KestrelBackParent;';
-  const ctx = Object.assign({ Ci, Cr: { NS_BINDING_ABORTED: 0x804b0002 }, JSWindowActorChild: class {}, JSWindowActorParent: class {}, console,
+  const ctx = Object.assign({ Ci, Cr: { NS_BINDING_ABORTED: 0x804b0002 }, JSWindowActorChild: class {}, JSWindowActorParent: class {}, console, Components: { stack: null },
     setTimeout: (f, ms) => { timers.push({ at: now + ms, f, id: ++id }); return id; }, clearTimeout: (x) => { const i = timers.findIndex((t) => t.id === x); if (i >= 0) timers.splice(i, 1); } }, extra);
   vm.createContext(ctx); vm.runInContext(src, ctx, { filename: name });
-  return { Actor: ctx.__out, timers, tick(ms) { const end = now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); if (!timers.length || timers[0].at > end) break; const t = timers.shift(); now = t.at; t.f(); } now = end; } };
+  return { Actor: ctx.__out, ctx, timers, tick(ms) { const end = now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); if (!timers.length || timers[0].at > end) break; const t = timers.shift(); now = t.at; t.f(); } now = end; } };
 }
 function shellOf(requests, log) {
   const group = { requests, removed: [], set canceledReason(v) { log.push('reason ' + v); }, removeRequest(r) { this.removed.push(r); const i = requests.indexOf(r); if (i >= 0) requests.splice(i, 1); } };
@@ -31,9 +31,16 @@ function shellOf(requests, log) {
 function child(requests, active, page) {
   const h = load('child1.sys.mjs'), a = new h.Actor(), log = [], sent = [];
   a.docShell = shellOf(requests, log); const shown = [];                                                        // the listeners the helper puts on the page's window
-  a.document = Object.assign({ activeElement: active || null, readyState: 'complete', images: [], defaultView: { performance: { timing: { navigationStart: 100, domContentLoadedEventStart: 200 } } } }, page);
-  a.contentWindow = { addEventListener: (n, f, o) => { assert.equal(n, 'pageshow'); assert.ok(o.mozSystemGroup); shown.push(f); } }; h.show = (persisted) => shown.slice().forEach((f) => f({ persisted }));
-   a.sendAsyncMessage = (n) => sent.push(n);
+  a.document = Object.assign({ activeElement: active || null, images: [] }, page);
+  const listen = (kind, list) => (n, f, o) => { assert.equal(n, kind); assert.ok(o.mozSystemGroup, 'after the listeners of the page'); list.push(f); }, going = [];
+  a.contentWindow = { addEventListener: listen('pageshow', shown), navigation: { addEventListener: listen('navigate', going) } };
+  a.sendAsyncMessage = (n) => sent.push(n);
+  h.show = (persisted) => shown.slice().forEach((f) => f({ persisted }));
+  /** The engine's `navigate` event: only for web addresses the page itself asks for. */
+  h.navigate = (o) => going.slice().forEach((f) => f(Object.assign({ defaultPrevented: false, destination: { sameDocument: false }, downloadRequest: null, navigationType: 'push' }, o)));
+  h.script = (...files) => { h.ctx.Components.stack = ['resource://android/assets/kestrel-back/child1.sys.mjs', ...files].reduceRight((caller, filename) => ({ filename, caller }), null); };
+  h.script();
+  if (!page || page.parsed !== false) a.handleEvent({ type: 'DOMContentLoaded' });
   return Object.assign(h, { a, log, sent, leave: (ev) => a.handleEvent(Object.assign({ type: 'beforeunload', defaultPrevented: false, returnValue: '' }, ev)) });
 }
 const nextPage = () => new Channel({ loadFlags: 1 << 16 });
@@ -58,10 +65,9 @@ test('IB2: a page that is downloading a film or a song is left to the engine: a 
   k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); assert.equal(f.cancelled + x.cancelled, 0);
 });
 
-test('IB2: a page whose own scripts have not all run yet is left to the engine (it would come back half built); a page that hides its times from scripts counts as ready once it is parsed', () => {
-  const at = (readyState, navigationStart, domContentLoadedEventStart) => { const h = child([new Channel()], null, { readyState, defaultView: { performance: { timing: { navigationStart, domContentLoadedEventStart } } } }); h.leave(); return h.log.join(); };
-  assert.equal(at('loading', 100, 0), ''); assert.equal(at('interactive', 100, 0), '');
-  assert.equal(at('interactive', 100, 150), 'stop'); assert.equal(at('complete', 100, 150), 'stop'); assert.equal(at('interactive', 0, 0), 'stop');
+test('IB2: a page whose own scripts have not all run yet (no DOMContentLoaded) is left to the engine: it would come back half built', () => {
+  const h = child([new Channel()], null, { parsed: false }); h.leave(); assert.deepEqual(h.log, []); assert.equal(h.timers.length, 0);
+  h.a.handleEvent({ type: 'DOMContentLoaded' }); h.leave(); assert.deepEqual(h.log, ['stop']);
 });
 
 test('IB2: a second tap while the first link\'s page is still on its way: that load is stopped too (it would count as an open request)', () => {
@@ -81,10 +87,27 @@ test('IB2: pictures that were on their way when the page was left are asked for 
   k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.show(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
 });
 
-test('IB2: nothing is stopped when the page asks "leave this page?" or when the tapped link hands over to another app; web, blob and script links do stop', () => {
+test('IB2: nothing is stopped when the page asks "leave this page?"', () => {
   for (const ev of [{ defaultPrevented: true }, { returnValue: 'sure?' }, { type: 'pagehide' }]) { const h = child([new Channel()]); h.leave(ev); assert.deepEqual(h.log, [], JSON.stringify(ev)); }
-  for (const p of ['mailto:', 'tel:', 'intent:', 'market:', 'vnd.youtube:']) { const h = child([new Channel()], { localName: 'a', protocol: p }); h.leave(); assert.deepEqual(h.log, [], p); assert.equal(h.timers.length, 0); }
-  for (const el of [null, { localName: 'input' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: ':' }, { localName: 'a', protocol: 'blob:' }]) { const h = child([new Channel()], el); h.leave(); assert.equal(h.log.includes('stop'), !(el && el.protocol === ':'), JSON.stringify(el)); }
+});
+
+test('IB2: a page that opens an app stays and keeps its requests: a tapped mailto:, tel: or intent: link, also inside a frame or a component, and any script of the page (a timer, a button, a javascript: link, a link whose own address is a web page)', () => {
+  const kept = (el, files) => { const h = child([new Channel()], el); h.script(...(files || [])); h.leave(); assert.equal(h.timers.length, h.log.length); return !h.log.length; };
+  for (const p of ['mailto:', 'tel:', 'intent:', 'market:', 'vnd.youtube:', 'someapp:']) {
+    const link = { localName: 'a', protocol: p };
+    for (const el of [link, { localName: 'area', protocol: p }, { localName: 'iframe', contentDocument: { activeElement: link } }, { localName: 'x-card', shadowRoot: { activeElement: { localName: 'x-link', shadowRoot: { activeElement: link } } } }]) assert.ok(kept(el), p + ' ' + el.localName);
+  }
+  for (const el of [null, { localName: 'body' }, { localName: 'button' }, { localName: 'a', protocol: 'javascript:' }, { localName: 'a', protocol: 'https:' }]) assert.ok(kept(el, ['https://site.example/app.js']), 'a script of the page, ' + JSON.stringify(el));
+  assert.ok(kept(null, ['resource://gre/modules/x.sys.mjs', 'moz-extension://1/content.js', 'https://site.example/app.js']));
+});
+
+test('IB2: a web page that is on its way does stop the old one: typed or a bookmark (no script, nothing or anything focused), and whatever the engine announced with `navigate`, also from a script', () => {
+  const stops = (el, files, nav) => { const h = child([new Channel()], el); h.script(...(files || [])); if (nav) h.navigate(nav === true ? {} : nav); h.leave(); return h.log.length === 1; };
+  for (const el of [null, { localName: 'input' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: 'blob:' }, { localName: 'a', protocol: '' }, { localName: 'iframe', contentDocument: null }]) assert.ok(stops(el), JSON.stringify(el));
+  assert.ok(stops(null, ['resource://gre/actors/GeckoViewContentChild.sys.mjs']), 'the engine\'s own scripts are not the page\'s');
+  assert.ok(stops({ localName: 'button' }, ['https://site.example/app.js'], true));
+  for (const nav of [{ defaultPrevented: true }, { destination: { sameDocument: true } }, { downloadRequest: 'file.zip' }, { navigationType: 'reload' }]) assert.ok(!stops({ localName: 'button' }, ['https://site.example/app.js'], nav), JSON.stringify(nav));
+  const h = child([new Channel()]); h.script('https://site.example/app.js'); h.navigate({}); h.tick(1); h.leave(); assert.deepEqual(h.log, [], 'an announcement counts only for the beforeunload right after it');
 });
 
 test('IB2: the page that is being left is watched: a new request is told once; a page without one tells nothing; the watch ends when no next page is on its way', () => {
@@ -100,6 +123,8 @@ test('IB2: the page that is being left is watched: a new request is told once; a
   assert.equal(l.timers.length, 0, 'half a minute at most');
   const f = [], g = child(f); g.leave(); f.push(nextPage(), new Channel({ loadInfo: { internalContentPolicyType: 41 } })); g.tick(1000);
   assert.deepEqual(g.sent, [], 'a site icon does not count (the engine does not count it either)');
+  const d = child([]); d.a.docShell.kids = [shellOf([nextPage()], [])]; d.leave(); d.tick(1000); assert.equal(d.timers.length, 0, 'the document of a frame is not the next page'); assert.deepEqual(d.sent, []);
+  const r = [], two = child(r); two.leave(); r.push(nextPage()); two.tick(5); two.leave(); r.push(nextPage()); two.tick(400); assert.equal(two.timers.length, 1, 'a second tap: the first watch ends');
 });
 
 test('IB2: a page that answers the end of a request with a new one (a log line) is stopped again before the engine looks; one that does so for ever is given up after three times', () => {
@@ -167,6 +192,7 @@ test('IB2: the extension asks for no permission, has no page scripts, and names 
   const m = JSON.parse(read('manifest.json')), p = read('parent.js');
   assert.equal(m.permissions, undefined); assert.equal(m.content_scripts, undefined); assert.equal(m.background, undefined);
   assert.equal(m.browser_specific_settings.gecko.id, 'back@kestrel.app');
+  assert.deepEqual(m.experiment_apis.kestrelBack.parent.events, ['startup'], 'without it the engine never runs parent.js');
   for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.sys.mjs'))) assert.ok(/^(?:child|parent)\d+\.sys\.mjs$/.test(f) && p.includes("'" + f + "'"), f);
 });
 
@@ -181,6 +207,7 @@ test('IB2: the actor really is registered when the extension starts, from the en
   const o = calls[0][1];
   assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
   for (const half of [o.parent, o.child]) { const [, f] = /^resource:\/\/android\/assets\/kestrel-back\/([\w.]+)$/.exec(half.esModuleURI) || []; assert.ok(f && fs.existsSync(path.join(DIR, f)), half.esModuleURI); }   // the engine refuses modules from jar: addresses
-  assert.deepEqual(Object.keys(o.child.events), ['beforeunload']);
+  assert.deepEqual(JSON.parse(JSON.stringify(o.child.events)), { DOMContentLoaded: { capture: true, mozSystemGroup: true }, beforeunload: { capture: true, mozSystemGroup: true } });   // the system group: after the page's own listeners
+  assert.deepEqual([...o.matches], ['http://*/*', 'https://*/*']); assert.deepEqual([...o.messageManagerGroups], ['browsers']); assert.equal(o.allFrames, undefined);
   broken = new Error('something else'); assert.throws(start, /something else/);        // told in the engine's log, not swallowed
 });

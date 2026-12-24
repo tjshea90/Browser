@@ -6,16 +6,17 @@
  * For 1 this script swaps the two steps: in `beforeunload`, which the engine sends right before its question, it makes the call the engine is about to make (nsIDocumentLoader.stop). One difference on purpose: the engine
  * says "navigation" as the reason and a page's XMLHttpRequest is then told nothing at all (Bug 1505389); this page will come back, so its scripts must hear that the request ended, or they would wait for it for ever.
  * For 2 it watches the page that is being left; only if that page does start a new request, the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open.
- * So nothing is cancelled that the engine would not have cancelled itself, a page that stays (the link was a download, the answer was empty) keeps its new requests, and a page without open requests costs nothing.
- * Left to the engine (Back then loads the page again, as always), because after a cancel the page would come back broken: a page whose own scripts have not all run yet, one that is downloading a film or a song, one with
- * live messages (EventSource). Pictures that were still on their way are asked for again when the page comes back.
+ * It acts only when a web page is on its way (web()): the engine also sends `beforeunload` for a link or a script that opens another app, and then the page stays and keeps its requests. So nothing is cancelled that the engine
+ * would not cancel itself a moment later, a page that stays (the link was a download, the answer was empty) keeps what it asks for afterwards, and a page without open requests costs nothing.
+ * Left to the engine (Back then loads the page again, as always), because after a cancel the page would come back broken: a page whose own scripts have not all run yet (no DOMContentLoaded), one that is downloading a film
+ * or a song, one with live messages (EventSource). Pictures that were still on their way are asked for again when the page comes back.
  * It listens outside the page (the engine's own actor mechanism): the page and the parent process see no `beforeunload` listener, so Back never has to wait for the page. No page content is read.
  * research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md
  */
 import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 
-const STAYS = /^(?:https?|blob|data|about|file|javascript):$/;
-const LOOK_MS = 120, LOOKS = 250;        // one look every 120 ms, 30 s at most
+const WEB = /^(?:https?|blob|data|about|file|javascript):$/, OURS = /^(?:resource|chrome|moz-src):/;
+const EARLY_MS = [10, 25, 50, 80], LOOK_MS = 120, LOOKS = 250;        // four early looks (a page from a near server or the cache answers within 0.1 s), then one every 120 ms, 30 s at most
 const { TYPE_INTERNAL_IMAGE_FAVICON: FAVICON, TYPE_INTERNAL_EVENTSOURCE: EVENTS, TYPE_MEDIA: MEDIA } = Ci.nsIContentPolicy;
 
 export class KestrelBackChild extends JSWindowActorChild {
@@ -23,13 +24,9 @@ export class KestrelBackChild extends JSWindowActorChild {
 
   handleEvent(event) {
     try {
-      if (event.type !== 'beforeunload' || event.defaultPrevented || event.returnValue) return;   // the page may be about to ask "leave this page?": the person may stay
-      const shell = this.docShell, doc = this.document;
-      if (!shell || !doc) return;
-      const el = doc.activeElement;
-      if (el && el.localName === 'a' && el.protocol && !STAYS.test(el.protocol)) return;            // mailto:, tel:, intent: ... hand over to another app: the page stays, the engine cancels nothing
-      const time = doc.defaultView.performance.timing;
-      if (doc.readyState === 'loading' || (time.navigationStart && !time.domContentLoadedEventStart)) return;   // the page's own scripts have not all run yet: it would come back half built (both times are 0 when the page may not see them)
+      if (event.type === 'DOMContentLoaded') { this.ready(); return; }
+      if (event.type !== 'beforeunload' || !this.parsed || event.defaultPrevented || event.returnValue || !this.web()) return;   // (defaultPrevented, returnValue: the page may be about to ask "leave this page?" and the person may stay)
+      const shell = this.docShell;
       if (this.open().fragile) return;
       this.unfinished();
       for (let i = 0; i < 3; i++) {                                                                 // a page may answer the end of a request with a new one at once (a log line): twice more, still before the engine looks
@@ -39,6 +36,25 @@ export class KestrelBackChild extends JSWindowActorChild {
       }
       this.watch(LOOKS);
     } catch (e) { /* the engine then decides as it always did */ }
+  }
+
+  /** The page's own scripts have all run. From here on the engine tells of every load of a web address that the page itself starts, with a `navigate` event right before its `beforeunload` (and of nothing else: not of app links). */
+  ready() {
+    this.parsed = true;
+    this.contentWindow.navigation.addEventListener('navigate', (e) => {
+      if (e.defaultPrevented || e.destination.sameDocument || e.downloadRequest !== null || e.navigationType === 'reload') return;
+      this.going = true;
+      setTimeout(() => { this.going = false; }, 0);                                                 // it counts only for the `beforeunload` that follows it in the same breath
+    }, { mozSystemGroup: true });
+  }
+
+  /** Is a web page about to take this page's place? */
+  web() {
+    if (this.going) return true;
+    for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return false;   // a script of the page, but no `navigate` event: it opens an app
+    let el = this.document.activeElement;                                                           // typed, a bookmark, the app's own load, or the person tapped a link that opens an app
+    for (let into = el; into; into = (el.shadowRoot || el.contentDocument)?.activeElement) el = into;
+    return !(el && (el.localName === 'a' || el.localName === 'area') && el.protocol && !WEB.test(el.protocol));
   }
 
   /** Looks at the page that is being left until it is gone; the first new request it starts is told to the parent half, once. */
@@ -51,10 +67,11 @@ export class KestrelBackChild extends JSWindowActorChild {
         if (!open.next) return;                                                                   // no page is on its way any more: the old one is gone, or it stays
         if (open.fragile) return;                                                                 // it began a film or live messages: left to the engine
         if (open.list.length) { this.sendAsyncMessage('KestrelBack:Busy'); return; }
-        setTimeout(look, LOOK_MS);
+        setTimeout(look, EARLY_MS[n++] || LOOK_MS);
       } catch (e) { /* the page is gone */ }
     };
-    setTimeout(look, LOOK_MS);
+    let n = 0;
+    setTimeout(look, EARLY_MS[n++]);
   }
 
   /** Pictures that are on their way: a cancelled one would stay a hole in the page, so they are asked for again when the page comes back. (A picture that is only waiting to be scrolled to has no address yet: it loads by itself.) */
