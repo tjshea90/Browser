@@ -15,6 +15,7 @@ PORT = 8089
 EV = []                 # (host time, dict) of everything the pages and the probe said
 REQ = []                # (host time, path) of every request the server got
 LOCK = threading.Lock()
+SCROLL = []             # pixels the page in front is asked to scroll by (the probe's next links message gets it as the answer)
 CLIP = []               # the film file, when there is one
 
 
@@ -125,7 +126,11 @@ class H(http.server.BaseHTTPRequestHandler):
             with LOCK:
                 EV.append((time.time(), m))
         except ValueError:
-            pass
+            m = {}
+        if self.path == "/probe":
+            with LOCK:
+                n = SCROLL.pop() if SCROLL and m.get("t") == "links" else 0
+            return self._send(json.dumps({"scroll": n}).encode(), "application/json", 200, "no-store")
         self._send(b"", "text/plain", 200, "no-store")
 
     def do_GET(self):
@@ -249,10 +254,8 @@ class Lab:
             if not m:
                 continue
             s = m.group(2).strip()
-            if s.startswith("Save of ") or s.startswith("* ") or s.startswith("** ") or s.startswith("+>") or "auxiliary" in s:
+            if s.startswith("Save of ") or s.startswith("* ") or s.startswith("** ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s:
                 keep.append(re.sub(r"https?://[^ ]{80,}", lambda x: x.group(0)[:80] + "~", s))
-            elif s.startswith("Setting BFCache flags") and "+()" not in s and "PAGE_LOADING" not in s:
-                keep.append("flags " + s[-90:])
         return keep
 
     def health(self, pat):
@@ -355,8 +358,15 @@ class Lab:
             row["error"] = "never opened"; self.rows.append(row); self.say(row); return row
         chain.append(cur)
         for pat in pats:
-            lk = self.links_of(mark)
-            cand = [l for l in (lk or {}).get("l", []) if re.search(pat, l[0]) and l[3] in ("", "_self") and l[0].split("#")[0] != (lk or {}).get("url", "").split("#")[0]]
+            cand = []
+            for down in range(4):                                       # nothing to tap in sight: a screen further down
+                lk = self.links_of(mark)
+                cand = [l for l in (lk or {}).get("l", []) if re.search(pat, l[0]) and l[3] in ("", "_self") and l[0].split("#")[0] != (lk or {}).get("url", "").split("#")[0]]
+                if cand or not lk:
+                    break
+                with LOCK:
+                    SCROLL[:] = [600]
+                time.sleep(4.5); mark = max(mark, len(EV) - 3)
             if not cand:
                 row["steps"].append("no link like %s on %s (%d links: %s)" % (pat, (lk or {}).get("url", "?")[:80], len((lk or {}).get("l", [])), " ".join(x[0][:60] for x in (lk or {}).get("l", [])[:6]))); break
             l = cand[0]
@@ -369,6 +379,8 @@ class Lab:
             row["steps"].append("-> " + nx["url"][:100])
             chain.append(nx); mark = m0
         row["backs"] = []
+        with LOCK:
+            seen = {m.get("tok") for t, m in EV if m.get("k") == "ib2"}   # (a page may have loaded itself again after it settled: any document that was there before Back counts)
         for k in range(len(chain) - 1):
             want = chain[-2 - k]
             m2 = len(EV); t0 = self.back()
@@ -376,7 +388,7 @@ class Lab:
             if not s:
                 row["backs"].append({"to": want["url"][:60], "live": False, "error": "no page show"}); continue
             e = s[0][1]
-            row["backs"].append({"to": e["url"][:70], "live": e["ps"] == 1 and e["tok"] == want["tok"], "ms": round((s[0][0] - t0) * 1000), "y": e["y"]})
+            row["backs"].append({"to": e["url"][:70], "live": e["ps"] == 1 and e["tok"] in seen, "ms": round((s[0][0] - t0) * 1000), "y": e["y"]})
             time.sleep(3.0)
         row["reasons"] = self.reasons()[-26:]
         self.rows.append(row)

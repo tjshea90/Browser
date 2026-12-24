@@ -3,7 +3,7 @@
   try {
     if (window.top !== window) return;
     var tok = Math.random().toString(36).slice(2, 9), n = 0;
-    function say(m) { m.k = 'ib2'; m.tok = tok; m.url = location.href.slice(0, 300); m.rs = document.readyState; try { browser.runtime.sendMessage(m).catch(function () {}); } catch (e) { /* gone */ } }
+    function say(m) { m.k = 'ib2'; m.tok = tok; m.url = location.href.slice(0, 300); m.rs = document.readyState; try { browser.runtime.sendMessage(m).then(function (r) { if (r && r.scroll) window.scrollBy(0, r.scroll); }, function () {}); } catch (e) { /* gone */ } }
     function links() {
       if (document.visibilityState !== 'visible') return;
       var out = [], as = document.querySelectorAll('a[href]'), w = window.innerWidth, h = window.innerHeight, i;
