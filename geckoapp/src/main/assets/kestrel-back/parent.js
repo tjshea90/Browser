@@ -3,7 +3,7 @@
 /* globals ExtensionAPI, ChromeUtils */
 this.kestrelBack = class extends ExtensionAPI {
   onStartup() {
-    if (this.on) return;
+    if (this.registered) return;                                        // not "on": every ExtensionAPI already has a method of that name
     ChromeUtils.registerWindowActor('KestrelBack', {
       messageManagerGroups: ['browsers'],
       matches: ['http://*/*', 'https://*/*'],
@@ -15,11 +15,11 @@ this.kestrelBack = class extends ExtensionAPI {
         events: { beforeunload: { capture: true, mozSystemGroup: true } },
       },
     });
-    this.on = true;
+    this.registered = true;
   }
   onShutdown() {
-    if (!this.on) return;
-    this.on = false;
+    if (!this.registered) return;
+    this.registered = false;
     ChromeUtils.unregisterWindowActor('KestrelBack');
   }
   getAPI() { return { kestrelBack: {} }; }

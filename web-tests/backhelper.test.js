@@ -125,3 +125,20 @@ test('IB2: the extension asks for no permission, has no page scripts, and names 
   assert.equal(m.browser_specific_settings.gecko.id, 'back@kestrel.app');
   for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.sys.mjs'))) assert.ok(/^(?:child|parent)\d+\.sys\.mjs$/.test(f) && p.includes("'" + f + "'"), f);
 });
+
+test('IB2: the actor really is registered when the extension starts, once, and taken away when it stops (the engine\'s ExtensionAPI already has methods named on, off, once and emit: a flag with one of those names is always "true")', () => {
+  const calls = [];
+  class ExtensionAPI { constructor(extension) { this.extension = extension; } on() {} off() {} once() {} emit() {} onManifestEntry() {} onShutdown() {} destroy() {} getAPI() {} }
+  const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => calls.push(['add', n, o]), unregisterWindowActor: (n) => calls.push(['remove', n]) } };
+  vm.createContext(ctx); vm.runInContext(read('parent.js'), ctx, { filename: 'parent.js' });
+  const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'resource://android/assets/kestrel-back/' + f } });
+  api.onShutdown(); assert.deepEqual(calls, []);
+  api.onStartup(); api.onStartup();
+  assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(0, 2), ['add', 'KestrelBack']);
+  const o = calls[0][2];
+  assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
+  for (const half of [o.parent, o.child]) assert.ok(fs.existsSync(path.join(DIR, half.esModuleURI.split('/').pop())), half.esModuleURI);
+  assert.deepEqual(Object.keys(o.child.events), ['beforeunload']);
+  api.onShutdown(); api.onShutdown();
+  assert.deepEqual(calls.slice(1), [['remove', 'KestrelBack']]);
+});
