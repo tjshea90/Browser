@@ -394,7 +394,13 @@ class Lab:
             t0 = self.back()
             s = self.wait(lambda: self.ev(m2, "show", want, i), 25)
             if not s:
-                row["backs"].append({"to": want, "live": False, "error": "never came"}); break
+                row["backs"].append({"to": want, "live": False, "error": "never came"})
+                with LOCK:
+                    print("      page said: " + " | ".join("%.1f %s %s ps=%s rs=%s %s" % (t - t0, m.get("t"), m.get("tok"), m.get("ps"), m.get("rs"), str(m.get("url"))[21:40]) for t, m in EV[mark:] if m.get("t") != "links")[-1500:], flush=True)
+                    print("      server saw: " + " | ".join("%.1f %s" % (t - t0, x[:40]) for t, x in REQ[r2:])[:600], flush=True)
+                for ln in [x for x in self.adb.run("logcat", "-d", "-v", "time", timeout=60).splitlines() if "SHIPBFCache" in x][-40:]:
+                    print("      raw: " + ln[:18] + ln[ln.find("SHIPBFCache") + 11:][:190], flush=True)
+                break
             al = self.wait(lambda: self.ev(m2, "alive", want, i), 6)
             with LOCK:
                 got = [p for t, p in REQ[r2:] if p.startswith("/%s?" % want)]
@@ -699,9 +705,9 @@ def main():
     t0 = time.time()
     if "matrix" in a.parts:
         for name, q, kw in MATRIX:
-            if only and not any(o in name for o in only):
-                continue
-            lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
+            times = max([int((o.split("*") + ["1"])[1]) for o in only if o.split("*")[0] in name] or [0]) if only else 1      # "script*8" = that case eight times
+            for _ in range(times):
+                lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
     if a.delay:                                                     # the owner's hotspot answers in 0.3 to 1.5 s: more time between the tap and the next page's first byte
         print("==IB2 network delay %d ms: %s" % (a.delay, lab.adb.run("emu", "network", "delay", str(a.delay)).strip()), flush=True)
     if "stay" in a.parts:
