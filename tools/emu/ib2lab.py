@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""IB2 (owner message 2026-12-24T05:45Z): does Back bring the last TWO pages back live, at once, without the network? On the real engine, with the engine's own reasons when it refuses a page.
+
+  python3 -I tools/emu/ib2lab.py --patch --repo-root .            on the runner, before the debug APK is built: a probe script joins the extension, the engine's log goes to logcat, two debug commands are added. Never committed.
+  python3 -u -I tools/emu/ib2lab.py --out DIR --repo-root . --pkg app.kestrel.browser.gecko.debug --parts matrix,sites
+
+matrix: small pages that hold one kind of open request or feature each (the kinds that real sites hold), left in every way a page is left (tap, script, form, typed address), then Back (and Back again).
+sites:  public sites opened, a link tapped, another link tapped, then Back twice, like the owner does.
+Ground truth = the page's own `pageshow.persisted` and a token made when the document was created (the same token = the same live page), and the requests the server got after Back. Reasons = the engine's own log
+(MOZ_LOG SHIPBFCache + PageCache). Everything is printed to the job log between "==IB2" markers (artifacts cannot be downloaded from the sandbox). x86 emulator: only the kinds and the differences count.
+"""
+import argparse, base64, hashlib, http.server, importlib.util, json, os, re, socketserver, struct, subprocess, sys, threading, time, urllib.parse
+
+PORT = 8089
+EV = []                 # (host time, dict) of everything the pages and the probe said
+REQ = []                # (host time, path) of every request the server got
+LOCK = threading.Lock()
+
+
+# ------------------------------------------------------------------ pages
+BASE = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%(name)s</title>
+<style>body{font:18px sans-serif;margin:0}.b{height:100px;border-bottom:1px solid #ccd;box-sizing:border-box}.b a{display:block;height:100%%;line-height:100px;padding-left:16px}</style></head><body>
+<div id="x"></div>%(body)s<div id="bl"></div><script>
+var P=%(name_js)s, ID=%(id_js)s, TOK=Math.random().toString(36).slice(2,9), ticks=0, NEXT=%(next_js)s, H='';
+for(var i=0;i<40;i++)H+='<div class="b"><a href="'+NEXT+'">'+P+' block '+i+'</a></div>'; document.getElementById('bl').innerHTML=H;
+function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.y=Math.round(scrollY);try{navigator.sendBeacon('/log',JSON.stringify(o));}catch(e){}}
+addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ticks:ticks});var t0=ticks;setTimeout(function(){L('alive',{d:ticks-t0});},700);});
+addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0});});
+addEventListener('click',function(e){L('click',{cx:e.clientX,cy:e.clientY,dpr:devicePixelRatio,dp:e.defaultPrevented?1:0});},true);
+setInterval(function(){ticks++;},100);
+if((performance.getEntriesByType('navigation')[0]||{}).type==='navigate')setTimeout(function(){scrollTo(0,1200);},250);
+%(js)s
+</script></body></html>"""
+
+# what page A holds open while it is left
+KEEP = {
+    "static": "",
+    "img": "var im=new Image();im.src='/hang?s=60&k=img';document.getElementById('x').appendChild(im);",
+    "xhr": "var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=xhr');r.send();",
+    "xhr-retry": "function go(){var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=xr');r.onerror=r.onabort=function(){go();};r.send();}go();",
+    "fetch-retry": "(async function(){for(;;){try{await fetch('/hang?s=25&k=fr');}catch(e){}}})();",
+    "fetch-retry-1s": "(async function(){for(;;){try{await fetch('/hang?s=25&k=f1');}catch(e){await new Promise(function(r){setTimeout(r,1000);});}}})();",
+    "poll": "setInterval(function(){fetch('/tick?ms=400').catch(function(){});},250);",
+    "poll-slow": "setInterval(function(){fetch('/tick?ms=300').catch(function(){});},2000);",
+    "pixel": "setInterval(function(){(new Image()).src='/tick?ms=500&q='+Math.random();},300);",
+    "ws": "function ws(){var s=new WebSocket('ws://'+location.host+'/ws');s.onclose=function(){L('wsclose');setTimeout(ws,500);};}ws();",
+    "sse": "var es=new EventSource('/sse');es.onmessage=function(){};",
+    "script": "var s=document.createElement('script');s.src='/hang?s=60&k=js';document.head.appendChild(s);",
+    "iframe": "var f=document.createElement('iframe');f.src='http://127.0.0.1:%d/frame?s=60';document.getElementById('x').appendChild(f);" % PORT,
+    "iframe-poll": "var f=document.createElement('iframe');f.src='http://127.0.0.1:%d/framepoll';document.getElementById('x').appendChild(f);" % PORT,
+    "worker": "var w=new Worker('/worker.js');",
+    "sharedworker": "var w=new SharedWorker('/worker.js');w.port.start();",
+    "click-pixel": "addEventListener('click',function(){(new Image()).src='/tick?ms=1500&k=cp';},true);",
+    "click-fetch": "addEventListener('click',function(){fetch('/tick?ms=1500&k=cf',{keepalive:true}).catch(function(){});},true);",
+    "abort-log": "var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=al');r.onabort=r.onerror=function(){(new Image()).src='/tick?ms=2000&k=err';};r.send();",
+    "unload": "addEventListener('unload',function(){});",
+    "beforeunload": "addEventListener('beforeunload',function(){});",
+    "lock": "navigator.locks&&navigator.locks.request('x',function(){return new Promise(function(){});});",
+    "mse": "var v=document.createElement('video');v.muted=true;v.width=200;document.getElementById('x').appendChild(v);var ms=new MediaSource();v.src=URL.createObjectURL(ms);",
+    "bcast": "var bc=new BroadcastChannel('a');bc.onmessage=function(){};",
+    "idb": "var q=indexedDB.open('ib2',1);q.onupgradeneeded=function(){q.result.createObjectStore('s');};q.onsuccess=function(){window.db=q.result;};",
+}
+# the ways it is left ("tap" = the plain link)
+LEAVE = {
+    "tap": "",
+    "js": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();location.href=a.href;}});",
+    "js-late": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();setTimeout(function(){location.href=a.href;},300);}});",
+    # a site that handles taps itself (its listener is added again at every tap, so it runs last) and asks for the page with fetch first; the second tap is a plain one
+    "spa": "var taps=0;addEventListener('click',function(){removeEventListener('click',hb,false);addEventListener('click',hb,false);},true);function hb(e){var a=e.target.closest('a');if(!a||taps++>0)return;e.preventDefault();history.pushState({},'',location.pathname+location.search+'&spa=1');fetch('/tick?ms=100');L('spa');}",
+    "form": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();var f=document.createElement('form');f.action=a.href.split('?')[0];f.innerHTML='<input name=id value='+ID+'><input name=slow value=0><button>go</button>';document.body.appendChild(f);f.requestSubmit(f.querySelector('button'));}});",
+}
+
+
+def page(name, q):
+    keep = q.get("keep", "static"); leave = q.get("leave", "tap"); i = q.get("id", "0"); slow = q.get("slow", "0")
+    if name == "a":
+        nxt = "/b?id=%s&slow=%s&keep=%s&leave=%s%s" % (i, slow, q.get("keep2", "static"), q.get("leave2", "tap"), "&utm_source=x" if q.get("utm") else "")
+        if q.get("cross"):
+            nxt = "http://127.0.0.1:%d%s" % (PORT, nxt)
+    elif name == "b":
+        nxt = "/c?id=%s&slow=%s" % (i, slow)
+    else:
+        nxt = "/d?id=%s" % i
+    return (BASE % dict(name=name, name_js=json.dumps(name), id_js=json.dumps(i), next_js=json.dumps(nxt), body="", js=KEEP.get(keep, "") + "\n" + LEAVE.get(leave, ""))).encode()
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, data, ctype="text/html; charset=utf-8", code=200, cache="max-age=600"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", cache)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers(); self.wfile.write(data)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n)
+        try:
+            m = json.loads(raw.decode("utf-8", "replace"))
+            with LOCK:
+                EV.append((time.time(), m))
+        except ValueError:
+            pass
+        self._send(b"", "text/plain", 200, "no-store")
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path); p = u.path; q = dict(urllib.parse.parse_qsl(u.query))
+        with LOCK:
+            REQ.append((time.time(), self.path))
+        try:
+            if p in ("/a", "/b", "/c", "/d"):
+                if q.get("slow", "0") != "0" and p != "/a":
+                    time.sleep(float(q["slow"]))
+                return self._send(page(p[1:], q), cache=q.get("cc", "max-age=600"))
+            if p == "/hang":
+                time.sleep(float(q.get("s", "30"))); return self._send(b"", "text/plain", cache="no-store")
+            if p == "/tick":
+                time.sleep(float(q.get("ms", "100")) / 1000.0); return self._send(b"{}", "application/json", cache="no-store")
+            if p == "/frame":
+                return self._send(b"<body>frame<script>fetch('/hang?s=60&k=frame')</script>")
+            if p == "/framepoll":
+                return self._send(b"<body>frame<script>setInterval(function(){fetch('/tick?ms=400').catch(function(){})},250)</script>")
+            if p == "/worker.js":
+                return self._send(b"function go(){fetch('/hang?s=20&k=wk').catch(function(){}).then(function(){setTimeout(go,50)})}go();onconnect=function(){};", "text/javascript")
+            if p == "/sse":
+                self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+                for _ in range(120):
+                    self.wfile.write(b"data: x\n\n"); self.wfile.flush(); time.sleep(0.5)
+                return
+            if p == "/ws":
+                key = self.headers.get("Sec-WebSocket-Key", "")
+                acc = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+                self.send_response(101); self.send_header("Upgrade", "websocket"); self.send_header("Connection", "Upgrade"); self.send_header("Sec-WebSocket-Accept", acc); self.end_headers()
+                self.close_connection = True
+                for _ in range(120):
+                    self.wfile.write(struct.pack("BB", 0x81, 1) + b"x"); self.wfile.flush(); time.sleep(1)
+                return
+            if p == "/health":
+                return self._send(b"ok", "text/plain")
+            return self._send(b"not found", "text/plain", 404)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
+
+
+class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True; allow_reuse_address = True; request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+# ------------------------------------------------------------------ the lab-only patch of the runner's checkout
+def patch(root):
+    ext = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields")
+    here = os.path.join(root, "tools/emu")
+    for n in ("ib2probe.js", "ib2bg.js"):
+        open(os.path.join(ext, n), "w").write(open(os.path.join(here, n)).read())
+    mp = os.path.join(ext, "manifest.json"); m = json.load(open(mp))
+    m["background"]["scripts"].append("ib2bg.js")
+    m["content_scripts"].append({"matches": ["http://*/*", "https://*/*"], "js": ["ib2probe.js"], "run_at": "document_start", "all_frames": False})
+    json.dump(m, open(mp, "w"), indent=2)
+    g = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt"); t = open(g).read()
+    old = '"env:\\n  MOZ_LOG: \\"$it\\"\\n  MOZ_LOG_FILE: \\"" + File(ctx.filesDir, "gecko-moz.log").path + "\\"\\n"'
+    assert t.count(old) == 1, "the MOZ_LOG line moved"
+    open(g, "w").write(t.replace(old, '"env:\\n  MOZ_LOG: \\"$it\\"\\n"'))
+    b = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt"); t = open(b).read()
+    old = '            "closetabs" -> Io.main.post {'
+    assert t.count(old) == 1, "the closetabs line moved"
+    new = ('            "go" -> { val u = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); Io.main.post { current?.let { navigateTo(it, u) }; Health.log("lab", "go", "done") } }\n'
+           '            "trim" -> { val n = (i.getStringExtra("kestrel_arg") ?: "80").toIntOrNull() ?: 80; i.removeExtra("kestrel_arg"); Io.main.post { application.onTrimMemory(n); Health.log("lab", "trim", "$n") } }\n')
+    open(b, "w").write(t.replace(old, new + old))
+    print("IB2 lab patch applied")
+
+
+# ------------------------------------------------------------------ the driver
+class Lab:
+    def __init__(self, a, pl):
+        self.a = a; self.pl = pl; self.rows = []; self.off = None; self.n = 0
+
+        class Args:
+            pkg = a.pkg
+        self.l = pl.Lab(Args); self.adb = self.l.adb
+
+    def sh(self, c, t=60):
+        return self.adb.sh(c, timeout=t)
+
+    def debug(self, what, arg=None):
+        return self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug %s%s" % (self.a.pkg, what, " --es kestrel_arg '%s'" % arg if arg else ""), 30)
+
+    def view(self, url):
+        return self.sh("am start -a android.intent.action.VIEW -d '%s' -p %s" % (url, self.a.pkg), 60)
+
+    def wait(self, fn, secs, step=0.05):
+        end = time.time() + secs
+        while time.time() < end:
+            v = fn()
+            if v:
+                return v
+            time.sleep(step)
+        return None
+
+    def ev(self, mark, k=None, p=None, i=None):
+        with LOCK:
+            return [(t, m) for t, m in EV[mark:] if (k is None or m.get("k") == k) and (p is None or m.get("p") == p) and (i is None or m.get("id") == i)]
+
+    def back(self):
+        t = time.time(); self.sh("input keyevent KEYCODE_BACK"); return t
+
+    def tap(self, x=300, y=480):
+        self.sh("input tap %d %d" % (x, y))
+
+    def reasons(self):
+        """The engine's own words about the pages it was asked to keep since the last clear."""
+        out = self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines()
+        keep, last = [], None
+        for ln in out:
+            if "SHIPBFCache" not in ln and "PageCache" not in ln:
+                continue
+            m = re.search(r"(SHIPBFCache|PageCache) (.*)$", ln)
+            if not m:
+                continue
+            s = m.group(2).strip()
+            if s.startswith("Save of ") or s.startswith("* ") or s.startswith("** ") or s.startswith("+>") or "auxiliary" in s:
+                keep.append(re.sub(r"https?://[^ ]{80,}", lambda x: x.group(0)[:80] + "~", s))
+            elif s.startswith("Setting BFCache flags") and "+()" not in s and "PAGE_LOADING" not in s:
+                keep.append("flags " + s[-90:])
+        return keep
+
+    def health(self, pat):
+        return [e for e in self.l.health_since_clear() if re.search(pat, e["layer"] + " " + e["ev"])]
+
+    def clear(self):
+        self.adb.run("logcat", "-c")
+
+    def case(self, name, url, leave="tap", taps=1, backs=1, private=False, typed=None, before_back=None, settle=1.2, note=""):
+        """Open page A (url), leave it (a tap, or a typed address), press Back `backs` times. Pages are a -> b (-> c)."""
+        self.n += 1
+        i = "%d" % self.n
+        url = url.replace("ID", i)
+        self.debug("closetabs"); time.sleep(0.8); self.clear()
+        mark = len(EV)
+        if private:
+            self.debug("privtab", url)
+        else:
+            self.view(url)
+        first = self.wait(lambda: self.ev(mark, "show", "a", i), 25)
+        row = {"case": name, "note": note}
+        if not first:
+            row["error"] = "page A never showed"; self.rows.append(row); self.say(row); return row
+        tok = {"a": first[0][1]["tok"]}
+        time.sleep(settle)
+        order = ["a"]
+        for t in range(taps):
+            if typed and t == 0:
+                self.debug("go", typed.replace("ID", i))
+            else:
+                self.tap()
+            if "leave=spa" in url and t == 0:
+                self.wait(lambda: self.ev(mark, "spa", "a", i), 6); time.sleep(0.6); self.tap()
+            nxt = "bcd"[t]
+            s = self.wait(lambda: self.ev(mark, "show", nxt, i), 25)
+            if not s:
+                row["error"] = "page %s never showed" % nxt; row["reasons"] = self.reasons()[-12:]; self.rows.append(row); self.say(row); return row
+            tok[nxt] = s[0][1]["tok"]; order.append(nxt); time.sleep(settle)
+        if before_back:
+            before_back()
+        row["backs"] = []
+        for b in range(backs):
+            want = order[-2 - b]
+            m2 = len(EV); r2 = len(REQ)
+            t0 = self.back()
+            s = self.wait(lambda: self.ev(m2, "show", want, i), 25)
+            if not s:
+                row["backs"].append({"to": want, "live": False, "error": "never came"}); break
+            al = self.wait(lambda: self.ev(m2, "alive", want, i), 6)
+            with LOCK:
+                got = [p for t, p in REQ[r2:] if p.startswith("/%s?" % want)]
+            e = s[0][1]
+            row["backs"].append({"to": want, "live": e["ps"] == 1 and e["tok"] == tok[want], "ms": round((s[0][0] - t0) * 1000), "y": e["y"], "alive": al[0][1].get("d") if al else None, "page_requests": len(got)})
+            time.sleep(0.8)
+        row["reasons"] = self.reasons()[-14:]
+        row["app"] = [e["ev"] + " " + e["rest"][:150] for e in self.health(r"^(back press|tabs (back-arm|back-picture|cover-show|cover-hide))")][-6:]
+        self.rows.append(row); self.say(row)
+        return row
+
+    def say(self, row):
+        b = row.get("backs") or []
+        print("==IB2 %-26s %s %s" % (row["case"], " ".join(("LIVE" if x.get("live") else "LOADED-AGAIN") + "(%s %sms y=%s alive=%s req=%s)" % (x.get("to"), x.get("ms"), x.get("y"), x.get("alive"), x.get("page_requests")) for x in b), row.get("error", "")), flush=True)
+        if row.get("error") or not all(x.get("live") for x in b) or self.a.verbose:
+            for r in row.get("reasons", []):
+                print("      engine: " + r[:220], flush=True)
+            for r in row.get("app", []):
+                print("      app: " + r, flush=True)
+
+    # -------------------------------------------------------------- real sites
+    def links_of(self, mark, urlpart=None):
+        with LOCK:
+            c = [(t, m) for t, m in EV[mark:] if m.get("k") == "ib2" and m.get("t") == "links" and m.get("l")]
+        return c[-1][1] if c else None
+
+    def site(self, name, url, pats, settle=7.0, private=False):
+        """Open, tap a link that matches pats[0], on the next page one that matches pats[1], ... then Back as many times."""
+        self.debug("closetabs"); time.sleep(1); self.clear()
+        mark = len(EV)
+        if private:
+            self.debug("privtab", url)
+        else:
+            self.view(url)
+        row = {"case": name, "steps": []}
+        chain = []
+
+        def settled(m0, prev):
+            s = self.wait(lambda: [m for t, m in EV[m0:] if m.get("k") == "ib2" and m.get("t") == "show" and m.get("tok") != prev], 45, 0.2)
+            if not s:
+                return None
+            time.sleep(settle)
+            return s[-1]
+        cur = settled(mark, None)
+        if not cur:
+            row["error"] = "never opened"; self.rows.append(row); self.say(row); return row
+        chain.append(cur)
+        for pat in pats:
+            lk = self.links_of(mark)
+            cand = [l for l in (lk or {}).get("l", []) if re.search(pat, l[0]) and l[3] in ("", "_self") and l[0].split("#")[0] != (lk or {}).get("url", "").split("#")[0]]
+            if not cand:
+                row["steps"].append("no link like %s on %s (%d links: %s)" % (pat, (lk or {}).get("url", "?")[:80], len((lk or {}).get("l", [])), " ".join(x[0][:60] for x in (lk or {}).get("l", [])[:6]))); break
+            l = cand[0]
+            m0 = len(EV)
+            x = l[1] * lk["dpr"] + self.off[0]; y = l[2] * lk["dpr"] + self.off[1]
+            self.tap(int(x), int(y))
+            nx = settled(m0, chain[-1]["tok"])
+            if not nx:
+                row["steps"].append("tapped %s: no new page (handled inside the page)" % l[0][:90]); continue
+            row["steps"].append("-> " + nx["url"][:100])
+            chain.append(nx); mark = m0
+        row["backs"] = []
+        for k in range(len(chain) - 1):
+            want = chain[-2 - k]
+            m2 = len(EV); t0 = self.back()
+            s = self.wait(lambda: [(t, m) for t, m in EV[m2:] if m.get("k") == "ib2" and m.get("t") == "show"], 30, 0.05)
+            if not s:
+                row["backs"].append({"to": want["url"][:60], "live": False, "error": "no page show"}); continue
+            e = s[0][1]
+            row["backs"].append({"to": e["url"][:70], "live": e["ps"] == 1 and e["tok"] == want["tok"], "ms": round((s[0][0] - t0) * 1000), "y": e["y"]})
+            time.sleep(3.0)
+        row["reasons"] = self.reasons()[-26:]
+        self.rows.append(row)
+        for s in row["steps"]:
+            print("      step: " + s, flush=True)
+        self.say(row)
+        return row
+
+
+MATRIX = [  # (name, query of page A, keyword arguments of case())
+    ("static", "keep=static", {}), ("img", "keep=img", {}), ("xhr", "keep=xhr", {}), ("xhr-retry", "keep=xhr-retry", {}), ("fetch-retry", "keep=fetch-retry", {}), ("fetch-retry-1s", "keep=fetch-retry-1s", {}),
+    ("poll", "keep=poll", {}), ("poll-slow", "keep=poll-slow", {}), ("pixel", "keep=pixel", {}), ("ws", "keep=ws", {}), ("sse", "keep=sse", {}), ("script", "keep=script", {}), ("iframe", "keep=iframe", {}), ("iframe-poll", "keep=iframe-poll", {}),
+    ("worker", "keep=worker", {}), ("sharedworker", "keep=sharedworker", {}), ("click-pixel", "keep=click-pixel", {}), ("click-fetch", "keep=click-fetch", {}), ("abort-log", "keep=abort-log", {}),
+    ("unload", "keep=unload", {}), ("beforeunload", "keep=beforeunload", {}), ("lock", "keep=lock", {}), ("mse", "keep=mse", {}), ("bcast", "keep=bcast", {}), ("idb", "keep=idb", {}),
+    ("js static", "keep=static&leave=js", {}), ("js xhr", "keep=xhr&leave=js", {}), ("js ws", "keep=ws&leave=js", {}), ("js poll", "keep=poll&leave=js", {}), ("js-late xhr", "keep=xhr&leave=js-late", {}), ("form xhr", "keep=xhr&leave=form", {}),
+    ("spa then plain xhr", "keep=xhr&leave=spa", {}), ("spa then plain poll", "keep=poll&leave=spa", {}),
+    ("typed static", "keep=static", {"typed": "http://localhost:%d/b?id=ID" % PORT}), ("typed xhr", "keep=xhr", {"typed": "http://localhost:%d/b?id=ID" % PORT}), ("typed ws", "keep=ws", {"typed": "http://localhost:%d/b?id=ID" % PORT}),
+    ("typed poll", "keep=poll", {"typed": "http://localhost:%d/b?id=ID" % PORT}),
+    ("slow static", "keep=static&slow=1.5", {}), ("slow poll", "keep=poll&slow=1.5", {}), ("slow poll-slow", "keep=poll-slow&slow=3", {}), ("slow xhr-retry", "keep=fetch-retry-1s&slow=2.5", {}), ("slow ws", "keep=ws&slow=2", {}),
+    ("cross xhr", "keep=xhr&cross=1", {}), ("utm xhr", "keep=xhr&utm=1", {}),
+    ("no-store", "keep=static&cc=no-store", {}), ("private static", "keep=static", {"private": True}), ("private xhr", "keep=xhr", {"private": True}), ("private no-store", "keep=static&cc=no-store", {"private": True}),
+    ("two backs static", "keep=static", {"taps": 2, "backs": 2}), ("two backs xhr", "keep=xhr&keep2=xhr", {"taps": 2, "backs": 2}), ("two backs poll", "keep=poll&keep2=poll", {"taps": 2, "backs": 2}), ("two backs ws", "keep=ws&keep2=ws", {"taps": 2, "backs": 2}),
+    ("two backs js", "keep=xhr&leave=js&keep2=xhr&leave2=js", {"taps": 2, "backs": 2}),
+]
+
+SITES = [
+    ("github repo", "https://github.com/tjshea90/Browser", [r"github\.com/tjshea90/Browser/(releases|tree|blob|actions|issues)", r"github\.com/.+"]),
+    ("github releases", "https://github.com/mozilla/geckodriver/releases", [r"github\.com/mozilla/geckodriver/(releases/tag|commit|tree|issues|compare)", r"github\.com/.+"]),
+    ("google search", "https://www.google.com/search?q=best+vps+hosting+comparison", [r"^https?://(?!www\.google|google|accounts\.|support\.|maps\.|policies\.)", r"^https?://"]),
+    ("bing search", "https://www.bing.com/search?q=best+vps+hosting+comparison", [r"^https?://(?!www\.bing|go\.micro|login\.)|bing\.com/ck/", r"^https?://"]),
+    ("duckduckgo", "https://duckduckgo.com/?q=best+vps+hosting+comparison", [r"^https?://(?!duckduckgo)", r"^https?://"]),
+    ("wikipedia", "https://en.wikipedia.org/wiki/Web_browser", [r"wikipedia\.org/wiki/[A-Z][^:]+$", r"wikipedia\.org/wiki/[A-Z][^:]+$"]),
+    ("reddit", "https://www.reddit.com/r/android/", [r"reddit\.com/r/.+/comments/", r"reddit\.com/"]),
+    ("vpsbenchmarks", "https://www.vpsbenchmarks.com/", [r"vpsbenchmarks\.com/.+", r"^https?://"]),
+    ("cnn", "https://www.cnn.com/", [r"cnn\.com/20\d\d/", r"cnn\.com/"]),
+    ("espn", "https://www.espn.com/nfl/", [r"espn\.com/.+/(story|_/id)", r"espn\.com/"]),
+    ("xda", "https://xdaforums.com/", [r"xdaforums\.com/(f|t|c)/", r"xdaforums\.com/"]),
+    ("huggingface", "https://huggingface.co/models", [r"huggingface\.co/[^/]+/[^/]+$", r"huggingface\.co/"]),
+    ("amazon", "https://www.amazon.com/s?k=usb+cable", [r"amazon\.com/.+/dp/", r"amazon\.com/"]),
+    ("hacker news", "https://news.ycombinator.com/", [r"^https?://(?!news\.ycomb)", r"^https?://"]),
+    ("stackoverflow", "https://stackoverflow.com/questions", [r"stackoverflow\.com/questions/\d+", r"stackoverflow\.com/"]),
+]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="ib2-out"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug")
+    ap.add_argument("--parts", default="matrix,sites"); ap.add_argument("--only", default=""); ap.add_argument("--patch", action="store_true"); ap.add_argument("--verbose", action="store_true"); ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    root = os.path.abspath(a.repo_root)
+    if a.patch:
+        patch(root); return 0
+    if a.selftest:
+        assert b"/b?id=7" in page("a", {"id": "7"}) and all(k.split("keep=")[1].split("&")[0] in KEEP for _, k, _ in MATRIX)
+        assert all(k.split("leave=")[1].split("&")[0] in LEAVE for _, k, _ in MATRIX if "leave=" in k)
+        print("ib2lab selftest ok"); return 0
+    os.makedirs(a.out, exist_ok=True)
+    srv = S(("0.0.0.0", PORT), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    spec = importlib.util.spec_from_file_location("packlab", os.path.join(root, "tools", "emu", "packlab.py")); pl = importlib.util.module_from_spec(spec); spec.loader.exec_module(pl)
+    lab = Lab(a, pl)
+    lab.adb.run("root", timeout=60); time.sleep(3); lab.adb.run("wait-for-device", timeout=120)
+    lab.adb.run("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT); lab.adb.run("logcat", "-G", "16M")
+    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        lab.sh("settings put global %s 0" % s)
+    lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard")
+    lab.sh("setprop debug.kestrel.moz_log 'SHIPBFCache:4,PageCache:5'")
+    lab.l.kill(); time.sleep(1); lab.clear()
+    m = len(EV); lab.view("http://localhost:%d/a?id=cal" % PORT)
+    if not lab.wait(lambda: lab.ev(m, "show", "a", "cal"), 90):
+        print("==IB2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
+    time.sleep(12)
+    m = len(EV); lab.tap(300, 480)
+    c = lab.wait(lambda: lab.ev(m, "click", "a", "cal"), 15)
+    if not c:
+        print("==IB2 no click arrived"); return 1
+    c = c[0][1]; lab.off = (300 - c["cx"] * c["dpr"], 480 - c["cy"] * c["dpr"])
+    print("==IB2 calibration: dpr %s, page starts at %.0f,%.0f" % (c["dpr"], lab.off[0], lab.off[1]), flush=True)
+    time.sleep(2)
+    only = [x for x in a.only.split(",") if x]
+    t0 = time.time()
+    if "matrix" in a.parts:
+        for name, q, kw in MATRIX:
+            if only and not any(o in name for o in only):
+                continue
+            lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
+    if "sites" in a.parts:
+        for name, url, pats in SITES:
+            if only and not any(o in name for o in only):
+                continue
+            lab.site(name, url, pats)
+    json.dump(lab.rows, open(os.path.join(a.out, "ib2-results.json"), "w"), indent=1)
+    good = [r for r in lab.rows if r.get("backs") and all(x.get("live") for x in r["backs"])]
+    print("==IB2 SUMMARY %d of %d cases live, %d s" % (len(good), len(lab.rows), time.time() - t0))
+    print("==IB2 not live: " + ", ".join(r["case"] + (" [%s]" % r["error"] if r.get("error") else "") for r in lab.rows if r not in good))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
