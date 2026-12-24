@@ -621,6 +621,45 @@ class Lab:
         for on in (0, 1):
             print("==IB2 COST first start after an install, helper %s: the process died %d of %d times" % ("ON " if on else "off", st[on][1], st[on][0]), flush=True)
 
+    def edit(self):
+        """The address field: (its text, its middle), or (None, None)."""
+        self.sh("uiautomator dump /sdcard/u.xml >/dev/null", 40); x = self.sh("cat /sdcard/u.xml", 20) or ""; best = (None, None)
+        for m in re.finditer(r"<node [^>]*>", x):
+            n = m.group(0); b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+            if 'class="android.widget.EditText"' in n and b:
+                v = [int(q) for q in b.groups()]; best = (re.search(r' text="([^"]*)"', n).group(1), ((v[0] + v[2]) // 2, (v[1] + v[3]) // 2))
+        return best
+
+    def typed(self):
+        """An address typed on a results page a few seconds after the first page of a run (three of seven daily runs of the new version ended up at Google there), and the same address loaded by the app: the helper on and off, by turns."""
+        want = "en.wikipedia.org/wiki/Firefox"; st = {}; end = time.time() + 17 * 60; k = 0
+        shown = lambda m, host: [e for t, e in EV[m:] if e.get("k") == "ib2" and e.get("t") == "show" and host in str(e.get("url", ""))]
+        while time.time() < end:
+            for on in (0, 1) if k % 2 == 0 else (1, 0):
+                self.debug("helper", "1" if on else "0"); time.sleep(0.8); self.l.kill(); time.sleep(1.5); self.clear(); m = len(EV)
+                self.view("https://www.google.com/search?q=weather+in+london+today"); s = self.wait(lambda: shown(m, "google."), 45); d = [1.0, 2.0, 3.0, 4.5][k % 4]; time.sleep(d)
+                r0 = st.setdefault(on, {"keys": [0, 0], "app": [0, 0]})
+                _, at = self.edit()
+                if s and at:
+                    m = len(EV); self.tap(*at); time.sleep(1.6); self.sh("input text %s" % want, 30); time.sleep(1.0); txt, _ = self.edit() if k % 3 == 0 else ("(not read)", None)
+                    self.sh("input keyevent KEYCODE_ENTER"); ok = self.wait(lambda: shown(m, "wikipedia.org"), 25); r0["keys"][0] += 1
+                    if not ok:
+                        r0["keys"][1] += 1; now, _ = self.edit()
+                        print("==IB2 typed %d, helper %s, %.1f s after the page: the typed address did not load; field before Enter: %s; now: %s; pages since: %s" % (k, "ON " if on else "off", d, txt, now, [str(e.get("url"))[:120] for t, e in EV[m:] if e.get("t") == "show"]), flush=True)
+                        for e in self.l.health_since_clear()[-14:]:
+                            print("      %.1f %s %s %s" % (e["t"], e["layer"], e["ev"], e["rest"][:150]), flush=True)
+                for _ in range(2):
+                    m = len(EV); self.debug("go", "https://www.google.com/search?q=weather+in+paris+today"); a = self.wait(lambda: shown(m, "google."), 25); time.sleep(1.2)
+                    m = len(EV); self.debug("go", "https://" + want); b = self.wait(lambda: shown(m, "wikipedia.org"), 25); r0["app"][0] += 1
+                    if not a or not b:
+                        r0["app"][1] += 1; print("==IB2 typed %d, helper %s: loaded by the app: google %s, article %s; pages since: %s" % (k, "ON " if on else "off", bool(a), bool(b), [str(e.get("url"))[:120] for t, e in EV[m:] if e.get("t") == "show"]), flush=True)
+                        for ln in self.kback(6):
+                            print("      helper: " + ln, flush=True)
+            k += 1
+        for on, v in sorted(st.items()):
+            print("==IB2 COST typed address, helper %s: with keys %d of %d failed, by the app %d of %d failed" % ("ON " if on else "off", v["keys"][1], v["keys"][0], v["app"][1], v["app"][0]), flush=True)
+        self.helper(1)
+
     def leave(self):
         """The app is left with Home and the screen goes off, with pages kept behind (two daily runs lost the emulated phone's own system in that step): the helper on and off, by turns. Does the phone's system or the app die, how long until the app is back?"""
         st = {}; pid = lambda n: (self.sh("pidof %s" % n, 20) or "").strip()
@@ -804,7 +843,7 @@ def main():
             for keep in ("ws1", "latepic", "sse"):
                 lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
         lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)
-    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first), ("leave", lab.leave), ("crash", lab.crash)):
+    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first), ("leave", lab.leave), ("crash", lab.crash), ("typed", lab.typed)):
         if part in a.parts:
             what()
     if "sites" in a.parts:
