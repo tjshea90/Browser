@@ -417,10 +417,21 @@ def main():
     if not lab.wait(lambda: lab.ev(m, "show", "a", "cal"), 90):
         print("==IB2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
     time.sleep(12)
-    m = len(EV); lab.tap(300, 480)
-    c = lab.wait(lambda: lab.ev(m, "click", "a", "cal"), 15)
+    c = None
+    for n in range(4):
+        m = len(EV); lab.tap(300, 480)
+        c = lab.wait(lambda: lab.ev(m, "click", "a", "cal"), 8)
+        if c:
+            break
+        print("==IB2 no click arrived (try %d); events: %s" % (n + 1, json.dumps([x[1] for x in EV[-6:]])[:900]), flush=True)
+        lab.sh("uiautomator dump /sdcard/ui.xml", 40)
+        ui = lab.sh("cat /sdcard/ui.xml", 20) or ""
+        print("      screen: " + " | ".join(x for x in re.findall(r'(?:text|content-desc)="([^"]+)"', ui))[:900])
+        print("      focus: " + (lab.sh("dumpsys window | grep -m3 -E 'mCurrentFocus|mFocusedApp'", 20) or "").strip()[:300])
+        print("      health: " + " || ".join(e["layer"] + " " + e["ev"] + " " + e["rest"][:80] for e in lab.l.health_since_clear()[-25:])[:2500], flush=True)
+        time.sleep(3)
     if not c:
-        print("==IB2 no click arrived"); return 1
+        return 1
     c = c[0][1]; lab.off = (300 - c["cx"] * c["dpr"], 480 - c["cy"] * c["dpr"])
     print("==IB2 calibration: dpr %s, page starts at %.0f,%.0f" % (c["dpr"], lab.off[0], lab.off[1]), flush=True)
     time.sleep(2)
