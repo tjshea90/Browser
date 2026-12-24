@@ -338,7 +338,7 @@ class Lab:
             if not m:
                 continue
             s = m.group(2).strip()
-            if s.startswith("Save of ") or s.startswith("* ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s:
+            if s.startswith("Save of ") or s.startswith("* ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s or (s.startswith("Setting BFCache flags") and "+()" not in s):
                 keep.append(re.sub(r"https?://[^ ]{80,}", lambda x: x.group(0)[:80] + "~", s))
         return keep
 

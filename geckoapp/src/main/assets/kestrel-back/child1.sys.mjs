@@ -5,7 +5,8 @@
  *   2. when the next page's first bytes arrive (CanonicalBrowsingContext::AllowedInBFCache): the old page has been running all that time (1 to 3 s on a phone's hotspot) and may have asked for something new.
  * For 1 this script swaps the two steps: in `beforeunload`, which the engine sends right before its question, it makes the call the engine is about to make (nsIDocumentLoader.stop). One difference on purpose: the engine
  * says "navigation" as the reason and a page's XMLHttpRequest is then told nothing at all (Bug 1505389); this page will come back, so its scripts must hear that the request ended, or they would wait for it for ever.
- * For 2 it watches the page that is being left; only if that page does start a new request, the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open.
+ * For 2 the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open. It does so only when told to: at once for a page that had something open (it often asks again
+ * straight away, and a next page from a near server or the engine's own cache answers within a few ms), and else when this script, which goes on watching, sees the old page start a new request.
  * It acts only when a web page is on its way (web()): the engine also sends `beforeunload` for a link or a script that opens another app, and then the page stays and keeps its requests. So nothing is cancelled that the engine
  * would not cancel itself a moment later, a page that stays (the link was a download, the answer was empty) keeps what it asks for afterwards, and a page without open requests costs nothing.
  * Left to the engine (Back then loads the page again, as always), because after a cancel the page would come back broken: a page whose own scripts have not all run yet (no DOMContentLoaded), one that is downloading a film
@@ -31,12 +32,14 @@ export class KestrelBackChild extends JSWindowActorChild {
       const shell = this.docShell;
       if (this.open().fragile) return;
       this.unfinished();
+      let busy = false;
       for (let i = 0; i < 3; i++) {                                                                 // a page may answer the end of a request with a new one at once (a log line): twice more, still before the engine looks
         const open = this.open();
-        if (!open.next && !open.list.length) break;                                                // (`next` here: a second tap while the first link's page was still on its way)
+        if (!open.next && !open.list.length) break;                                                // (`next` here: a second tap while the first link's page was still on its way, or the app loads the tapped address in another form)
+        if (open.list.length) busy = true;
         shell.QueryInterface(Ci.nsIDocumentLoader).nsIDocumentLoader.stop();
       }
-      this.watch(LOOKS);
+      if (busy) { this.turn = (this.turn || 0) + 1; this.sendAsyncMessage('KestrelBack:Busy'); } else this.watch(LOOKS);   // (`turn`: a watch from a tap before this one ends)
     } catch (e) { /* the engine then decides as it always did */ }
   }
 
@@ -46,15 +49,16 @@ export class KestrelBackChild extends JSWindowActorChild {
    */
   tapped() {
     clearTimeout(this.timer);
+    this.left = false;
     if (!this.listening) {
       const nav = this.contentWindow.navigation, options = { mozSystemGroup: true };
       const heard = (e) => {
         if (e.defaultPrevented || e.destination.sameDocument || e.downloadRequest !== null || e.navigationType !== 'push') return;   // (not `push`: Back can not come back to this page anyway)
-        this.going = true;
+        this.going = this.left = true;
         setTimeout(() => { this.going = false; }, 0);                                               // it counts only for the `beforeunload` that follows it in the same breath
       };
       nav.addEventListener('navigate', heard, options);
-      this.listening = () => { this.listening = null; nav.removeEventListener('navigate', heard, options); };
+      this.listening = () => { this.listening = null; try { nav.removeEventListener('navigate', heard, options); } catch (e) { /* the page is gone */ } };
     }
     this.timer = setTimeout(this.listening, TAP_MS);
   }
@@ -62,7 +66,8 @@ export class KestrelBackChild extends JSWindowActorChild {
   /** Is a web page about to take this page's place? */
   web() {
     if (this.going) { this.going = false; return true; }
-    if (this.listening) return false;                                                               // tapped a moment ago, and the engine did not say that a web page comes
+    if (this.listening && !this.left) return false;                                                 // tapped a moment ago, and the engine did not say that a web page comes
+    // `left`: it did say so for this tap, and now there is a second load: the app's own, of the tapped address without its tracking marks or with https (the engine announces only what the page itself asks for)
     for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return false;   // a script of the page, long after a tap or without one: it may open an app
     let el = this.document.activeElement;                                                           // typed, a bookmark or the app's own load; a link that opens an app has just been tapped, this is only a second look
     for (let into = el; into; into = (el.shadowRoot || el.contentDocument)?.activeElement) el = into;

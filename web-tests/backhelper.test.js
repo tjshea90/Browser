@@ -112,9 +112,15 @@ test('IB2: a web page that is on its way does stop the old one: after a tap what
 });
 
 test('IB2: an announcement counts once, and only for the beforeunload right after it', () => {
-  const h = child([new Channel()]); h.tap(); h.navigate({}); h.tick(1); h.leave(); assert.deepEqual(h.log, [], 'too late');
+  const h = child([new Channel()]); h.tap(); h.navigate({}); h.tick(1); h.script('https://site.example/app.js'); h.leave(); assert.deepEqual(h.log, [], 'too late for a script');
   const reqs = [new Channel()], k = child(reqs); k.tap(); k.navigate({}); k.leave(); assert.equal(k.log.length, 1);
-  reqs.push(new Channel()); k.leave(); assert.equal(k.log.length, 1, 'the same breath, but this one opens an app: https first, intent: right after it');
+  reqs.push(new Channel()); k.script('https://site.example/app.js'); k.leave(); assert.equal(k.log.length, 1, 'the same breath, but this one opens an app: https first, intent: right after it, from a script of the page');
+  k.script(); k.tap(); k.leave(); assert.equal(k.log.length, 1, 'or from a link that a script clicks: a new click, and no announcement for it');
+});
+
+test('IB2: the app takes the tapped link back and loads it itself (without its tracking marks, or with https): that second load is not announced, and stops the old page and the load that was taken back all the same', () => {
+  const reqs = [new Channel()], h = child(reqs, { localName: 'a', protocol: 'http:' }); h.tap(); h.navigate({}); h.leave(); assert.equal(h.log.length, 1);
+  reqs.push(nextPage()); h.tick(40); h.leave(); assert.equal(h.log.length, 2); assert.equal(reqs.length, 0);
 });
 
 test('IB2: `navigate` is listened to only for two seconds after a tap (while anything listens, Back within a site waits for the page that is left), once however often the person taps', () => {
@@ -122,6 +128,12 @@ test('IB2: `navigate` is listened to only for two seconds after a tap (while any
   h.tap(); h.tap(); assert.equal(h.going.length, 1); h.tick(1500); h.tap(); h.tick(1500); assert.equal(h.going.length, 1, 'counted from the last tap');
   h.tick(600); assert.equal(h.going.length, 0); assert.equal(h.timers.length, 0);
   h.tap(); assert.equal(h.going.length, 1, 'and again at the next tap');
+});
+
+test('IB2: a page that had something open when it was left tells the parent half at once (it often asks again straight away, and a near server or the cache answers before the first look); it is then not watched as well', () => {
+  const h = child([new Channel()]); h.leave(); assert.deepEqual(h.sent, ['KestrelBack:Busy']); assert.equal(h.timers.length, 0);
+  const k = child([nextPage()]); k.leave(); assert.deepEqual(k.sent, [], 'only the taken-back load was open: nothing of the page itself'); assert.equal(k.timers.length, 1);
+  const reqs = [], two = child(reqs); two.leave(); reqs.push(nextPage(), new Channel()); two.leave(); assert.equal(two.sent.length, 1); reqs.push(nextPage(), new Channel()); two.tick(1000); assert.equal(two.sent.length, 1, 'the watch of the first tap has ended');
 });
 
 test('IB2: the page that is being left is watched: a new request is told once; a page without one tells nothing; the watch ends when no next page is on its way', () => {
@@ -137,7 +149,7 @@ test('IB2: the page that is being left is watched: a new request is told once; a
   assert.equal(l.timers.length, 0, 'half a minute at most');
   const f = [], g = child(f); g.leave(); f.push(nextPage(), new Channel({ loadInfo: { internalContentPolicyType: 41 } })); g.tick(1000);
   assert.deepEqual(g.sent, [], 'a site icon does not count (the engine does not count it either)');
-  const d = child([]); d.a.docShell.kids = [shellOf([nextPage()], [])]; d.leave(); d.tick(1000); assert.equal(d.timers.length, 0, 'the document of a frame is not the next page'); assert.deepEqual(d.sent, []);
+  const d = child([]); d.leave(); d.a.docShell.kids = [shellOf([nextPage()], [])]; d.tick(1000); assert.equal(d.timers.length, 0, 'the document of a frame is not the next page'); assert.deepEqual(d.sent, []);
   const r = [], two = child(r); two.leave(); r.push(nextPage()); two.tick(5); two.leave(); r.push(nextPage()); two.tick(400); assert.equal(two.timers.length, 1, 'a second tap: the first watch ends');
 });
 
