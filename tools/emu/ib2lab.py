@@ -598,7 +598,7 @@ class Lab:
         st = {}
         for rnd in range(8):
             for on in (0, 1) if rnd % 2 == 0 else (1, 0):
-                self.l.kill(); self.sh("pm clear %s" % self.a.pkg, 60); time.sleep(1); self.debug("helper", "1" if on else "0"); time.sleep(7); self.l.kill(); time.sleep(1.5); self.clear()
+                self.l.kill(); self.sh("pm clear %s" % self.a.pkg, 60); time.sleep(1); self.sh("am start -n %s/app.kestrel.browser.MainActivity" % self.a.pkg); time.sleep(7); self.debug("helper", "1" if on else "0"); time.sleep(1.5); self.l.kill(); time.sleep(1.5); self.clear()
                 m = len(EV); self.view(url); s = self.wait(lambda: [e for t, e in EV[m:] if e.get("k") == "ib2" and e.get("t") == "show"], 60)
                 if not s:
                     print("==IB2 COST first run, helper %d: the page never came" % on, flush=True); continue
