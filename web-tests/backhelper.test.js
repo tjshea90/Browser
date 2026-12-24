@@ -112,7 +112,7 @@ test('IB2: a web page that is on its way does stop the old one: after a tap what
 });
 
 test('IB2: an announcement counts once, and only for the beforeunload right after it', () => {
-  const h = child([new Channel()]); h.tap(); h.navigate({}); h.tick(1); h.script('https://site.example/app.js'); h.leave(); assert.deepEqual(h.log, [], 'too late for a script');
+  const h = child([new Channel()]); h.tap(); h.navigate({}); h.tick(1); h.leave(); assert.deepEqual(h.log, [], 'too late');
   const reqs = [new Channel()], k = child(reqs); k.tap(); k.navigate({}); k.leave(); assert.equal(k.log.length, 1);
   reqs.push(new Channel()); k.script('https://site.example/app.js'); k.leave(); assert.equal(k.log.length, 1, 'the same breath, but this one opens an app: https first, intent: right after it, from a script of the page');
   k.script(); k.tap(); k.leave(); assert.equal(k.log.length, 1, 'or from a link that a script clicks: a new click, and no announcement for it');
@@ -121,6 +121,7 @@ test('IB2: an announcement counts once, and only for the beforeunload right afte
 test('IB2: the app takes the tapped link back and loads it itself (without its tracking marks, or with https): that second load is not announced, and stops the old page and the load that was taken back all the same', () => {
   const reqs = [new Channel()], h = child(reqs, { localName: 'a', protocol: 'http:' }); h.tap(); h.navigate({}); h.leave(); assert.equal(h.log.length, 1);
   reqs.push(nextPage()); h.tick(40); h.leave(); assert.equal(h.log.length, 2); assert.equal(reqs.length, 0);
+  const k = child([new Channel()]); k.tap(); k.navigate({}); k.tick(40); k.leave(); assert.deepEqual(k.log, [], 'announced, but the page took it over itself (navigateEvent.intercept: no beforeunload) and stays: what comes later may open an app');
 });
 
 test('IB2: `navigate` is listened to only for two seconds after a tap (while anything listens, Back within a site waits for the page that is left), once however often the person taps', () => {

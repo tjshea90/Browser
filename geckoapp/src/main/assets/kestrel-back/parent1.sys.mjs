@@ -1,4 +1,4 @@
-/* IB2: the parent half of child1.sys.mjs. It does nothing until a page that is being left says it has started a new request. Then, and only then, the next page's answer is held for a moment (at most HOLD_MS) while the
+/* IB2: the parent half of child1.sys.mjs. It does nothing until a page that is being left says that it had requests open, or has started a new one. Then, and only then, the next page's answer is held for a moment (at most HOLD_MS) while the
  * old page cancels what it has open, so that the engine's second look finds nothing and keeps the page. Only for an answer that will really replace the page: a web page, not a download, a redirect or an empty answer. */
 import { clearTimeout, setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 

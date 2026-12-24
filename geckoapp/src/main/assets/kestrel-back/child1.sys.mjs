@@ -54,7 +54,7 @@ export class KestrelBackChild extends JSWindowActorChild {
       const nav = this.contentWindow.navigation, options = { mozSystemGroup: true };
       const heard = (e) => {
         if (e.defaultPrevented || e.destination.sameDocument || e.downloadRequest !== null || e.navigationType !== 'push') return;   // (not `push`: Back can not come back to this page anyway)
-        this.going = this.left = true;
+        this.going = true;
         setTimeout(() => { this.going = false; }, 0);                                               // it counts only for the `beforeunload` that follows it in the same breath
       };
       nav.addEventListener('navigate', heard, options);
@@ -65,9 +65,9 @@ export class KestrelBackChild extends JSWindowActorChild {
 
   /** Is a web page about to take this page's place? */
   web() {
-    if (this.going) { this.going = false; return true; }
+    if (this.going) { this.going = false; this.left = true; return true; }
     if (this.listening && !this.left) return false;                                                 // tapped a moment ago, and the engine did not say that a web page comes
-    // `left`: it did say so for this tap, and now there is a second load: the app's own, of the tapped address without its tracking marks or with https (the engine announces only what the page itself asks for)
+    // `left`: the page was already being left because of this tap, and now there is a second load: the app's own, of the tapped address without its tracking marks or with https (the engine announces only what the page itself asks for)
     for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return false;   // a script of the page, long after a tap or without one: it may open an app
     let el = this.document.activeElement;                                                           // typed, a bookmark or the app's own load; a link that opens an app has just been tapped, this is only a second look
     for (let into = el; into; into = (el.shadowRoot || el.contentDocument)?.activeElement) el = into;
