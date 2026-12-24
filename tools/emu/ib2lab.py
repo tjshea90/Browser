@@ -614,7 +614,7 @@ class Lab:
                 h = [e["rest"] for e in self.l.health_since_clear() if e["layer"] == "back" and e["ev"].startswith("helper")]
                 st[on][0] += 1
                 if a != b or not b:
-                    st[on][1] += 1; print("==IB2 COST first start %d, helper %s: DIED (pid %s, then %s) %s" % (n, "ON " if on else "off", a, b, h), flush=True); self.grave()
+                    st[on][1] += 1; print("==IB2 COST first start %d, helper %s: DIED (pid %s, then %s) %s %s" % (n, "ON " if on else "off", a, b, h, [e["rest"][:60] for e in self.l.health_since_clear() if e["layer"] == "start" and e["ev"] == "heap"]), flush=True); self.grave()
                 elif bool(h) != bool(on):
                     print("==IB2 first start %d, helper %s: %s ?" % (n, "ON " if on else "off", h), flush=True)
             n += 1
@@ -754,6 +754,10 @@ def main():
     m = len(EV); lab.view("http://localhost:%d/a?id=cal" % PORT)
     if not lab.wait(lambda: lab.ev(m, "show", "a", "cal"), 90):
         print("==IB2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
+    lim = [int(x) for e in lab.l.health_since_clear() if e["layer"] == "start" and e["ev"] == "heap" for x in re.findall(r"limit (\d+) MB", e["rest"])]
+    print("==IB2 java heap limit of the app: %s MB" % lim, flush=True)
+    if lim and min(lim) < 64:                                       # some boots of the emulated phone give every app 16 MB (soak.py start_app): the app then dies of OutOfMemoryError again and again, whatever it does
+        print("==IB2 this boot is useless (a lottery of the lab's emulator, not the app): nothing was measured"); return 1
     time.sleep(12)
     c = None
     for n in range(4):
