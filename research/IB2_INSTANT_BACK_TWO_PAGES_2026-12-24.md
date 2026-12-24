@@ -30,22 +30,29 @@ Test pages, each with one thing going on, left in every way (tap, script, button
 | | live | loaded again |
 | :- | :- | :- |
 | alpha170 (run 51534970485) | 43 of 62 | requests open at a typed address, polls, tracking pictures, retries, sockets while the next page is slow, a log line in answer to a cancel, frames that poll ... |
-| alpha171 | @@MATRIX@@ | live messages (EventSource, 3 cases), a playing film, a held Web Lock, a page marked no-store in a private tab (owner rule, unchanged) |
+| alpha171 (run 51553574859) | 64 of 70 | live messages (EventSource, 3 cases), a playing film, a held Web Lock, a page marked no-store in a private tab (owner rule, unchanged) |
 "Live" = the same document with its state and scroll place, no request to the server, its clock going on; and the thing itself works again: sockets open, polls answered, the picture there. A kept page is shown 0.13 to 0.35 s after the press, like a plain page before.
-Real sites (search engines, an encyclopedia, code host, forums, a model hub, a shop, news links; own connection and with 900 ms added to every answer): @@SITES@@
+Real sites (search engines, an encyclopedia, code host, forums, a model hub, a shop, news links; own connection and with 900 ms added to every answer): own connection: all 11 that could be tested came back live, eight of them two pages deep, 0.22 to 0.46 s after the press (run 51551856340); with 900 ms added: 8 of 8 (same run) and again 3 of 3 (run 51553574859), 0.13 to 0.30 s. The other sites could not be tested from the runner (bot walls, no link in sight).
 Pages that stay keep working (download link, empty answer, mail link, an app link by tap, by script, by a script-made click, by a timer): the first socket is still open, the picture still comes.
 
 ## 5. What it costs
 | | without | with |
 | :- | :- | :- |
-| tap to the next page's show, plain / polling / socket page (n = 24 each) | @@TAP0@@ ms | @@TAP1@@ ms |
-| Back from a page that keeps its thread busy 400 of every 450 ms (n = 16 each) | @@BUSY0@@ ms | @@BUSY1@@ ms |
-| cold start to the first page's show (n = 24 each, two emulators) | @@COLD0@@ ms | @@COLD1@@ ms |
+| tap to the next page's show, plain / polling / socket page (n = 24 each) | 125 / 151 / 147 ms | 128 / 157 / 145 ms |
+| the same on a slower emulator (run 51551856340) | 204 / 184 / 196 ms | 202 / 229 / 218 ms |
+| Back from a page that keeps its thread busy 400 of every 450 ms (n = 16 each) | 369 ms | 352 ms |
+| cold start to the first page's show, three emulators (n = 11 or 12 each) | 3,347 / 3,983 / 4,144 ms | 3,313 / 4,049 / 4,173 ms |
 | memory with two heavy pages (about 40 MB each) behind, when the engine refused them before | 382 to 428 MB | 434 to 436 MB |
-The helper's own start: 11 to 28 ms, 35 to 270 ms the first time after an install, 3 s after the first page. The number of pages the engine may keep (6 in all, 3 per tab, one hour) is unchanged.
+The helper's own start, 3 s after the first page and beside everything else: 11 to 240 ms; the first time after an install 0.06 to 2.4 s (the slow ones on slow emulators). The number of pages the engine may keep (6 in all, 3 per tab, one hour) is unchanged.
 
 ## 6. Limits, told to the owner
 - Still loaded again: pages with live messages, a film or song that is playing from a plain file, a player fed by script (MSE), protected video, calls and camera, a held Web Lock, no-store pages in private tabs, a page left before its own scripts have run, a page that leaves by itself without a tap.
 - Kept pages are let go when the app is left for a while (lab case "background", Home for 10 s: loaded again, also before) and when memory runs short: the engine does that by itself (`nsAppShell` sends its "less memory" notice when the app pauses, `nsSHistory` then drops every kept page). Not changed: on 2 GB that memory is needed by the next app.
 - A page left while its late scripts were still on the way (after DOMContentLoaded) comes back without them, as after a link tap since PERF14.
 - Not run on the tablet: all of it.
+
+## 7. Three reviews and what they changed
+1. The first version cancelled the requests of pages that open an app and stay: it now acts only when the engine says that a web page comes.
+2. A listener for `navigate` that stays makes Back within one site wait for the page that is left: it now lives for two seconds after a tap.
+3. A page may take a navigation over itself (`navigateEvent.intercept`) and stay: the second, unannounced load counts only after a page was really being left. Known and accepted (very rare): one tap that opens first a web page and right after it, without a click or a script on the stack, an app: the web page's load is then stopped too.
+A lab run between review 2 and 3 lost four cases that were live before (a retry, two polls, a tapped link with tracking marks): the next page of a server on the same machine answers before the first look at 10 ms, and Kestrel's own second load of a cleaned address was not recognised. Both closed (commits 362afd4b, ab0b9744); each of these cases was live in all later runs.
