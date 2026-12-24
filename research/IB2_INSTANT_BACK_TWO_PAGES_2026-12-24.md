@@ -56,3 +56,17 @@ The helper's own start, 3 s after the first page and beside everything else: 11 
 2. A listener for `navigate` that stays makes Back within one site wait for the page that is left: it now lives for two seconds after a tap.
 3. A page may take a navigation over itself (`navigateEvent.intercept`) and stay: the second, unannounced load counts only after a page was really being left. Known and accepted (very rare): one tap that opens first a web page and right after it, without a click or a script on the stack, an app: the web page's load is then stopped too.
 A lab run between review 2 and 3 lost four cases that were live before (a retry, two polls, a tapped link with tracking marks): the next page of a server on the same machine answers before the first look at 10 ms, and Kestrel's own second load of a cleaned address was not recognised. Both closed (commits 362afd4b, ab0b9744); each of these cases was live in all later runs.
+
+## 8. Did anything else break or get slower? (release code ab0b9744; the helper on and off by turns in one build)
+| check | without the helper | with it |
+| :- | :- | :- |
+| the very first start after an install, 4 emulators: the app's process died | 0 of 171 | 0 of 171 |
+| Home for 20 s, back, screen off for 15 s, with pages kept behind, 3 emulators: the app or the emulated Android died | 0 of 18 | 0 of 18 |
+| an address typed 1 to 4.5 s after the first page, 5 emulators: it did not load | 4 of 73 | 2 of 73 |
+| the same address loaded by the app: the article did not come | 0 of 152 | 0 of 152 |
+| first run after an install, an article scrolled while the helper is unpacked: late time of the screen thread, median of 8 runs, 2 emulators | 5.6 / 13.9 s | 2.8 / 7.1 s |
+Everyday-use suite (`daily`, tablet profile): new version 7 runs, alpha170 4 runs, 11 in all: no crash of the app in any, the same "low" finding in all (one site's video), memory at the end 316 to 342 MB in both. One run was on the code before review 3 (f410f2e0).
+Three things looked like faults of the new version first and are the lab's:
+- The app closed itself about 8 s after its first start on 3 emulators: a boot that gives every app a 16 MB java heap (`Clamp target GC heap from 17MB to 16MB`, `OutOfMemoryError`), before the helper had started. Known from the other suites; `ib2lab.py` now names such a boot and throws it away.
+- The emulated Android itself died in "leave the app and return" in 2 of 7 runs (EMU_LAB.md finding 9). Not once in 36 rounds of that step alone.
+- "typed-address-without-scheme-loads" failed in 3 of 7 runs and in none of 4 of alpha170: the typed text did not reach the address field; it happens as often with the helper off (table).
