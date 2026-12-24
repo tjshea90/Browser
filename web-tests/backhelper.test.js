@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const DIR = path.join(__dirname, '..', 'geckoapp', 'src', 'main', 'assets', 'kestrel-back');
 const read = (n) => fs.readFileSync(path.join(DIR, n), 'utf8');
-const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_DOCUMENT: 6 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
+const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_INTERNAL_EVENTSOURCE: 34, TYPE_DOCUMENT: 6 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
 class Channel { constructor(o) { Object.assign(this, { loadFlags: 0, loadInfo: { internalContentPolicyType: 19 }, cancelled: 0 }, o); } QueryInterface() { return this; } cancel() { this.cancelled++; } }
 Ci.nsIChannel = Channel; Channel.LOAD_DOCUMENT_URI = 1 << 16;
 class Socket { constructor() { this.cancelled = 0; } QueryInterface() { return this; } cancel() { this.cancelled++; } }      // a WebSocket is a request but not a channel
@@ -35,10 +35,16 @@ function child(requests, active) {
 }
 const nextPage = () => new Channel({ loadFlags: 1 << 16 });
 
-test('IB2: a page that is left has its open requests stopped at once, with the reason the engine itself gives', () => {
+test('IB2: a page that is left has its open requests stopped at once, and no reason is given (with "navigation" its XMLHttpRequests would never hear that they ended)', () => {
   const h = child([new Channel(), new Socket()]);
   h.leave();
-  assert.deepEqual(h.log, ['reason navigation', 'stop']);
+  assert.deepEqual(h.log, ['stop']);
+});
+
+test('IB2: a page with live messages (EventSource) is left to the engine: once cancelled it could never get them again', () => {
+  const h = child([new Channel(), new Channel({ loadInfo: { internalContentPolicyType: 34 } })]);
+  h.leave();
+  assert.deepEqual(h.log, []); assert.equal(h.timers.length, 0);
 });
 
 test('IB2: nothing is stopped when the page asks "leave this page?" or when the tapped link hands over to another app; web, blob and script links do stop', () => {

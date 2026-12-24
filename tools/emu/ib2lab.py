@@ -168,8 +168,23 @@ class H(http.server.BaseHTTPRequestHandler):
                 acc = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
                 self.send_response(101); self.send_header("Upgrade", "websocket"); self.send_header("Connection", "Upgrade"); self.send_header("Sec-WebSocket-Accept", acc); self.end_headers()
                 self.close_connection = True
-                for _ in range(120):
-                    self.wfile.write(struct.pack("BB", 0x81, 1) + b"x"); self.wfile.flush(); time.sleep(1)
+                gone = threading.Event()
+
+                def reader():                                       # answers the browser's close frame, as every real server does
+                    try:
+                        while True:
+                            h = self.rfile.read(2)
+                            if len(h) < 2:
+                                break
+                            ln = h[1] & 127; mask = self.rfile.read(4); body = bytes(x ^ mask[k % 4] for k, x in enumerate(self.rfile.read(ln)))
+                            if h[0] & 15 == 8:
+                                self.wfile.write(struct.pack("BB", 0x88, len(body)) + body); self.wfile.flush(); break
+                    except OSError:
+                        pass
+                    gone.set()
+                threading.Thread(target=reader, daemon=True).start()
+                while not gone.wait(1):
+                    self.wfile.write(struct.pack("BB", 0x81, 1) + b"x"); self.wfile.flush()
                 return
             if p == "/health":
                 return self._send(b"ok", "text/plain")
@@ -206,6 +221,15 @@ def patch(root):
            '            "trim" -> { val n = (i.getStringExtra("kestrel_arg") ?: "80").toIntOrNull() ?: 80; i.removeExtra("kestrel_arg"); Io.main.post { application.onTrimMemory(n); Health.log("lab", "trim", "$n") } }\n'
            '            "helper" -> { val on = i.getStringExtra("kestrel_arg") != "0"; i.removeExtra("kestrel_arg"); Io.main.post { app.kestrel.browser.web.InstantBack.apply(applicationContext, on); Health.log("lab", "helper", "$on") } }\n')
     open(b, "w").write(t.replace(old, new + old))
+    kb = os.path.join(root, "geckoapp/src/main/assets/kestrel-back")       # the helper says in the log what it does and why it could not
+    for n in os.listdir(kb):
+        if n.endswith((".js", ".mjs")):
+            t = open(os.path.join(kb, n)).read()
+            t = t.replace("catch (e) { /*", 'catch (e) { dump("KBACK %s error " + e + " " + String(e && e.stack).replace(/\\n/g, " < ") + "\\n"); /*' % n)
+            t = t.replace("  handleEvent(event) {\n", '  handleEvent(event) {\n    dump("KBACK leave " + this.docShell?.currentURI?.spec.slice(0, 90) + "\\n");\n').replace("    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n", "    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n    dump(\"KBACK quiet\\n\");\n")
+            t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
+            assert "KBACK" in t, n
+            open(os.path.join(kb, n), "w").write(t)
     print("IB2 lab patch applied")
 
 
@@ -260,6 +284,10 @@ class Lab:
             if s.startswith("Save of ") or s.startswith("* ") or s.startswith("** ") or (s.startswith("+>") and " should be blocked" in s) or "auxiliary" in s:
                 keep.append(re.sub(r"https?://[^ ]{80,}", lambda x: x.group(0)[:80] + "~", s))
         return keep
+
+    def kback(self, n=8):
+        """What the helper extension wrote (the lab's own dump lines), and the engine's complaints about it."""
+        return [ln[-230:] for ln in self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines() if re.search(r"KBACK|kestrel-back|KestrelBack|kestrelBack|back@kestrel", ln)][-n:]
 
     def health(self, pat):
         return [e for e in self.l.health_since_clear() if re.search(pat, e["layer"] + " " + e["ev"])]
@@ -319,7 +347,7 @@ class Lab:
                     time.sleep(settle); m4 = len(EV); t0 = self.back(); s = self.wait(lambda: self.ev(m4, "show", want, i), 25)
                     row["backs"].append({"to": want + " again", "live": bool(s) and s[0][1]["ps"] == 1 and s[0][1]["tok"] == tok[want], "ms": round((s[0][0] - t0) * 1000) if s else None, "y": s[0][1]["y"] if s else None})
             time.sleep(0.8)
-        row["reasons"] = self.reasons()[-14:]
+        row["reasons"] = self.reasons()[-14:]; row["kback"] = self.kback()
         row["app"] = [e["ev"] + " " + e["rest"][:150] for e in self.health(r"^(back press|tabs (back-arm|back-picture|cover-show|cover-hide))")][-6:]
         self.rows.append(row); self.say(row)
         return row
@@ -330,6 +358,8 @@ class Lab:
         if row.get("error") or not all(x.get("live") for x in b) or self.a.verbose:
             for r in row.get("reasons", []):
                 print("      engine: " + r[:220], flush=True)
+            for r in row.get("kback", []):
+                print("      helper: " + r, flush=True)
             for r in row.get("app", []):
                 print("      app: " + r, flush=True)
 
@@ -393,7 +423,7 @@ class Lab:
             e = s[0][1]
             row["backs"].append({"to": e["url"][:70], "live": e["ps"] == 1 and e["tok"] in seen, "ms": round((s[0][0] - t0) * 1000), "y": e["y"]})
             time.sleep(3.0)
-        row["reasons"] = self.reasons()[-26:]
+        row["reasons"] = self.reasons()[-26:]; row["kback"] = self.kback(16)
         self.rows.append(row)
         for s in row["steps"]:
             print("      step: " + s, flush=True)
@@ -541,6 +571,7 @@ def main():
         return 1
     c = c[0][1]; lab.off = (300 - c["cx"] * c["dpr"], 480 - c["cy"] * c["dpr"])
     print("==IB2 calibration: dpr %s, page starts at %.0f,%.0f" % (c["dpr"], lab.off[0], lab.off[1]), flush=True)
+    print("==IB2 helper: " + " | ".join(e["ev"] + " " + e["rest"][:160] for e in lab.health(r"back helper")) + " || " + " | ".join(lab.kback(12)), flush=True)
     time.sleep(2)
     only = [x for x in a.only.split(",") if x]
     t0 = time.time()

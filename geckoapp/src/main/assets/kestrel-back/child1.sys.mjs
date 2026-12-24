@@ -3,7 +3,8 @@
  * The engine keeps the page that is being left, whole and alive, for Back. It decides that twice, and both times one open request of the page (a chat socket, a poll, a late advert) is enough to refuse it for good:
  *   1. when the page is left (nsDocShell::InternalLoad): it asks "is a request open?" FIRST and cancels all of the page's requests itself a moment LATER, in the same call;
  *   2. when the next page's first bytes arrive (CanonicalBrowsingContext::AllowedInBFCache): the old page has been running all that time (1 to 3 s on a phone's hotspot) and may have asked for something new.
- * For 1 this script swaps the two steps: in `beforeunload`, which the engine sends right before its question, it makes the call the engine is about to make (nsIDocumentLoader.stop with the reason "navigation").
+ * For 1 this script swaps the two steps: in `beforeunload`, which the engine sends right before its question, it makes the call the engine is about to make (nsIDocumentLoader.stop). One difference on purpose: the engine
+ * says "navigation" as the reason and a page's XMLHttpRequest is then told nothing at all (Bug 1505389); this page will come back, so its scripts must hear that the request ended, or they would wait for it for ever.
  * For 2 it watches the page that is being left; only if that page does start a new request, the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open.
  * So nothing is cancelled that the engine would not have cancelled itself, a page that stays (the link was a download, the answer was empty) keeps its new requests, and a page without open requests costs nothing.
  * It listens outside the page (the engine's own actor mechanism): the page and the parent process see no `beforeunload` listener, so Back never has to wait for the page. No page content is read.
@@ -13,7 +14,7 @@ import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 
 const STAYS = /^(?:https?|blob|data|about|file|javascript):$/;
 const LOOK_MS = 120, LOOKS = 250;        // one look every 120 ms, 30 s at most
-const FAVICON = Ci.nsIContentPolicy.TYPE_INTERNAL_IMAGE_FAVICON;
+const FAVICON = Ci.nsIContentPolicy.TYPE_INTERNAL_IMAGE_FAVICON, EVENTS = Ci.nsIContentPolicy.TYPE_INTERNAL_EVENTSOURCE;
 
 export class KestrelBackChild extends JSWindowActorChild {
   handleEvent(event) {
@@ -23,9 +24,8 @@ export class KestrelBackChild extends JSWindowActorChild {
       if (!shell || !doc) return;
       const el = doc.activeElement;
       if (el && el.localName === 'a' && el.protocol && !STAYS.test(el.protocol)) return;            // mailto:, tel:, intent: ... hand over to another app: the page stays, the engine cancels nothing
-      const loader = shell.QueryInterface(Ci.nsIDocumentLoader);
-      loader.loadGroup.canceledReason = 'navigation';                                             // as the engine does: a page's XHR is told nothing (Bug 1505389)
-      loader.nsIDocumentLoader.stop();
+      if (this.open().list.some(([, r]) => r instanceof Ci.nsIChannel && r.loadInfo && r.loadInfo.internalContentPolicyType === EVENTS)) return;   // live messages (EventSource): once cancelled the page can never start them again by itself, so such a page is better loaded again, as always
+      shell.QueryInterface(Ci.nsIDocumentLoader).nsIDocumentLoader.stop();
       this.watch(LOOKS);
     } catch (e) { /* the engine then decides as it always did */ }
   }
