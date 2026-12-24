@@ -714,6 +714,10 @@ def main():
         print("      screen: " + " | ".join(x for x in re.findall(r'(?:text|content-desc)="([^"]+)"', ui))[:900])
         print("      focus: " + (lab.sh("dumpsys window | grep -m3 -E 'mCurrentFocus|mFocusedApp'", 20) or "").strip()[:300])
         print("      health: " + " || ".join(e["layer"] + " " + e["ev"] + " " + e["rest"][:80] for e in lab.l.health_since_clear()[-25:])[:2500], flush=True)
+        for ln in [x for x in (lab.adb.run("logcat", "-d", "-v", "time", "-s", "ActivityTaskManager:V", "ActivityManager:V", "WindowManager:I", timeout=60) or "").splitlines()][-40:]:
+            print("      who: " + ln[:230], flush=True)
+        if "app.kestrel" not in (lab.sh("dumpsys window | grep -m1 mCurrentFocus", 20) or ""):       # the launcher came on top (seen on 2 of about 20 first boots): open the page again
+            lab.view("http://localhost:%d/a?id=cal" % PORT); time.sleep(6)
         time.sleep(3)
     if not c:
         return 1
