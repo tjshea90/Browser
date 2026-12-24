@@ -99,7 +99,7 @@ class ShieldsBridge(
     /** PERF10c: what a PAGE received when a file input changed (pagetime.js, top frame, checked by background.js): `n` files, up to 3 of `a` = { t type, kb, mg first bytes, dec, w, h, px, enc, ek, ms } and the page of its tab (p). Numbers and fixed words only. Worker thread. */
     private val fileCheck: (JSONObject) -> Unit = {},
     /** PERF13: the engine's own verdict when a page was left (content.js `pagehide`): the page's address, whether the back/forward cache took it, how far it had loaded (0 loading, 1 interactive, 2 complete), whether the page's unfinished loads were stopped by the person's link tap (PERF14). Worker thread. */
-    private val pageLeft: (String, Boolean, Int, Int) -> Unit = { _, _, _, _ -> },
+    private val pageLeft: (String, Boolean, Int, Boolean) -> Unit = { _, _, _, _ -> },
 ) : WebExtension.MessageDelegate {
 
     // GeckoView delivers native messages on the Android UI thread and Gecko HOLDS each request until the reply arrives: any work here freezes painting and typing.
@@ -177,7 +177,7 @@ class ShieldsBridge(
                     "verr" -> { videoError(m); "" }
                     "typ" -> { typingWait(m); "" }
                     "fc" -> { fileCheck(m); "" }
-                    "ph" -> { pageLeft(m.optString("p"), m.optInt("ps") == 1, m.optInt("rs"), m.optInt("st")); "" }
+                    "ph" -> { pageLeft(m.optString("p"), m.optInt("ps") == 1, m.optInt("rs"), m.optInt("st") == 1); "" }
                     "pend" -> { leftPending(m.optString("p"), m.optInt("n")); "" }
                     "rep" -> { onPageReport(m); "" }
                     else -> ""
@@ -285,7 +285,7 @@ class ShieldsBridge(
         val pressToPlay = prefs().videoPressToPlay && !s.autostartVideo   // VD1: the owner's rule, except on a site where the person allowed videos to start by themselves (Shields panel)
         val guard = (if (prefs().blockPopups && s.shieldsUp) 1 else 0) or (if (s.shieldsUp && s.waitEmbeds) 2 else 0) or (if (s.shieldsUp && prefs().shieldScripts) 4 else 0) or (if (s.shieldsUp && prefs().skipVideoAds) 8 else 0) or (if (prefs().tapSeek) 16 else 0) or (if (prefs().measureScroll) 32 else 0) or (if (prefs().fsControls == 0) 512 else 0) or (if (prefs().videoControls != 2) 64 else 0) or (if (prefs().videoControls == 1) 128 else 0) or (if (labBuild()) 256 else 0) or (if (prefs().limitClips) 4096 else 0) or (if (prefs().lightMotion) 8192 else 0) or (if (pressToPlay) 1024 else 0) or (if (pressToPlay && prefs().webVideoMode != app.kestrel.core.media.WebHandOver.NEVER) 2048 else 0)
         val on = s.shieldsUp && s.blockAds && snap?.fs?.isPageAllowed(host) != true
-        return (if (on) "1:" else "0:") + gen + ":" + (if (snap != null) contentId(snap) else "") + ":" + guard + ":" + videoPolicy() + ":" + pictureCap() + ":" + InstantBack.mode(prefs().instantBack) + ":" + (if (app.kestrel.browser.GeckoPrefs.jsCacheRunning) 1 else 0)
+        return (if (on) "1:" else "0:") + gen + ":" + (if (snap != null) contentId(snap) else "") + ":" + guard + ":" + videoPolicy() + ":" + pictureCap() + ":" + (if (prefs().instantBack) 1 else 0) + ":" + (if (app.kestrel.browser.GeckoPrefs.jsCacheRunning) 1 else 0)
     }
 
     /** Set by [install]: the app build, part of the image identity (a new build may ship a new Public Suffix List). */

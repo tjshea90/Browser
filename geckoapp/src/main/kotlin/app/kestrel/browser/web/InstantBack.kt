@@ -24,12 +24,6 @@ object InstantBack {
     @Volatile private var applied: Boolean? = null
     @Volatile private var line = "Instant Back helper: not started yet (it starts after the first page has loaded)"
 
-    /** The helper runs in this process. */
-    @Volatile private var running = false
-
-    /** What Shields tells the pages (the 7th field of its answer): 0 = Instant Back is off, 1 = on, the page's own script stops its loads when a link is tapped, 2 = on, the helper does that for every way a page is left. */
-    fun mode(on: Boolean): Int = if (!on) 0 else if (running) 2 else 1
-
     /** One line for Diagnostics. */
     fun statusLine(): String = line
 
@@ -49,14 +43,12 @@ object InstantBack {
     /** Starts or stops the helper. ([on] is given only by the emulator lab, which compares the two.) */
     internal fun apply(ctx: Context, on: Boolean = Prefs.get(ctx).instantBack) {
         applied = on
-        if (!on) running = false
         try {
             val controller = GeckoEngine.runtime(ctx).webExtensionController
             if (on) controller.ensureBuiltIn(ASSET_URI, EXTENSION_ID).accept(
                 { ext ->
                     if (ext == null) { failed("the engine returned no extension"); return@accept }
                     if (!ext.metaData.enabled) controller.enable(ext, WebExtensionController.EnableSource.APP)   // switched off earlier and on again now
-                    running = applied == true
                     line = "Instant Back helper: ${ext.metaData.version} running"
                     Health.log("back", "helper", "v=${ext.metaData.version}")
                 },
@@ -73,7 +65,6 @@ object InstantBack {
     }
 
     private fun failed(why: String) {
-        running = false
         line = "Instant Back helper: could not start (${why.take(100)}); pages are kept or refused as the engine decides"
         Health.log("back", "helper-failed", why.take(140))
     }
