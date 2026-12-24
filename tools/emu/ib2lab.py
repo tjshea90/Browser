@@ -15,6 +15,7 @@ PORT = 8089
 EV = []                 # (host time, dict) of everything the pages and the probe said
 REQ = []                # (host time, path) of every request the server got
 LOCK = threading.Lock()
+CLIP = []               # the film file, when there is one
 
 
 # ------------------------------------------------------------------ pages
@@ -24,7 +25,8 @@ BASE = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport
 var P=%(name_js)s, ID=%(id_js)s, TOK=Math.random().toString(36).slice(2,9), ticks=0, NEXT=%(next_js)s, H='';
 for(var i=0;i<40;i++)H+='<div class="b"><a href="'+NEXT+'">'+P+' block '+i+'</a></div>'; document.getElementById('bl').innerHTML=H;
 function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.y=Math.round(scrollY);try{navigator.sendBeacon('/log',JSON.stringify(o));}catch(e){}}
-addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ticks:ticks});var t0=ticks;setTimeout(function(){L('alive',{d:ticks-t0});},700);});
+var WORKS=function(){return 'n/a';};
+addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ticks:ticks});var t0=ticks;setTimeout(function(){L('alive',{d:ticks-t0});},700);if(e.persisted)setTimeout(function(){L('works',{w:String(WORKS())});},4500);});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0});});
 addEventListener('click',function(e){L('click',{cx:e.clientX,cy:e.clientY,dpr:devicePixelRatio,dp:e.defaultPrevented?1:0});},true);
 setInterval(function(){ticks++;},100);
@@ -35,16 +37,19 @@ if((performance.getEntriesByType('navigation')[0]||{}).type==='navigate')setTime
 # what page A holds open while it is left
 KEEP = {
     "static": "",
+    # a picture that was still on its way when the page was left (served after 3 s): is it there 4.5 s after Back?
+    "slowpic": "var im=new Image();im.width=50;im.src='/pic?s=3&r='+ID;document.getElementById('x').appendChild(im);WORKS=function(){return im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
+    "mp4": "var v=document.createElement('video');v.muted=true;v.loop=true;v.autoplay=true;v.width=200;v.src='/clip.mp4';document.getElementById('x').appendChild(v);WORKS=function(){return v.error?'ERROR '+v.error.code:(v.paused?'paused':'playing')+' at '+v.currentTime.toFixed(1);};",
     "img": "var im=new Image();im.src='/hang?s=60&k=img';document.getElementById('x').appendChild(im);",
     "xhr": "var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=xhr');r.send();",
     "xhr-retry": "function go(){var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=xr');r.onerror=r.onabort=function(){go();};r.send();}go();",
     "fetch-retry": "(async function(){for(;;){try{await fetch('/hang?s=25&k=fr');}catch(e){}}})();",
-    "fetch-retry-1s": "(async function(){for(;;){try{await fetch('/hang?s=25&k=f1');}catch(e){await new Promise(function(r){setTimeout(r,1000);});}}})();",
-    "poll": "setInterval(function(){fetch('/tick?ms=400').catch(function(){});},250);",
+    "fetch-retry-1s": "var st=0,busy=0;(async function(){for(;;){st++;busy=1;try{await fetch('/hang?s=25&k=f1');}catch(e){busy=0;await new Promise(function(r){setTimeout(r,1000);});}}})();WORKS=function(){return busy?'polling again':'NOT polling';};",
+    "poll": "var good=0;setInterval(function(){fetch('/tick?ms=400').then(function(){good=Date.now();}).catch(function(){});},250);WORKS=function(){return Date.now()-good<1500?'polls answered':'NO POLLS';};",
     "poll-slow": "setInterval(function(){fetch('/tick?ms=300').catch(function(){});},2000);",
     "pixel": "setInterval(function(){(new Image()).src='/tick?ms=500&q='+Math.random();},300);",
-    "ws": "function ws(){var s=new WebSocket('ws://'+location.host+'/ws');s.onclose=function(){L('wsclose');setTimeout(ws,500);};}ws();",
-    "sse": "var es=new EventSource('/sse');es.onmessage=function(){};",
+    "ws": "var S;function ws(){S=new WebSocket('ws://'+location.host+'/ws');S.onclose=function(){L('wsclose');setTimeout(ws,500);};}ws();WORKS=function(){return S.readyState===1?'socket open':'SOCKET '+S.readyState;};",
+    "sse": "var es=new EventSource('/sse'),sm=0;es.onmessage=function(){sm=Date.now();};WORKS=function(){return Date.now()-sm<1500?'messages arrive':'NO MESSAGES state '+es.readyState;};",
     "script": "var s=document.createElement('script');s.src='/hang?s=60&k=js';document.head.appendChild(s);",
     "iframe": "var f=document.createElement('iframe');f.src='http://127.0.0.1:%d/frame?s=60';document.getElementById('x').appendChild(f);" % PORT,
     "iframe-poll": "var f=document.createElement('iframe');f.src='http://127.0.0.1:%d/framepoll';document.getElementById('x').appendChild(f);" % PORT,
@@ -96,6 +101,22 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers(); self.wfile.write(data)
 
+    def _clip(self):
+        """A small film made on the runner (--clip FILE), with byte ranges and at film speed after the first 300 KB, so that a playing page always has its request open."""
+        try:
+            data = open(CLIP[0], "rb").read()
+        except (OSError, IndexError):
+            return self._send(b"no clip", "text/plain", 404)
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or ""); a = int(m.group(1)) if m else 0; b = int(m.group(2)) if m and m.group(2) else len(data) - 1
+        self.send_response(206 if m else 200); self.send_header("Content-Type", "video/mp4"); self.send_header("Accept-Ranges", "bytes"); self.send_header("Content-Length", str(b - a + 1))
+        if m:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, len(data)))
+        self.end_headers()
+        for o in range(a, b + 1, 32768):
+            self.wfile.write(data[o:min(b + 1, o + 32768)]); self.wfile.flush()
+            if o - a > 300000:
+                time.sleep(0.15)
+
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n)
@@ -116,6 +137,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 if q.get("slow", "0") != "0" and p != "/a":
                     time.sleep(float(q["slow"]))
                 return self._send(page(p[1:], q), cache=q.get("cc", "max-age=600"))
+            if p == "/pic":
+                time.sleep(float(q.get("s", "3"))); return self._send(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), "image/png", cache="no-store")
+            if p == "/clip.mp4":
+                return self._clip()
             if p == "/hang":
                 time.sleep(float(q.get("s", "30"))); return self._send(b"", "text/plain", cache="no-store")
             if p == "/tick":
@@ -236,7 +261,7 @@ class Lab:
     def clear(self):
         self.adb.run("logcat", "-c")
 
-    def case(self, name, url, leave="tap", taps=1, backs=1, private=False, typed=None, before_back=None, settle=1.2, note=""):
+    def case(self, name, url, leave="tap", taps=1, backs=1, private=False, typed=None, before_back=None, settle=1.2, note="", again=False, works=True):
         """Open page A (url), leave it (a tap, or a typed address), press Back `backs` times. Pages are a -> b (-> c)."""
         self.n += 1
         i = "%d" % self.n
@@ -280,7 +305,13 @@ class Lab:
             with LOCK:
                 got = [p for t, p in REQ[r2:] if p.startswith("/%s?" % want)]
             e = s[0][1]
-            row["backs"].append({"to": want, "live": e["ps"] == 1 and e["tok"] == tok[want], "ms": round((s[0][0] - t0) * 1000), "y": e["y"], "alive": al[0][1].get("d") if al else None, "page_requests": len(got)})
+            wk = self.wait(lambda: self.ev(m2, "works", want, i), 7) if e["ps"] == 1 and works else None
+            row["backs"].append({"to": want, "live": e["ps"] == 1 and e["tok"] == tok[want], "ms": round((s[0][0] - t0) * 1000), "y": e["y"], "alive": al[0][1].get("d") if al else None, "page_requests": len(got), "works": wk[0][1].get("w") if wk else None})
+            if again and b == 0:                                    # the page that came back is left a second time, and Back is pressed again
+                m3 = len(EV); self.tap()
+                if self.wait(lambda: self.ev(m3, "show", order[-1], i), 25):
+                    time.sleep(settle); m4 = len(EV); t0 = self.back(); s = self.wait(lambda: self.ev(m4, "show", want, i), 25)
+                    row["backs"].append({"to": want + " again", "live": bool(s) and s[0][1]["ps"] == 1 and s[0][1]["tok"] == tok[want], "ms": round((s[0][0] - t0) * 1000) if s else None, "y": s[0][1]["y"] if s else None})
             time.sleep(0.8)
         row["reasons"] = self.reasons()[-14:]
         row["app"] = [e["ev"] + " " + e["rest"][:150] for e in self.health(r"^(back press|tabs (back-arm|back-picture|cover-show|cover-hide))")][-6:]
@@ -289,7 +320,7 @@ class Lab:
 
     def say(self, row):
         b = row.get("backs") or []
-        print("==IB2 %-26s %s %s" % (row["case"], " ".join(("LIVE" if x.get("live") else "LOADED-AGAIN") + "(%s %sms y=%s alive=%s req=%s)" % (x.get("to"), x.get("ms"), x.get("y"), x.get("alive"), x.get("page_requests")) for x in b), row.get("error", "")), flush=True)
+        print("==IB2 %-26s %s %s" % (row["case"], " ".join(("LIVE" if x.get("live") else "LOADED-AGAIN") + "(%s %sms y=%s alive=%s req=%s)" % (x.get("to"), x.get("ms"), x.get("y"), x.get("alive"), x.get("page_requests")) + (" [%s]" % x["works"] if x.get("works") not in (None, "n/a") else "") for x in b), row.get("error", "")), flush=True)
         if row.get("error") or not all(x.get("live") for x in b) or self.a.verbose:
             for r in row.get("reasons", []):
                 print("      engine: " + r[:220], flush=True)
@@ -367,6 +398,8 @@ MATRIX = [  # (name, query of page A, keyword arguments of case())
     ("slow static", "keep=static&slow=1.5", {}), ("slow poll", "keep=poll&slow=1.5", {}), ("slow poll-slow", "keep=poll-slow&slow=3", {}), ("slow xhr-retry", "keep=fetch-retry-1s&slow=2.5", {}), ("slow ws", "keep=ws&slow=2", {}),
     ("cross xhr", "keep=xhr&cross=1", {}), ("utm xhr", "keep=xhr&utm=1", {}),
     ("no-store", "keep=static&cc=no-store", {}), ("private static", "keep=static", {"private": True}), ("private xhr", "keep=xhr", {"private": True}), ("private no-store", "keep=static&cc=no-store", {"private": True}),
+    ("slowpic", "keep=slowpic", {"settle": 0.8}), ("mp4", "keep=mp4", {}),
+    ("again static", "keep=static", {"again": True}), ("again xhr", "keep=xhr&keep2=xhr", {"again": True}), ("again fetch-retry-1s", "keep=fetch-retry-1s", {"again": True}), ("again ws", "keep=ws", {"again": True}), ("again js", "keep=ws&leave=js", {"again": True}),
     ("two backs static", "keep=static", {"taps": 2, "backs": 2}), ("two backs xhr", "keep=xhr&keep2=xhr", {"taps": 2, "backs": 2}), ("two backs poll", "keep=poll&keep2=poll", {"taps": 2, "backs": 2}), ("two backs ws", "keep=ws&keep2=ws", {"taps": 2, "backs": 2}),
     ("two backs js", "keep=xhr&leave=js&keep2=xhr&leave2=js", {"taps": 2, "backs": 2}),
 ]
@@ -393,7 +426,7 @@ SITES = [
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="ib2-out"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug")
-    ap.add_argument("--parts", default="matrix,sites"); ap.add_argument("--only", default=""); ap.add_argument("--patch", action="store_true"); ap.add_argument("--verbose", action="store_true"); ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--parts", default="matrix,sites"); ap.add_argument("--only", default=""); ap.add_argument("--clip", default=""); ap.add_argument("--delay", type=int, default=0); ap.add_argument("--patch", action="store_true"); ap.add_argument("--verbose", action="store_true"); ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     root = os.path.abspath(a.repo_root)
     if a.patch:
@@ -403,6 +436,8 @@ def main():
         assert all(k.split("leave=")[1].split("&")[0] in LEAVE for _, k, _ in MATRIX if "leave=" in k)
         print("ib2lab selftest ok"); return 0
     os.makedirs(a.out, exist_ok=True)
+    if a.clip and os.path.exists(a.clip):
+        CLIP.append(a.clip)
     srv = S(("0.0.0.0", PORT), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
     spec = importlib.util.spec_from_file_location("packlab", os.path.join(root, "tools", "emu", "packlab.py")); pl = importlib.util.module_from_spec(spec); spec.loader.exec_module(pl)
     lab = Lab(a, pl)
@@ -442,6 +477,8 @@ def main():
             if only and not any(o in name for o in only):
                 continue
             lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
+    if a.delay:                                                     # the owner's hotspot answers in 0.3 to 1.5 s: more time between the tap and the next page's first byte
+        print("==IB2 network delay %d ms: %s" % (a.delay, lab.adb.run("emu", "network", "delay", str(a.delay)).strip()), flush=True)
     if "sites" in a.parts:
         for name, url, pats in SITES:
             if only and not any(o in name for o in only):

@@ -53,9 +53,13 @@ jobs:
   lab:
     runs-on: ubuntu-latest
     timeout-minutes: 175
+    strategy: # IB2: lab_suite = ib2 takes a JSON list in lab_minutes, one emulator per entry, side by side (["matrix","sites"]); every other suite is one job with its minutes, as before
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.suite == 'ib2' && startsWith(inputs.minutes, '[') && inputs.minutes || format('["{0}"]', inputs.minutes)) }}
     env:
       SUITE: ${{ inputs.suite }}
-      MINUTES: ${{ inputs.minutes }}
+      MINUTES: ${{ matrix.part }}
       NET: ${{ inputs.net }}
       EMU_RAM: ${{ inputs.suite == 'compat' && '4096' || '2048' }} # the compat suite loads a hundred heavy sites: the tablet's 2 GB plus the software GPU starved the emulated phone's own system (lab run 43747605584: it was killed three times)
       AVD_NAME: kestrel29x64
@@ -76,7 +80,7 @@ jobs:
           echo "cores: $(nproc), memory: $(free -m | awk '/Mem:/ {print $2}') MB, free disk: $(df -h / | awk 'NR==2 {print $4}')"
 
       - name: ffmpeg (the lab makes its own video clips)
-        if: inputs.suite != 'spd2' && inputs.suite != 'ib2' # no clips there, and this step can take 12 minutes and more on a slow mirror
+        if: inputs.suite != 'spd2' && (inputs.suite != 'ib2' || contains(matrix.part, 'clip')) # no clips there, and this step can take 12 minutes and more on a slow mirror
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Choose the device profile (LAB3a)
@@ -235,10 +239,12 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p "$RUNNER_TEMP/lab-out"
           adb install -r -t "$(ls geckoapp/build/outputs/apk/debug/*.apk | head -1)"
-          # lab_minutes says which parts: matrix, sites, or both (matrix,sites), then a colon and case names to run only those (matrix:ws,poll)
+          # one entry of lab_minutes = parts[@network delay in ms][:case names]: "matrix", "matrix,clip:mp4,ws", "sites@900", "sites:google,cnn"
           PARTS="${MINUTES%%:*}"; ONLY=""; case "$MINUTES" in *:*) ONLY="${MINUTES#*:}";; esac
+          DELAY=0; case "$PARTS" in *@*) DELAY="${PARTS#*@}"; PARTS="${PARTS%%@*}";; esac
           case "$PARTS" in *[a-z]*) ;; *) PARTS=matrix,sites;; esac
-          python3 -u -I tools/emu/ib2lab.py --out "$RUNNER_TEMP/lab-out" --repo-root "$PWD" --pkg "$PKG" --parts "$PARTS" --only "$ONLY" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
+          case "$PARTS" in *clip*) ffmpeg -y -loglevel error -f lavfi -i testsrc=size=640x360:rate=24:duration=60 -c:v libx264 -b:v 900k -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/clip.mp4";; esac
+          python3 -u -I tools/emu/ib2lab.py --out "$RUNNER_TEMP/lab-out" --repo-root "$PWD" --pkg "$PKG" --parts "$PARTS" --only "$ONLY" --delay "$DELAY" --clip "$RUNNER_TEMP/clip.mp4" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
 
       - name: Run the ahead-of-time compile lab (LAB5b)
         if: inputs.suite == 'aot'
@@ -349,7 +355,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: emulator-lab-text
+          name: emulator-lab-text${{ strategy.job-index > 0 && format('-{0}', strategy.job-index) || '' }}
           path: |
             ${{ runner.temp }}/lab-out/report.md
             ${{ runner.temp }}/lab-out/summary.json
@@ -384,7 +390,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: build-report
+          name: build-report${{ strategy.job-index > 0 && format('-{0}', strategy.job-index) || '' }}
           path: |
             ${{ runner.temp }}/lab-out/BUILD-REPORT.md
             ${{ runner.temp }}/lab-out/build-report.json
@@ -399,7 +405,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: emulator-lab-shots
+          name: emulator-lab-shots${{ strategy.job-index > 0 && format('-{0}', strategy.job-index) || '' }}
           path: ${{ runner.temp }}/lab-out/shots/*.png
           retention-days: 3
           if-no-files-found: ignore

@@ -3115,6 +3115,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (::miniNav.isInitialized) { out.add(miniNav.glideLine()); out.add(miniNav.fieldLine()) }
         out.add(ShieldsBridge.statsLine())
         out.add(app.kestrel.browser.web.SiteFixes.statusLine())
+        out.add(app.kestrel.browser.web.InstantBack.statusLine())
         out.add(filePicks.line())
         out.add(app.kestrel.browser.diag.LiveDiag.statusLine())    // LD1
         out.add(ShieldsBridge.pageReports.text(System.currentTimeMillis()))
@@ -3280,6 +3281,7 @@ open class BrowserActivity : Activity(), DockListener {
             for (t in tabs) { t.shields = Shields.effective(prefs, t.topHost); syncEngineProtection(t) }
             GeckoEngine.applyPrefs(applicationContext)
             app.kestrel.browser.web.SiteFixes.settingsChanged(applicationContext) // NL1: the Settings switch follows at once once the first page has started the timer
+            app.kestrel.browser.web.InstantBack.settingsChanged(applicationContext) // IB2
             miniNav.available = prefs.miniNavToggle && !fullscreenOn
             miniNav.setGlideEnabled(prefs.glideTyping)
             app.kestrel.browser.net.WifiBoost.set(this@BrowserActivity, prefs.labWifiBoost) // the Network lab switch takes effect at once (the browser is on screen: this is its Settings)
@@ -3769,6 +3771,7 @@ open class BrowserActivity : Activity(), DockListener {
     internal fun pageFinished(tab: Tab, real: Boolean = true) {
         if (tab === current) StartTimeline.mark("stop")
         if (real && !tab.isPrivateTab && tab.url.startsWith("http")) app.kestrel.browser.web.SiteFixes.afterFirstPage(applicationContext) // NL1: Mozilla's site fixes start 12 s after the first real page, never on the cold-start path
+        if (real && tab.url.startsWith("http")) app.kestrel.browser.web.InstantBack.afterFirstPage(applicationContext) // IB2: the helper that lets the engine keep a page with an open request
         flushCounters()
         if (real && tab === restoringTab) {
             // the load ended (a page that never reported its first paint must not keep the preview up). The back cover (RX3-BK2) counts the end of the load as the paint and then still waits for the place: it never goes at the end of the load alone

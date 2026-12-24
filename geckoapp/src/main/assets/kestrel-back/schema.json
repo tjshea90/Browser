@@ -1,0 +1,1 @@
+[{ "namespace": "kestrelBack", "description": "Kestrel Instant Back: nothing for pages or scripts to call; the parent script registers the page actor when the extension starts.", "functions": [] }]
