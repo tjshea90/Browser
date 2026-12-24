@@ -43,7 +43,7 @@ KEEP = {
     # a heavy page that polls: 6000 elements and about 24 MB of its own data
     "heavy": "var big=[];for(var i=0;i<24;i++){var u=new Uint8Array(1048576);for(var j=0;j<u.length;j+=512)u[j]=j;big.push(u);}var h='';for(i=0;i<3000;i++)h+='<p><b>line '+i+'</b></p>';var d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d);setInterval(function(){fetch('/tick?ms=400').catch(function(){});},250);",
     # a picture that was still on its way when the page was left (served after 3 s): is it there 4.5 s after Back?
-    "slowpic": "var im=new Image();im.width=50;im.src='/pic?s=3&r='+ID;document.getElementById('x').appendChild(im);WORKS=function(){return im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
+    "slowpic": "var im=new Image();im.width=50;addEventListener('load',function(){setTimeout(function(){im.src='/pic?s=4&r='+ID;document.getElementById('x').appendChild(im);},200);});WORKS=function(){return im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
     "mp4": "var v=document.createElement('video');v.muted=true;v.loop=true;v.autoplay=true;v.width=200;v.src='/clip.mp4';document.getElementById('x').appendChild(v);WORKS=function(){return v.error?'ERROR '+v.error.code:(v.paused?'paused':'playing')+' at '+v.currentTime.toFixed(1);};",
     "img": "var im=new Image();im.src='/hang?s=60&k=img';document.getElementById('x').appendChild(im);",
     "xhr": "var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=xhr');r.send();",
@@ -254,13 +254,23 @@ def patch(root):
     reg('KBT3', uri, { beforeunload: { capture: true, mozSystemGroup: true } });
     reg('KBT4', 'resource://kestrel-back/probe.sys.mjs', { DOMContentLoaded: {}, pagehide: {}, beforeunload: { capture: true } });
     const { setTimeout } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+    const child = `(${function () {
+      const say = (s) => { dump('KBACK child ' + s + '\\n'); try { sendAsyncMessage('KBACK', String(s)); } catch (e) {} };
+      say('process script runs, pid ' + Services.appinfo.processID + ' type ' + Services.appinfo.remoteType);
+      for (const u of ['resource://android/assets/kestrel-back/probe.sys.mjs', 'resource://kestrel-back/probe.sys.mjs', 'resource://gre/modules/Timer.sys.mjs', 'resource://gre/actors/GeckoViewContentChild.sys.mjs']) {
+        try { say(u + ' -> ' + Object.keys(ChromeUtils.importESModule(u)).join()); } catch (e) { say(u + ' FAILED ' + e + ' ' + String(e && e.stack).replace(/\\n/g, ' < ')); }
+      }
+      try { say('resolve ' + Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler).resolveURI(Services.io.newURI('resource://android/assets/kestrel-back/probe.sys.mjs'))); } catch (e) { say('resolve ' + e); }
+      try { say('pref ' + Services.prefs.getBoolPref('dom.jsipc.check_safeForUntrustedWebProcess', null) + ' dump ' + Services.prefs.getBoolPref('browser.dom.window.dump.enabled', null)); } catch (e) { say(e); }
+      Services.obs.addObserver((s) => { try { const h = s.docShell.chromeEventHandler; say('window created ' + s.location.href.slice(0, 60) + ' handler ' + h); if (h && !h.__kb) { h.__kb = 1; for (const sys of [true, false]) h.addEventListener('beforeunload', (e) => say('beforeunload sys ' + sys + ' ' + e.eventPhase), { capture: true, mozSystemGroup: sys }); } } catch (e) { say('watch ' + e); } }, 'content-document-global-created');
+    }})()`;
+    try { Services.ppmm.addMessageListener('KBACK', (m) => dump('KBACK from child: ' + m.data + '\\n')); Services.ppmm.loadProcessScript('data:,' + encodeURIComponent(child), true); } catch (e) { dump('KBACK ppmm ' + e + '\\n'); }
     const ping = () => { try {
-      dump('KBACK resolve ' + Services.io.newURI(uri).spec + '\\n');
       for (const w of Services.wm.getEnumerator(null)) {
         const bc = w.browser && w.browser.browsingContext; dump('KBACK window ' + w.location.href.slice(0, 60) + ' group ' + (w.browser && w.browser.getAttribute('messagemanagergroup')) + ' page ' + (bc && bc.currentURI && bc.currentURI.spec.slice(0, 60)) + '\\n');
-        if (bc) for (const n of ['KBT1', 'KBT4', 'KestrelBack']) { try { bc.currentWindowGlobal.getActor(n).sendQuery('Ping').then((x) => dump('KBACK ' + n + ' ' + x + '\\n'), (e) => dump('KBACK ' + n + ' refused ' + e + ' ' + (e && e.stack) + '\\n')); } catch (e) { dump('KBACK ' + n + ' none ' + e + '\\n'); } }
+        if (bc) for (const n of ['KBT1', 'KBT4', 'KestrelBack']) { try { bc.currentWindowGlobal.getActor(n).sendQuery('Ping').then((x) => dump('KBACK ' + n + ' ' + x + '\\n'), (e) => dump('KBACK ' + n + ' refused ' + e + ' ' + String(e && e.stack).replace(/\\n/g, ' < ') + '\\n')); } catch (e) { dump('KBACK ' + n + ' none ' + e + '\\n'); } }
       } } catch (e) { dump('KBACK ping ' + e + '\\n'); } };
-    setTimeout(ping, 3000);
+    dump('KBACK timers set\\n'); setTimeout(ping, 2000); setTimeout(ping, 9000);
 """)
         open(os.path.join(kb, "parent.js"), "w").write(t)
     print("IB2 lab patch applied")
@@ -618,6 +628,10 @@ def main():
         return 1
     c = c[0][1]; lab.off = (300 - c["cx"] * c["dpr"], 480 - c["cy"] * c["dpr"])
     print("==IB2 calibration: dpr %s, page starts at %.0f,%.0f" % (c["dpr"], lab.off[0], lab.off[1]), flush=True)
+    if "probe" in a.parts:
+        time.sleep(12); lab.view("http://localhost:%d/a?id=pr" % PORT); time.sleep(8); lab.tap(300, 480); time.sleep(4)
+        for ln in lab.kback(200):
+            print("   KB " + ln.strip(), flush=True)
     print("==IB2 helper: " + " | ".join(e["ev"] + " " + e["rest"][:160] for e in lab.health(r"back helper")) + " || " + " | ".join(lab.kback(40)), flush=True)
     time.sleep(2)
     only = [x for x in a.only.split(",") if x]
