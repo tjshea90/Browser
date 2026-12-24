@@ -25,7 +25,7 @@ BASE = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport
 <div id="x"></div>%(body)s<div id="bl"></div><script>
 var P=%(name_js)s, ID=%(id_js)s, TOK=Math.random().toString(36).slice(2,9), ticks=0, NEXT=%(next_js)s, H='';
 for(var i=0;i<40;i++)H+='<div class="b"><a href="'+NEXT+'">'+P+' block '+i+'</a></div>'; document.getElementById('bl').innerHTML=H;
-function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.y=Math.round(scrollY);try{navigator.sendBeacon('/log',JSON.stringify(o));}catch(e){}}
+function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.y=Math.round(scrollY);o.t=Date.now();try{navigator.sendBeacon('/log',JSON.stringify(o));}catch(e){}}
 var WORKS=function(){return 'n/a';};
 addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ticks:ticks});var t0=ticks;setTimeout(function(){L('alive',{d:ticks-t0});},700);if(e.persisted)setTimeout(function(){L('works',{w:String(WORKS())});},4500);});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0});});
@@ -38,6 +38,8 @@ if((performance.getEntriesByType('navigation')[0]||{}).type==='navigate')setTime
 # what page A holds open while it is left
 KEEP = {
     "static": "",
+    # a heavy page that polls: 6000 elements and about 24 MB of its own data
+    "heavy": "var big=[];for(var i=0;i<24;i++){var u=new Uint8Array(1048576);for(var j=0;j<u.length;j+=512)u[j]=j;big.push(u);}var h='';for(i=0;i<3000;i++)h+='<p><b>line '+i+'</b></p>';var d=document.createElement('div');d.innerHTML=h;document.body.appendChild(d);setInterval(function(){fetch('/tick?ms=400').catch(function(){});},250);",
     # a picture that was still on its way when the page was left (served after 3 s): is it there 4.5 s after Back?
     "slowpic": "var im=new Image();im.width=50;im.src='/pic?s=3&r='+ID;document.getElementById('x').appendChild(im);WORKS=function(){return im.complete&&im.naturalWidth>0?'picture there':'PICTURE MISSING';};",
     "mp4": "var v=document.createElement('video');v.muted=true;v.loop=true;v.autoplay=true;v.width=200;v.src='/clip.mp4';document.getElementById('x').appendChild(v);WORKS=function(){return v.error?'ERROR '+v.error.code:(v.paused?'paused':'playing')+' at '+v.currentTime.toFixed(1);};",
@@ -201,7 +203,8 @@ def patch(root):
     old = '            "closetabs" -> Io.main.post {'
     assert t.count(old) == 1, "the closetabs line moved"
     new = ('            "go" -> { val u = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); Io.main.post { current?.let { navigateTo(it, u) }; Health.log("lab", "go", "done") } }\n'
-           '            "trim" -> { val n = (i.getStringExtra("kestrel_arg") ?: "80").toIntOrNull() ?: 80; i.removeExtra("kestrel_arg"); Io.main.post { application.onTrimMemory(n); Health.log("lab", "trim", "$n") } }\n')
+           '            "trim" -> { val n = (i.getStringExtra("kestrel_arg") ?: "80").toIntOrNull() ?: 80; i.removeExtra("kestrel_arg"); Io.main.post { application.onTrimMemory(n); Health.log("lab", "trim", "$n") } }\n'
+           '            "helper" -> { val on = i.getStringExtra("kestrel_arg") != "0"; i.removeExtra("kestrel_arg"); Io.main.post { app.kestrel.browser.web.InstantBack.apply(applicationContext, on); Health.log("lab", "helper", "$on") } }\n')
     open(b, "w").write(t.replace(old, new + old))
     print("IB2 lab patch applied")
 
@@ -398,6 +401,63 @@ class Lab:
         return row
 
 
+    # -------------------------------------------------------------- what it costs: the helper on and off, by turns, in one run
+    def helper(self, on):
+        self.debug("helper", "1" if on else "0"); time.sleep(2.5)
+
+    def chain(self, keep, n, settle=0.8):
+        """a -> b -> c -> d, every one of [keep]; the ms from each tap (the page's own clock) to the next page's show."""
+        self.n += 1; i = "%d" % self.n; out = []
+        self.debug("closetabs"); time.sleep(0.6); mark = len(EV)
+        self.view("http://localhost:%d/a?id=%s&keep=%s&keep2=%s" % (PORT, i, keep, keep))
+        if not self.wait(lambda: self.ev(mark, "show", "a", i), 25):
+            return out
+        time.sleep(settle)
+        for k in range(n):
+            m = len(EV); self.tap()
+            s = self.wait(lambda: self.ev(m, "show", "bcd"[k], i), 25); c = self.ev(m, "click", None, i)
+            if not s or not c:
+                break
+            out.append(s[0][1]["t"] - c[0][1]["t"]); time.sleep(settle)
+        return out
+
+    def pss(self):
+        self.l.mem = []
+        self.l.snapshot_memory("x", 0)
+        return self.l.mem[0]["total_pss_kb"] / 1024.0, self.l.mem[0]["total_pss_anon_kb"] / 1024.0
+
+    def cost(self):
+        med = lambda v: sorted(v)[len(v) // 2] if v else None
+        res = {}
+        for rnd in range(5):                                                  # page to page
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.helper(on)
+                for keep in ("static", "poll", "ws"):
+                    for _ in range(2):
+                        res.setdefault((keep, on), []).extend(self.chain(keep, 2))
+        for (keep, on), v in sorted(res.items()):
+            print("==IB2 COST tap to next page's show, %-7s helper %s: median %s ms, n=%d, min %s max %s" % (keep, "ON " if on else "off", med(v), len(v), min(v or [0]), max(v or [0])), flush=True)
+        mem = {}
+        for rnd in range(3):                                                  # three heavy pages behind the fourth
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.helper(on); self.l.kill(); time.sleep(1.5)
+                self.chain("heavy", 3, 2.0); time.sleep(8); mem.setdefault(on, []).append(self.pss())
+                self.debug("trim", "80"); time.sleep(8); mem.setdefault("%d after a trim" % on, []).append(self.pss())
+        for k, v in mem.items():
+            print("==IB2 COST memory with 3 heavy pages behind, helper %s: %s MB (pss, private)" % (k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
+        st = {}
+        for rnd in range(8):                                                  # cold starts on a page
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.helper(on); time.sleep(3); self.l.kill(); time.sleep(2); self.n += 1; i = "%d" % self.n; m = len(EV); t0 = time.time()
+                self.view("http://localhost:%d/a?id=%s" % (PORT, i)); s = self.wait(lambda: self.ev(m, "show", "a", i), 60)
+                if s:
+                    st.setdefault(on, []).append(round((s[0][0] - t0) * 1000))
+                time.sleep(5)
+        for k, v in sorted(st.items()):
+            print("==IB2 COST cold start to the first page's show, helper %s: median %s ms, %s" % ("ON" if k else "off", med(v), v), flush=True)
+        self.helper(1)
+
+
 MATRIX = [  # (name, query of page A, keyword arguments of case())
     ("static", "keep=static", {}), ("img", "keep=img", {}), ("xhr", "keep=xhr", {}), ("xhr-retry", "keep=xhr-retry", {}), ("fetch-retry", "keep=fetch-retry", {}), ("fetch-retry-1s", "keep=fetch-retry-1s", {}),
     ("poll", "keep=poll", {}), ("poll-slow", "keep=poll-slow", {}), ("pixel", "keep=pixel", {}), ("ws", "keep=ws", {}), ("sse", "keep=sse", {}), ("script", "keep=script", {}), ("iframe", "keep=iframe", {}), ("iframe-poll", "keep=iframe-poll", {}),
@@ -491,6 +551,8 @@ def main():
             lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
     if a.delay:                                                     # the owner's hotspot answers in 0.3 to 1.5 s: more time between the tap and the next page's first byte
         print("==IB2 network delay %d ms: %s" % (a.delay, lab.adb.run("emu", "network", "delay", str(a.delay)).strip()), flush=True)
+    if "cost" in a.parts:
+        lab.cost()
     if "sites" in a.parts:
         for name, url, pats in SITES:
             if only and not any(o in name for o in only):

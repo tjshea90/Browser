@@ -42,7 +42,7 @@ function askCfg(host) {
     cfgFlags.set(host, parseInt(parts[3], 10) || 0);
     if (parts.length > 4) codecCfg = String(parts[4]).slice(0, 160); // an answer of an older app (or for no host) has no 5th field: the last policy stays
     if (parts.length > 5) { var hc = parseInt(parts[5], 10); hlsCap = (hc >= 320 && hc <= 20000) ? hc : 0; } // ANS52h: the 6th is the picture size cap in pixels (nothing sensible = off)
-    if (parts.length > 6) bkMode = parts[6] === '1' ? 1 : 0; // BK10: 7th = instant Back for no-store pages (an older app sends none: off)
+    if (parts.length > 6) bkMode = parts[6] === '1' ? 1 : (parts[6] === '2' ? 2 : 0); // BK10: 7th = instant Back for no-store pages (an older app sends none: off); IB2: 2 = on, and the helper extension stops the page that is left
     noteGeneration(parseInt(parts[1], 10) || 0);
     if (mode !== MODE_LEGACY) wantImage(parseInt(parts[1], 10) || 0, parts[2] || '');
     if (jc === 1) { jcAnswer(host, mode); if (jcBusy) return jcBusy.then(function () { return mode; }); } // SPD2: a site that ran unjudged is judged again: its remembered scripts go first
@@ -1670,13 +1670,13 @@ onMsg(function (m, sender) {
 // PERF14: does the person want Instant Back (Settings > Instant Back, the app's 7th answer field)? content.js asks once per page and keeps the answer, because the stop of a leaving page must be decided in the click itself.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'bkm' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  return Promise.resolve(bkMode ? 1 : 0);
+  return Promise.resolve(bkMode);                                  // IB2: 2 = the helper extension (kestrel-back) does it at the engine's own moment: the page's script does not stop anything
 });
 
 // PERF13: the engine's own verdict at the moment a page is left (content.js `pagehide`, top frame): kept by the back/forward cache (ps 1) or refused (0), and how far the page had loaded (rs 0 loading, 1 interactive, 2 complete). Numbers and the address.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'ph' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'ph', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, rs: Math.max(0, Math.min(2, m.rs | 0)), st: m.st ? 1 : 0 }).catch(function () {});
+  send({ k: 'ph', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, rs: Math.max(0, Math.min(2, m.rs | 0)), st: Math.max(0, Math.min(2, m.st | 0)) }).catch(function () {});
   return undefined;
 });
 

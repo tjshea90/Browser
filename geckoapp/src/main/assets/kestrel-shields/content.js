@@ -496,8 +496,11 @@
     }
     // PERF13 (owner 2026-11-23: "other browsers can immediately go back to the last page"): the engine's OWN verdict when a page is left: `pagehide.persisted` is true only when the page really enters the engine's back/forward
     // cache. The app joins it with the next Back press to this page (Health `back press ... left=`), so the next upload says whether pages are refused at the moment they are left, and whether they were still loading then.
+    // IB2 (owner 2026-12-24: Back must show the last two pages at once, live): the answer 2 says that the helper extension kestrel-back stops the page's network at the engine's own moment, for every way a page is left; this
+    // script then stops nothing (its stop came once per page for ever, also hit pages that stay because their own script handled the tap, and froze their moving pictures). 1 = the helper is not running (yet): as before.
+    var helped = false;
     var stopOnLeave = true, didStop = false;   // NAV1: ON until the app says otherwise (Instant Back defaults ON): a tap in the first moments of a page, before the answer has come, must stop the old page too
-    function askStopMode() { try { browser.runtime.sendMessage({ k: 'bkm' }).then(function (r) { stopOnLeave = (r === 1 || r === '1'); }, function () { /* the background page is not there */ }); } catch (x) { /* ignore */ } }
+    function askStopMode() { try { browser.runtime.sendMessage({ k: 'bkm' }).then(function (r) { stopOnLeave = (r === 1 || r === '1'); helped = (r === 2); }, function () { /* the background page is not there */ }); } catch (x) { /* ignore */ } }
     askStopMode();
     window.addEventListener('load', function () { setTimeout(askStopMode, 1500); }, false);   // (the very first page of a run asks before the app has answered the page configuration)
     // PERF14 (owner 2026-11-23: "I was already on the page and it was already loaded"): the engine keeps a page for Back only when it has FINISHED loading; late scripts, styles and frames of ad hosts on a slow hotspot keep it "loading" long
@@ -538,12 +541,13 @@
     window.addEventListener('pagehide', function (e) {
       try {
         var rs = document.readyState;
-        browser.runtime.sendMessage({ k: 'ph', p: location.href, ps: (e && e.persisted) ? 1 : 0, rs: rs === 'complete' ? 2 : (rs === 'interactive' ? 1 : 0), st: didStop ? 1 : 0 }).catch(function () {});
+        browser.runtime.sendMessage({ k: 'ph', p: location.href, ps: (e && e.persisted) ? 1 : 0, rs: rs === 'complete' ? 2 : (rs === 'interactive' ? 1 : 0), st: didStop ? 1 : (helped ? 2 : 0) }).catch(function () {});
       } catch (x) { /* never break the page */ }
     }, false);
     window.addEventListener('pageshow', function (e) {
       try {
         var kept = !!(e && e.persisted), nt = '', ts = 0;
+        if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
         browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place() }).catch(function () {});

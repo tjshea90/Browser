@@ -1,0 +1,121 @@
+'use strict';
+// IB2 (owner 2026-12-24T05:45Z: Back must show the last two pages at once, live): the two halves of the helper extension geckoapp/src/main/assets/kestrel-back, run here with stand-ins for the engine's own objects.
+// What the real engine does with them is proved on the emulator (tools/emu/ib2lab.py). Run: cd web-tests && npm test
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const DIR = path.join(__dirname, '..', 'geckoapp', 'src', 'main', 'assets', 'kestrel-back');
+const read = (n) => fs.readFileSync(path.join(DIR, n), 'utf8');
+const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_DOCUMENT: 6 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
+class Channel { constructor(o) { Object.assign(this, { loadFlags: 0, loadInfo: { internalContentPolicyType: 19 }, cancelled: 0 }, o); } QueryInterface() { return this; } cancel() { this.cancelled++; } }
+Ci.nsIChannel = Channel; Channel.LOAD_DOCUMENT_URI = 1 << 16;
+class Socket { constructor() { this.cancelled = 0; } QueryInterface() { return this; } cancel() { this.cancelled++; } }      // a WebSocket is a request but not a channel
+
+/** Loads one half; the timers are the test's own ([tick] runs what is due). */
+function load(name, extra) {
+  const timers = []; let now = 0, id = 0;
+  const src = read(name).replace(/^import .*$/m, '').replace(/^export /gm, '') + '\n;globalThis.__out = typeof KestrelBackChild !== "undefined" ? KestrelBackChild : KestrelBackParent;';
+  const ctx = Object.assign({ Ci, Cr: { NS_BINDING_ABORTED: 0x804b0002 }, JSWindowActorChild: class {}, JSWindowActorParent: class {}, console,
+    setTimeout: (f, ms) => { timers.push({ at: now + ms, f, id: ++id }); return id; }, clearTimeout: (x) => { const i = timers.findIndex((t) => t.id === x); if (i >= 0) timers.splice(i, 1); } }, extra);
+  vm.createContext(ctx); vm.runInContext(src, ctx, { filename: name });
+  return { Actor: ctx.__out, timers, tick(ms) { const end = now + ms; for (;;) { timers.sort((a, b) => a.at - b.at); if (!timers.length || timers[0].at > end) break; const t = timers.shift(); now = t.at; t.f(); } now = end; } };
+}
+function shellOf(requests, log) {
+  const group = { requests, removed: [], set canceledReason(v) { log.push('reason ' + v); }, removeRequest(r) { this.removed.push(r); const i = requests.indexOf(r); if (i >= 0) requests.splice(i, 1); } };
+  const s = { loadGroup: group, nsIDocumentLoader: { stop() { log.push('stop'); requests.length = 0; } }, QueryInterface() { return s; }, getAllDocShellsInSubtree() { return [s].concat(s.kids || []); } };
+  return s;
+}
+function child(requests, active) {
+  const h = load('child1.sys.mjs'), a = new h.Actor(), log = [], sent = [];
+  a.docShell = shellOf(requests, log); a.document = { activeElement: active || null }; a.sendAsyncMessage = (n) => sent.push(n);
+  return Object.assign(h, { a, log, sent, leave: (ev) => a.handleEvent(Object.assign({ type: 'beforeunload', defaultPrevented: false, returnValue: '' }, ev)) });
+}
+const nextPage = () => new Channel({ loadFlags: 1 << 16 });
+
+test('IB2: a page that is left has its open requests stopped at once, with the reason the engine itself gives', () => {
+  const h = child([new Channel(), new Socket()]);
+  h.leave();
+  assert.deepEqual(h.log, ['reason navigation', 'stop']);
+});
+
+test('IB2: nothing is stopped when the page asks "leave this page?" or when the tapped link hands over to another app; web, blob and script links do stop', () => {
+  for (const ev of [{ defaultPrevented: true }, { returnValue: 'sure?' }, { type: 'pagehide' }]) { const h = child([new Channel()]); h.leave(ev); assert.deepEqual(h.log, [], JSON.stringify(ev)); }
+  for (const p of ['mailto:', 'tel:', 'intent:', 'market:', 'vnd.youtube:']) { const h = child([new Channel()], { localName: 'a', protocol: p }); h.leave(); assert.deepEqual(h.log, [], p); assert.equal(h.timers.length, 0); }
+  for (const el of [null, { localName: 'input' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: ':' }, { localName: 'a', protocol: 'blob:' }]) { const h = child([new Channel()], el); h.leave(); assert.equal(h.log.includes('stop'), !(el && el.protocol === ':'), JSON.stringify(el)); }
+});
+
+test('IB2: the page that is being left is watched: a new request is told once; a page without one tells nothing; the watch ends when no next page is on its way', () => {
+  const reqs = [], h = child(reqs);
+  h.leave(); reqs.push(nextPage());
+  h.tick(500); assert.deepEqual(h.sent, []);
+  reqs.push(new Channel()); h.tick(200);
+  assert.deepEqual(h.sent, ['KestrelBack:Busy']); assert.equal(h.timers.length, 0, 'told once, then the watch ends');
+  const q = [], k = child(q);
+  k.leave(); q.push(nextPage()); k.tick(300); q.length = 0; k.tick(300);
+  assert.deepEqual(k.sent, []); assert.equal(k.timers.length, 0, 'the page is gone, or it stays: no timer is left behind');
+  const l = child([]); l.leave(); l.a.docShell.loadGroup.requests.push(nextPage()); l.tick(60000);
+  assert.equal(l.timers.length, 0, 'half a minute at most');
+  const f = [], g = child(f); g.leave(); f.push(nextPage(), new Channel({ loadInfo: { internalContentPolicyType: 41 } })); g.tick(1000);
+  assert.deepEqual(g.sent, [], 'a site icon does not count (the engine does not count it either)');
+});
+
+test('IB2: asked by the parent half, the old page cancels everything it and its frames have open, but never the next page itself', () => {
+  const next = nextPage(), a = new Channel(), b = new Socket(), c = new Channel(), reqs = [], h = child(reqs);
+  reqs.push(next, a, b); h.a.docShell.kids = [shellOf([c], [])];
+  assert.equal(h.a.receiveMessage({ name: 'KestrelBack:Quiet' }), true);
+  assert.equal(next.cancelled, 0); assert.deepEqual([a.cancelled, b.cancelled, c.cancelled], [1, 1, 1]);
+  assert.deepEqual(reqs, [next]);
+  const stays = new Channel(), k = child([stays]);
+  k.a.receiveMessage({ name: 'KestrelBack:Quiet' });
+  assert.equal(stays.cancelled, 0, 'no next page on its way: the page stays and keeps its requests');
+});
+
+function parent() {
+  const topics = [], h = load('parent1.sys.mjs', { Services: { obs: { addObserver: (w, t) => { topics.push(t); h.watcher = w; }, removeObserver: (w, t) => { topics.splice(topics.indexOf(t), 1); } } } });
+  h.topics = topics;
+  h.actor = (id, answer) => { const a = new h.Actor(); a.browsingContext = { id }; a.asked = 0; a.sendQuery = () => { a.asked++; return answer || Promise.resolve(true); }; return a; };
+  h.response = (id, o) => { const ch = Object.assign({ responseStatus: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, loadInfo: { externalContentPolicyType: 6, browsingContextID: id }, held: 0, resumed: 0, suspend() { this.held++; }, resume() { this.resumed++; },
+    QueryInterface() { return this; }, getResponseHeader(n) { if (!(n in this.headers)) throw new Error('none'); return this.headers[n]; } }, o); h.watcher.observe(ch); return ch; };
+  return h;
+}
+const busy = { name: 'KestrelBack:Busy' };
+
+test('IB2: the parent half listens to nothing until a page that is left says it is busy; then the next page\'s answer waits for the old page once, and the listening ends', async () => {
+  const h = parent(); assert.deepEqual(h.topics, []);
+  const a = h.actor(7); a.receiveMessage(busy); a.receiveMessage(busy);
+  assert.equal(h.topics.length, 3);
+  assert.equal(h.response(8).held, 0, 'another tab');
+  assert.equal(h.response(7, { loadInfo: { externalContentPolicyType: 2, browsingContextID: 7 } }).held, 0, 'not a page');
+  const ch = h.response(7);
+  assert.equal(ch.held, 1); assert.equal(a.asked, 1); assert.deepEqual(h.topics, []);
+  await null; await null; await null;
+  assert.equal(ch.resumed, 1); h.tick(1000); assert.equal(ch.resumed, 1, 'once');
+});
+
+test('IB2: the next page never waits longer than 150 ms, also when the old page does not answer or is gone', async () => {
+  const h = parent(), a = h.actor(7, new Promise(() => {})); a.receiveMessage(busy);
+  const ch = h.response(7); h.tick(149); assert.equal(ch.resumed, 0); h.tick(2); assert.equal(ch.resumed, 1);
+  const b = h.actor(9, Promise.reject(new Error('gone'))); b.receiveMessage(busy);
+  const c = h.response(9); await null; await null; await null; assert.equal(c.resumed, 1);
+});
+
+test('IB2: a redirect, an empty answer, a download or a picture does not touch the old page; it stays asked for the real page', () => {
+  const h = parent(), a = h.actor(7); a.receiveMessage(busy);
+  for (const o of [{ responseStatus: 302 }, { responseStatus: 204 }, { headers: { 'content-type': 'application/zip' } }, { headers: { 'content-type': 'text/html', 'content-disposition': 'attachment; filename=x.html' } }, { headers: {} }]) assert.equal(h.response(7, o).held, 0, JSON.stringify(o));
+  assert.equal(a.asked, 0); assert.equal(h.response(7).held, 1);
+});
+
+test('IB2: a busy page whose next page never answers is forgotten after half a minute, and when it is closed', () => {
+  const h = parent(), a = h.actor(7); a.receiveMessage(busy); h.tick(31000); assert.deepEqual(h.topics, []);
+  const b = h.actor(8); b.receiveMessage(busy); b.didDestroy(); assert.deepEqual(h.topics, []); assert.equal(h.timers.length, 0);
+});
+
+test('IB2: the extension asks for no permission, has no page scripts, and names its files by number (the engine keeps compiled modules by name)', () => {
+  const m = JSON.parse(read('manifest.json')), p = read('parent.js');
+  assert.equal(m.permissions, undefined); assert.equal(m.content_scripts, undefined); assert.equal(m.background, undefined);
+  assert.equal(m.browser_specific_settings.gecko.id, 'back@kestrel.app');
+  for (const f of fs.readdirSync(DIR).filter((n) => n.endsWith('.sys.mjs'))) assert.ok(/^(?:child|parent)\d+\.sys\.mjs$/.test(f) && p.includes("'" + f + "'"), f);
+});

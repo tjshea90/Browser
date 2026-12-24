@@ -119,3 +119,25 @@ test('NAV1: a tap in the first moments of a page, before the app has answered, s
   await Promise.all([early.waitForURL('https://site.example/b'), early.click('#plain')]);
   assert.equal((await saved(early)).stops, 1, 'the default is ON');
 });
+
+// IB2 (owner 2026-12-24: Back must show the last two pages live, at once): the helper extension kestrel-back stops the page's network itself, at the engine's own moment.
+test('IB2: when the app says that the helper runs (2), the page\'s script stops nothing and says so in its report', async () => {
+  const page = await site(2);
+  await Promise.all([page.waitForURL('https://site.example/b'), page.click('#plain')]);
+  const s = await saved(page);
+  assert.equal(s.stops, 0, 'no stop by the page script');
+  assert.equal(s.ph[s.ph.length - 1].st, 2, JSON.stringify(s.ph));
+});
+
+test('IB2: without the helper a page that came back with Back is stopped again when it is left again (it was once per page for ever)', async () => {
+  const page = await site(1);
+  await page.evaluate(() => { document.getElementById('f').addEventListener('click', function (e) { e.stopPropagation(); }, true); window.addEventListener('click', function (e) { if (window.__hold) e.preventDefault(); }, false); });
+  await page.evaluate(() => { window.__hold = true; });
+  await page.click('#plain');                                        // the page stays (it cancelled the tap after our listener)
+  assert.equal(await stops(page), 1);
+  await page.click('#plain');
+  assert.equal(await stops(page), 1, 'still once per visit');
+  await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+  await page.click('#plain');
+  assert.equal(await stops(page), 2, 'and again after the page came back');
+});
