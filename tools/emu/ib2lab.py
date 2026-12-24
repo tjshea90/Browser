@@ -593,6 +593,30 @@ class Lab:
                 print("==IB2 COST memory with 2 %s pages behind, helper %s: %s MB (pss, private)" % (keep, k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
         self.helper(1)
 
+    def first(self, url="https://en.wikipedia.org/wiki/Web_browser"):
+        """The first run after an install, when the helper is unpacked for the first time (3 s after the first page): does the screen thread stop while the person reads? A real article, scrolled from 2 to 9 s after its load."""
+        st = {}
+        for rnd in range(8):
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.l.kill(); self.sh("pm clear %s" % self.a.pkg, 60); time.sleep(1); self.debug("helper", "1" if on else "0"); time.sleep(7); self.l.kill(); time.sleep(1.5); self.clear()
+                m = len(EV); self.view(url); s = self.wait(lambda: [e for t, e in EV[m:] if e.get("k") == "ib2" and e.get("t") == "show"], 60)
+                if not s:
+                    print("==IB2 COST first run, helper %d: the page never came" % on, flush=True); continue
+                h = self.l.health_since_clear(); t1 = max([e["t"] for e in h] or [0]); time.sleep(1.5)
+                for _ in range(9):
+                    self.sh("input swipe 300 700 300 300 250"); time.sleep(0.45)
+                time.sleep(4); h = [e for e in self.l.health_since_clear() if e["t"] >= t1]
+                late = [(round(e["t"] - t1, 1), int(re.sub(r"\D", "", e["rest"].split("ms")[0]) or 0)) for e in h if e["layer"] == "ui" and e["ev"] in ("late-beat", "STALL")]
+                hs = [(round(e["t"] - t1, 1), e["ev"], e["rest"]) for e in h if e["layer"] == "back" and e["ev"].startswith("helper")]
+                st.setdefault(on, []).append(sum(x for _, x in late))
+                print("==IB2 COST first run, helper %s: late beats of the screen thread (s after the page, ms) %s; %s" % ("ON " if on else "off", late, hs), flush=True)
+                for e in h:
+                    if e["layer"] == "ui" and (e["ev"] == "slow-at" or e["ev"].strip() == "at" or e["ev"] == ""):
+                        print("      %.1f %s %s" % (e["t"] - t1, e["ev"], e["rest"][:420]), flush=True)
+        for k, v in sorted(st.items()):
+            print("==IB2 COST first run, helper %s: late ms per run, sum %d, median %d, %s" % ("ON " if k else "off", sum(v), sorted(v)[len(v) // 2], v), flush=True)
+        self.helper(1)
+
     def cold(self):
         med = lambda v: sorted(v)[len(v) // 2] if v else None
         st = {}
@@ -718,7 +742,7 @@ def main():
             for keep in ("ws1", "latepic", "sse"):
                 lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
         lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)
-    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold)):
+    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first)):
         if part in a.parts:
             what()
     if "sites" in a.parts:
