@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const DIR = path.join(__dirname, '..', 'geckoapp', 'src', 'main', 'assets', 'kestrel-back');
 const read = (n) => fs.readFileSync(path.join(DIR, n), 'utf8');
-const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_INTERNAL_EVENTSOURCE: 34, TYPE_DOCUMENT: 6 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
+const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_INTERNAL_EVENTSOURCE: 34, TYPE_DOCUMENT: 6, TYPE_MEDIA: 15 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
 class Channel { constructor(o) { Object.assign(this, { loadFlags: 0, loadInfo: { internalContentPolicyType: 19 }, cancelled: 0 }, o); } QueryInterface() { return this; } cancel() { this.cancelled++; } }
 Ci.nsIChannel = Channel; Channel.LOAD_DOCUMENT_URI = 1 << 16;
 class Socket { constructor() { this.cancelled = 0; } QueryInterface() { return this; } cancel() { this.cancelled++; } }      // a WebSocket is a request but not a channel
@@ -28,9 +28,12 @@ function shellOf(requests, log) {
   const s = { loadGroup: group, nsIDocumentLoader: { stop() { log.push('stop'); requests.length = 0; } }, QueryInterface() { return s; }, getAllDocShellsInSubtree() { return [s].concat(s.kids || []); } };
   return s;
 }
-function child(requests, active) {
+function child(requests, active, page) {
   const h = load('child1.sys.mjs'), a = new h.Actor(), log = [], sent = [];
-  a.docShell = shellOf(requests, log); a.document = { activeElement: active || null }; a.sendAsyncMessage = (n) => sent.push(n);
+  a.docShell = shellOf(requests, log); const shown = [];                                                        // the listeners the helper puts on the page's window
+  a.document = Object.assign({ activeElement: active || null, readyState: 'complete', images: [], defaultView: { performance: { timing: { navigationStart: 100, domContentLoadedEventStart: 200 } } } }, page);
+  a.contentWindow = { addEventListener: (n, f, o) => { assert.equal(n, 'pageshow'); assert.ok(o.once && o.mozSystemGroup); shown.push(f); } }; h.back = (persisted) => shown.splice(0).forEach((f) => f({ persisted }));
+   a.sendAsyncMessage = (n) => sent.push(n);
   return Object.assign(h, { a, log, sent, leave: (ev) => a.handleEvent(Object.assign({ type: 'beforeunload', defaultPrevented: false, returnValue: '' }, ev)) });
 }
 const nextPage = () => new Channel({ loadFlags: 1 << 16 });
@@ -45,6 +48,37 @@ test('IB2: a page with live messages (EventSource) is left to the engine: once c
   const h = child([new Channel(), new Channel({ loadInfo: { internalContentPolicyType: 34 } })]);
   h.leave();
   assert.deepEqual(h.log, []); assert.equal(h.timers.length, 0);
+});
+
+test('IB2: a page that is downloading a film or a song is left to the engine: a cancelled film is dead for good; so is a page that starts one while it is being left', () => {
+  const film = () => new Channel({ loadInfo: { internalContentPolicyType: 25, externalContentPolicyType: 15 } }), h = child([new Channel(), film()]);
+  h.leave(); assert.deepEqual(h.log, []); assert.equal(h.timers.length, 0);
+  const reqs = [], k = child(reqs); k.leave(); const f = film(), x = new Channel(); reqs.push(nextPage(), f, x); k.tick(500);
+  assert.deepEqual(k.sent, []); assert.equal(k.timers.length, 0);
+  k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); assert.equal(f.cancelled + x.cancelled, 0);
+});
+
+test('IB2: a page whose own scripts have not all run yet is left to the engine (it would come back half built); a page that hides its times from scripts counts as ready once it is parsed', () => {
+  const at = (readyState, navigationStart, domContentLoadedEventStart) => { const h = child([new Channel()], null, { readyState, defaultView: { performance: { timing: { navigationStart, domContentLoadedEventStart } } } }); h.leave(); return h.log.join(); };
+  assert.equal(at('loading', 100, 0), ''); assert.equal(at('interactive', 100, 0), '');
+  assert.equal(at('interactive', 100, 150), 'stop'); assert.equal(at('complete', 100, 150), 'stop'); assert.equal(at('interactive', 0, 0), 'stop');
+});
+
+test('IB2: a second tap while the first link\'s page is still on its way: that load is stopped too (it would count as an open request)', () => {
+  const h = child([nextPage()]); h.leave(); assert.deepEqual(h.log, ['stop']);
+  const k = child([]); k.leave(); assert.deepEqual(k.log, [], 'nothing open: nothing to stop');
+});
+
+test('IB2: pictures that were on their way when the page was left are asked for again when it comes back, and only those', () => {
+  const pic = (complete, currentSrc) => ({ complete, currentSrc, again: 0, forceReload() { this.again++; if (this.gone) throw new Error('no address'); } });
+  const done = pic(true, 'https://a/1.jpg'), half = pic(false, 'https://a/2.jpg'), gone = Object.assign(pic(false, 'https://a/3.jpg'), { gone: true }), half2 = pic(false, 'https://a/4.jpg'), later = pic(false, '');
+  const h = child([new Channel()], null, { images: [done, half, gone, half2, later] });
+  h.leave(); half.complete = half2.complete = gone.complete = true;                       // a cancelled picture counts as "complete"
+  h.back(true); assert.deepEqual([done, half, gone, half2, later].map((p) => p.again), [0, 1, 1, 1, 0]);
+  h.back(true); assert.equal(half.again, 1, 'once');
+  const reqs = [], late = pic(false, 'https://a/5.jpg'), k = child(reqs, null, { images: [late] });
+  k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.back(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
+  const l = child([new Channel()], null, { images: [half] }); half.complete = false; l.leave(); l.back(false); assert.equal(half.again, 1, 'not when the page is a new load');
 });
 
 test('IB2: nothing is stopped when the page asks "leave this page?" or when the tapped link hands over to another app; web, blob and script links do stop', () => {

@@ -7,6 +7,8 @@
  * says "navigation" as the reason and a page's XMLHttpRequest is then told nothing at all (Bug 1505389); this page will come back, so its scripts must hear that the request ended, or they would wait for it for ever.
  * For 2 it watches the page that is being left; only if that page does start a new request, the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open.
  * So nothing is cancelled that the engine would not have cancelled itself, a page that stays (the link was a download, the answer was empty) keeps its new requests, and a page without open requests costs nothing.
+ * Left to the engine (Back then loads the page again, as always), because after a cancel the page would come back broken: a page whose own scripts have not all run yet, one that is downloading a film or a song, one with
+ * live messages (EventSource). Pictures that were still on their way are asked for again when the page comes back.
  * It listens outside the page (the engine's own actor mechanism): the page and the parent process see no `beforeunload` listener, so Back never has to wait for the page. No page content is read.
  * research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md
  */
@@ -14,7 +16,7 @@ import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 
 const STAYS = /^(?:https?|blob|data|about|file|javascript):$/;
 const LOOK_MS = 120, LOOKS = 250;        // one look every 120 ms, 30 s at most
-const FAVICON = Ci.nsIContentPolicy.TYPE_INTERNAL_IMAGE_FAVICON, EVENTS = Ci.nsIContentPolicy.TYPE_INTERNAL_EVENTSOURCE;
+const { TYPE_INTERNAL_IMAGE_FAVICON: FAVICON, TYPE_INTERNAL_EVENTSOURCE: EVENTS, TYPE_MEDIA: MEDIA } = Ci.nsIContentPolicy;
 
 export class KestrelBackChild extends JSWindowActorChild {
   handleEvent(event) {
@@ -24,8 +26,14 @@ export class KestrelBackChild extends JSWindowActorChild {
       if (!shell || !doc) return;
       const el = doc.activeElement;
       if (el && el.localName === 'a' && el.protocol && !STAYS.test(el.protocol)) return;            // mailto:, tel:, intent: ... hand over to another app: the page stays, the engine cancels nothing
-      if (this.open().list.some(([, r]) => r instanceof Ci.nsIChannel && r.loadInfo && r.loadInfo.internalContentPolicyType === EVENTS)) return;   // live messages (EventSource): once cancelled the page can never start them again by itself, so such a page is better loaded again, as always
-      shell.QueryInterface(Ci.nsIDocumentLoader).nsIDocumentLoader.stop();
+      const time = doc.defaultView.performance.timing;
+      if (doc.readyState === 'loading' || (time.navigationStart && !time.domContentLoadedEventStart)) return;   // the page's own scripts have not all run yet: it would come back half built (both times are 0 when the page may not see them)
+      const open = this.open();
+      if (open.fragile) return;
+      if (open.next || open.list.length) {                                                          // (`next` here: a second tap while the first link's page was still on its way)
+        this.unfinished();
+        shell.QueryInterface(Ci.nsIDocumentLoader).nsIDocumentLoader.stop();
+      }
       this.watch(LOOKS);
     } catch (e) { /* the engine then decides as it always did */ }
   }
@@ -38,6 +46,7 @@ export class KestrelBackChild extends JSWindowActorChild {
         if (mine !== this.turn || --looks < 0) return;
         const open = this.open();
         if (!open.next) return;                                                                   // no page is on its way any more: the old one is gone, or it stays
+        if (open.fragile) return;                                                                 // it began a film or live messages: left to the engine
         if (open.list.length) { this.sendAsyncMessage('KestrelBack:Busy'); return; }
         setTimeout(look, LOOK_MS);
       } catch (e) { /* the page is gone */ }
@@ -45,28 +54,42 @@ export class KestrelBackChild extends JSWindowActorChild {
     setTimeout(look, LOOK_MS);
   }
 
-  /** The requests the page and its frames have open, without the next page itself (`next`) and without site icons, as the engine counts them. */
+  /** Pictures that are on their way: a cancelled one would stay a hole in the page, so they are asked for again when the page comes back. (A picture that is only waiting to be scrolled to has no address yet: it loads by itself.) */
+  unfinished() {
+    const pictures = Array.from(this.document.images).filter((i) => !i.complete && i.currentSrc);
+    if (!pictures.length) return;
+    this.contentWindow.addEventListener('pageshow', (e) => {
+      if (e.persisted) for (const i of pictures) try { i.forceReload(true); } catch (x) { /* it has no address any more */ }
+    }, { once: true, mozSystemGroup: true });
+  }
+
+  /** The requests the page and its frames have open, without the next page itself (`next`) and without site icons, as the engine counts them. `fragile`: one of them must not be cancelled (a film, live messages). */
   open() {
     const list = [], shells = this.docShell.getAllDocShellsInSubtree(Ci.nsIDocShellTreeItem.typeAll, Ci.nsIDocShell.ENUMERATE_FORWARDS);
-    let next = false;
+    let next = false, fragile = false;
     for (const s of shells) {
       const group = s.QueryInterface(Ci.nsIDocumentLoader).loadGroup;
       for (const r of group.requests) {
         r.QueryInterface(Ci.nsIRequest);
         const ch = r instanceof Ci.nsIChannel ? r : null;
         if (ch && s === this.docShell && (ch.loadFlags & Ci.nsIChannel.LOAD_DOCUMENT_URI)) { next = true; continue; }
-        if (ch && ch.loadInfo && ch.loadInfo.internalContentPolicyType === FAVICON) continue;
+        if (ch && ch.loadInfo) {
+          if (ch.loadInfo.internalContentPolicyType === FAVICON) continue;
+          if (ch.loadInfo.internalContentPolicyType === EVENTS || ch.loadInfo.externalContentPolicyType === MEDIA) fragile = true;
+        }
         list.push([group, r]);
       }
     }
-    return { next, list };
+    return { next, list, fragile };
   }
 
   receiveMessage(msg) {
     if (msg.name !== 'KestrelBack:Quiet') return undefined;
     try {
       const open = this.open();
-      if (open.next) for (const [group, r] of open.list) {
+      if (!open.next || open.fragile) return true;
+      this.unfinished();
+      for (const [group, r] of open.list) {
         r.cancel(Cr.NS_BINDING_ABORTED);
         try { group.removeRequest(r, null, Cr.NS_BINDING_ABORTED); } catch (e) { /* it took itself out */ }
       }
