@@ -25,3 +25,27 @@ A very small built-in extension of its own, `geckoapp/src/main/assets/kestrel-ba
 - `web/InstantBack.kt` starts the extension 3 s after the first page of a run and switches it off again at once: an extension that is on made every start of the engine about 0.1 s longer (2,225 against 2,089 ms, n = 8 each); what it registered stays until the process ends. Follows the Settings switch Instant Back (off = from the next start). Diagnostics line "Instant Back helper: ..."; Health `back helper v=... took=...`, `back helper-failed`; a leaving page now reports `left=kept+helper` / `refused...+helper` ("+helper" = the helper ran in this process, not that it cancelled something).
 Two traps, both hit: `this.on` is a method of every ExtensionAPI (a flag of that name is always true); `extension.rootURI` is a `jar:file:` address and the engine takes modules only from `resource:`, `chrome:` and `moz-src:`.
 
+## 4. What comes back live (emulator: Android 10, x86_64, 2 GB, 2 cores, tablet-shaped; suite `ib2`)
+Test pages, each with one thing going on, left in every way (tap, script, button, form, typed address, a second time, two pages deep), against a local server:
+| | live | loaded again |
+| :- | :- | :- |
+| alpha170 (run 51534970485) | 43 of 62 | requests open at a typed address, polls, tracking pictures, retries, sockets while the next page is slow, a log line in answer to a cancel, frames that poll ... |
+| alpha171 | @@MATRIX@@ | live messages (EventSource, 3 cases), a playing film, a held Web Lock, a page marked no-store in a private tab (owner rule, unchanged) |
+"Live" = the same document with its state and scroll place, no request to the server, its clock going on; and the thing itself works again: sockets open, polls answered, the picture there. A kept page is shown 0.13 to 0.35 s after the press, like a plain page before.
+Real sites (search engines, an encyclopedia, code host, forums, a model hub, a shop, news links; own connection and with 900 ms added to every answer): @@SITES@@
+Pages that stay keep working (download link, empty answer, mail link, an app link by tap, by script, by a script-made click, by a timer): the first socket is still open, the picture still comes.
+
+## 5. What it costs
+| | without | with |
+| :- | :- | :- |
+| tap to the next page's show, plain / polling / socket page (n = 24 each) | @@TAP0@@ ms | @@TAP1@@ ms |
+| Back from a page that keeps its thread busy 400 of every 450 ms (n = 16 each) | @@BUSY0@@ ms | @@BUSY1@@ ms |
+| cold start to the first page's show (n = 24 each, two emulators) | @@COLD0@@ ms | @@COLD1@@ ms |
+| memory with two heavy pages (about 40 MB each) behind, when the engine refused them before | 382 to 428 MB | 434 to 436 MB |
+The helper's own start: 11 to 28 ms, 35 to 270 ms the first time after an install, 3 s after the first page. The number of pages the engine may keep (6 in all, 3 per tab, one hour) is unchanged.
+
+## 6. Limits, told to the owner
+- Still loaded again: pages with live messages, a film or song that is playing from a plain file, a player fed by script (MSE), protected video, calls and camera, a held Web Lock, no-store pages in private tabs, a page left before its own scripts have run, a page that leaves by itself without a tap.
+- Kept pages are let go when the app is left for a while (lab case "background", Home for 10 s: loaded again, also before) and when memory runs short: the engine does that by itself (`nsAppShell` sends its "less memory" notice when the app pauses, `nsSHistory` then drops every kept page). Not changed: on 2 GB that memory is needed by the next app.
+- A page left while its late scripts were still on the way (after DOMContentLoaded) comes back without them, as after a link tap since PERF14.
+- Not run on the tablet: all of it.
