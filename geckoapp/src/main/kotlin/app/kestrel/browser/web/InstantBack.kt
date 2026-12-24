@@ -6,6 +6,7 @@ import app.kestrel.browser.GeckoEngine
 import app.kestrel.browser.Io
 import app.kestrel.browser.data.Prefs
 import app.kestrel.browser.diag.Health
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
@@ -22,6 +23,7 @@ object InstantBack {
     private const val ASSET_URI = "resource://android/assets/kestrel-back/"
     const val EXTENSION_ID = "back@kestrel.app"
     private const val DELAY_MS = 3_000L
+    private const val PROOF = "kestrel.back.registered"   // set by parent.js once the engine has taken the page actor: without this proof the page's own script goes on stopping the loads (mode 1)
 
     @Volatile private var scheduled = false
     @Volatile private var line = "Instant Back helper: not started yet (it starts after the first page has loaded)"
@@ -59,15 +61,21 @@ object InstantBack {
                 .accept(
                     { ext ->
                         if (ext == null) { failed("the engine returned no extension"); return@accept }
-                        running = true
                         controller.disable(ext, WebExtensionController.EnableSource.APP)
-                        val took = SystemClock.uptimeMillis() - t0
-                        line = "Instant Back helper: ${ext.metaData.version} running (started in $took ms, ${DELAY_MS / 1000} s after the first page)"
-                        Health.log("back", "helper", "v=${ext.metaData.version} took=${took}ms")
+                        GeckoPreferenceController.getGeckoPref(PROOF).accept(
+                            { p -> if (p?.value == true) started(ext, SystemClock.uptimeMillis() - t0) else failed("the engine did not take the page actor") },
+                            { e -> failed(e.toString()) },
+                        )
                     },
                     { e -> failed(e.toString()) },
                 )
         } catch (e: Throwable) { failed(e.toString()) }
+    }
+
+    private fun started(ext: WebExtension, took: Long) {
+        running = true
+        line = "Instant Back helper: ${ext.metaData.version} running (started in $took ms, ${DELAY_MS / 1000} s after the first page)"
+        Health.log("back", "helper", "v=${ext.metaData.version} took=${took}ms")
     }
 
     private fun failed(why: String) {

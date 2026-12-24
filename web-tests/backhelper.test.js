@@ -211,17 +211,18 @@ test('IB2: the extension asks for no permission, has no page scripts, and names 
 });
 
 test('IB2: the actor really is registered when the extension starts, from the engine\'s own kind of address, and stays when the app switches the extension off again (it is only on for a moment: an extension that is on slows every start of the engine)', () => {
-  const calls = []; let known = false, broken = null;
+  const calls = [], proof = {}; let known = false, broken = null;
   class ExtensionAPI { constructor(extension) { this.extension = extension; } on() {} off() {} once() {} emit() {} onManifestEntry() {} onShutdown() {} destroy() {} getAPI() {} }   // the engine's own class has methods of these names: a flag called `on` is always "true"
-  const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => { if (broken) throw broken; if (known) throw Object.assign(new Error('exists'), { name: 'NotSupportedError' }); known = true; calls.push([n, o]); }, unregisterWindowActor: () => assert.fail('it stays') } };
+  const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => { if (broken) throw broken; if (known) throw Object.assign(new Error('exists'), { name: 'NotSupportedError' }); known = true; calls.push([n, o]); }, unregisterWindowActor: () => assert.fail('it stays') }, Services: { prefs: { getDefaultBranch: () => ({ setBoolPref: (n, v) => { proof[n] = v; } }) } } };
   vm.createContext(ctx); vm.runInContext(read('parent.js'), ctx, { filename: 'parent.js' });
   const start = () => { const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'jar:file:///data/app/base.apk!/assets/kestrel-back/' + f } }); api.onStartup(); api.onShutdown(); };   // the address the engine really gives
   start(); start();
-  assert.equal(calls.length, 1); assert.equal(calls[0][0], 'KestrelBack');
+  assert.equal(calls.length, 1); assert.equal(calls[0][0], 'KestrelBack'); assert.deepEqual(proof, { 'kestrel.back.registered': true });
+  assert.ok(fs.readFileSync(path.join(DIR, '..', '..', 'kotlin', 'app', 'kestrel', 'browser', 'web', 'InstantBack.kt'), 'utf8').includes('PROOF = "kestrel.back.registered"'));
   const o = calls[0][1];
   assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
   for (const half of [o.parent, o.child]) { const [, f] = /^resource:\/\/android\/assets\/kestrel-back\/([\w.]+)$/.exec(half.esModuleURI) || []; assert.ok(f && fs.existsSync(path.join(DIR, f)), half.esModuleURI); }   // the engine refuses modules from jar: addresses
   assert.deepEqual(JSON.parse(JSON.stringify(o.child.events)), { DOMContentLoaded: { capture: true, mozSystemGroup: true }, beforeunload: { capture: true, mozSystemGroup: true }, click: { capture: true, wantUntrusted: true } });   // the system group: after the page's own listeners; the click before them
   assert.deepEqual([...o.matches], ['http://*/*', 'https://*/*']); assert.deepEqual([...o.messageManagerGroups], ['browsers']); assert.equal(o.allFrames, undefined);
-  broken = new Error('something else'); assert.throws(start, /something else/);        // told in the engine's log, not swallowed
+  broken = new Error('something else'); delete proof['kestrel.back.registered']; assert.throws(start, /something else/); assert.deepEqual(proof, {}, 'no proof: the app then lets the page script go on as before');
 });

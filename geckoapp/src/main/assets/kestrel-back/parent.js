@@ -2,7 +2,7 @@
  * An extension that is on costs about 0.1 s of every start of the engine (measured, research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md), so the app starts this one only after the first page and switches it off again at
  * once (InstantBack.kt): the actor stays until the process ends, and the next start of the engine does not see the extension. */
 'use strict';
-/* globals ExtensionAPI, ChromeUtils */
+/* globals ExtensionAPI, ChromeUtils, Services */
 const HERE = 'resource://android/assets/kestrel-back/';               // not extension.rootURI: that is the jar:file: address of the APK, and the engine takes modules only from its own schemes (resource:, chrome:, moz-src:)
 this.kestrelBack = class extends ExtensionAPI {
   onStartup() {
@@ -23,6 +23,7 @@ this.kestrelBack = class extends ExtensionAPI {
     } catch (e) {
       if (e.name !== 'NotSupportedError') throw e;                      // this process already has it
     }
+    Services.prefs.getDefaultBranch('').setBoolPref('kestrel.back.registered', true);   // the proof the app asks for (an extension that fails to start says so to nobody); on the default branch: gone with the process
   }
   getAPI() { return { kestrelBack: {} }; }
 };
