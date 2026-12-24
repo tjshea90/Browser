@@ -593,6 +593,34 @@ class Lab:
                 print("==IB2 COST memory with 2 %s pages behind, helper %s: %s MB (pss, private)" % (keep, k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
         self.helper(1)
 
+    def grave(self):
+        """Why did a process die? The crash buffer, the native crash notes and the newest tombstone (adb is root here)."""
+        out = (self.adb.run("logcat", "-d", "-b", "crash", "-v", "time", timeout=60) or "").splitlines()[-70:]
+        out += [x for x in (self.adb.run("logcat", "-d", "-b", "main,system,events", "-v", "time", timeout=60) or "").splitlines() if re.search(r"am_crash|am_proc_died|am_kill|am_anr|has died|MOZ_CRASH|Hit MOZ|Fatal signal|GeckoCrash|lowmemorykiller|lmkd|OutOfMemory|FATAL", x)][-30:]
+        t = (self.sh("ls -t /data/tombstones | head -1", 20) or "").strip()
+        if t:
+            out += ["tombstone " + t] + (self.sh("head -c 9000 /data/tombstones/%s" % t, 30) or "").splitlines()[:75]
+        for ln in out:
+            print("      grave: " + ln[:230], flush=True)
+
+    def crash(self):
+        """The very first start after an install, again and again, with and without the helper: does the app's process live? (3 of about 27 emulators lost it about 8 s after its first start.)"""
+        st = {0: [0, 0], 1: [0, 0]}; end = time.time() + 16 * 60; d = "/data/data/%s/shared_prefs" % self.a.pkg; n = 0
+        while time.time() < end:
+            for on in (0, 1) if n % 2 == 0 else (1, 0):
+                self.l.kill(); self.sh("pm clear %s" % self.a.pkg, 60)
+                self.sh("mkdir -p %s; echo '<map><boolean name=\"helper\" value=\"%s\" /></map>' > %s/lab.xml; chown -R $(stat -c %%u:%%g /data/data/%s) %s; restorecon -R %s" % (d, "true" if on else "false", d, self.a.pkg, d, d), 30)
+                self.adb.run("logcat", "-b", "all", "-c"); self.n += 1; self.view("http://localhost:%d/a?id=%d" % (PORT, self.n)); time.sleep(2.5); a = (self.sh("pidof %s" % self.a.pkg, 20) or "").strip(); time.sleep(8.5); b = (self.sh("pidof %s" % self.a.pkg, 20) or "").strip()
+                h = [e["rest"] for e in self.l.health_since_clear() if e["layer"] == "back" and e["ev"].startswith("helper")]
+                st[on][0] += 1
+                if a != b or not b:
+                    st[on][1] += 1; print("==IB2 COST first start %d, helper %s: DIED (pid %s, then %s) %s" % (n, "ON " if on else "off", a, b, h), flush=True); self.grave()
+                elif bool(h) != bool(on):
+                    print("==IB2 first start %d, helper %s: %s ?" % (n, "ON " if on else "off", h), flush=True)
+            n += 1
+        for on in (0, 1):
+            print("==IB2 COST first start after an install, helper %s: the process died %d of %d times" % ("ON " if on else "off", st[on][1], st[on][0]), flush=True)
+
     def leave(self):
         """The app is left with Home and the screen goes off, with pages kept behind (two daily runs lost the emulated phone's own system in that step): the helper on and off, by turns. Does the phone's system or the app die, how long until the app is back?"""
         st = {}; pid = lambda n: (self.sh("pidof %s" % n, 20) or "").strip()
@@ -739,6 +767,7 @@ def main():
         print("      screen: " + " | ".join(x for x in re.findall(r'(?:text|content-desc)="([^"]+)"', ui))[:900])
         print("      focus: " + (lab.sh("dumpsys window | grep -m3 -E 'mCurrentFocus|mFocusedApp'", 20) or "").strip()[:300])
         print("      health: " + " || ".join(e["layer"] + " " + e["ev"] + " " + e["rest"][:80] for e in lab.l.health_since_clear()[-25:])[:2500], flush=True)
+        lab.grave()
         for ln in [x for x in (lab.adb.run("logcat", "-d", "-v", "time", "-s", "ActivityTaskManager:V", "ActivityManager:V", "WindowManager:I", timeout=60) or "").splitlines()][-40:]:
             print("      who: " + ln[:230], flush=True)
         if "app.kestrel" not in (lab.sh("dumpsys window | grep -m1 mCurrentFocus", 20) or ""):       # the launcher came on top (seen on 2 of about 20 first boots): open the page again
@@ -771,7 +800,7 @@ def main():
             for keep in ("ws1", "latepic", "sse"):
                 lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
         lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)
-    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first), ("leave", lab.leave)):
+    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first), ("leave", lab.leave), ("crash", lab.crash)):
         if part in a.parts:
             what()
     if "sites" in a.parts:
