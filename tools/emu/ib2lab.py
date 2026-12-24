@@ -396,7 +396,7 @@ class Lab:
             if not s:
                 row["backs"].append({"to": want, "live": False, "error": "never came"})
                 with LOCK:
-                    print("      page said: " + " | ".join("%.1f %s %s ps=%s rs=%s %s" % (t - t0, m.get("t"), m.get("tok"), m.get("ps"), m.get("rs"), str(m.get("url"))[21:40]) for t, m in EV[mark:] if m.get("t") != "links")[-1500:], flush=True)
+                    print("      page said: " + " | ".join("%.1f %s" % (t - t0, " ".join("%s=%s" % (k, str(v)[-24:]) for k, v in m.items())) for t, m in EV[mark:] if m.get("t") != "links")[-2500:], flush=True)
                     print("      server saw: " + " | ".join("%.1f %s" % (t - t0, x[:40]) for t, x in REQ[r2:])[:600], flush=True)
                 for ln in [x for x in self.adb.run("logcat", "-d", "-v", "time", timeout=60).splitlines() if "SHIPBFCache" in x][-40:]:
                     print("      raw: " + ln[:18] + ln[ln.find("SHIPBFCache") + 11:][:190], flush=True)
