@@ -593,6 +593,31 @@ class Lab:
                 print("==IB2 COST memory with 2 %s pages behind, helper %s: %s MB (pss, private)" % (keep, k, " ".join("%.0f/%.0f" % x for x in v)), flush=True)
         self.helper(1)
 
+    def leave(self):
+        """The app is left with Home and the screen goes off, with pages kept behind (two daily runs lost the emulated phone's own system in that step): the helper on and off, by turns. Does the phone's system or the app die, how long until the app is back?"""
+        st = {}; pid = lambda n: (self.sh("pidof %s" % n, 20) or "").strip()
+        sites = ["https://en.wikipedia.org/wiki/Web_browser", "https://news.ycombinator.com/", "https://stackoverflow.com/questions", "https://www.theguardian.com/international"]
+        for rnd in range(6):
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.helper(on)
+                for keep in ("poll", "ws", "xhr-retry"):
+                    self.debug("normtab", "http://localhost:%d/a?id=%d&keep=%s&keep2=%s" % (PORT, 9000 + self.n, keep, keep)); time.sleep(3); self.tap(); time.sleep(1.5); self.tap(); time.sleep(1.5)
+                for u in sites:
+                    self.debug("go", u); time.sleep(7)
+                sys0, app0, t0 = pid("system_server"), pid(self.a.pkg), time.time()
+                self.sh("input keyevent KEYCODE_HOME"); time.sleep(20); m = time.time(); self.sh("am start -n %s/app.kestrel.browser.MainActivity" % self.a.pkg); back = round(time.time() - m, 1); time.sleep(4)
+                self.sh("input keyevent 26"); time.sleep(15); self.sh("input keyevent KEYCODE_WAKEUP"); self.sh("wm dismiss-keyguard"); time.sleep(4)
+                sys1, app1 = pid("system_server"), pid(self.a.pkg)
+                late = sum(int(re.sub(r"\D", "", e["rest"].split("ms")[0]) or 0) for e in self.l.health_since_clear() if e["layer"] == "ui" and e["ev"] in ("late-beat", "STALL"))
+                st.setdefault(on, []).append((sys0 != sys1, app0 != app1))
+                print("==IB2 COST leave, helper %s: phone's system %s, app %s, start answered in %.1f s, step %.0f s, late %d ms" % ("ON " if on else "off", "DIED" if sys0 != sys1 else "lives", "DIED" if app0 != app1 else "lives", back, time.time() - t0, late), flush=True)
+                if sys0 != sys1:
+                    time.sleep(90)
+                self.debug("closetabs"); time.sleep(1); self.clear()
+        for k, v in sorted(st.items()):
+            print("==IB2 COST leave, helper %s: phone's system died %d of %d, app died %d of %d" % ("ON " if k else "off", sum(a for a, _ in v), len(v), sum(b for _, b in v), len(v)), flush=True)
+        self.helper(1)
+
     def first(self, url="https://en.wikipedia.org/wiki/Web_browser"):
         """The first run after an install, when the helper is unpacked for the first time (3 s after the first page): does the screen thread stop while the person reads? A real article, scrolled from 2 to 9 s after its load."""
         st = {}
@@ -746,7 +771,7 @@ def main():
             for keep in ("ws1", "latepic", "sse"):
                 lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
         lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)
-    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first)):
+    for part, what in (("cost", lab.cost), ("mem", lab.mem), ("cold", lab.cold), ("first", lab.first), ("leave", lab.leave)):
         if part in a.parts:
             what()
     if "sites" in a.parts:
