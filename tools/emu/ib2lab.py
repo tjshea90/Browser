@@ -67,6 +67,7 @@ KEEP = {
     "abort-log": "var r=new XMLHttpRequest();r.open('GET','/hang?s=60&k=al');r.onabort=r.onerror=function(){(new Image()).src='/tick?ms=2000&k=err';};r.send();",
     "unload": "addEventListener('unload',function(){});",
     "beforeunload": "addEventListener('beforeunload',function(){});",
+    "busy": "setInterval(function(){var e=Date.now()+400;while(Date.now()<e);},450);",
     "lock": "navigator.locks&&navigator.locks.request('x',function(){return new Promise(function(){});});",
     "mse": "var v=document.createElement('video');v.muted=true;v.width=200;document.getElementById('x').appendChild(v);var ms=new MediaSource();v.src=URL.createObjectURL(ms);",
     "bcast": "var bc=new BroadcastChannel('a');bc.onmessage=function(){};",
@@ -84,6 +85,7 @@ LEAVE = {
     # a button of the page, not a link: its script asks for the next page, or for an app that is not there (then the page stays and must keep its requests), or a timer asks for the app without any tap
     "btn": "addEventListener('click',function(e){var a=e.target.closest('a');if(!a)return;var h=a.href;a.removeAttribute('href');a.blur();e.preventDefault();setTimeout(function(){location.href=h;},0);},true);",
     "app": "addEventListener('click',function(e){if(e.target.closest('a')){e.preventDefault();location.href='ib2lab://open';}},true);",
+    "appclick": "addEventListener('click',function(e){if(e.isTrusted&&e.target.closest('a')){e.preventDefault();var l=document.createElement('a');l.href='ib2lab://open';l.click();}},true);",
     "applink": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){a.href='ib2lab://open';}},true);",
     "apptimer": "addEventListener('click',function(e){e.preventDefault();},true);addEventListener('load',function(){setTimeout(function(){location.href='ib2lab://open';},900);});",
     "form": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();var f=document.createElement('form');f.action=a.href.split('?')[0];f.innerHTML='<input name=id value='+ID+'><input name=slow value=0><button>go</button>';document.body.appendChild(f);f.requestSubmit(f.querySelector('button'));}});",
@@ -547,9 +549,31 @@ class Lab:
                 for keep in ("static", "poll", "ws"):
                     for _ in range(3):
                         res.setdefault((keep, on), []).extend(self.chain(keep, 2))
+        self.backs(med)
         for (keep, on), v in sorted(res.items()):
             print("==IB2 COST tap to next page's show, %-7s helper %s: median %s ms, n=%d, min %s max %s" % (keep, "ON " if on else "off", med(v), len(v), min(v or [0]), max(v or [0])), flush=True)
         self.helper(1)
+
+    def backs(self, med):
+        """Back from a page that keeps its own thread busy (400 ms of every 450), 3 s after the last tap: Back must not wait longer for it with the helper than without."""
+        res = {}
+        for rnd in range(4):
+            for on in (0, 1) if rnd % 2 == 0 else (1, 0):
+                self.helper(on)
+                for kind in ("busy", "static"):
+                    for _ in range(4):
+                        self.n += 1; i = "%d" % self.n; self.debug("closetabs"); time.sleep(0.6); m = len(EV)
+                        self.view("http://localhost:%d/a?id=%s&keep=static&keep2=%s" % (PORT, i, kind))
+                        if not self.wait(lambda: self.ev(m, "show", "a", i), 25):
+                            continue
+                        time.sleep(0.8); m = len(EV); self.tap()
+                        if not self.wait(lambda: self.ev(m, "show", "b", i), 25):
+                            continue
+                        time.sleep(3.2); m = len(EV); t0 = self.back(); s = self.wait(lambda: self.ev(m, "show", "a", i), 25, 0.01)
+                        if s and s[0][1]["ps"] == 1:
+                            res.setdefault((kind, on), []).append(round((s[0][0] - t0) * 1000))
+        for (kind, on), v in sorted(res.items()):
+            print("==IB2 COST Back from a %-6s page to a kept page, helper %s: median %s ms, mean %d, n=%d, min %s max %s" % (kind, "ON " if on else "off", med(v), sum(v) / len(v), len(v), min(v), max(v)), flush=True)
 
     def mem(self):
         for keep in ("heavy", "heavy&slow=1"):                                # two heavy pages and a plain one behind the fourth (about 40 MB each); with slow=1 the engine refused both before IB2 (they ask for something while the next page is on its way)
@@ -684,7 +708,7 @@ def main():
         for nx in ("dl", "204", "mail"):
             for keep in ("ws", "poll", "fetch-retry-1s", "sse"):
                 lab.stay("%s %s" % (nx, keep), "http://localhost:%d/a?id=ID&keep=%s&next=%s" % (PORT, keep, nx))
-        for lv in ("app", "applink", "apptimer"):                          # nothing of the page may be cancelled: the same socket, the same polls, the picture that was on its way
+        for lv in ("app", "applink", "appclick", "apptimer"):                          # nothing of the page may be cancelled: the same socket, the same polls, the picture that was on its way
             for keep in ("ws1", "latepic", "sse"):
                 lab.stay("%s %s" % (lv, keep), "http://localhost:%d/a?id=ID&keep=%s&next=204&leave=%s" % (PORT, keep, lv))
         lab.case("background", "http://localhost:%d/a?id=ID&keep=poll" % PORT, before_back=lab.away)

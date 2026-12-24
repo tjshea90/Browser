@@ -10,12 +10,13 @@
  * would not cancel itself a moment later, a page that stays (the link was a download, the answer was empty) keeps what it asks for afterwards, and a page without open requests costs nothing.
  * Left to the engine (Back then loads the page again, as always), because after a cancel the page would come back broken: a page whose own scripts have not all run yet (no DOMContentLoaded), one that is downloading a film
  * or a song, one with live messages (EventSource). Pictures that were still on their way are asked for again when the page comes back.
- * It listens outside the page (the engine's own actor mechanism): the page and the parent process see no `beforeunload` listener, so Back never has to wait for the page. No page content is read.
+ * It listens outside the page (the engine's own actor mechanism): the page and the parent process see no `beforeunload` listener, so Back does not have to wait for the page. No page content is read.
  * research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md
  */
-import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
+import { clearTimeout, setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 
 const WEB = /^(?:https?|blob|data|about|file|javascript):$/, OURS = /^(?:resource|chrome|moz-src):/;
+const TAP_MS = 2000;                      // a page leaves within this time after a tap, or not because of the tap
 const EARLY_MS = [10, 25, 50, 80], LOOK_MS = 120, LOOKS = 250;        // four early looks (a page from a near server or the cache answers within 0.1 s), then one every 120 ms, 30 s at most
 const { TYPE_INTERNAL_IMAGE_FAVICON: FAVICON, TYPE_INTERNAL_EVENTSOURCE: EVENTS, TYPE_MEDIA: MEDIA } = Ci.nsIContentPolicy;
 
@@ -24,7 +25,8 @@ export class KestrelBackChild extends JSWindowActorChild {
 
   handleEvent(event) {
     try {
-      if (event.type === 'DOMContentLoaded') { this.ready(); return; }
+      if (event.type === 'DOMContentLoaded') { this.parsed = true; return; }                       // the page's own scripts have all run
+      if (event.type === 'click') { this.tapped(); return; }
       if (event.type !== 'beforeunload' || !this.parsed || event.defaultPrevented || event.returnValue || !this.web()) return;   // (defaultPrevented, returnValue: the page may be about to ask "leave this page?" and the person may stay)
       const shell = this.docShell;
       if (this.open().fragile) return;
@@ -38,21 +40,31 @@ export class KestrelBackChild extends JSWindowActorChild {
     } catch (e) { /* the engine then decides as it always did */ }
   }
 
-  /** The page's own scripts have all run. From here on the engine tells of every load of a web address that the page itself starts, with a `navigate` event right before its `beforeunload` (and of nothing else: not of app links). */
-  ready() {
-    this.parsed = true;
-    this.contentWindow.navigation.addEventListener('navigate', (e) => {
-      if (e.defaultPrevented || e.destination.sameDocument || e.downloadRequest !== null || e.navigationType === 'reload') return;
-      this.going = true;
-      setTimeout(() => { this.going = false; }, 0);                                                 // it counts only for the `beforeunload` that follows it in the same breath
-    }, { mozSystemGroup: true });
+  /**
+   * A tap (or a script that clicks a link). For the next two seconds this script listens to the engine's `navigate` event, which comes right before `beforeunload`, and only when the page leaves for a web address: a page
+   * that opens an app has a `beforeunload` without it. Not for longer: while anything listens to `navigate`, Back to a page of the same site first asks the page that is left, and waits for it (nsSHistory.cpp, NeedsTraverse).
+   */
+  tapped() {
+    clearTimeout(this.timer);
+    if (!this.listening) {
+      const nav = this.contentWindow.navigation, options = { mozSystemGroup: true };
+      const heard = (e) => {
+        if (e.defaultPrevented || e.destination.sameDocument || e.downloadRequest !== null || e.navigationType !== 'push') return;   // (not `push`: Back can not come back to this page anyway)
+        this.going = true;
+        setTimeout(() => { this.going = false; }, 0);                                               // it counts only for the `beforeunload` that follows it in the same breath
+      };
+      nav.addEventListener('navigate', heard, options);
+      this.listening = () => { this.listening = null; nav.removeEventListener('navigate', heard, options); };
+    }
+    this.timer = setTimeout(this.listening, TAP_MS);
   }
 
   /** Is a web page about to take this page's place? */
   web() {
-    if (this.going) return true;
-    for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return false;   // a script of the page, but no `navigate` event: it opens an app
-    let el = this.document.activeElement;                                                           // typed, a bookmark, the app's own load, or the person tapped a link that opens an app
+    if (this.going) { this.going = false; return true; }
+    if (this.listening) return false;                                                               // tapped a moment ago, and the engine did not say that a web page comes
+    for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return false;   // a script of the page, long after a tap or without one: it may open an app
+    let el = this.document.activeElement;                                                           // typed, a bookmark or the app's own load; a link that opens an app has just been tapped, this is only a second look
     for (let into = el; into; into = (el.shadowRoot || el.contentDocument)?.activeElement) el = into;
     return !(el && (el.localName === 'a' || el.localName === 'area') && el.protocol && !WEB.test(el.protocol));
   }

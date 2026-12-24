@@ -33,7 +33,8 @@ function child(requests, active, page) {
   a.docShell = shellOf(requests, log); const shown = [];                                                        // the listeners the helper puts on the page's window
   a.document = Object.assign({ activeElement: active || null, images: [] }, page);
   const listen = (kind, list) => (n, f, o) => { assert.equal(n, kind); assert.ok(o.mozSystemGroup, 'after the listeners of the page'); list.push(f); }, going = [];
-  a.contentWindow = { addEventListener: listen('pageshow', shown), navigation: { addEventListener: listen('navigate', going) } };
+  a.contentWindow = { addEventListener: listen('pageshow', shown), navigation: { addEventListener: listen('navigate', going), removeEventListener: (n, f, o) => { assert.ok(n === 'navigate' && o.mozSystemGroup && going.includes(f)); going.splice(going.indexOf(f), 1); } } };
+  h.going = going; h.tap = () => a.handleEvent({ type: 'click' });
   a.sendAsyncMessage = (n) => sent.push(n);
   h.show = (persisted) => shown.slice().forEach((f) => f({ persisted }));
   /** The engine's `navigate` event: only for web addresses the page itself asks for. */
@@ -91,23 +92,36 @@ test('IB2: nothing is stopped when the page asks "leave this page?"', () => {
   for (const ev of [{ defaultPrevented: true }, { returnValue: 'sure?' }, { type: 'pagehide' }]) { const h = child([new Channel()]); h.leave(ev); assert.deepEqual(h.log, [], JSON.stringify(ev)); }
 });
 
-test('IB2: a page that opens an app stays and keeps its requests: a tapped mailto:, tel: or intent: link, also inside a frame or a component, and any script of the page (a timer, a button, a javascript: link, a link whose own address is a web page)', () => {
-  const kept = (el, files) => { const h = child([new Channel()], el); h.script(...(files || [])); h.leave(); assert.equal(h.timers.length, h.log.length); return !h.log.length; };
+test('IB2: a page that opens an app stays and keeps its requests: a tapped mailto:, tel: or intent: link, a link that a script clicks, and any script of the page (a timer, a button, a javascript: link, a link whose own address is a web page)', () => {
+  const kept = (el, files, tap) => { const h = child([new Channel()], el); if (tap) h.tap(); h.script(...(files || [])); h.leave(); return !h.log.length; };
+  const page = 'https://site.example/app.js', any = [null, { localName: 'body' }, { localName: 'button' }, { localName: 'a', protocol: 'javascript:' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: 'mailto:' }];
+  for (const el of any) { assert.ok(kept(el, [], true), 'after a tap, no script on the way, focus on ' + JSON.stringify(el)); assert.ok(kept(el, [page], true)); assert.ok(kept(el, [page]), 'a timer'); }
+  assert.ok(kept(null, ['resource://gre/modules/x.sys.mjs', 'moz-extension://1/content.js', page]));
   for (const p of ['mailto:', 'tel:', 'intent:', 'market:', 'vnd.youtube:', 'someapp:']) {
     const link = { localName: 'a', protocol: p };
     for (const el of [link, { localName: 'area', protocol: p }, { localName: 'iframe', contentDocument: { activeElement: link } }, { localName: 'x-card', shadowRoot: { activeElement: { localName: 'x-link', shadowRoot: { activeElement: link } } } }]) assert.ok(kept(el), p + ' ' + el.localName);
   }
-  for (const el of [null, { localName: 'body' }, { localName: 'button' }, { localName: 'a', protocol: 'javascript:' }, { localName: 'a', protocol: 'https:' }]) assert.ok(kept(el, ['https://site.example/app.js']), 'a script of the page, ' + JSON.stringify(el));
-  assert.ok(kept(null, ['resource://gre/modules/x.sys.mjs', 'moz-extension://1/content.js', 'https://site.example/app.js']));
 });
 
-test('IB2: a web page that is on its way does stop the old one: typed or a bookmark (no script, nothing or anything focused), and whatever the engine announced with `navigate`, also from a script', () => {
-  const stops = (el, files, nav) => { const h = child([new Channel()], el); h.script(...(files || [])); if (nav) h.navigate(nav === true ? {} : nav); h.leave(); return h.log.length === 1; };
-  for (const el of [null, { localName: 'input' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: 'blob:' }, { localName: 'a', protocol: '' }, { localName: 'iframe', contentDocument: null }]) assert.ok(stops(el), JSON.stringify(el));
-  assert.ok(stops(null, ['resource://gre/actors/GeckoViewContentChild.sys.mjs']), 'the engine\'s own scripts are not the page\'s');
-  assert.ok(stops({ localName: 'button' }, ['https://site.example/app.js'], true));
-  for (const nav of [{ defaultPrevented: true }, { destination: { sameDocument: true } }, { downloadRequest: 'file.zip' }, { navigationType: 'reload' }]) assert.ok(!stops({ localName: 'button' }, ['https://site.example/app.js'], nav), JSON.stringify(nav));
-  const h = child([new Channel()]); h.script('https://site.example/app.js'); h.navigate({}); h.tick(1); h.leave(); assert.deepEqual(h.log, [], 'an announcement counts only for the beforeunload right after it');
+test('IB2: a web page that is on its way does stop the old one: after a tap whatever the engine announces with `navigate`, also from a script; without a tap a typed address or a bookmark (no script, anything focused)', () => {
+  const stops = (nav, files, el) => { const h = child([new Channel()], el); h.tap(); h.script(...(files || [])); h.navigate(nav); h.leave(); return h.log.length === 1; };
+  assert.ok(stops({})); assert.ok(stops({}, ['https://site.example/app.js'], { localName: 'button' }));
+  for (const nav of [{ defaultPrevented: true }, { destination: { sameDocument: true } }, { downloadRequest: 'file.zip' }, { navigationType: 'reload' }, { navigationType: 'replace' }, { navigationType: 'traverse' }]) assert.ok(!stops(nav), JSON.stringify(nav));
+  for (const el of [null, { localName: 'input' }, { localName: 'a', protocol: 'https:' }, { localName: 'a', protocol: 'blob:' }, { localName: 'a', protocol: '' }, { localName: 'iframe', contentDocument: null }]) { const h = child([new Channel()], el); h.leave(); assert.deepEqual(h.log, ['stop'], JSON.stringify(el)); }
+  const g = child([new Channel()]); g.script('resource://gre/actors/GeckoViewContentChild.sys.mjs'); g.leave(); assert.deepEqual(g.log, ['stop'], 'the engine\'s own scripts are not the page\'s');
+});
+
+test('IB2: an announcement counts once, and only for the beforeunload right after it', () => {
+  const h = child([new Channel()]); h.tap(); h.navigate({}); h.tick(1); h.leave(); assert.deepEqual(h.log, [], 'too late');
+  const reqs = [new Channel()], k = child(reqs); k.tap(); k.navigate({}); k.leave(); assert.equal(k.log.length, 1);
+  reqs.push(new Channel()); k.leave(); assert.equal(k.log.length, 1, 'the same breath, but this one opens an app: https first, intent: right after it');
+});
+
+test('IB2: `navigate` is listened to only for two seconds after a tap (while anything listens, Back within a site waits for the page that is left), once however often the person taps', () => {
+  const h = child([]); assert.equal(h.going.length, 0, 'not without a tap');
+  h.tap(); h.tap(); assert.equal(h.going.length, 1); h.tick(1500); h.tap(); h.tick(1500); assert.equal(h.going.length, 1, 'counted from the last tap');
+  h.tick(600); assert.equal(h.going.length, 0); assert.equal(h.timers.length, 0);
+  h.tap(); assert.equal(h.going.length, 1, 'and again at the next tap');
 });
 
 test('IB2: the page that is being left is watched: a new request is told once; a page without one tells nothing; the watch ends when no next page is on its way', () => {
@@ -207,7 +221,7 @@ test('IB2: the actor really is registered when the extension starts, from the en
   const o = calls[0][1];
   assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
   for (const half of [o.parent, o.child]) { const [, f] = /^resource:\/\/android\/assets\/kestrel-back\/([\w.]+)$/.exec(half.esModuleURI) || []; assert.ok(f && fs.existsSync(path.join(DIR, f)), half.esModuleURI); }   // the engine refuses modules from jar: addresses
-  assert.deepEqual(JSON.parse(JSON.stringify(o.child.events)), { DOMContentLoaded: { capture: true, mozSystemGroup: true }, beforeunload: { capture: true, mozSystemGroup: true } });   // the system group: after the page's own listeners
+  assert.deepEqual(JSON.parse(JSON.stringify(o.child.events)), { DOMContentLoaded: { capture: true, mozSystemGroup: true }, beforeunload: { capture: true, mozSystemGroup: true }, click: { capture: true, wantUntrusted: true } });   // the system group: after the page's own listeners; the click before them
   assert.deepEqual([...o.matches], ['http://*/*', 'https://*/*']); assert.deepEqual([...o.messageManagerGroups], ['browsers']); assert.equal(o.allFrames, undefined);
   broken = new Error('something else'); assert.throws(start, /something else/);        // told in the engine's log, not swallowed
 });
