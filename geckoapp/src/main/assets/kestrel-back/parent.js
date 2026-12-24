@@ -7,6 +7,7 @@ this.kestrelBack = class extends ExtensionAPI {
     ChromeUtils.registerWindowActor('KestrelBack', {
       messageManagerGroups: ['browsers'],
       matches: ['http://*/*', 'https://*/*'],
+      safeForUntrustedWebProcess: true,                                 // it may run in the process of web pages: the only thing the page's side can ask of the parent half is "hold the next page for at most 150 ms"
       // the engine keeps compiled modules by name: a changed file needs a new name (child2, parent2 ...) and a new version in manifest.json
       parent: { esModuleURI: this.extension.rootURI.resolve('parent1.sys.mjs') },
       child: {

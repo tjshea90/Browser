@@ -235,7 +235,7 @@ def patch(root):
             t = open(os.path.join(kb, n)).read()
             t = t.replace("catch (e) { /*", 'catch (e) { dump("KBACK %s error " + e + " " + String(e && e.stack).replace(/\\n/g, " < ") + "\\n"); /*' % n)
             t = t.replace("  handleEvent(event) {\n", '  handleEvent(event) {\n    dump("KBACK leave " + this.docShell?.currentURI?.spec.slice(0, 90) + "\\n");\n').replace("    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n", "    if (msg.name !== 'KestrelBack:Quiet') return undefined;\n    dump(\"KBACK quiet\\n\");\n")
-            t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
+            t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n    try { this.go(); dump("KBACK registered\\n"); } catch (e) { dump("KBACK start error " + e + " " + String(e && e.stack).replace(/\\n/g, " < ") + "\\n"); }\n  }\n  go() {\n').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
             assert "KBACK" in t, n
             open(os.path.join(kb, n), "w").write(t)
     if os.environ.get("IB2_PROBE") == "1":                                 # which ways of listening reach the page process at all
@@ -246,7 +246,7 @@ def patch(root):
         t = t.replace("    this.on = true;\n", """    this.on = true;
     const uri = this.extension.rootURI.resolve('probe.sys.mjs');
     try { Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler).setSubstitution('kestrel-back', this.extension.rootURI); } catch (e) { dump('KBACK subst ' + e + '\\n'); }
-    const reg = (n, u, events) => { try { ChromeUtils.registerWindowActor(n, { child: { esModuleURI: u, events } }); } catch (e) { dump('KBACK reg ' + n + ' ' + e + '\\n'); } };
+    const reg = (n, u, events) => { try { ChromeUtils.registerWindowActor(n, { safeForUntrustedWebProcess: true, child: { esModuleURI: u, events } }); } catch (e) { dump('KBACK reg ' + n + ' ' + e + '\\n'); } };
     reg('KBT1', uri, { DOMContentLoaded: {}, pagehide: {}, beforeunload: { capture: true } });
     reg('KBT2', uri, { beforeunload: {} });
     reg('KBT3', uri, { beforeunload: { capture: true, mozSystemGroup: true } });
