@@ -131,13 +131,13 @@ test('IB2: the actor really is registered when the extension starts, once, and t
   class ExtensionAPI { constructor(extension) { this.extension = extension; } on() {} off() {} once() {} emit() {} onManifestEntry() {} onShutdown() {} destroy() {} getAPI() {} }
   const ctx = { ExtensionAPI, ChromeUtils: { registerWindowActor: (n, o) => calls.push(['add', n, o]), unregisterWindowActor: (n) => calls.push(['remove', n]) } };
   vm.createContext(ctx); vm.runInContext(read('parent.js'), ctx, { filename: 'parent.js' });
-  const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'resource://android/assets/kestrel-back/' + f } });
+  const api = new ctx.kestrelBack({ rootURI: { resolve: (f) => 'jar:file:///data/app/base.apk!/assets/kestrel-back/' + f } });   // what the engine really gives
   api.onShutdown(); assert.deepEqual(calls, []);
   api.onStartup(); api.onStartup();
   assert.equal(calls.length, 1); assert.deepEqual(calls[0].slice(0, 2), ['add', 'KestrelBack']);
   const o = calls[0][2];
   assert.equal(o.safeForUntrustedWebProcess, true);                                   // Firefox 162 matches no web page's process without it
-  for (const half of [o.parent, o.child]) assert.ok(fs.existsSync(path.join(DIR, half.esModuleURI.split('/').pop())), half.esModuleURI);
+  for (const half of [o.parent, o.child]) { const [, f] = /^resource:\/\/android\/assets\/kestrel-back\/([\w.]+)$/.exec(half.esModuleURI) || []; assert.ok(f && fs.existsSync(path.join(DIR, f)), half.esModuleURI); }   // the engine refuses modules from jar: addresses
   assert.deepEqual(Object.keys(o.child.events), ['beforeunload']);
   api.onShutdown(); api.onShutdown();
   assert.deepEqual(calls.slice(1), [['remove', 'KestrelBack']]);

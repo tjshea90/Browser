@@ -246,7 +246,7 @@ def patch(root):
             "export class %sChild extends JSWindowActorChild { handleEvent(e) { dump('KBACK %s event ' + e.type + ' phase ' + e.eventPhase + '\\n'); } receiveMessage(m) { return '%s child answers ' + (this.docShell && this.docShell.currentURI && this.docShell.currentURI.spec); } }\n" % (n, n, n) for n in names))
         t = open(os.path.join(kb, "parent.js")).read()
         t = t.replace("    this.registered = true;\n", """    this.registered = true;
-    const uri = this.extension.rootURI.resolve('probe.sys.mjs');
+    const uri = 'resource://android/assets/kestrel-back/probe.sys.mjs';
     try { Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler).setSubstitution('kestrel-back', this.extension.rootURI); } catch (e) { dump('KBACK subst ' + e + '\\n'); }
     const reg = (n, u, events) => { try { ChromeUtils.registerWindowActor(n, { safeForUntrustedWebProcess: true, child: { esModuleURI: u, events } }); } catch (e) { dump('KBACK reg ' + n + ' ' + e + '\\n'); } };
     reg('KBT1', uri, { DOMContentLoaded: {}, pagehide: {}, beforeunload: { capture: true } });
