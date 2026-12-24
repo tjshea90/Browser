@@ -65,7 +65,7 @@ A lab run between review 2 and 3 lost four cases that were live before (a retry,
 | an address typed 1 to 4.5 s after the first page, 5 emulators: it did not load | 4 of 73 | 2 of 73 |
 | the same address loaded by the app: the article did not come | 0 of 152 | 0 of 152 |
 | first run after an install, an article scrolled while the helper is unpacked: late time of the screen thread, median of 8 runs, 2 emulators | 5.6 / 13.9 s | 2.8 / 7.1 s |
-Everyday-use suite (`daily`, tablet profile): new version 7 runs, alpha170 4 runs, 11 in all: no crash of the app in any, the same "low" finding in all (one site's video), memory at the end 316 to 342 MB in both. One run was on the code before review 3 (f410f2e0).
+Everyday-use suite (`daily`, tablet profile): new version 7 runs, alpha170 4 runs, 11 in all: no crash of the app on a healthy boot (one run ended on a 16 MB boot, see below, and the app died there), the same "low" finding in all (one site's video), memory at the end 316 to 342 MB in both (the nine runs that stayed on one boot). One run was on the code before review 3 (f410f2e0).
 Three things looked like faults of the new version first and are the lab's:
 - The app closed itself about 8 s after its first start on 3 emulators: a boot that gives every app a 16 MB java heap (`Clamp target GC heap from 17MB to 16MB`, `OutOfMemoryError`), before the helper had started. Known from the other suites; `ib2lab.py` now names such a boot and throws it away.
 - The emulated Android itself died in "leave the app and return" in 2 of 7 runs (EMU_LAB.md finding 9). Not once in 36 rounds of that step alone.
