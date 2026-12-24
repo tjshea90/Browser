@@ -30,9 +30,11 @@ var WORKS=function(){return 'n/a';};
 addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ticks:ticks});var t0=ticks;setTimeout(function(){L('alive',{d:ticks-t0});},700);if(e.persisted)setTimeout(function(){L('works',{w:String(WORKS())});},4500);});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0});});
 addEventListener('click',function(e){L('click',{cx:e.clientX,cy:e.clientY,dpr:devicePixelRatio,dp:e.defaultPrevented?1:0});},true);
+addEventListener('click',function(){var t0=ticks;setTimeout(function(){L('stay',{w:String(WORKS()),d:ticks-t0});},3500);},true);
 setInterval(function(){ticks++;},100);
 if((performance.getEntriesByType('navigation')[0]||{}).type==='navigate')setTimeout(function(){scrollTo(0,1200);},250);
 %(js)s
+L('dom');
 </script></body></html>"""
 
 # what page A holds open while it is left
@@ -85,6 +87,7 @@ def page(name, q):
         nxt = "/b?id=%s&slow=%s&keep=%s&leave=%s%s" % (i, slow, q.get("keep2", "static"), q.get("leave2", "tap"), "&utm_source=x" if q.get("utm") else "")
         if q.get("cross"):
             nxt = "http://127.0.0.1:%d%s" % (PORT, nxt)
+        nxt = {"dl": "/file?id=" + i, "204": "/empty?id=" + i, "mail": "mailto:someone@example.com"}.get(q.get("next"), nxt)
     elif name == "b":
         nxt = "/c?id=%s&slow=%s" % (i, slow)
     else:
@@ -186,6 +189,11 @@ class H(http.server.BaseHTTPRequestHandler):
                 while not gone.wait(1):
                     self.wfile.write(struct.pack("BB", 0x81, 1) + b"x"); self.wfile.flush()
                 return
+            if p == "/file":                                            # a download: the page that was tapped stays
+                time.sleep(0.6); d = b"x" * 2000
+                self.send_response(200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Disposition", "attachment; filename=ib2.bin"); self.send_header("Content-Length", str(len(d))); self.end_headers(); self.wfile.write(d); return
+            if p == "/empty":
+                time.sleep(0.6); self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers(); return
             if p == "/health":
                 return self._send(b"ok", "text/plain")
             return self._send(b"not found", "text/plain", 404)
@@ -230,6 +238,29 @@ def patch(root):
             t = t.replace("  onStartup() {\n", '  onStartup() {\n    dump("KBACK start\\n");\n').replace("      ch.suspend();\n", '      ch.suspend(); const t0 = Date.now(); dump("KBACK hold\\n");\n').replace("clearTimeout(timer); ch.resume();", 'clearTimeout(timer); ch.resume(); dump("KBACK held " + (Date.now() - t0) + " ms\\n");')
             assert "KBACK" in t, n
             open(os.path.join(kb, n), "w").write(t)
+    if os.environ.get("IB2_PROBE") == "1":                                 # which ways of listening reach the page process at all
+        names = ["KBT1", "KBT2", "KBT3", "KBT4"]
+        open(os.path.join(kb, "probe.sys.mjs"), "w").write("".join(
+            "export class %sChild extends JSWindowActorChild { handleEvent(e) { dump('KBACK %s event ' + e.type + ' phase ' + e.eventPhase + '\\n'); } receiveMessage(m) { return '%s child answers ' + (this.docShell && this.docShell.currentURI && this.docShell.currentURI.spec); } }\n" % (n, n, n) for n in names))
+        t = open(os.path.join(kb, "parent.js")).read()
+        t = t.replace("    this.on = true;\n", """    this.on = true;
+    const uri = this.extension.rootURI.resolve('probe.sys.mjs');
+    try { Services.io.getProtocolHandler('resource').QueryInterface(Ci.nsIResProtocolHandler).setSubstitution('kestrel-back', this.extension.rootURI); } catch (e) { dump('KBACK subst ' + e + '\\n'); }
+    const reg = (n, u, events) => { try { ChromeUtils.registerWindowActor(n, { child: { esModuleURI: u, events } }); } catch (e) { dump('KBACK reg ' + n + ' ' + e + '\\n'); } };
+    reg('KBT1', uri, { DOMContentLoaded: {}, pagehide: {}, beforeunload: { capture: true } });
+    reg('KBT2', uri, { beforeunload: {} });
+    reg('KBT3', uri, { beforeunload: { capture: true, mozSystemGroup: true } });
+    reg('KBT4', 'resource://kestrel-back/probe.sys.mjs', { DOMContentLoaded: {}, pagehide: {}, beforeunload: { capture: true } });
+    const { setTimeout } = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+    const ping = () => { try {
+      dump('KBACK resolve ' + Services.io.newURI(uri).spec + '\\n');
+      for (const w of Services.wm.getEnumerator(null)) {
+        const bc = w.browser && w.browser.browsingContext; dump('KBACK window ' + w.location.href.slice(0, 60) + ' group ' + (w.browser && w.browser.getAttribute('messagemanagergroup')) + ' page ' + (bc && bc.currentURI && bc.currentURI.spec.slice(0, 60)) + '\\n');
+        if (bc) for (const n of ['KBT1', 'KBT4', 'KestrelBack']) { try { bc.currentWindowGlobal.getActor(n).sendQuery('Ping').then((x) => dump('KBACK ' + n + ' ' + x + '\\n'), (e) => dump('KBACK ' + n + ' refused ' + e + ' ' + (e && e.stack) + '\\n')); } catch (e) { dump('KBACK ' + n + ' none ' + e + '\\n'); } }
+      } } catch (e) { dump('KBACK ping ' + e + '\\n'); } };
+    setTimeout(ping, 3000);
+""")
+        open(os.path.join(kb, "parent.js"), "w").write(t)
     print("IB2 lab patch applied")
 
 
@@ -306,7 +337,8 @@ class Lab:
             self.debug("privtab", url)
         else:
             self.view(url)
-        first = self.wait(lambda: self.ev(mark, "show", "a", i), 25)
+        busy = re.search(r"keep=(img|script)(&|$)", url)               # these never finish loading: they are left while they load
+        first = self.wait(lambda: self.ev(mark, "show", "a", i), 3 if busy else 25) or (self.ev(mark, "dom", "a", i) if busy else None)
         row = {"case": name, "note": note}
         if not first:
             row["error"] = "page A never showed"; self.rows.append(row); self.say(row); return row
@@ -351,6 +383,19 @@ class Lab:
         row["app"] = [e["ev"] + " " + e["rest"][:150] for e in self.health(r"^(back press|tabs (back-arm|back-picture|cover-show|cover-hide))")][-6:]
         self.rows.append(row); self.say(row)
         return row
+
+    def stay(self, name, url):
+        """The tap leads nowhere (a download, an empty answer, another app): does the page that stays go on working?"""
+        self.n += 1; i = "%d" % self.n; self.debug("closetabs"); time.sleep(0.8); self.clear(); mark = len(EV)
+        self.view(url.replace("ID", i))
+        ok = self.wait(lambda: self.ev(mark, "show", "a", i), 25); time.sleep(1.2); self.tap()
+        s = self.wait(lambda: self.ev(mark, "stay", "a", i), 9) if ok else None
+        row = {"case": name, "stay": s[0][1] if s else None, "backs": []}
+        self.rows.append(row)
+        print("==IB2 STAY %-20s %s" % (name, "works: %s, script ran %s of 35 ticks" % (s[0][1]["w"], s[0][1]["d"]) if s else "NO ANSWER"), flush=True)
+        for ln in self.kback(6):
+            print("      helper: " + ln, flush=True)
+        self.sh("input keyevent KEYCODE_BACK"); time.sleep(0.6)
 
     def say(self, row):
         b = row.get("backs") or []
@@ -571,7 +616,7 @@ def main():
         return 1
     c = c[0][1]; lab.off = (300 - c["cx"] * c["dpr"], 480 - c["cy"] * c["dpr"])
     print("==IB2 calibration: dpr %s, page starts at %.0f,%.0f" % (c["dpr"], lab.off[0], lab.off[1]), flush=True)
-    print("==IB2 helper: " + " | ".join(e["ev"] + " " + e["rest"][:160] for e in lab.health(r"back helper")) + " || " + " | ".join(lab.kback(12)), flush=True)
+    print("==IB2 helper: " + " | ".join(e["ev"] + " " + e["rest"][:160] for e in lab.health(r"back helper")) + " || " + " | ".join(lab.kback(40)), flush=True)
     time.sleep(2)
     only = [x for x in a.only.split(",") if x]
     t0 = time.time()
@@ -582,6 +627,10 @@ def main():
             lab.case(name, "http://localhost:%d/a?id=ID&%s" % (PORT, q), **kw)
     if a.delay:                                                     # the owner's hotspot answers in 0.3 to 1.5 s: more time between the tap and the next page's first byte
         print("==IB2 network delay %d ms: %s" % (a.delay, lab.adb.run("emu", "network", "delay", str(a.delay)).strip()), flush=True)
+    if "stay" in a.parts:
+        for nx in ("dl", "204", "mail"):
+            for keep in ("ws", "poll", "fetch-retry-1s", "sse"):
+                lab.stay("%s %s" % (nx, keep), "http://localhost:%d/a?id=ID&keep=%s&next=%s" % (PORT, keep, nx))
     if "cost" in a.parts:
         lab.cost()
     if "sites" in a.parts:
@@ -590,9 +639,10 @@ def main():
                 continue
             lab.site(name, url, pats)
     json.dump(lab.rows, open(os.path.join(a.out, "ib2-results.json"), "w"), indent=1)
-    good = [r for r in lab.rows if r.get("backs") and all(x.get("live") for x in r["backs"])]
-    print("==IB2 SUMMARY %d of %d cases live, %d s" % (len(good), len(lab.rows), time.time() - t0))
-    print("==IB2 not live: " + ", ".join(r["case"] + (" [%s]" % r["error"] if r.get("error") else "") for r in lab.rows if r not in good))
+    rows = [r for r in lab.rows if "stay" not in r]
+    good = [r for r in rows if r.get("backs") and all(x.get("live") for x in r["backs"])]
+    print("==IB2 SUMMARY %d of %d cases live, %d s" % (len(good), len(rows), time.time() - t0))
+    print("==IB2 not live: " + ", ".join(r["case"] + (" [%s]" % r["error"] if r.get("error") else "") for r in rows if r not in good))
     return 0
 
 

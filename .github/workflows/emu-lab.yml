@@ -106,7 +106,7 @@ jobs:
 
       - name: Build the Kestrel G debug app for the emulator's ABI (the real Firefox engine, the GeckoView the build pins)
         run: |
-          if [ "$SUITE" = ib2 ]; then python3 -I tools/emu/ib2lab.py --patch --repo-root "$PWD"; fi # lab-only probe and log settings, in this runner's checkout only (IB2)
+          if [ "$SUITE" = ib2 ]; then case "$MINUTES" in *probe*) export IB2_PROBE=1;; esac; python3 -I tools/emu/ib2lab.py --patch --repo-root "$PWD"; fi # lab-only probe and log settings, in this runner's checkout only (IB2)
           if [ "$SUITE" = pack ]; then
             # LAB5b: the packaging A/B builds four APKs of the SAME code: A = the old layout (omni.ja deflated, libs extracted), B = omni.ja stored (the alpha64 default), C = native libraries kept in the APK, D = both (geckoapp/build.gradle.kts switches)
             mkdir -p "$RUNNER_TEMP/apks"
