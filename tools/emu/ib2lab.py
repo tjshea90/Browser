@@ -77,6 +77,8 @@ LEAVE = {
     "js-late": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();setTimeout(function(){location.href=a.href;},300);}});",
     # a site that handles taps itself (its listener is added again at every tap, so it runs last) and asks for the page with fetch first; the second tap is a plain one
     "spa": "var taps=0;addEventListener('click',function(){removeEventListener('click',hb,false);addEventListener('click',hb,false);},true);function hb(e){var a=e.target.closest('a');if(!a||taps++>0)return;e.preventDefault();history.pushState({},'',location.pathname+location.search+'&spa=1');fetch('/tick?ms=100');L('spa');}",
+    # the first tap starts the film (Kestrel lets no film start by itself), the second one leaves
+    "play": "var pl=0;addEventListener('click',function(e){if(pl++)return;e.preventDefault();var v=document.querySelector('video');v.play().then(function(){L('spa',{v:v.currentTime});},function(x){L('spa',{v:String(x)});});});",
     "form": "addEventListener('click',function(e){var a=e.target.closest('a');if(a){e.preventDefault();var f=document.createElement('form');f.action=a.href.split('?')[0];f.innerHTML='<input name=id value='+ID+'><input name=slow value=0><button>go</button>';document.body.appendChild(f);f.requestSubmit(f.querySelector('button'));}});",
 }
 
@@ -350,7 +352,7 @@ class Lab:
                 self.debug("go", typed.replace("ID", i))
             else:
                 self.tap()
-            if "leave=spa" in url and t == 0:
+            if ("leave=spa" in url or "leave=play" in url) and t == 0:
                 self.wait(lambda: self.ev(mark, "spa", "a", i), 6); time.sleep(0.6); self.tap()
             nxt = "bcd"[t]
             s = self.wait(lambda: self.ev(mark, "show", nxt, i), 25)
@@ -545,7 +547,7 @@ MATRIX = [  # (name, query of page A, keyword arguments of case())
     ("slow static", "keep=static&slow=1.5", {}), ("slow poll", "keep=poll&slow=1.5", {}), ("slow poll-slow", "keep=poll-slow&slow=3", {}), ("slow xhr-retry", "keep=fetch-retry-1s&slow=2.5", {}), ("slow ws", "keep=ws&slow=2", {}),
     ("cross xhr", "keep=xhr&cross=1", {}), ("utm xhr", "keep=xhr&utm=1", {}),
     ("no-store", "keep=static&cc=no-store", {}), ("private static", "keep=static", {"private": True}), ("private xhr", "keep=xhr", {"private": True}), ("private no-store", "keep=static&cc=no-store", {"private": True}),
-    ("slowpic", "keep=slowpic", {"settle": 0.8}), ("mp4", "keep=mp4", {}),
+    ("slowpic", "keep=slowpic", {"settle": 0.8}), ("mp4", "keep=mp4", {}), ("mp4 playing", "keep=mp4&leave=play", {"settle": 2.0}), ("slowpic typed", "keep=slowpic", {"typed": "http://localhost:%d/b?id=ID" % PORT, "settle": 0.8}),
     ("again static", "keep=static", {"again": True}), ("again xhr", "keep=xhr&keep2=xhr", {"again": True}), ("again fetch-retry-1s", "keep=fetch-retry-1s", {"again": True}), ("again ws", "keep=ws", {"again": True}), ("again js", "keep=ws&leave=js", {"again": True}),
     ("two backs static", "keep=static", {"taps": 2, "backs": 2}), ("two backs xhr", "keep=xhr&keep2=xhr", {"taps": 2, "backs": 2}), ("two backs poll", "keep=poll&keep2=poll", {"taps": 2, "backs": 2}), ("two backs ws", "keep=ws&keep2=ws", {"taps": 2, "backs": 2}),
     ("two backs js", "keep=xhr&leave=js&keep2=xhr&leave2=js", {"taps": 2, "backs": 2}),
