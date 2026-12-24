@@ -1798,3 +1798,11 @@ Kestrel's own updates are compiled whole while they install since alpha67 (.dm; 
   - [x] SPF1c measured on Android 10 and 17 emulators (x86_64 release build), installed over alpha169: research/SPF1_SPEED_PROFILE_2026-12-22.md
   - [x] SPF1d RELEASED: kestrel-g-v0.3.0-alpha170 (code 271), android.yml run 51124124230 attempt 2 (attempt 1: FLK1), same certificate as alpha169, whole-app profile checked on the published APK. Fresh review (done: nothing High or Medium, K1 and K3 changed), emulators once more on the final code, ship alpha170 (code 271)
 
+
+## Owner message 2026-12-24T05:45Z (verbatim): "Currently, kestrel browser back button shows a dimmed view of the prior page which doesn't function and has to reload. Can kestrel back button be designed to keep entire websites fully in cache so when I press back it immediately brings up the fully functional prior webpage without anything downloading from the internet? If this is plausible, do it for up to two prior websites so I can press the back button twice and the prior two websites load immediately without refreshing or downloading again. Be careful to only change this code and do not break or slow anything else down in the app"
+Branch `claude/kestrel-instant-back-7dyg9a`, from alpha170 (`dbeef71b`). Findings, numbers and decisions: `research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md`.
+- [ ] IB2 one or two presses of Back show the previous pages live, at once, with no download; only the Back code changes; nothing else slower {claude/kestrel-instant-back-7dyg9a}
+  - [~] IB2a why the engine still refuses pages on the tablet (uploads up to 2026-12-24 01:59Z, Firefox 162 source, our code) and on the real engine (lab suite `ib2`)
+  - [ ] IB2b which kinds of page can be kept safely and what it costs (memory, scrolling, page loads, start)
+  - [ ] IB2c build it, with tests (web tests, core, lab)
+  - [ ] IB2d fresh review, regression runs, release
