@@ -68,18 +68,21 @@ test('CPF2: after the wipe the page has its own store back, unchanged functions 
     localStorage.setItem('old', '1');
     await window.__tell(on); await window.__tell(on);                                // told twice: once is enough
     const during = window.localStorage;
+    const set = localStorage.setItem.bind(localStorage), { getItem } = Storage.prototype;   // a script that keeps the functions of the moment
     localStorage.setItem('a', '1'); localStorage.clear(); localStorage.setItem('b', '2'); localStorage.setItem('b', '3'); localStorage.setItem('c', '4'); localStorage.removeItem('c'); localStorage.dot = 'd';
     own.clear.call(own);                                                              // the engine's wipe, played here: nothing of it is seen by the page
     localStorage.setItem('e', '5');
     const said = await window.__tell(off);
     const o = { said, same: window.localStorage === own, shape: shape() === s0, getter: String(Object.getOwnPropertyDescriptor(window, 'localStorage').get) === g0, fn: Storage.prototype.getItem === get, keys: Object.keys(localStorage).sort(), e: localStorage.getItem('e') };
     during.setItem('late', 'x'); during.late2 = 'y'; o.late = [own.getItem('late'), own.getItem('late2'), during.getItem('e'), during.length === own.length, 'e' in during, Object.keys(during).length === own.length];   // a script that kept the face
+    set('kept', 'k'); o.bound = [own.getItem('kept'), localStorage.getItem('kept'), getItem.call(localStorage, 'kept'), getItem.call(during, 'e')];
     o.again = await window.__tell(off);                                               // not asked for: nothing
     return o;
   }, [ON, OFF]);
   assert.deepEqual([r.same, r.shape, r.getter, r.fn], [true, true, true, true]);
   assert.deepEqual(r.keys, ['e'], 'the page cleared the store itself after its first writes: a write, clear(), writes, clear() and a last write give what the engine would have given');
   assert.equal(r.e, '5'); assert.deepEqual(r.late, ['x', 'y', '5', true, true, true]);
+  assert.deepEqual(r.bound, ['k', 'k', 'k', '5'], 'a function kept from the quiet time does what the engine\'s own does afterwards');
   assert.match(r.said, /^\d+,\d+$/); assert.equal(r.again, '');
 });
 
@@ -95,6 +98,22 @@ test('CPF2: the writes reach the wiped store with the same result as the engine\
     return JSON.stringify(Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])));
   }, [ON, OFF]);
   assert.equal(r, '{"b":"3","dot":"d"}');
+});
+
+test('CPF2: the page took old things away while the wipe did not happen (a cancelled log-out): what it took away is away, the rest is there', async () => {
+  const page = await site();
+  const go = (f) => page.evaluate(async ([on, off, src]) => { localStorage.clear(); localStorage.setItem('old', '1'); localStorage.setItem('old2', '2'); await window.__tell(on); (0, eval)(src); await window.__tell(off); return Object.keys(localStorage).sort().map((k) => k + '=' + localStorage.getItem(k)).join(' '); }, [ON, OFF, f]);
+  assert.equal(await go("localStorage.removeItem('old')"), 'old2=2');
+  assert.equal(await go("localStorage.removeItem('old');localStorage.setItem('old','n')"), 'old=n old2=2');
+  assert.equal(await go("localStorage.setItem('x','1');localStorage.clear();localStorage.setItem('y','2')"), 'y=2');
+  assert.equal(await go(''), 'old=1 old2=2');
+});
+
+test('CPF2: a second copy of the page script (the engine gives one to a page that is open while the extension is updated) changes nothing', async () => {
+  const page = await site();
+  await page.addScriptTag({ content: MAIN });
+  const r = await page.evaluate(async ([on, off]) => { const f = Storage.prototype.setItem; await window.__tell(on); localStorage.setItem('a', '1'); await window.__tell(off); return [Storage.prototype.setItem === f, localStorage.getItem('a')]; }, [ON, OFF]);
+  assert.deepEqual(r, [true, '1']);
 });
 
 test('CPF2: a page that is left while the wipe runs writes nothing on its way out and is itself again', async () => {

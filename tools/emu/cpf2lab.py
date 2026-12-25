@@ -128,7 +128,10 @@ def patch(root):
     e = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields/")
     t = open(e + "background.js").read()
     for old, new in (("QW_OUT = ['https://claude.ai/api/auth/logout*'];", "QW_OUT = ['https://claude.ai/api/auth/logout*', 'http://localhost/api/auth/logout*'];"), (r"var QW_TOP = /^https:\/\/claude\.ai\//", r"var QW_TOP = /^(?:https:\/\/claude\.ai|http:\/\/localhost:\d+)\//"),
-                     ("    if (!/\"(?:storage|\\*)\"/.test(v)) return {};\n", "    if (!/\"(?:storage|\\*)\"/.test(v) || /noqw/.test(tabTop.get(d.tabId) || '')) return {};\n")):
+                     ("    if (!/\"(?:storage|\\*)\"/.test(v)) return {};\n", "    if (!/\"(?:storage|\\*)\"/.test(v) || /noqw/.test(tabTop.get(d.tabId) || '')) { if (v) { LABT.set(d.requestId, Date.now()); send({ k: 'qw', e: 0, q: -1, t: -1 }).catch(function () {}); } return {}; }\n"),
+                     # the engine alone reports when its wipe began and ended too; "cap3" = the hold ends after 3 s instead of 20
+                     ("var qwOpen = new Map();", "var LABT = new Map(), qwOpen = new Map();"), ("Promise.race([first, qwAfter(QW_FRONT)])", "Promise.race([first, qwAfter(/cap3/.test(tabTop.get(d.tabId) || '') ? 3000 : QW_FRONT)])"),
+                     ("  if (qwOpen.size !== 0) qwOver(d.requestId);                                        // CPF2: claude.ai's log-out has its answer", "  if (LABT.has(d.requestId)) { send({ k: 'qw', e: 1, w: Date.now() - LABT.get(d.requestId), n: -1, s: -1 }).catch(function () {}); LABT.delete(d.requestId); }\n  if (qwOpen.size !== 0) qwOver(d.requestId);                                        // CPF2: claude.ai's log-out has its answer")):
         assert t.count(old) == 1, "moved: " + old
         t = t.replace(old, new)
     open(e + "background.js", "w").write(t)

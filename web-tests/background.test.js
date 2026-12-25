@@ -55,7 +55,6 @@ function fakeStreamFilter(id) {
   return f;
 }
 
-const qwUrl = (filter) => !!(filter && filter.urls && filter.urls.length === 1 && filter.urls[0] === 'https://claude.ai/api/auth/logout*');
 /** @param app (message) => reply string (may be async). @param opts { idb: Map, noFilter: true = filterResponseData throws } */
 function harness(app, opts) {
   opts = opts || {};
@@ -110,10 +109,9 @@ function harness(app, opts) {
         // the sniffer's listener is not blocking; ANS52h's (the picture size cap of HLS master playlists) is: kept apart so the old tests keep calling `listeners.headers`
         onHeadersReceived: { addListener: (f, filter, spec) => { if (spec && spec.indexOf('blocking') >= 0) { if (filter && filter.types && filter.types.length === 1 && filter.types[0] === 'main_frame') { listeners.bkHeaders = f; listeners.bkFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('/api/auth/logout') >= 0)) { listeners.qwHeaders = f; listeners.qwFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('video*') >= 0)) { listeners.jsonHeaders = f; listeners.jsonFilter = filter; } else { listeners.hlsHeaders = f; listeners.hlsFilter = filter; listeners.hlsSpec = spec; } } else listeners.headers = f; } },
         filterResponseData: (id) => { if (opts.noFilter) throw new Error('no stream filters here'); const fl = fakeStreamFilter(id); filters.push(fl); return fl; },
-        // CPF2: the three listeners that hear the end of claude.ai's log-out are for that one address: kept apart, like above
-        onBeforeRedirect: { addListener: (f, filter) => { if (qwUrl(filter)) { listeners.qwRedirect = f; return; } listeners.redirect = f; } },
-        onErrorOccurred: { addListener: (f, filter) => { if (qwUrl(filter)) { listeners.qwError = f; return; } listeners.error = f; regs.error = filter; } },
-        onResponseStarted: { addListener: (f, filter) => { assert.ok(qwUrl(filter), 'only for the one address'); listeners.qwStarted = f; } },
+        onBeforeRedirect: { addListener: (f) => { listeners.redirect = f; } },
+        onErrorOccurred: { addListener: (f, filter) => { listeners.error = f; regs.error = filter; } },
+        onResponseStarted: { addListener: () => { throw new Error('CPF2: a first onResponseStarted listener makes the engine work more for every request of every page (WebRequest.sys.mjs getWrapper)'); } },
         onCompleted: { addListener: (f, filter) => { listeners.completed = f; regs.completed = filter; } },
       },
     },
@@ -2890,8 +2888,10 @@ test('SPD2: more unjudged documents than the map holds count as "any document"; 
 // ---- CPF2: claude.ai's log-out (research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md) ----
 const OUT = 'https://claude.ai/api/auth/logout', WIPE = [{ name: 'Content-Type', value: 'application/json' }, { name: 'Clear-Site-Data', value: '"storage"' }];
 const logout = (h, extra) => h.listeners.qwHeaders(Object.assign({ type: 'xmlhttprequest', url: OUT, tabId: 1, frameId: 0, requestId: '77', responseHeaders: WIPE }, extra || {}));
+const ended = (h, id, extra) => h.listeners.completed(Object.assign({ type: 'xmlhttprequest', url: OUT, tabId: 1, frameId: 0, requestId: id || '77', statusCode: 200, timeStamp: 1 }, extra || {}));
+const qws = (h, on) => h.tabMsgs.filter((x) => x.m.k === 'qw' && (on === undefined || x.m.on === on)).map((x) => x.tabId);
 
-test('CPF2: the answer to claude.ai\'s log-out waits until the page says it is ready, then goes on unchanged; when it has arrived the page is told, and the app gets one line of numbers', async () => {
+test('CPF2: the answer to claude.ai\'s log-out waits until the page says it is ready, then goes on unchanged; when it has arrived the page is told, and the app gets two lines of numbers', async () => {
   let ready;
   const h = harness(standardApp(), { tabReply: (t, m) => (m.k !== 'qw' ? Promise.resolve() : m.on === 1 ? new Promise((r) => { ready = r; }) : Promise.resolve('12,3')) });
   h.mainFrame('https://claude.ai/logout');
@@ -2900,25 +2900,26 @@ test('CPF2: the answer to claude.ai\'s log-out waits until the page says it is r
   let done = false; held.then(() => { done = true; });
   await tick(20);
   eq(h.tabMsgs, [{ tabId: 1, m: { k: 'qw', on: 1, pv: 0 }, o: undefined }]);
-  assert.equal(done, false, 'not before the page has answered');
+  assert.equal(done, false, 'not before the page has answered'); assert.equal(h.of('qw').length, 0);
   h.clock.now += 40; ready(1);
   eq(await held, {}, 'nothing in the answer is changed: the engine still wipes');
+  eq(h.of('qw'), [{ k: 'qw', e: 0, q: 40, t: 1 }], 'the line of the beginning goes out before the wipe: a wipe that hangs leaves it');
   h.clock.now += 700;
-  h.listeners.qwStarted({ requestId: '78' });
+  ended(h, '78');
   assert.equal(h.tabMsgs.length, 1, 'another request says nothing about this one');
-  h.listeners.qwStarted({ requestId: '77' });
+  ended(h);
   await tick(20);
   eq(h.tabMsgs[1], { tabId: 1, m: { k: 'qw', on: 0, pv: 0 }, o: undefined });
-  eq(h.of('qw'), [{ k: 'qw', q: 40, w: 700, n: 12, s: 3, t: 1 }]);
-  h.listeners.qwError({ requestId: '77' }); await tick(5);
-  assert.equal(h.tabMsgs.length, 2, 'told once');
+  eq(h.of('qw')[1], { k: 'qw', e: 1, w: 700, n: 12, s: 3 });
+  ended(h); await tick(5);
+  assert.equal(h.tabMsgs.length, 2, 'told once'); assert.equal(h.ctx.qwOpen.size, 0);
 });
 
 test('CPF2: only that address, and only an answer that wipes storage: no message, no wait', async () => {
   const h = harness(standardApp());
-  eq(h.listeners.qwFilter, { urls: ['https://claude.ai/api/auth/logout*'] });
+  eq(h.listeners.qwFilter, { urls: ['https://claude.ai/api/auth/logout*'], types: ['main_frame', 'sub_frame', 'stylesheet', 'xmlhttprequest'] }, 'the types whose end is reported (onCompleted)');
   h.mainFrame('https://claude.ai/logout');
-  for (const v of [[], undefined, [{ name: 'Clear-Site-Data', value: '"cache"' }], [{ name: 'Clear-Site-Data', value: '"cookies", "cache"' }], [{ name: 'X-Clear-Site-Data', value: '"storage"' }]]) {
+  for (const v of [[], undefined, [{ name: 'Clear-Site-Data', value: '"cache"' }], [{ name: 'Clear-Site-Data', value: '"cookies", "cache"' }], [{ name: 'X-Clear-Site-Data', value: '"storage"' }], [{ name: 'Clear-Site-Data' }]]) {
     const r = logout(h, { responseHeaders: v });
     assert.ok(!isPromise(r)); eq(r, {});
   }
@@ -2935,12 +2936,10 @@ test('CPF2: the other claude.ai tabs are told too, other sites are not; a tab th
   h.mainFrame('https://example.com/?u=https://claude.ai/', { tabId: 4 });
   const held = logout(h); let done = false; held.then(() => { done = true; });
   await tick(20);
-  eq(h.tabMsgs.filter((x) => x.m.k === 'qw').map((x) => x.tabId), [1, 2]);
+  eq(qws(h), [1, 2]);
   assert.equal(done, false);
   await h.flushTimers();                                                             // the short wait for the others is over
   eq(await held, {});
-  h.listeners.qwRedirect({ requestId: '77' }); await tick(20);
-  eq(h.tabMsgs.filter((x) => x.m.k === 'qw' && x.m.on === 0).map((x) => x.tabId), [1, 2]);
   const g = harness(standardApp(), { tabReply: () => new Promise(() => {}) });
   g.mainFrame('https://claude.ai/logout');
   const stuck = logout(g); let gone = false; stuck.then(() => { gone = true; });
@@ -2949,12 +2948,23 @@ test('CPF2: the other claude.ai tabs are told too, other sites are not; a tab th
   assert.equal(gone, true, 'the caps let the answer through');
 });
 
-test('CPF2: a log-out that is cancelled while it is held wakes the pages; a tab that cannot be reached, and one a worker asked from, hold nothing up', async () => {
-  const h = harness(standardApp(), { tabReply: (t, m) => (m.k === 'qw' && m.on === 1 ? new Promise(() => {}) : Promise.resolve()) });
+test('CPF2: a log-out that is answered with another address or an error ends the same way', async () => {
+  for (const end of [(h) => h.listeners.redirect({ requestId: '77', tabId: 1, url: OUT, redirectUrl: 'https://claude.ai/login', type: 'xmlhttprequest' }), (h) => h.listeners.error({ requestId: '77', tabId: 1, url: OUT, type: 'xmlhttprequest', error: 'NS_ERROR_NET_RESET' })]) {
+    const h = harness(standardApp(), { tabReply: () => Promise.resolve(1) });
+    h.mainFrame('https://claude.ai/logout');
+    eq(await logout(h), {});
+    end(h); await tick(5);
+    eq(qws(h, 0), [1]); assert.equal(h.ctx.qwOpen.size, 0);
+  }
+});
+
+test('CPF2: a log-out that is cancelled while it is held wakes the pages and leaves no line; a tab that cannot be reached, and one a worker asked from, hold nothing up', async () => {
+  const h = harness(standardApp(), { tabReply: (t, m) => (m.k === 'qw' && m.on === 1 ? new Promise(() => {}) : Promise.resolve('0,0')) });
   h.mainFrame('https://claude.ai/logout'); h.mainFrame('https://claude.ai/new', { tabId: 2 });
   logout(h); await tick(5);
-  h.listeners.qwError({ requestId: '77', error: 'NS_BINDING_ABORTED' }); await tick(5);
-  eq(h.tabMsgs.filter((x) => x.m.on === 0).map((x) => x.tabId), [1, 2]);
+  h.listeners.error({ requestId: '77', tabId: 1, url: OUT, type: 'xmlhttprequest', error: 'NS_BINDING_ABORTED' }); await tick(5);
+  eq(qws(h, 0), [1, 2]); assert.equal(h.of('qw').length, 0, 'nothing was wiped');
+  await h.flushTimers(); await tick(5); assert.equal(h.of('qw').length, 0);
   const g = harness(standardApp(), { tabReply: () => Promise.reject(new Error('Could not establish connection')) });
   g.mainFrame('https://claude.ai/logout');
   eq(await logout(g), {});
@@ -2962,20 +2972,32 @@ test('CPF2: a log-out that is cancelled while it is held wakes the pages; a tab 
   eq(g.tabMsgs.map((x) => x.tabId), [1, 1], 'the open page is told when a worker asked');
 });
 
+test('CPF2: two log-outs at once: the end of the first does not wake the pages, the end of the last wakes all of them', async () => {
+  const h = harness(standardApp(), { tabReply: (t, m) => Promise.resolve(m.on === 1 ? 1 : '0,0') });
+  h.mainFrame('https://claude.ai/logout'); h.mainFrame('https://claude.ai/new', { tabId: 2 });
+  await logout(h); await logout(h, { requestId: '78', tabId: 2 });
+  await logout(h, { requestId: '79', tabId: 5, incognito: true });
+  ended(h, '77'); await tick(5);
+  eq(qws(h, 0), []);
+  ended(h, '78'); await tick(5);
+  eq(qws(h, 0).sort(), [1, 2], 'a private tab\'s log-out is another store: it holds nothing up');
+});
+
 test('CPF2: a private tab: the message says so, and nothing reaches the app', async () => {
   const h = harness(standardApp(), { tabReply: () => Promise.resolve('1,1') });
   h.mainFrame('https://claude.ai/logout', { incognito: true });
   eq(await logout(h, { incognito: true }), {});
-  h.listeners.qwStarted({ requestId: '77' }); await tick(20);
+  ended(h); await tick(20);
   eq(h.tabMsgs.map((x) => x.m), [{ k: 'qw', on: 1, pv: 1 }, { k: 'qw', on: 0, pv: 1 }]);
   assert.equal(h.of('qw').length, 0);
 });
 
-test('CPF2: the manifest gives the two scripts to claude.ai and to no other site', () => {
+test('CPF2: the manifest gives the two scripts to claude.ai and to no other site, its blank frames included', () => {
   const m = JSON.parse(fs.readFileSync(path.join(SHIELDS, 'manifest.json'), 'utf8'));
   for (const [f, world] of [['quietwipe-main.js', 'MAIN'], ['quietwipe.js', undefined]]) {
     const e = m.content_scripts.filter((c) => c.js.includes(f));
     assert.equal(e.length, 1); eq(e[0].js, [f]); eq(e[0].matches, ['https://claude.ai/*']);
     assert.equal(e[0].world, world); assert.equal(e[0].run_at, 'document_start'); assert.equal(e[0].all_frames, true);
+    assert.equal(e[0].match_about_blank, true); assert.equal(e[0].match_origin_as_fallback, true);
   }
 });

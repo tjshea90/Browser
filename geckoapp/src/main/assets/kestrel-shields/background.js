@@ -243,6 +243,7 @@ function logFailed(d, what) {
   reportLater(d.tabId);
 }
 browser.webRequest.onErrorOccurred.addListener(lstTimed(LST.err, function (d) {
+  if (qwOpen.size !== 0) qwOver(d.requestId);                                        // CPF2: claude.ai's log-out ended without an answer
   if (DONE_SET[d.type]) noteDone(d); // RX3-BK1: every counted request that ended, whatever the reason, is no longer pending (an aborted one or one we cancelled included)
   rvStart.delete(d.requestId);
   if (d.tabId < 0 || blockedIds.has(d.requestId)) return;
@@ -250,6 +251,7 @@ browser.webRequest.onErrorOccurred.addListener(lstTimed(LST.err, function (d) {
   logFailed(d, String(d.error || 'error').replace(/^NS_ERROR_/, ''));
 }), { urls: ['http://*/*', 'https://*/*'] });
 browser.webRequest.onCompleted.addListener(lstTimed(LST.cmp, function (d) {
+  if (qwOpen.size !== 0) qwOver(d.requestId);                                        // CPF2: claude.ai's log-out has its answer, so the engine's wipe is over
   noteDone(d);
   var rvT = rvStart.get(d.requestId);                                                // RX4-M0b: cache hits and revalidations (304) of this tablet
   if (rvT !== undefined) rvStart.delete(d.requestId);
@@ -1339,25 +1341,31 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
 
 // CPF2 (owner 2026-12-25: logging out of claude.ai freezes the browser; research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md): the answer to the log-out carries Clear-Site-Data: "storage". The engine holds that answer,
 // asks every page and worker of the site to let go of its storage, and wipes when all have. A page that touches localStorage meanwhile stands still until then, and when the engine still waits for an answer of that
-// very page, both wait for each other (50 s in the lab; the real page over 80 s). So the answer is held a moment longer HERE, before the engine reads that header: the site's open pages first switch their
-// localStorage to a memory answer (quietwipe-main.js), then the answer goes on UNCHANGED and the engine wipes as it always did. The answer reaches the page only when the wipe is over: then the pages get their own
-// store back.
-// Only this one address reaches these listeners. A page that is busy answers when it is free: the wipe could not have ended before that either. Whatever fails here leaves everything as it was without it.
+// very page, both wait for each other (50 s in the lab). So the answer is held a moment longer HERE, before the engine reads that header: the site's open pages first switch their localStorage to a memory answer
+// (quietwipe-main.js), then the answer goes on UNCHANGED and the engine wipes as it always did. The answer reaches the page only when the wipe is over: then the pages get their own store back.
+// Only the requests of this one address reach the listener. The end of the request is heard in the listeners that were here before (onCompleted, onErrorOccurred, onBeforeRedirect: one comparison each): a first
+// onResponseStarted listener would make the engine do extra work for EVERY request of every page (WebRequest.sys.mjs getWrapper).
 var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/logout*'];
 var QW_FRONT = 20000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;               // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
-var qwOpen = new Map();                                                              // requestId -> { tabs, pv, up: how many are quiet, quiet: ms that took, at }: wipes that are running
+var qwOpen = new Map();                                                              // requestId -> { tabs, pv, out: the answer was let go, at }: wipes that are running
 function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }
 function qwOver(id) {
-  var w = qwOpen.get(id);
+  var w = qwOpen.get(id), other = false;
   if (!w) return;
   qwOpen.delete(id);
-  var took = Date.now() - w.at;
-  w.tabs.forEach(function (t, i) {
+  var took = Date.now() - w.at, first = true;
+  qwOpen.forEach(function (o) {                                                      // a second log-out is still under way: its end wakes the pages
+    if (o.pv !== w.pv) return;
+    other = true; w.tabs.forEach(function (t) { if (o.tabs.indexOf(t) < 0) o.tabs.push(t); });
+  });
+  if (other) return;
+  w.tabs.forEach(function (t) {
     qwTell(t, 0, w.pv).then(function (r) {
-      if (i > 0 || w.pv === 1) return;                                               // one line for the diagnostics, about the first page; nothing about a private tab
-      var n = String(r || '').split(',');
-      send({ k: 'qw', q: w.quiet, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0, t: w.up }).catch(function () {});
+      if (!r || !first || !w.out || w.pv === 1) return;                              // one line for the diagnostics, from the first page that answers; nothing about a private tab
+      first = false;
+      var n = String(r).split(',');
+      send({ k: 'qw', e: 1, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0 }).catch(function () {});
     });
   });
 }
@@ -1366,19 +1374,20 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     var h = d.responseHeaders || [], v = '', i;
     for (i = 0; i < h.length; i++) if (h[i].name.length === 15 && h[i].name.toLowerCase() === 'clear-site-data') v += ',' + h[i].value;
     if (!/"(?:storage|\*)"/.test(v)) return {};
-    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId;
+    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId, up = 0;
     tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u)) tabs.push(t); });
-    var up = 0, told = tabs.map(function (t) { return qwTell(t, 1, pv).then(function (r) { if (r === 1) up++; }); }), first = d.tabId >= 0 ? told[0] : undefined;
-    qwOpen.set(id, { tabs: tabs, pv: pv, up: 0, quiet: 0, at: t0 });                        // from here on: a request that is cancelled while it is held must wake the pages too
+    var told = tabs.map(function (t) { return qwTell(t, 1, pv).then(function (r) { if (r === 1) up++; }); }), first = d.tabId >= 0 ? told[0] : undefined;
+    qwOpen.set(id, { tabs: tabs, pv: pv, out: false, at: t0 });                      // from here on: a request that is cancelled while it is held must wake the pages too
     setTimeout(function () { qwOver(id); }, QW_MAX);
     return Promise.all([Promise.race([first, qwAfter(QW_FRONT)]), Promise.race([Promise.all(told), qwAfter(d.tabId >= 0 ? QW_REST : QW_NOTAB)])]).then(function () {
       var w = qwOpen.get(id);
-      if (w) { w.at = Date.now(); w.quiet = w.at - t0; w.up = up; }                  // (tabTop also holds tabs that are closed by now: they do not answer)
+      if (!w) return {};
+      w.out = true; w.at = Date.now();
+      if (pv === 0) send({ k: 'qw', e: 0, q: w.at - t0, t: up }).catch(function () {}); // the wipe begins: if the line of its end never follows, it hung
       return {};
     });
   } catch (e) { return {}; }
-}, { urls: QW_OUT }, ['blocking', 'responseHeaders']);
-['onResponseStarted', 'onBeforeRedirect', 'onErrorOccurred'].forEach(function (e) { browser.webRequest[e].addListener(function (d) { qwOver(d.requestId); }, { urls: QW_OUT }); }); // one of the three always follows
+}, { urls: QW_OUT, types: DONE_TYPES }, ['blocking', 'responseHeaders']);
 
 // RVW1 F8: JSON answers that NAME media. Vimeo's player configuration (`progressive` MP4 files and `hls` playlists), JW Player's `v2/media/ID`, Wistia's `ID.json`, Dailymotion's metadata, Brightcove's playback API and
 // the like never show a media address on the wire: the player reads them from a JSON answer and then fetches the pieces through MSE, so the finder saw nothing. The answers of video-looking endpoints are READ here
@@ -1400,6 +1409,7 @@ var JSON_KEEP = JSON_MAX;     // AUD8 (A13): the BYTES kept are not cut at JSON_
 var redirFrom = new Map();
 browser.webRequest.onBeforeRedirect.addListener(function (d) {
   try {
+    if (qwOpen.size !== 0) qwOver(d.requestId);                   // CPF2: answered with another address: the wipe is over too
     if (!d.redirectUrl || d.incognito) return;                    // AUD8 (A1): a private tab's redirects are not remembered, and one tab's never reach another's media report
     var root = redirFrom.get(d.tabId + ' ' + d.url) || d.url, k2 = d.tabId + ' ' + d.redirectUrl;
     redirFrom.delete(k2); redirFrom.set(k2, root); trimMap(redirFrom, 120);
