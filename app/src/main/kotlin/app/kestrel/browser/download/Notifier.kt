@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import app.kestrel.browser.R
+import app.kestrel.browser.SilentChannel
 import app.kestrel.core.download.Action
 import app.kestrel.core.download.DEST_APP_PRIVATE
 import app.kestrel.core.download.DlState
@@ -17,7 +18,8 @@ import app.kestrel.core.download.Format
 /** Notifications: one quiet ongoing one while anything downloads (progress + Pause all / Resume all), one per finished or failed file. Private downloads are named generically. */
 object Notifier {
     const val CH_PROGRESS = "dl_progress"
-    const val CH_DONE = "dl_done"
+    const val CH_DONE = "dl_done_silent"
+    const val CH_DONE_OLD = "dl_done"   // SND2: up to alpha171, with a sound (SilentChannel takes its settings over and removes it)
     const val ID_PROGRESS = 4711
     const val ID_TIME_LIMIT = 4712   // RVW2 download S1
     const val EXTRA_OPEN_DOWNLOADS = "app.kestrel.browser.OPEN_DOWNLOADS"
@@ -25,7 +27,7 @@ object Notifier {
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CH_PROGRESS, "Downloads in progress", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-        nm.createNotificationChannel(NotificationChannel(CH_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT))
+        SilentChannel.ensure(nm, CH_DONE, CH_DONE_OLD, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
     }
 
     // PendingIntents are built once and reused: each build is several calls into system services, and the ongoing notification used to rebuild them at every refresh.

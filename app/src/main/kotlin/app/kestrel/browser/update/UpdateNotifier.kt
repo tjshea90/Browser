@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import app.kestrel.browser.R
+import app.kestrel.browser.SilentChannel
 import app.kestrel.core.update.UpdateLogic
 import app.kestrel.core.update.UpdateOffer
 
@@ -18,7 +19,8 @@ import app.kestrel.core.update.UpdateOffer
 @SuppressLint("NotificationPermission") // POST_NOTIFICATIONS is declared in the Kestrel G manifest; a denied permission just means no notification (caught below)
 object UpdateNotifier {
     const val CH_UPDATE = "update_status"
-    const val CH_READY = "update_ready"
+    const val CH_READY = "update_ready_silent"
+    const val CH_READY_OLD = "update_ready"   // SND2: up to alpha171, with a sound (SilentChannel takes its settings over and removes it)
     const val ID = 4715   // AUD8 A13 (AUD7e): was 4712, the same number as the download time-limit notice (download Notifier.ID_TIME_LIMIT), so one replaced or cancelled the other
     /** UPD1: "Kestrel <version> is installed - tap to open it" has its own slot, cleared by the next start of the browser (the other update notices keep theirs). */
     const val ID_INSTALLED = 4714   // AUD7 N6c: was 4713, the same number as the keep-ready service notice (KeepReadyService.ID), so one replaced or cancelled the other
@@ -28,7 +30,7 @@ object UpdateNotifier {
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CH_UPDATE, "App update status", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-        nm.createNotificationChannel(NotificationChannel(CH_READY, "App update ready to install", NotificationManager.IMPORTANCE_HIGH))
+        SilentChannel.ensure(nm, CH_READY, CH_READY_OLD, "App update ready to install", NotificationManager.IMPORTANCE_HIGH)   // HIGH = it still pops up over what is on screen, without a sound
     }
 
     private fun open(ctx: Context, install: Boolean): PendingIntent {
