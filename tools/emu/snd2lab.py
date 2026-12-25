@@ -173,10 +173,9 @@ def main():
         lab.sh("settings put " + k)      # a bare emulator image counts as "still being set up": Android then plays no sound and shows no pop-up for anybody
     print("==SND2 facts: " + ", ".join("%s=%s" % (k, lab.sh("settings get " + k).strip()) for k in ("global device_provisioned", "secure user_setup_complete", "global heads_up_notifications_enabled", "system notification_sound", "global zen_mode")), flush=True)
     print("==SND2 status bar before: " + " | ".join(x.strip() for x in lab.sh("dumpsys statusbar").splitlines() if re.search("isable|pkg=", x))[:600], flush=True)
-    for c in ("cmd statusbar disable-for-setup false", "cmd statusbar send-disable-flag none", "cmd statusbar collapse", "locksettings set-disabled true"):
+    for c in ("cmd statusbar disable-for-setup false", "cmd statusbar send-disable-flag notification-alerts", "cmd statusbar send-disable-flag none", "cmd statusbar collapse", "locksettings set-disabled true"):
         o = lab.sh(c).strip(); print("==SND2   %s -> %s" % (c, o[:160] or "ok"), flush=True)
-    if "mDisableNotificationEffects=true" in lab.sh("dumpsys notification"):       # SystemUI holds the flag since the boot: start it again, now that the device counts as set up
-        lab.sh("pkill -f com.android.systemui"); time.sleep(15); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard"); lab.sh("input keyevent KEYCODE_HOME"); time.sleep(2)
+    # (NotificationManagerService.onStart: on a device that was not set up at boot the effects stay off until the status bar flag has CHANGED once, which the setup wizard of a real device does)
     print("==SND2 status bar after: " + " | ".join(x.strip() for x in lab.sh("dumpsys statusbar").splitlines() if re.search("isable|pkg=", x))[:600], flush=True)
     print("==SND2 the notification service: " + " ".join(re.findall(r"m(?:DisableNotificationEffects|ListenerHints|SoundNotificationKey|CallState|InterruptionFilter)=\S*", lab.sh("dumpsys notification")))[:300], flush=True)
     lab.sh("media volume --stream 5 --set 5"); lab.sh("media volume --stream 2 --set 5"); lab.sh("cmd notification set_dnd off")
