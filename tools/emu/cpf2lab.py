@@ -269,6 +269,48 @@ class Lab:
             print("      on screen: " + " | ".join(t for t in re.findall(r'text="([^"]{2,60})"', x))[:500], flush=True)
             self.store("after " + u); self.adb.run("logcat", "-c")
 
+    def slow(self, pct):
+        """Give the whole emulated tablet only pct % of ONE processor core of the runner (a cgroup of the host): the owner's tablet needs 5 to 37 s for a claude.ai page, the emulator at full speed one second."""
+        import subprocess
+        q = "max" if not pct else str(pct * 1000)
+        c = ("mkdir -p /sys/fs/cgroup/kslow; echo +cpu > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null; echo '%s 100000' > /sys/fs/cgroup/kslow/cpu.max; "
+             "for p in $(pgrep -f 'qemu-system'); do echo $p > /sys/fs/cgroup/kslow/cgroup.procs; done; cat /sys/fs/cgroup/kslow/cpu.max; wc -l < /sys/fs/cgroup/kslow/cgroup.procs") % q
+        r = subprocess.run(["sudo", "bash", "-c", c], capture_output=True, text=True); print("==CPF2 the emulated tablet now has %s of a core: %s %s" % ("%d %%" % pct if pct else "all", r.stdout.split(), r.stderr[-200:]), flush=True)
+
+    def lines(self):
+        """[(seconds of the device clock, text)] of the app's own log and the engine's wipe log since the last clear."""
+        out = []
+        for ln in self.adb.run("logcat", "-d", "-v", "epoch", timeout=90).splitlines():
+            m = re.match(r"\s*(\d+\.\d+)\s+\d+\s+\d+ \w ([^:]+?)\s*: (.*)", ln)
+            if m and ("KestrelHealth" in m.group(2) or "ClearSiteData: http" in m.group(3)):
+                out.append((float(m.group(1)), m.group(3)))
+        return out
+
+    def realflow(self, pct, more):
+        """A claude.ai page is open (signed out: its public sign-in page), then /logout is opened in the same tab, as when the owner types the address. How long until the sign-in page is back, and where did the time go?"""
+        name = "real %s%s" % ("%d %%" % pct if pct else "full speed", " " + more if more else ""); self.now = name
+        self.debug("closetabs"); time.sleep(2)
+        if "2 tabs" in more:
+            self.adb.run("logcat", "-c"); self.view("https://claude.ai/login"); self.wait(lambda: [1 for t, x in self.lines() if "page loaded host=claude.ai" in x], 120, 1.5); time.sleep(4)
+        self.adb.run("logcat", "-c"); self.view("https://claude.ai/login")
+        up = self.wait(lambda: [t for t, x in self.lines() if "page loaded host=claude.ai" in x], 150, 1.5)
+        if not up:
+            print("==CPF2 %-26s the first page never loaded (a bot check, or too slow)" % name, flush=True); return
+        time.sleep(1 if "at once" in more else 10); self.adb.run("logcat", "-c"); t0 = float(self.sh("date +%s.%N").strip()[:14]); self.debug("go", "https://claude.ai/logout"); end = time.time() + 150; done = None
+        while time.time() < end:
+            ls = self.lines(); wipe = [t for t, x in ls if "ClearSiteData" in x]; pl = [(t, x) for t, x in ls if "page loaded host=claude.ai" in x]
+            done = [t for t, x in pl if wipe and t > wipe[0] and "ok=true" in x]
+            if done:
+                break
+            if wipe and time.time() - (end - 150) > 12 and float(self.sh("date +%s.%N").strip()[:14]) - wipe[0] > 12:
+                self.stacks("12 s after the wipe began the sign-in page is not back")
+            time.sleep(1.5)
+        time.sleep(5); ls = self.lines(); r = lambda v: round(v - t0, 1)
+        print("==CPF2 %-26s wipe began %s s after the address, sign-in page back after %s s" % (name, r(wipe[0]) if wipe else None, r(done[0]) if done else None), flush=True)
+        for t, x in ls:
+            if re.search(r"ClearSiteData|(page (loaded|timing|painted)|slow-script|late-beat|STALL|kill|crash)", x) and ("claude" in x or "page" not in x):
+                m = re.search(r"dcl=\S+ load=\S+|lag=\S+ nodes=\S+", x); print("      +%.1f %s" % (t - t0, re.sub(r"nt=.*? dcl", "dcl", x)[:60] + (" ... " + " ".join(re.findall(r"(?:dcl|load|rn|lag|nodes|hid)=\S+", x)) if "timing" in x else x[60:150])), flush=True)
+
     def say(self, row):
         self.rows.append(row)
         print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, first storage read on the login page %s ms, %s" % (row["answer_ms"], row["login_ms"], json.dumps({k: v for k, v in row["stopped_ms"].items() if k in ("app", "logout", "login")}), [a for a, e in row["first"]] or "-", " ".join(row["notes"]))), flush=True)
@@ -302,6 +344,13 @@ def main():
     only = [x for x in a.only.split(",") if x]
     for r in range(a.rounds):
         for part in a.parts.split(","):
+            if part == "slow":      # the real site on a slowed-down tablet, six log-outs at most
+                if r == 0:
+                    lab.real()
+                    for pct, more in ((0, ""), (100, ""), (60, ""), (60, "at once"), (60, "2 tabs"), (40, "")):
+                        lab.slow(pct); time.sleep(2); lab.realflow(pct, more)
+                    lab.slow(0)
+                continue
             if part == "real":
                 if r == 0:
                     lab.real()
