@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""REG: is this build as fast and as light as an earlier release, and does it still block and switch tabs the same? (CPF2 / SND2, owner 2026-12-25: "be sure not to negatively affect anything in the app, slow anything down ...")
+
+  python3 -I tools/emu/reglab.py --patch --repo-root DIR           before the third build: claude.ai's two scripts (quietwipe) also run on this lab's pages, to see what they cost a page of claude.ai
+  python3 -u -I tools/emu/reglab.py --old A.apk --new B.apk --newq C.apk --pkg app.kestrel.browser.gecko.debug --rounds 3
+
+Every round installs each build afresh (the built-in extension is only read again for a new install or a new version), in turning order, on one emulator:
+  start     cold and warm starts on a small page: Android's own TotalTime, the engine ready, the page loaded
+  page      300 small JavaScript modules (the shape of claude.ai / github.com, spd2lab.py), eight loads: last module run, rows drawn; processor time of the browser and of the page process per load
+  tabs      twelve switches between three live tabs: the engine's first frame
+  memory    PSS of every process after that
+  blocking  a script the lists block must not run, one they do not block must
+Only the differences inside one run mean something (x86 emulator, two cores). Printed between ==REG markers. Standard library only.
+"""
+import argparse, http.server, importlib.util, json, os, socketserver, statistics, sys, threading, time, urllib.parse
+
+PORT = 8094
+REP = []
+
+
+def load(root, name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(root, "tools", "emu", name + ".py")); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+
+
+def serve(spd):
+    page = spd.make_page().encode(); mods = {}
+    check = ("<!doctype html><meta charset=utf-8><title>c</title><script src='http://%s:%d/c/ad.js' onerror='window.__adErr=1'></script><script src='/c/ok.js'></script>"
+             "<script>setTimeout(function(){fetch('/report?check=1&a='+new URLSearchParams(location.search).get('a')+'&ad='+(window.__ad?'ran':window.__adErr?'blocked':'nothing')+'&ok='+(window.__ok?'ran':'blocked'));},900)</script>" % (spd.AD, PORT)).encode()
+
+    class H(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _send(self, data, ctype, code=200, cache="no-cache"):
+            self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", cache); self.end_headers(); self.wfile.write(data)
+
+        def do_GET(self):
+            p, _, q = self.path.partition("?")
+            try:
+                if p == "/p":
+                    return self._send(page, "text/html; charset=utf-8")
+                if p == "/c":
+                    return self._send(check, "text/html; charset=utf-8")
+                if p == "/c/ad.js":
+                    return self._send(b"window.__ad=1;", "text/javascript")
+                if p == "/c/ok.js":
+                    return self._send(b"window.__ok=1;", "text/javascript")
+                if p == "/report":
+                    REP.append(dict(urllib.parse.parse_qsl(q))); return self._send(b"ok", "text/plain", cache="no-store")
+                if p not in mods:
+                    s = spd.module(p); mods[p] = s.encode() if s else None
+                return self._send(mods[p], "text/javascript", cache="public, max-age=31536000, immutable") if mods[p] is not None else self._send(b"not found", "text/plain", 404)
+            except OSError:
+                self.close_connection = True
+
+    class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True; allow_reuse_address = True; request_queue_size = 128
+
+        def handle_error(self, request, client_address):
+            pass
+    threading.Thread(target=S(("0.0.0.0", PORT), H).serve_forever, daemon=True).start()
+
+
+def patch(root):
+    p = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields/manifest.json"); t = open(p).read(); old = '"https://claude.ai/*"\n'
+    assert t.count(old) == 2, "the two claude.ai entries moved"
+    open(p, "w").write(t.replace(old, '"https://claude.ai/*",\n        "http://localhost/*"\n')); print("REG lab patch applied")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for x in ("old", "new", "newq"):
+        ap.add_argument("--" + x, default="")
+    ap.add_argument("--patch", action="store_true"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--out", default=".")
+    a = ap.parse_args(); root = os.path.abspath(a.repo_root)
+    if a.patch:
+        patch(root); return 0
+    pl = load(root, "packlab"); spd = load(root, "spd2lab"); os.makedirs(a.out, exist_ok=True); serve(spd)
+
+    class Args:
+        pkg = a.pkg; port = 8092; starts = 1; rounds = a.rounds
+    lab = pl.Lab(Args); adb = lab.adb
+    adb.run("root", timeout=60); time.sleep(3); adb.run("wait-for-device", timeout=120); lab.rooted = "uid=0" in adb.sh("id", timeout=30)
+    pl.start_server(8092, root, os.path.join(os.path.abspath(a.out), "lab-tmp"))
+    for p in (8092, PORT):
+        adb.run("reverse", "tcp:%d" % p, "tcp:%d" % p)
+    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        adb.sh("settings put global %s 0" % s)
+    adb.sh("svc power stayon true"); adb.sh("input keyevent KEYCODE_WAKEUP"); adb.sh("wm dismiss-keyguard")
+    adb.sh("setprop debug.kestrel.pref1 'network.dns.localDomains=%s'" % spd.AD)
+    apks = [(n, f) for n, f in (("old", a.old), ("new", a.new), ("newq", a.newq)) if f]; got = {n: {} for n, _ in apks}; bad = []
+
+    def add(n, k, v):
+        if v is not None:
+            got[n].setdefault(k, []).append(v)
+
+    def debug(what, arg=None):
+        return adb.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug %s%s" % (a.pkg, what, " --es kestrel_arg '%s'" % arg if arg else ""), timeout=30)
+
+    def view(u):
+        return adb.sh("am start -a android.intent.action.VIEW -d '%s' -p %s" % (u, a.pkg), timeout=60)
+
+    def wait(f, secs):
+        end = time.time() + secs
+        while time.time() < end:
+            if f():
+                return True
+            time.sleep(0.25)
+        return False
+
+    def ticks():
+        o = {}
+        for pid, name in lab.pids():
+            t = spd.parse_stat_ticks(adb.sh("cat /proc/%d/stat" % pid, timeout=20) or "")
+            if t is not None:
+                k = "parent" if name == a.pkg else "tab" if "tab" in name else "other"; o[k] = o.get(k, 0) + t
+        return o
+
+    for r in range(a.rounds):
+        order = apks[r % len(apks):] + apks[:r % len(apks)]
+        for n, apk in (order if r % 2 == 0 else order[::-1]):
+            if not lab.install(n, apk):
+                bad.append("%s round %d: not installed" % (n, r)); continue
+            ping = "http://localhost:8092/ping"
+            if lab.launch(ping, 120).get("crash"):
+                bad.append("%s round %d: the first start failed" % (n, r)); continue
+            time.sleep(12)                                      # the lists are compiled and kept
+            for k in range(6):
+                lab.kill()
+                if k % 2:
+                    lab.drop_caches()
+                time.sleep(2); s = lab.launch(ping, 90); w = "cold" if k % 2 else "warm"
+                if s.get("crash"):
+                    bad.append("%s round %d: start failed" % (n, r)); continue
+                add(n, "start %s, Android's total ms" % w, s["am_total_ms"]); add(n, "start %s, engine ready ms" % w, round(s["runtime_ready_s"] * 1000) if s["runtime_ready_s"] else None); add(n, "start %s, page loaded ms" % w, round(s["page_loaded_s"] * 1000))
+                add(n, "start, longest stop of the app's screen thread ms", s["ui_block_ms"])
+            time.sleep(6); tag = "%s%d" % (n, r); mine = lambda: [x for x in REP if x.get("a") == tag and "mod" in x]
+            view("http://localhost:%d/p?a=%s&r=0&i=0&n=8" % (PORT, tag)); ok = wait(lambda: len(mine()) > 1, 90); t0 = ticks(); ok = ok and wait(lambda: len(mine()) > 5, 90); t1 = ticks(); ok = ok and wait(lambda: len(mine()) >= 8, 60)
+            if not ok:
+                bad.append("%s round %d: %d of 8 page loads" % (n, r, len(mine())))
+            for x in mine()[1:]:
+                add(n, "page, last module run ms", int(x["mod"])); add(n, "page, rows drawn ms", int(x["drawn"])); add(n, "page, 300 requests together ms", int(x["sum"]))
+            for k in ("parent", "tab"):
+                add(n, "page, processor ms per load, " + ("browser" if k == "parent" else "page process"), round((t1.get(k, 0) - t0.get(k, 0)) * 10 / 4.0))
+            view("http://localhost:%d/c?a=%s" % (PORT, tag)); c = lambda: [x for x in REP if x.get("check") and x.get("a") == tag]; wait(c, 30); got[n].setdefault("blocking", []).append("%s/%s" % (c()[0]["ad"], c()[0]["ok"]) if c() else "no report")
+            view("http://localhost:8092/page/text"); time.sleep(6); lab.logcat_clear()
+            for k in range(12):
+                debug("switchtab", str((0, 1, 2)[k % 3])); time.sleep(1.6)
+            for e in lab.health_since_clear():
+                if e["layer"] == "tabs" and e["ev"] == "switch-done":
+                    add(n, "tab switch (%s), first frame ms" % e["kv"].get("kind"), int("".join(ch for ch in e["kv"].get("first-frame", e["rest"].split("first-frame=")[-1]) if ch.isdigit()) or 0))
+            time.sleep(8); lab.snapshot_memory(n, r); add(n, "memory, all processes MB", round(lab.mem[-1]["total_pss_kb"] / 1024.0, 1)); add(n, "memory, own data MB", round(lab.mem[-1]["total_pss_anon_kb"] / 1024.0, 1))
+            print("==REG round %d %s done" % (r, n), flush=True)
+    print("==REG %-52s %s" % ("median (spread = middle half) of n values", "  ".join("%-26s" % n for n, _ in apks)), flush=True)
+    for k in sorted({k for g in got.values() for k in g if k != "blocking"}):
+        def cell(v):
+            if not v:
+                return "-"
+            v = sorted(v); m = len(v); return "%g (%g-%g) n=%d" % (round(statistics.median(v), 1), v[m // 4], v[min(m - 1, 3 * m // 4)], m)
+        print("==REG %-52s %s" % (k, "  ".join("%-26s" % cell(got[n].get(k, [])) for n, _ in apks)), flush=True)
+    print("==REG %-52s %s" % ("a script on the lists / one that is not", "  ".join("%-26s" % ",".join(sorted(set(got[n].get("blocking", ["-"])))) for n, _ in apks)), flush=True)
+    print("==REG problems: %s" % ("; ".join(bad) or "none"), flush=True); json.dump(got, open(os.path.join(a.out, "reg-results.json"), "w"), indent=1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
