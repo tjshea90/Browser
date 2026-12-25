@@ -1,21 +1,22 @@
-# CHECKPOINT 7186 — read me first, then TASKS.md
+# CHECKPOINT 7187 — read me first, then TASKS.md
 
-**Written:** 2026-12-25T21:30:58Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-silent-logout-q4m8zt` · **builds on:** `9b53b50d` (this checkpoint is the commit after it)
+**Written:** 2026-12-25T21:40:33Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-silent-logout-q4m8zt` · **builds on:** `78357f28` (this checkpoint is the commit after it)
 
 ## Just done
-SND2 + CPF2 written down (silent notifications; claude.ai log-out freeze). No code yet
+CPF2a: tablet evidence, claude.ai's real log-out header (Clear-Site-Data storage) and the engine source written to research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
 
 ## Do this next
-CPF2a: read diag uploads since alpha161 around claude.ai log-outs (python3 -B -I tools/diag_digest.py, raw files in ../kestrel-private/diag), then geckoapp askSlowScript / clear-site-data path. SND2: app/.../download/Notifier.kt:28, app/.../update/UpdateNotifier.kt:31
+CPF2b: reproduce on the emulator lab: a page with localStorage + IndexedDB + service worker, POST answered with Clear-Site-Data storage, measure how long the page's main thread stops; new suite in tools/emu + emu-lab.yml
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
+    A  research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
 
 ## Last ten checkpoints
 ```
+  78357f28 ckpt 7186: SND2 + CPF2 written down (silent notifications; claude.ai log-out freeze). N
   9b53b50d ckpt 7185: IB2 done: alpha171 (272) released and recorded (kestrel-g-v0.3.0-alpha171, r
   a50512da ckpt 7140: IB2 built and tested: alpha171 (272) is ready on claude/kestrel-instant-back
   dbeef71b ckpt 7139: SPF1 done: alpha170 released and recorded. Not tried on a device
@@ -25,5 +26,4 @@ CPF2a: read diag uploads since alpha161 around claude.ai log-outs (python3 -B -I
   0702055d ckpt 7133: SPD2c done: lab run 51033768936 with the finished switch: repeat visit -85 %
   3b3a6074 ckpt 7132: pre-ship: SPD2, three speed ideas measured: new switch Keep scripts in memor
   99550712 ckpt 7131: SPD2d prepared: alpha169 (code 270), HANDOFF section 7, research section 6 w
-  f155f08b ckpt 7129: SPD2c review: findings 1-3, 5, 6 checked in the code and fixed (jm no longer
 ```
