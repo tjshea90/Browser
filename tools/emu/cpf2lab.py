@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""CPF2 (owner 2026-12-25): "the browser has trouble logging out of claude.ai website. It freezes and I have to close and reopen the browser". What does a log-out like claude.ai's do to the real engine?
+
+  python3 -I tools/emu/cpf2lab.py --patch --repo-root .            on the runner, before the debug APK is built: the engine's log goes to logcat, a debug command opens an address in the tab in front. Never committed.
+  python3 -u -I tools/emu/cpf2lab.py --out DIR --repo-root . --pkg app.kestrel.browser.gecko.debug --parts base,flow
+
+What claude.ai does (research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md section 2): the page /logout sends POST /api/auth/logout, the answer carries  Clear-Site-Data: "storage", then the page goes to /login?from=logout.
+The page here holds what such an app holds (localStorage, IndexedDB, a service worker, a second tab of the site) and each of them can be left out, so the run says which one matters.
+A worker in the page watches the page's main thread (it goes on reporting when that thread is stopped); a tab of another site is watched the same way. When a page stops for 4 s the native stacks of the page process and of the
+browser process are written once (debuggerd), so the log says WHAT it waits for. Everything is printed to the job log between "==CPF2" markers. x86 emulator: the kinds and the differences count, not the milliseconds.
+"""
+import argparse, http.server, importlib.util, json, os, re, socketserver, sys, threading, time, urllib.parse
+
+PORT = 8089
+EV, REQ, LOCK = [], [], threading.Lock()
+
+APP = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%(name)s</title></head><body><h1>%(name)s</h1><p id="s">...</p><script>
+var P=%(name_js)s, Q=%(q_js)s, ID=Q.id||'0', W=new Worker('/w.js?p='+P+'&id='+ID), stopped=0;
+function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.t=Date.now();W.postMessage({log:o});document.getElementById('s').textContent=k;}
+setInterval(function(){W.postMessage({b:Date.now()});},50);
+var lsN=0,lsErr=0,lsMax=0;
+function ls(){var t=performance.now();try{var v=localStorage.getItem('k'+(lsN%%40));localStorage.setItem('t',String(Date.now()));lsN++;}catch(e){lsErr++;}var d=performance.now()-t;if(d>lsMax)lsMax=d;if(d>300)L('lsblock',{ms:Math.round(d),err:lsErr});}
+function fill(){try{for(var i=0;i<40;i++)localStorage.setItem('k'+i,new Array(4000).join('x'));}catch(e){L('fillerr',{e:String(e)});}}
+var db=null,puts=0,idbErr='';
+function idb(){var r=indexedDB.open('keyval-store',1);r.onupgradeneeded=function(){r.result.createObjectStore('keyval');};r.onerror=function(){idbErr='open '+(r.error&&r.error.name);setTimeout(idb,500);};
+ r.onsuccess=function(){db=r.result;db.onclose=function(){L('idbclose');db=null;idb();};put();};}
+function put(){if(!db)return;try{var x=db.transaction('keyval','readwrite');x.objectStore('keyval').put({a:new Array(200000).join('y'),n:puts},'c'+(puts%%20));x.oncomplete=function(){puts++;setTimeout(put,150);};x.onabort=x.onerror=function(){idbErr='tx '+(x.error&&x.error.name);if(db)setTimeout(put,500);};}catch(e){idbErr=String(e.name);if(db)setTimeout(put,500);}}
+if(Q.ls){fill();setInterval(ls,100);}
+if(Q.idb)idb();
+if(Q.sw&&navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').then(function(){L('sw');},function(e){L('swerr',{e:String(e)});});
+if(Q.busy)setInterval(function(){var e=Date.now()+400;while(Date.now()<e);},450);
+if(Q.cache&&window.caches)caches.open('c1').then(function(c){return c.addAll(['/blob?1','/blob?2','/blob?3']);}).then(function(){L('cache');},function(e){L('cacheerr',{e:String(e)});});
+function out(){L('logout',{ls:lsN,puts:puts,lsmax:Math.round(lsMax)});lsMax=0;var t=performance.now();
+ fetch('/api/auth/logout?h='+encodeURIComponent(Q.h||''),{method:'POST'}).then(function(r){L('answered',{ms:Math.round(performance.now()-t),st:r.status});if(!Q.stay)location.href='/login?from=logout&id='+ID+(Q.ls?'&ls=1':'')+(Q.idb?'&idb=1':'');},function(e){L('refused',{ms:Math.round(performance.now()-t),e:String(e)});});}
+addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ls:lsN});});
+if(P==='logout'||Q.auto)addEventListener('load',function(){setTimeout(out,+(Q.after||(P==='logout'?300:4000)));});
+L('dom');
+</script></body></html>"""
+
+WORKER = r"""var q=new URLSearchParams(location.search),p=q.get('p'),id=q.get('id'),last=Date.now(),n=0;
+function post(o){fetch('/log',{method:'POST',body:JSON.stringify(o)}).catch(function(){});}
+onmessage=function(e){if(e.data.b)last=Date.now();else post(e.data.log);};
+setInterval(function(){var g=Date.now()-last;n++;if(g>400||n%5===0)post({k:'hb',p:p,id:id,gap:g,t:Date.now()});},200);"""
+
+SW = "addEventListener('install',function(e){skipWaiting();});addEventListener('activate',function(e){e.waitUntil(clients.claim());});addEventListener('fetch',function(e){if(/\\/(blob)/.test(e.request.url))e.respondWith(fetch(e.request));});"
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, data, ctype="text/html; charset=utf-8", code=200, extra=()):
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(data)
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)); u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query))
+        with LOCK:
+            if u.path == "/log":
+                try:
+                    EV.append((time.time(), json.loads(raw.decode("utf-8", "replace"))))
+                except ValueError:
+                    pass
+            else:
+                REQ.append((time.time(), self.path))
+        if u.path == "/api/auth/logout":
+            return self._send(b'{"success":true}', "application/json", 200, [("Clear-Site-Data", q["h"])] if q.get("h") else [])
+        self._send(b"", "text/plain")
+
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query)); n = u.path.strip("/")
+        with LOCK:
+            REQ.append((time.time(), self.path))
+        try:
+            if n in ("app", "logout", "login", "other"):
+                return self._send((APP % dict(name=n, name_js=json.dumps(n), q_js=json.dumps(q))).encode())
+            if n == "w.js":
+                return self._send(WORKER.encode(), "text/javascript")
+            if n == "sw.js":
+                return self._send(SW.encode(), "text/javascript")
+            if n == "blob":
+                return self._send(b"z" * 400000, "application/octet-stream")
+            return self._send(b"not found", "text/plain", 404)
+        except OSError:
+            self.close_connection = True
+
+
+class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True; allow_reuse_address = True; request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+def patch(root):
+    g = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt"); t = open(g).read()
+    old = '"env:\\n  MOZ_LOG: \\"$it\\"\\n  MOZ_LOG_FILE: \\"" + File(ctx.filesDir, "gecko-moz.log").path + "\\"\\n"'
+    assert t.count(old) == 1, "the MOZ_LOG line moved"
+    open(g, "w").write(t.replace(old, '"env:\\n  MOZ_LOG: \\"$it\\"\\n"'))
+    b = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt"); t = open(b).read()
+    old = '            "closetabs" -> Io.main.post {'
+    assert t.count(old) == 1, "the closetabs line moved"
+    open(b, "w").write(t.replace(old, '            "go" -> { val u = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); Io.main.post { current?.let { navigateTo(it, u) }; Health.log("lab", "go", "done") } }\n' + old))
+    print("CPF2 lab patch applied")
+
+
+ST = '"storage"'
+# name, what the app page holds, the header of the answer, more. "flow" = the app page is open, /logout is opened in the same tab (what the owner does); otherwise the app page itself asks
+CASES = {
+    "base": [
+        ("no header", "ls=1&idb=1", "", {}),
+        ("storage: ls+idb", "ls=1&idb=1", ST, {}),
+        ("storage: ls", "ls=1", ST, {}),
+        ("storage: idb", "idb=1", ST, {}),
+        ("storage: nothing held", "", ST, {}),
+        ("storage: ls+idb+sw", "ls=1&idb=1&sw=1", ST, {}),
+        ("storage: ls+idb busy", "ls=1&idb=1&busy=1", ST, {}),
+        ("storage: ls+idb+cache", "ls=1&idb=1&cache=1", ST, {}),
+    ],
+    "flow": [
+        ("flow no header", "ls=1&idb=1", "", {"flow": 1}),
+        ("flow ls+idb", "ls=1&idb=1", ST, {"flow": 1}),
+        ("flow ls+idb+sw", "ls=1&idb=1&sw=1", ST, {"flow": 1}),
+        ("flow ls", "ls=1", ST, {"flow": 1}),
+        ("flow two tabs", "ls=1&idb=1", ST, {"flow": 1, "second": 1}),
+        ("two tabs", "ls=1&idb=1", ST, {"second": 1}),
+        ("three tabs +sw", "ls=1&idb=1&sw=1", ST, {"second": 2}),
+        ("flow two tabs +sw", "ls=1&idb=1&sw=1", ST, {"flow": 1, "second": 1}),
+    ],
+}
+
+
+class Lab:
+    def __init__(self, a, pl):
+        self.a = a; self.rows = []; self.n = 0
+
+        class Args:
+            pkg = a.pkg
+        self.l = pl.Lab(Args); self.adb = self.l.adb
+
+    def sh(self, c, t=60):
+        return self.adb.sh(c, timeout=t)
+
+    def debug(self, what, arg=None):
+        return self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug %s%s" % (self.a.pkg, what, " --es kestrel_arg '%s'" % arg if arg else ""), 30)
+
+    def view(self, url):
+        return self.sh("am start -a android.intent.action.VIEW -d '%s' -p %s" % (url, self.a.pkg), 60)
+
+    def ev(self, mark, k=None, p=None, i=None):
+        with LOCK:
+            return [(t, m) for t, m in EV[mark:] if (k is None or m.get("k") == k) and (p is None or m.get("p") == p) and (i is None or m.get("id") == i)]
+
+    def wait(self, fn, secs, step=0.1):
+        end = time.time() + secs
+        while time.time() < end:
+            v = fn()
+            if v:
+                return v
+            time.sleep(step)
+        return None
+
+    def stacks(self, why):
+        """The native stacks of every page process and of the browser process (debuggerd -b needs root: the emulator's adbd is root here). Main threads and the storage threads only."""
+        print("   stacks (%s):" % why, flush=True)
+        for pid, name in self.l.pids():
+            if not re.search(r"tab|^%s$" % re.escape(self.a.pkg), name):
+                continue
+            out = self.sh("debuggerd -b %d" % pid, 40)
+            for blk in re.split(r"\n(?=\")", out):
+                m = re.match(r'"([^"]+)" sysTid=(\d+)', blk.strip())
+                if not m or not re.search(r"Gecko|Web Content|IPDL Background|QuotaManager|IndexedDB|LS Thread|StorageBG|DOM File|RemoteLzyStream|DOM Worker" if name == self.a.pkg else r"Gecko|Web Content|tab|IPDL|RemoteLzy|DOM File", m.group(1)):
+                    continue
+                fr = re.findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)(?: \((.*?)\))?", blk)
+                print("     %s [%s] %s" % (name.replace(self.a.pkg, "app"), m.group(1), " < ".join("%s+%s%s" % (os.path.basename(f), pc.lstrip("0"), " " + s[:60] if s else "") for pc, f, s in fr[:34])), flush=True)
+            b = re.search(r"libxul\.so.*?BuildId: ([0-9a-f]+)", out)
+            if b:
+                print("     libxul build id " + b.group(1), flush=True)
+
+    def case(self, name, hold, hdr, more):
+        self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
+        self.debug("closetabs"); time.sleep(1.0); self.adb.run("logcat", "-c"); mark = len(EV)
+        self.view("http://127.0.0.1:%d/other?id=%s" % (PORT, i)); self.wait(lambda: self.ev(mark, "show", "other", i), 25); time.sleep(0.5)       # a tab of another site
+        for s in range(more.get("second", 0)):
+            m0 = len(EV); self.view(base + "/app?id=%s-2%d&%s" % (i, s, hold)); self.wait(lambda: self.ev(m0, "show", "app"), 25); time.sleep(1.5)
+        m0 = len(EV)
+        self.view(base + "/app?id=%s&%s%s" % (i, hold, "" if more.get("flow") else "&auto=1&h=" + h))
+        row = {"case": name, "header": hdr}
+        if not self.wait(lambda: self.ev(m0, "show", "app", i), 30):
+            row["error"] = "the app page never showed"; return self.say(row)
+        page = "app"
+        if more.get("flow"):
+            time.sleep(4); page = "logout"; self.debug("go", base + "/logout?id=%s&%s&h=%s" % (i, hold, h))
+        go = self.wait(lambda: self.ev(m0, "logout", page, i), 30)
+        if not go:
+            row["error"] = "the log-out never started"; return self.say(row)
+        t0 = go[0][0]; shot = False; end = t0 + self.a.limit; arrived = None
+        while time.time() < end:
+            arrived = self.ev(m0, "show", "login", i)
+            if arrived and time.time() - arrived[0][0] > 3:
+                break
+            hb = [(t, m) for t, m in self.ev(m0, "hb") if t >= t0 and m["gap"] > 4000]
+            if hb and not shot:
+                shot = True; self.stacks("page %s of tab %s stopped for %d ms" % (hb[-1][1]["p"], hb[-1][1]["id"], hb[-1][1]["gap"]))
+            elif not arrived and not shot and time.time() - t0 > 8:
+                shot = True; self.stacks("8 s after the log-out nothing has come")
+            time.sleep(0.25)
+        gaps = {}
+        for t, m in self.ev(m0 if not more.get("second") else mark, "hb"):
+            if t >= t0:
+                kk = m["p"] + (" (tab 2)" if "-2" in m["id"] else ""); gaps[kk] = max(gaps.get(kk, 0), m["gap"])
+        ans = self.ev(m0, "answered", page, i) or self.ev(m0, "refused", page, i)
+        row.update({"answer_ms": ans[0][1]["ms"] if ans else None, "login_ms": round((arrived[0][0] - t0) * 1000) if arrived else None, "stopped_ms": gaps, "lsblock": [m["ms"] for t, m in self.ev(m0, "lsblock") if t >= t0 - 1][:8],
+                    "notes": sorted({m["k"] + (":" + m.get("e", "") if m.get("e") else "") for t, m in self.ev(m0) if m["k"] in ("idbclose", "sw", "swerr", "cache", "cacheerr", "refused", "fillerr")})})
+        row["engine"] = [ln[-170:] for ln in self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines() if "ClearSiteData" in ln][-4:]
+        self.say(row)
+
+    def say(self, row):
+        self.rows.append(row)
+        print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, localStorage calls that blocked %s, %s" % (row["answer_ms"], row["login_ms"], json.dumps(row["stopped_ms"]), row["lsblock"], " ".join(row["notes"]))), flush=True)
+        for e in row.get("engine", []):
+            print("      engine: " + e, flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--patch", action="store_true"); p.add_argument("--repo-root", default="."); p.add_argument("--out", default="."); p.add_argument("--pkg", default="app.kestrel.browser.gecko.debug")
+    p.add_argument("--parts", default="base,flow"); p.add_argument("--rounds", type=int, default=2); p.add_argument("--limit", type=int, default=75); p.add_argument("--only", default="")
+    a = p.parse_args(); root = os.path.abspath(a.repo_root)
+    if a.patch:
+        patch(root); return 0
+    os.makedirs(a.out, exist_ok=True)
+    srv = S(("0.0.0.0", PORT), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    spec = importlib.util.spec_from_file_location("packlab", os.path.join(root, "tools", "emu", "packlab.py")); pl = importlib.util.module_from_spec(spec); spec.loader.exec_module(pl)
+    lab = Lab(a, pl)
+    lab.adb.run("root", timeout=60); time.sleep(3); lab.adb.run("wait-for-device", timeout=120)
+    lab.adb.run("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT); lab.adb.run("logcat", "-G", "16M")
+    lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard")
+    lab.sh("setprop debug.kestrel.moz_log 'ClearSiteData:5'")
+    lab.l.kill(); time.sleep(1); lab.adb.run("logcat", "-c")
+    m = len(EV); lab.view("http://localhost:%d/app?id=cal&busy=1" % PORT)
+    if not lab.wait(lambda: lab.ev(m, "show", "app", "cal"), 90):
+        print("==CPF2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
+    time.sleep(12)
+    hb = [x[1]["gap"] for x in lab.ev(m, "hb")]
+    print("==CPF2 start: %d reports of the watching worker, largest %s ms (the page keeps its main thread busy 400 ms at a time: about 400 must show)" % (len(hb), max(hb or [0])), flush=True)
+    print("==CPF2 processes: " + ", ".join(n.replace(a.pkg, "app") for _, n in lab.l.pids()), flush=True)
+    only = [x for x in a.only.split(",") if x]
+    for r in range(a.rounds):
+        for part in a.parts.split(","):
+            for c in CASES.get(part, []):
+                if not only or any(o in c[0] for o in only):
+                    lab.case(*c)
+    json.dump(lab.rows, open(os.path.join(a.out, "cpf2-results.json"), "w"), indent=1)
+    bad = [r for r in lab.rows if r.get("error") or r["login_ms"] is None or max(list(r["stopped_ms"].values()) or [0]) > 4000]
+    print("==CPF2 SUMMARY %d cases, %d with a stop of more than 4 s or without the login page: %s" % (len(lab.rows), len(bad), ", ".join(r["case"] for r in bad)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
