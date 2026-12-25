@@ -1337,6 +1337,49 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
   return w ? jcTimed(w).then(function () { return r; }) : r;
 }, { urls: ['http://*/*', 'https://*/*'], types: ['main_frame'] }, ['blocking', 'responseHeaders']);
 
+// CPF2 (owner 2026-12-25: logging out of claude.ai freezes the browser; research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md): the answer to the log-out carries Clear-Site-Data: "storage". The engine holds that answer,
+// asks every page and worker of the site to let go of its storage, and wipes when all have. A page that touches localStorage meanwhile stands still until then, and when the engine still waits for an answer of that
+// very page, both wait for each other (50 s in the lab; the real page over 80 s). So the answer is held a moment longer HERE, before the engine reads that header: the site's open pages first switch their
+// localStorage to a memory answer (quietwipe-main.js), then the answer goes on UNCHANGED and the engine wipes as it always did. The answer reaches the page only when the wipe is over: then the pages get their own
+// store back.
+// Only this one address reaches these listeners. A page that is busy answers when it is free: the wipe could not have ended before that either. Whatever fails here leaves everything as it was without it.
+var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/logout*'];
+var QW_FRONT = 20000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;               // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
+var qwOpen = new Map();                                                              // requestId -> { tabs, pv, quiet, at }: wipes that are running
+function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }
+function qwOver(id) {
+  var w = qwOpen.get(id);
+  if (!w) return;
+  qwOpen.delete(id);
+  var took = Date.now() - w.at;
+  w.tabs.forEach(function (t, i) {
+    qwTell(t, 0, w.pv).then(function (r) {
+      if (i > 0 || w.pv === 1) return;                                               // one line for the diagnostics, about the first page; nothing about a private tab
+      var n = String(r || '').split(',');
+      send({ k: 'qw', q: w.quiet, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0, t: w.tabs.length }).catch(function () {});
+    });
+  });
+}
+browser.webRequest.onHeadersReceived.addListener(function (d) {
+  try {
+    var h = d.responseHeaders || [], v = '', i;
+    for (i = 0; i < h.length; i++) if (h[i].name.length === 15 && h[i].name.toLowerCase() === 'clear-site-data') v += ',' + h[i].value;
+    if (!/"(?:storage|\*)"/.test(v)) return {};
+    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId;
+    tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u)) tabs.push(t); });
+    var told = tabs.map(function (t) { return qwTell(t, 1, pv); }), first = d.tabId >= 0 ? told[0] : undefined;
+    qwOpen.set(id, { tabs: tabs, pv: pv, quiet: 0, at: t0 });                        // from here on: a request that is cancelled while it is held must wake the pages too
+    setTimeout(function () { qwOver(id); }, QW_MAX);
+    return Promise.all([Promise.race([first, qwAfter(QW_FRONT)]), Promise.race([Promise.all(told), qwAfter(d.tabId >= 0 ? QW_REST : QW_NOTAB)])]).then(function () {
+      var w = qwOpen.get(id);
+      if (w) { w.at = Date.now(); w.quiet = w.at - t0; }
+      return {};
+    });
+  } catch (e) { return {}; }
+}, { urls: QW_OUT }, ['blocking', 'responseHeaders']);
+['onResponseStarted', 'onBeforeRedirect', 'onErrorOccurred'].forEach(function (e) { browser.webRequest[e].addListener(function (d) { qwOver(d.requestId); }, { urls: QW_OUT }); }); // one of the three always follows
+
 // RVW1 F8: JSON answers that NAME media. Vimeo's player configuration (`progressive` MP4 files and `hls` playlists), JW Player's `v2/media/ID`, Wistia's `ID.json`, Dailymotion's metadata, Brightcove's playback API and
 // the like never show a media address on the wire: the player reads them from a JSON answer and then fetches the pieces through MSE, so the finder saw nothing. The answers of video-looking endpoints are READ here
 // (written straight through to the page as they arrive, so the page is not slowed; the first 256 KB are kept) and every media address in them is reported like one found in the page's text (verified before it
