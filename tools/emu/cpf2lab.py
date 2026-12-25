@@ -28,7 +28,8 @@ function put(){if(!db)return;try{var x=db.transaction('keyval','readwrite');x.ob
 if(Q.first){var ft=performance.now(),fe='';try{localStorage.getItem('k1');}catch(e){fe=String(e);}ft=Math.round(performance.now()-ft);if(!fe)fe='left: '+Object.keys(localStorage).join(' ');L('first',{ms:ft,e:fe});}
 if(Q.ls){fill();setInterval(ls,100);}
 var bc=window.BroadcastChannel?new BroadcastChannel('lo'):null;
-function hog(ms){L('hog',{ms:ms});var e=performance.now()+ms;while(performance.now()<e);}
+function hog(ms){L('hog',{ms:ms});var e=performance.now()+ms,x=0;while(performance.now()<e)if(Q.touch&&performance.now()-x>40){x=performance.now();ls();}}
+if(Q.canvas)(function k(){var t=performance.now(),c=document.createElement('canvas');c.width=c.height=240;var g=c.getContext('2d',{willReadFrequently:false});g.fillStyle='#07c';g.font='30px serif';g.fillText('claude \\ud83d\\ude03',5,60);g.arc(90,90,60,0,6);g.fill();var n=g.getImageData(0,0,240,240).data.length+c.toDataURL().length;var d=performance.now()-t;if(d>300)L('canvas',{ms:Math.round(d)});setTimeout(k,30);})();
 if(bc&&Q.hog)bc.onmessage=function(){hog(+Q.hog);};
 if(Q.opfs)(window.OW=new Worker('/ow.js?ms='+Q.opfs)).onmessage=function(e){L('opfs',{e:String(e.data)});};
 if(Q.held)caches.open('c2').then(function(c){return c.addAll(['/blob?h']).then(function(){return c.match('/blob?h');});}).then(function(r){window.rd=r.body.getReader();return rd.read();}).then(function(x){L('held',{e:String(x.value&&x.value.length)});},function(e){L('helderr',{e:String(e)});});
@@ -198,6 +199,17 @@ CASES = {
         ("on nothing held", "lf=1", ST, {}),
         ("on no header", "ls=1&idb=1&lf=1", "", {}),
     ],
+    # the page's own long task touches localStorage all the time while the wipe begins (a page that starts up): does the hold need its 20 s, or do 3 s do ("cap3")?
+    "cap": [
+        ("off busy 9 s, storage inside", "ls=1&idb=1&mfs=1&touch=1&self=9000&d=300&lf=1&w=1&noqw=1", ST, {"flow": 1}),
+        ("on busy 9 s, storage inside", "ls=1&idb=1&mfs=1&touch=1&self=9000&d=300&lf=1&w=1", ST, {"flow": 1}),
+        ("on cap3 busy 9 s, storage inside", "ls=1&idb=1&mfs=1&touch=1&self=9000&d=300&lf=1&w=1&cap3=1", ST, {"flow": 1}),
+    ],
+    # which native wait is a canvas that is read back? (its stack is compared with the one of the real page)
+    "canvas": [
+        ("off canvas", "ls=1&canvas=1&lf=1&w=1&noqw=1", ST, {}),
+        ("on canvas", "ls=1&canvas=1&lf=1&w=1", ST, {}),
+    ],
     # what a heavy app on a slow tablet adds: a page that is busy for seconds while the wipe waits for it, a worker that takes long to install, files, streams and transactions held open. d = the server answers after so many ms
     "hard": [
         ("other tab busy 12 s", "ls=1&idb=1&hog=12000&d=300&lf=1", ST, {"flow": 1, "second": 1}),
@@ -262,6 +274,41 @@ class Lab:
             b = re.search(r"libxul\.so.*?BuildId: ([0-9a-f]+)", out)
             if b:
                 print("     libxul build id " + b.group(1), flush=True)
+
+    def libc(self, off):
+        """The name of a libc function of this device by its offset."""
+        if not hasattr(self, "syms"):
+            self.syms = []
+            try:
+                self.adb.run("pull", "/apex/com.android.runtime/lib64/bionic/libc.so", "/tmp/lab-libc.so", timeout=60)
+                if not os.path.exists("/tmp/lab-libc.so"):
+                    self.adb.run("pull", "/system/lib64/libc.so", "/tmp/lab-libc.so", timeout=60)
+                import subprocess
+                for ln in subprocess.run(["nm", "-D", "--defined-only", "/tmp/lab-libc.so"], capture_output=True, text=True).stdout.splitlines():
+                    a, k, n = (ln.split() + ["", "", ""])[:3]
+                    if k in "TtWi":
+                        self.syms.append((int(a, 16), n.split("@")[0]))
+                self.syms.sort()
+            except Exception as e:
+                print("   (no libc names: %s)" % e)
+        n = [x for a, x in self.syms if a <= off]
+        return n[-1] if n else "?"
+
+    def sample(self, t):
+        """One line: where the main thread of every page process stands, and how much processor time it used since the last sample."""
+        for pid, name in self.l.pids():
+            if "tab" not in name:
+                continue
+            st = self.sh("cat /proc/%d/task/%d/stat" % (pid, pid), 20); cpu = sum(int(x) for x in st[st.rfind(")") + 1:].split()[11:13]) * 10 if ")" in st else -1; self.cpu = getattr(self, "cpu", {}); used = cpu - self.cpu.get(pid, cpu); self.cpu[pid] = cpu
+            out = self.sh("debuggerd -b %d" % pid, 60); th = {}
+            for blk in re.split(r"\n(?=\")", out):
+                m = re.match(r'"([^"]+)" sysTid=(\d+)', blk.strip())
+                if m:
+                    th[int(m.group(2))] = re.findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)", blk)
+            fr = max(th.values(), key=len) if pid not in th else th[pid]
+            if pid in th and not any("xul" in f for _, f in fr[:12]):   # the first thread of a page process only waits; the page runs in "Web Content"
+                fr = next((v for k, v in th.items() if k != pid and re.search(r'"Web Content" sysTid=%d|"Gecko" sysTid=%d' % (k, k), out)), fr)
+            print("      %5.1f s after the wipe began: process %s used %d ms, stands at %s" % (t, name[-3:], used, " < ".join(("libc:" + self.libc(int(pc, 16)) if "libc.so" in f else os.path.basename(f).replace("libxul.so", "xul") + "+" + pc.lstrip("0")) for pc, f in fr[:9])), flush=True)
 
     def case(self, name, hold, hdr, more):
         self.now = name; self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
@@ -348,14 +395,16 @@ class Lab:
         up = self.wait(lambda: [t for t, x in self.lines() if "page loaded host=claude.ai" in x], 150, 1.5)
         if not up:
             print("==CPF2 %-26s the first page never loaded (a bot check, or too slow)" % name, flush=True); return
-        time.sleep(1 if "at once" in more else 10); self.adb.run("logcat", "-c"); t0 = float(self.sh("date +%s.%N").strip()[:14]); self.debug("go", "https://claude.ai/logout" + ("?" + q if q else "")); end = time.time() + 150; done = None
+        self.cpu = {}; nxt = 8; time.sleep(1 if "at once" in more else 10); self.adb.run("logcat", "-c"); t0 = float(self.sh("date +%s.%N").strip()[:14]); self.debug("go", "https://claude.ai/logout" + ("?" + q if q else "")); end = time.time() + 210; done = None
         while time.time() < end:
             ls = self.lines(); wipe = [t for t, x in ls if "ClearSiteData" in x]; pl = [(t, x) for t, x in ls if "page loaded host=claude.ai" in x]
             done = [t for t, x in pl if wipe and t > wipe[0] and "ok=true" in x]
             if done:
                 break
-            if wipe and time.time() - (end - 150) > 12 and float(self.sh("date +%s.%N").strip()[:14]) - wipe[0] > 12:
-                self.stacks("12 s after the wipe began the sign-in page is not back")
+            if wipe:
+                t = float(self.sh("date +%s.%N").strip()[:14]) - wipe[0]
+                if t > nxt:
+                    nxt = t + 14; self.sample(t)
             time.sleep(1.5)
         time.sleep(5); ls = self.lines(); r = lambda v: round(v - t0, 1)
         print("==CPF2 %-26s wipe began %s s after the address, sign-in page back after %s s" % (name, r(wipe[0]) if wipe else None, r(done[0]) if done else None), flush=True)
@@ -396,9 +445,9 @@ def main():
     only = [x for x in a.only.split(",") if x]
     for r in range(a.rounds):
         for part in a.parts.split(","):
-            if part in ("slowab", "slowtabs"):      # CPF2c: the real page at 60 % of a core, the engine alone against the fix
+            if part in ("slowab", "slowtabs"):      # CPF2c: the real page at 70 % of a core, the engine alone against the fix
                 for q in ("noqw", "") if r % 2 == 0 else ("", "noqw"):
-                    lab.slow(60); time.sleep(2); lab.realflow(60, ("at once" if part == "slowab" else "2 tabs") + (" OFF" if q else " ON"), q)
+                    lab.slow(70); time.sleep(2); lab.realflow(70, ("at once" if part == "slowab" else "2 tabs") + (" OFF" if q else " ON"), q)
                 lab.slow(0); continue
             if part == "slow":      # the real site on a slowed-down tablet, six log-outs at most
                 if r == 0:
@@ -411,6 +460,8 @@ def main():
                 if r == 0:
                     lab.real()
                 continue
+            if part == "canvas":
+                lab.slow(70)
             for c in CASES.get(part, []):
                 if not only or any(o in c[0] for o in only):
                     lab.case(*c)
