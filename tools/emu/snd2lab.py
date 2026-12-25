@@ -113,6 +113,8 @@ class Lab:
 
     def post(self, name):
         self.debug("notice", "clear"); time.sleep(0.8); adb("logcat", "-b", "events", "-c"); self.debug("notice", name); time.sleep(2.6)      # Android plays at most one sound a second for one app
+        if not getattr(self, "raw", 0):
+            self.raw = 1; print("==SND2 raw events of the first notice: " + " || ".join(x for x in adb("logcat", "-b", "events", "-d", "-v", "brief").splitlines() if re.search("notif|heads", x))[:900], flush=True)
         al, up = self.events(); n = IDS[name]; imp = self.shown().get(n)
         return {"shown": imp is not None, "importance": imp, "beep": any(a[0] == n and a[2] for a in al), "buzz": any(a[0] == n and a[1] for a in al), "popup": n in up}
 
@@ -146,7 +148,8 @@ class Lab:
 
     def settings_switch(self, channel, taps):
         """Android's own settings page of one channel: press its On/Off switch `taps` times, as the person would."""
-        self.sh("am start -a android.settings.CHANNEL_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE %s --es android.provider.extra.CHANNEL_ID %s" % (self.pkg, channel)); time.sleep(4)
+        self.sh("am force-stop com.android.settings"); time.sleep(1)
+        self.sh("am start -f 0x10008000 -a android.settings.CHANNEL_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE %s --es android.provider.extra.CHANNEL_ID %s" % (self.pkg, channel)); time.sleep(4)
         for _ in range(taps):
             self.sh("uiautomator dump /sdcard/u.xml", 40); x = self.sh("cat /sdcard/u.xml", 20)
             m = re.search(r'resource-id="(?:com\.android\.settings:id/switch_widget|com\.android\.settings:id/switch_bar|android:id/switch_widget)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
@@ -166,6 +169,10 @@ def main():
     threading.Thread(target=S(("0.0.0.0", PORT), H).serve_forever, daemon=True).start()
     adb("root"); time.sleep(3); adb("wait-for-device"); adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
     lab = Lab(a.pkg); lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard")
+    for k in ("global device_provisioned 1", "secure user_setup_complete 1", "global heads_up_notifications_enabled 1", "system notification_light_pulse 0"):
+        lab.sh("settings put " + k)      # a bare emulator image counts as "still being set up": Android then plays no sound and shows no pop-up for anybody
+    print("==SND2 facts: " + ", ".join("%s=%s" % (k, lab.sh("settings get " + k).strip()) for k in ("global device_provisioned", "secure user_setup_complete", "global heads_up_notifications_enabled", "system notification_sound", "global zen_mode")), flush=True)
+    print("==SND2 the notification service: " + " ".join(re.findall(r"m(?:DisableNotificationEffects|ListenerHints|SoundNotificationKey|CallState|InterruptionFilter)=\S*", lab.sh("dumpsys notification")))[:300], flush=True)
     lab.sh("media volume --stream 5 --set 5"); lab.sh("media volume --stream 2 --set 5"); lab.sh("cmd notification set_dnd off")
     print("==SND2 ringer: " + " ".join(re.findall(r"Ringer mode.*?mode \(external\) = \w+|- STREAM_NOTIFICATION:.*?streamVolume:\d+", lab.sh("dumpsys audio"), re.S))[:200].replace("\n", " "), flush=True)
 
