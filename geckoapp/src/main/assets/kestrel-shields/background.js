@@ -1345,7 +1345,7 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
 // Only this one address reaches these listeners. A page that is busy answers when it is free: the wipe could not have ended before that either. Whatever fails here leaves everything as it was without it.
 var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/logout*'];
 var QW_FRONT = 20000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;               // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
-var qwOpen = new Map();                                                              // requestId -> { tabs, pv, quiet, at }: wipes that are running
+var qwOpen = new Map();                                                              // requestId -> { tabs, pv, up: how many are quiet, quiet: ms that took, at }: wipes that are running
 function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }
 function qwOver(id) {
@@ -1357,7 +1357,7 @@ function qwOver(id) {
     qwTell(t, 0, w.pv).then(function (r) {
       if (i > 0 || w.pv === 1) return;                                               // one line for the diagnostics, about the first page; nothing about a private tab
       var n = String(r || '').split(',');
-      send({ k: 'qw', q: w.quiet, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0, t: w.tabs.length }).catch(function () {});
+      send({ k: 'qw', q: w.quiet, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0, t: w.up }).catch(function () {});
     });
   });
 }
@@ -1368,12 +1368,12 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     if (!/"(?:storage|\*)"/.test(v)) return {};
     var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId;
     tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u)) tabs.push(t); });
-    var told = tabs.map(function (t) { return qwTell(t, 1, pv); }), first = d.tabId >= 0 ? told[0] : undefined;
-    qwOpen.set(id, { tabs: tabs, pv: pv, quiet: 0, at: t0 });                        // from here on: a request that is cancelled while it is held must wake the pages too
+    var up = 0, told = tabs.map(function (t) { return qwTell(t, 1, pv).then(function (r) { if (r === 1) up++; }); }), first = d.tabId >= 0 ? told[0] : undefined;
+    qwOpen.set(id, { tabs: tabs, pv: pv, up: 0, quiet: 0, at: t0 });                        // from here on: a request that is cancelled while it is held must wake the pages too
     setTimeout(function () { qwOver(id); }, QW_MAX);
     return Promise.all([Promise.race([first, qwAfter(QW_FRONT)]), Promise.race([Promise.all(told), qwAfter(d.tabId >= 0 ? QW_REST : QW_NOTAB)])]).then(function () {
       var w = qwOpen.get(id);
-      if (w) { w.at = Date.now(); w.quiet = w.at - t0; }
+      if (w) { w.at = Date.now(); w.quiet = w.at - t0; w.up = up; }                  // (tabTop also holds tabs that are closed by now: they do not answer)
       return {};
     });
   } catch (e) { return {}; }

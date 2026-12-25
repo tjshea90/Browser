@@ -178,7 +178,7 @@ class ShieldsBridge(
                     "typ" -> { typingWait(m); "" }
                     "fc" -> { fileCheck(m); "" }
                     "ph" -> { pageLeft(m.optString("p"), m.optInt("ps") == 1, m.optInt("rs"), m.optInt("st")); "" }
-                    "qw" -> { app.kestrel.browser.diag.Health.log("page", "site-wipe", "host=claude.ai quiet=${m.optInt("q")}ms wipe=${m.optInt("w")}ms answered=${m.optInt("n")} kept=${m.optInt("s")} tabs=${m.optInt("t")}"); "" } // CPF2: one line for each claude.ai log-out (quietwipe.js): how long the page took to get ready and the engine to wipe, how many localStorage calls would have waited
+                    "qw" -> { app.kestrel.browser.diag.Health.log("page", "site-wipe", "host=claude.ai quiet=${m.optInt("q")}ms wipe=${m.optInt("w")}ms answered=${m.optInt("n")} kept=${m.optInt("s")} tabs=${m.optInt("t")}"); "" } // CPF2: one line for each claude.ai log-out (quietwipe.js): how long the page took to get ready and the engine to wipe, how many localStorage calls would have waited, and in how many tabs
                     "pend" -> { leftPending(m.optString("p"), m.optInt("n")); "" }
                     "rep" -> { onPageReport(m); "" }
                     else -> ""
