@@ -64,18 +64,20 @@ STATE: REPRODUCED, on a test page with controls (sections 6 and 8) and on the re
 | 60 %, /logout opened 1 s after the page had loaded | 68.0 s | **not in 82 s** (end of the watch) |
 | 60 %, a second claude.ai tab open | 54.5 s | **not in 96 s** (end of the watch); the engine's slow-script question came up for claude.ai/logout |
 | 40 % | 141.5 s | watch ended 9 s later: says nothing |
-| full speed, and 60 % once | the engine's line was lost from the log | log-out finished |
+| full speed, and 60 % once | no line of the engine in the log: lost, or claude.ai's page went to the sign-in page without asking for a wipe (not told apart) | back at the sign-in page |
 
 - What the real page waited for (debuggerd, 12 s after the wipe began, both times): its main thread stands in the same native timed wait as the test page that is provably stuck in localStorage (same libxul offsets `76bf0c8 < 76be2af`, called straight from the page's JavaScript). Nothing else in either run stands there. (Names of the functions: Mozilla's symbol service is not reachable from the sandbox; not needed for the comparison.)
-- So the cause is proven on the real engine and the real page. What stays unproven: that THIS is what stopped the tablet on Dec 13, 21 and 23. It fits all that the uploads show (no slow-script question, all tabs of the process at once, signed out afterwards), but the uploads have no line that names it. The release adds one (section 9).
+- So this cause is proven on the real engine with test pages, and the real page was seen standing in the same wait (one look each, 12 s after the wipe began; how long it stood there was not measured). What stays unproven: that THIS is what stopped the tablet on Dec 13, 21 and 23. It fits all that the uploads show (no slow-script question, all tabs of the process at once, signed out afterwards), but the uploads have no line that names it. The release adds one (section 9).
 
 ## 9. The fix (CPF2c) [V] [M]
 **Idea:** leave the site's wipe exactly as it is, and take away the one thing that makes a page stand still: its localStorage calls while the wipe runs.
 
-1. `background.js`: a blocking `onHeadersReceived` listener for ONE address, `https://claude.ai/api/auth/logout*`. Extensions see an answer before the engine reads its `Clear-Site-Data` (section 3). If the answer wipes storage, the pages of claude.ai are told ("qw", on), the answer waits until the page that logged out has said "ready" (at most 20 s; a page that is busy that long would hold the wipe just as long), then goes on UNCHANGED.
-2. `quietwipe.js` + `quietwipe-main.js` (content scripts of `https://claude.ai/*` only): asleep until told. While the wipe runs, localStorage answers from memory as an empty store that keeps what the page writes. No call reaches the engine, so none can wait.
-3. The answer reaches the page only when the wipe is over: `onResponseStarted` (or a redirect, or an error) tells the pages "over": they have the engine's own functions back, and what they wrote meanwhile is written to the wiped store. That is the same result as today (a waiting call runs after the wipe, on an empty store), without the waiting.
-4. One Health line per log-out: `page site-wipe host=claude.ai quiet=..ms wipe=..ms answered=.. kept=.. tabs=..`. `answered` = calls that would have stood still. This is the line the tablet's uploads were missing.
+1. `background.js`: a blocking `onHeadersReceived` listener for ONE address, `https://claude.ai/api/auth/logout*`. Extensions see an answer before the engine reads its `Clear-Site-Data` (section 3). If the answer wipes storage, the pages of claude.ai are told ("qw", on), the answer waits until the page that logged out has said "ready" (with a limit), then goes on UNCHANGED.
+2. `quietwipe.js` + `quietwipe-main.js` (content scripts of `https://claude.ai/*` only): asleep until told. While the wipe runs, localStorage answers from memory as an empty store that keeps what the page writes.
+3. The answer reaches the page only when the wipe is over. The end of the request (heard in listeners that were there before) tells the pages "over": they have the engine's own functions back, and what is left of their own writes goes into the wiped store. That is the same result as today (a waiting call runs after the wipe, on an empty store), without the waiting.
+4. Two Health lines per log-out, the evidence the tablet's uploads were missing: `page site-wipe host=claude.ai begins, held=..ms quiet-tabs=..` and `page site-wipe host=claude.ai done=..ms answered=.. kept=..` (`answered` = localStorage calls that would have waited). A "begins" without a "done" is a wipe or a page that hung.
+
+**Not covered (these calls still wait as in alpha171):** `x.name` or `Object.keys(x)` on a localStorage object that a script kept from before, a method bound before, a page or frame that starts while the wipe runs. **Different from alpha171:** a page that is left before the wipe is over loses what it wrote during it; a page and its frame that write the same key during it are written back one after the other; an engine function kept from before and called on the memory store throws.
 
 **What it does not do:** it does not shorten the wipe itself. When ANOTHER tab or a worker of claude.ai is busy, the log-out still waits for it (12 s in the lab), but the page and the browser stay alive.
 

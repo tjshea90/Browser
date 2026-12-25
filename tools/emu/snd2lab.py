@@ -192,7 +192,7 @@ def main():
     lab.install(a.new); lab.start(); new = lab.all_notices("updated"); ndl = lab.download("updated"); lab.cost("updated"); lab.say("updated"); nc = lab.channels()
     lab.check(all(r["shown"] for r in new.values()), "after the update every notice still shows")
     lab.check(not any(r["beep"] or r["buzz"] for r in new.values()), "after the update no notice makes a sound or vibrates")
-    lab.check(all(new[k]["importance"] == old[k]["importance"] and new[k]["popup"] == old[k]["popup"] for k in NOTICES), "every notice has the same place and the same pop-up as before", ", ".join("%s %s/%s" % (k, old[k]["popup"], new[k]["popup"]) for k in NOTICES[:SOUNDED]))
+    lab.check(all(new[k]["importance"] == old[k]["importance"] and new[k]["popup"] == old[k]["popup"] for k in NOTICES), "every notice has the same importance as before, and pops up the same (this emulator showed no pop-up for either build: the importance is what Android decides it by)", ", ".join("%s %s/%s" % (k, old[k]["popup"], new[k]["popup"]) for k in NOTICES[:SOUNDED]))
     lab.check(ndl[0] and not ndl[1], "a real download shows its notice, silent")
     lab.check(all(nc.get(k, (0, 0, True))[2] for k in ("dl_done", "update_ready")), "the two old channels are gone from Android's list")
     lab.check(all(v[2] or v[1] is None or v[0] < 3 for v in nc.values()), "no channel of the app can sound")
