@@ -1806,3 +1806,14 @@ Branch `claude/kestrel-instant-back-7dyg9a`, from alpha170 (`dbeef71b`). Finding
   - [x] IB2b which kinds of page can be kept safely and what it costs (memory, scrolling, page loads, start)
   - [x] IB2c build it, with tests (web tests, core, lab)
   - [x] IB2d fresh review, regression runs, release
+
+## SND2 + CPF2 - Silent notifications, and the claude.ai log-out freeze again (owner 2026-12-25, relayed by the main chat; branch claude/kestrel-silent-logout-q4m8zt from alpha171 `9b53b50d`; written down BEFORE any code)
+Owner, 2026-12-25T21:26Z (verbatim): "For kestrel browser, remove all sound notifications. Also, the browser has trouble logging out of claude.ai website. It freezes and I have to close and reopen the browser"
+Owner, 2026-12-25T21:26Z (verbatim): "For any changes, be sure not to negatively affect anything in the app, slow anything down, oR otherwise cause Regression"
+Only these two things. Anything else noticed goes into the report, not into the code. No guess is shipped as a fix.
+- [ ] SND2 no Kestrel notification makes a sound; the notices themselves stay as they are; works on a tablet that already has the channels; a channel the owner switched off stays off {claude/kestrel-silent-logout-q4m8zt}
+- [ ] CPF2 logging out of claude.ai does not freeze the browser {claude/kestrel-silent-logout-q4m8zt}
+  - [ ] CPF2a read the uploads since alpha161 (up to 2026-12-25 16:53Z) for claude.ai log-outs; find the cause with evidence -> research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
+  - [ ] CPF2b reproduce it on the real engine (GitHub emulator lab)
+  - [ ] CPF2c fix with tests, or say plainly that the cause is not proven
+- [ ] SND2/CPF2 regression runs against alpha171, separate fresh review, release
