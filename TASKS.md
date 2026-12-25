@@ -1817,3 +1817,19 @@ Only these two things. Anything else noticed goes into the report, not into the 
   - [x] CPF2b reproduce it on the real engine (GitHub emulator lab) (proof: runs 51854344692 part hard, 51857399658 part crowd, 51855299144 part slow = the real page)
   - [ ] CPF2c fix with tests, or say plainly that the cause is not proven
 - [ ] SND2/CPF2 regression runs against alpha171, separate fresh review, release
+
+## LV1 (owner, 2026-12-25): the page that is left stops at once; Home to a new page never shows the old one {claude/kestrel-home-newpage-h7w3rd}
+
+Owner, verbatim, four messages of 2026-12-25:
+1. 21:26Z "For any changes, be sure not to negatively affect anything in the app, slow anything down, oR otherwise cause Regression"
+2. 23:41Z "When I go to the home page, then go to a new page from the home page, it begins to load the last page I went to before the home page. It shouldn't waste any time or internet or flash the prior page at all. It should immediately load the new page"
+3. 23:46Z "Any time I press back, go to a new page or the home page, or exit kestrel, it should immediately stop loading the prior page. No cpu or internet. Of I'm navigating away from the page, it shouldn't waste any resources or time on it"
+4. 23:48Z "If I close the kestrel app completely, I want it to stop loading. If I only switch apps, continue loading pages in the background so that when I switch back to kestrel they are loaded" (settles "exit kestrel" of message 3)
+
+Branch `claude/kestrel-home-newpage-h7w3rd`, started from the branch of SND2 / CPF2 (`claude/kestrel-silent-logout-q4m8zt`), which releases FIRST. Findings, numbers, decisions: `research/LV1_LEAVE_STOPS_2026-12-25.md`.
+- [ ] LV1a repeat it on the real engine (lab suite `lv1`, tools/emu/lv1lab.py): what is on the screen between Home and the new page, what the old page still asks for, alpha171 beside the new build
+- [ ] LV1b measure what the old page still uses after Back, a new page, Home, an app switch, closing (requests, bytes, processor), for a page still loading and for a finished but busy one
+- [ ] LV1c Home to a new page: the old page never shows, loads or costs time; every way of opening a page from Home; private tabs too
+- [ ] LV1d Home, Back, a new page: the page that is left stops at once; Back still brings it back whole and live (IB2), typing kept, downloads and answers not lost
+- [ ] LV1e app switch: the page in front goes on loading until it is done, then goes quiet; closed completely: everything stops
+- [ ] LV1f nothing else slower or changed (suite `reg`, `ib2`, `daily`, tests); fresh review, each finding checked in the code; release after SND2 / CPF2 with the next free version
