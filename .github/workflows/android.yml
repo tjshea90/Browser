@@ -68,7 +68,7 @@ permissions:
 # A second dispatch for the same ref and app WAITS instead of cancelling a run that may be in the middle of publishing.
 # (The build jobs below also hold a repo-wide lock per app, so two Claude sessions on different branches can never publish the same tag at once.)
 concurrency:
-  group: apk-${{ github.ref }}-${{ inputs.app || github.ref_name }}${{ inputs.app == 'lab' && format('-{0}', inputs.lab_suite) || '' }} # (labs publish nothing: two different suites may run side by side)
+  group: apk-${{ github.ref }}-${{ inputs.app || github.ref_name }}${{ inputs.app == 'lab' && format('-{0}-{1}', inputs.lab_suite, inputs.lab_minutes) || '' }} # (labs publish nothing: two different suites may run side by side)
   cancel-in-progress: false
 
 jobs:
