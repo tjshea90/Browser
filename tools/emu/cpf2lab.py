@@ -18,14 +18,14 @@ APP = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport"
 var P=%(name_js)s, Q=%(q_js)s, ID=Q.id||'0', W=new Worker('/w.js?p='+P+'&id='+ID), stopped=0;
 function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.t=Date.now();W.postMessage({log:o});document.getElementById('s').textContent=k;}
 setInterval(function(){W.postMessage({b:Date.now()});},50);
-var lsN=0,lsErr=0,lsMax=0;
+var W0=0,lsN=0,lsErr=0,lsMax=0;
 function ls(){var t=performance.now();try{var v=localStorage.getItem('k'+(lsN%%40));localStorage.setItem('t',String(Date.now()));lsN++;}catch(e){lsErr++;}var d=performance.now()-t;if(d>lsMax)lsMax=d;if(d>300)L('lsblock',{ms:Math.round(d),err:lsErr});}
 function fill(){try{for(var i=0;i<40;i++)localStorage.setItem('k'+i,new Array(4000).join('x'));}catch(e){L('fillerr',{e:String(e)});}}
 var db=null,puts=0,idbErr='';
 function idb(){var r=indexedDB.open('keyval-store',1);r.onupgradeneeded=function(){r.result.createObjectStore('keyval');};r.onerror=function(){idbErr='open '+(r.error&&r.error.name);setTimeout(idb,500);};
  r.onsuccess=function(){db=r.result;db.onclose=function(){L('idbclose');db=null;idb();};put();};}
 function put(){if(!db)return;try{var x=db.transaction('keyval','readwrite');x.objectStore('keyval').put({a:new Array(200000).join('y'),n:puts},'c'+(puts%%20));x.oncomplete=function(){puts++;setTimeout(put,150);};x.onabort=x.onerror=function(){idbErr='tx '+(x.error&&x.error.name);if(db)setTimeout(put,500);};}catch(e){idbErr=String(e.name);if(db)setTimeout(put,500);}}
-if(Q.first){var ft=performance.now(),fe='';try{localStorage.getItem('k1');}catch(e){fe=String(e);}L('first',{ms:Math.round(performance.now()-ft),e:fe});}
+if(Q.first){var ft=performance.now(),fe='';try{localStorage.getItem('k1');}catch(e){fe=String(e);}ft=Math.round(performance.now()-ft);if(!fe)fe='left: '+Object.keys(localStorage).join(' ');L('first',{ms:ft,e:fe});}
 if(Q.ls){fill();setInterval(ls,100);}
 var bc=window.BroadcastChannel?new BroadcastChannel('lo'):null;
 function hog(ms){L('hog',{ms:ms});var e=performance.now()+ms;while(performance.now()<e);}
@@ -42,7 +42,8 @@ if(Q.busy)setInterval(function(){var e=Date.now()+400;while(Date.now()<e);},450)
 if(Q.cache&&window.caches)caches.open('c1').then(function(c){return c.addAll(['/blob?1','/blob?2','/blob?3']);}).then(function(){L('cache');},function(e){L('cacheerr',{e:String(e)});});
 function out(){L('logout',{ls:lsN,puts:puts,lsmax:Math.round(lsMax)});lsMax=0;var t=performance.now();
  if(bc)bc.postMessage(1);
- var fp=fetch('/api/auth/logout?d='+(Q.d||0)+'&h='+encodeURIComponent(Q.h||''),{method:'POST'}).then(function(r){L('answered',{ms:Math.round(performance.now()-t),st:r.status});if(!Q.stay)location.href='/login?from=logout&id='+ID+(Q.ls?'&ls=1':'')+(Q.idb?'&idb=1':'')+(Q.lf?'&first=1':'');},function(e){L('refused',{ms:Math.round(performance.now()-t),e:String(e)});});if(Q.self)hog(+Q.self);}
+ if(Q.w)setTimeout(function k(){try{localStorage.setItem('last',String(Date.now()));}catch(e){}if(!W0)setTimeout(k,30);},(+Q.d||0)+20);
+ var fp=fetch('/api/auth/logout?d='+(Q.d||0)+'&h='+encodeURIComponent(Q.h||''),{method:'POST'}).then(function(r){W0=1;L('answered',{ms:Math.round(performance.now()-t),st:r.status});if(!Q.stay)location.href='/login?from=logout&id='+ID+(Q.ls?'&ls=1':'')+(Q.idb?'&idb=1':'')+(Q.lf?'&first=1':'');},function(e){L('refused',{ms:Math.round(performance.now()-t),e:String(e)});});if(Q.self)hog(+Q.self);}
 addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ls:lsN});});
 if(P==='logout'||Q.auto)addEventListener('load',function(){setTimeout(out,+(Q.after||(P==='logout'?300:4000)));});
 L('dom');
@@ -123,6 +124,17 @@ def patch(root):
     old = '            "closetabs" -> Io.main.post {'
     assert t.count(old) == 1, "the closetabs line moved"
     open(b, "w").write(t.replace(old, '            "go" -> { val u = i.getStringExtra("kestrel_arg") ?: ""; i.removeExtra("kestrel_arg"); Io.main.post { current?.let { navigateTo(it, u) }; Health.log("lab", "go", "done") } }\n' + old))
+    # the fix (quietwipe) also for the lab's own pages, and a switch for a fair comparison in one build: an address with "noqw" in it gets the engine's bare behaviour (= alpha171)
+    e = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields/")
+    t = open(e + "background.js").read()
+    for old, new in (("QW_OUT = ['https://claude.ai/api/auth/logout*'];", "QW_OUT = ['https://claude.ai/api/auth/logout*', 'http://localhost/api/auth/logout*'];"), (r"var QW_TOP = /^https:\/\/claude\.ai\//", r"var QW_TOP = /^(?:https:\/\/claude\.ai|http:\/\/localhost:\d+)\//"),
+                     ("    if (!/\"(?:storage|\\*)\"/.test(v)) return {};\n", "    if (!/\"(?:storage|\\*)\"/.test(v) || /noqw/.test(tabTop.get(d.tabId) || '')) return {};\n")):
+        assert t.count(old) == 1, "moved: " + old
+        t = t.replace(old, new)
+    open(e + "background.js", "w").write(t)
+    t = open(e + "manifest.json").read(); old = '"https://claude.ai/*"\n'
+    assert t.count(old) == 2, "the two claude.ai entries moved"
+    open(e + "manifest.json", "w").write(t.replace(old, '"https://claude.ai/*",\n        "http://localhost/*"\n'))
     print("CPF2 lab patch applied")
 
 
@@ -165,6 +177,23 @@ CASES = {
         ("crowded, no files", "ls=1&crowd=60", ST, {}),
         ("crowded, idb, no files", "ls=1&idb=1&crowd=60", ST, {}),
         ("crowded, files, log-out page", "ls=1&crowd=60&mfs=1", ST, {"flow": 1}),
+    ],
+    # CPF2c: the engine alone (off) against the fix (on), side by side in one build. "last" is written by the page while the log-out is under way: the next page must find it, and nothing older (lf=1 prints what it finds)
+    "ab": [
+        ("off crowded, files", "ls=1&crowd=60&mfs=1&lf=1&w=1&noqw=1", ST, {}),
+        ("on crowded, files", "ls=1&crowd=60&mfs=1&lf=1&w=1", ST, {}),
+    ],
+    "abhard": [
+        ("off other tab busy 12 s", "ls=1&idb=1&hog=12000&d=300&lf=1&w=1&noqw=1", ST, {"flow": 1, "second": 1}),
+        ("on other tab busy 12 s", "ls=1&idb=1&hog=12000&d=300&lf=1&w=1", ST, {"flow": 1, "second": 1}),
+        ("off file held, worker busy", "ls=1&opfs=12000&d=300&lf=1&w=1&noqw=1", ST, {}),
+        ("on file held, worker busy", "ls=1&opfs=12000&d=300&lf=1&w=1", ST, {}),
+        ("off flow ls+idb+sw", "ls=1&idb=1&sw=1&lf=1&w=1&noqw=1", ST, {"flow": 1}),
+        ("on flow ls+idb+sw", "ls=1&idb=1&sw=1&lf=1&w=1", ST, {"flow": 1}),
+        ("on page busy 8 s", "ls=1&idb=1&self=8000&d=300&lf=1&w=1", ST, {"flow": 1}),
+        ("off nothing held", "lf=1&noqw=1", ST, {}),
+        ("on nothing held", "lf=1", ST, {}),
+        ("on no header", "ls=1&idb=1&lf=1", "", {}),
     ],
     # what a heavy app on a slow tablet adds: a page that is busy for seconds while the wipe waits for it, a worker that takes long to install, files, streams and transactions held open. d = the server answers after so many ms
     "hard": [
@@ -234,7 +263,7 @@ class Lab:
     def case(self, name, hold, hdr, more):
         self.now = name; self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
         self.debug("closetabs"); time.sleep(1.0); self.adb.run("logcat", "-c"); mark = len(EV)
-        self.view("http://127.0.0.1:%d/other?id=%s" % (PORT, i)); self.wait(lambda: self.ev(mark, "show", "other", i), 25); time.sleep(0.5)       # a tab of another site
+        self.view("http://other.localhost:%d/other?id=%s" % (PORT, i)); self.wait(lambda: self.ev(mark, "show", "other", i), 25); time.sleep(0.5)       # a tab of another site
         for s in range(more.get("second", 0)):
             m0 = len(EV); self.view(base + "/app?id=%s-2%d&%s" % (i, s, hold)); self.wait(lambda: self.ev(m0, "show", "app"), 25); time.sleep(1.5)
         m0 = len(EV)
@@ -265,8 +294,8 @@ class Lab:
                 kk = m["p"] + (" (tab 2)" if "-2" in m["id"] else ""); gaps[kk] = max(gaps.get(kk, 0), m["gap"])
         ans = self.ev(m0, "answered", page, i) or self.ev(m0, "refused", page, i)
         row.update({"answer_ms": ans[0][1]["ms"] if ans else None, "login_ms": round((arrived[0][0] - t0) * 1000) if arrived else None, "stopped_ms": gaps, "lsblock": [m["ms"] for t, m in self.ev(m0, "lsblock") if t >= t0 - 1][:8],
-                    "notes": sorted({m["k"] + (":" + m.get("e", "") if m.get("e") else "") for t, m in self.ev(m0) if m["k"] in ("idbclose", "sw", "swerr", "cache", "cacheerr", "refused", "fillerr", "opfs", "held", "helderr", "tx", "mfs", "mfserr")}), "first": [(m["ms"], m.get("e", "")) for t, m in self.ev(m0, "first", "login")]})
-        row["engine"] = [ln[-170:] for ln in self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines() if "ClearSiteData" in ln][-4:]
+                    "notes": sorted({m["k"] + (":" + m.get("e", "") if m.get("e") else "") for t, m in self.ev(m0) if m["k"] in ("idbclose", "sw", "swerr", "cache", "cacheerr", "refused", "fillerr", "opfs", "held", "helderr", "tx", "mfs", "mfserr")}), "first": [(m["ms"], m.get("e", "")[:90]) for t, m in self.ev(m0, "first", "login")]})
+        row["engine"] = [ln[-170:] for ln in self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines() if "ClearSiteData" in ln or "site-wipe" in ln][-5:]
         self.say(row)
 
     def store(self, when):
@@ -306,7 +335,7 @@ class Lab:
                 out.append((float(m.group(1)), m.group(3)))
         return out
 
-    def realflow(self, pct, more):
+    def realflow(self, pct, more, q=""):
         """A claude.ai page is open (signed out: its public sign-in page), then /logout is opened in the same tab, as when the owner types the address. How long until the sign-in page is back, and where did the time go?"""
         name = "real %s%s" % ("%d %%" % pct if pct else "full speed", " " + more if more else ""); self.now = name
         self.debug("closetabs"); time.sleep(2)
@@ -316,7 +345,7 @@ class Lab:
         up = self.wait(lambda: [t for t, x in self.lines() if "page loaded host=claude.ai" in x], 150, 1.5)
         if not up:
             print("==CPF2 %-26s the first page never loaded (a bot check, or too slow)" % name, flush=True); return
-        time.sleep(1 if "at once" in more else 10); self.adb.run("logcat", "-c"); t0 = float(self.sh("date +%s.%N").strip()[:14]); self.debug("go", "https://claude.ai/logout"); end = time.time() + 150; done = None
+        time.sleep(1 if "at once" in more else 10); self.adb.run("logcat", "-c"); t0 = float(self.sh("date +%s.%N").strip()[:14]); self.debug("go", "https://claude.ai/logout" + ("?" + q if q else "")); end = time.time() + 150; done = None
         while time.time() < end:
             ls = self.lines(); wipe = [t for t, x in ls if "ClearSiteData" in x]; pl = [(t, x) for t, x in ls if "page loaded host=claude.ai" in x]
             done = [t for t, x in pl if wipe and t > wipe[0] and "ok=true" in x]
@@ -328,12 +357,12 @@ class Lab:
         time.sleep(5); ls = self.lines(); r = lambda v: round(v - t0, 1)
         print("==CPF2 %-26s wipe began %s s after the address, sign-in page back after %s s" % (name, r(wipe[0]) if wipe else None, r(done[0]) if done else None), flush=True)
         for t, x in ls:
-            if re.search(r"ClearSiteData|(page (loaded|timing|painted)|slow-script|late-beat|STALL|kill|crash)", x) and ("claude" in x or "page" not in x):
+            if re.search(r"ClearSiteData|site-wipe|(page (loaded|timing|painted)|slow-script|late-beat|STALL|kill|crash)", x) and ("claude" in x or "page" not in x):
                 m = re.search(r"dcl=\S+ load=\S+|lag=\S+ nodes=\S+", x); print("      +%.1f %s" % (t - t0, re.sub(r"nt=.*? dcl", "dcl", x)[:60] + (" ... " + " ".join(re.findall(r"(?:dcl|load|rn|lag|nodes|hid)=\S+", x)) if "timing" in x else x[60:150])), flush=True)
 
     def say(self, row):
         self.rows.append(row)
-        print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, first storage read on the login page %s ms, %s" % (row["answer_ms"], row["login_ms"], json.dumps({k: v for k, v in row["stopped_ms"].items() if k in ("app", "logout", "login")}), [a for a, e in row["first"]] or "-", " ".join(row["notes"]))), flush=True)
+        print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, first storage read on the login page %s ms, %s" % (row["answer_ms"], row["login_ms"], json.dumps({k: v for k, v in row["stopped_ms"].items() if k in ("app", "logout", "login")}), [a for a, e in row["first"]] or "-", " ".join(row["notes"] + [e for a, e in row["first"]]))), flush=True)
         for e in row.get("engine", []):
             print("      engine: " + e, flush=True)
 
@@ -364,6 +393,10 @@ def main():
     only = [x for x in a.only.split(",") if x]
     for r in range(a.rounds):
         for part in a.parts.split(","):
+            if part in ("slowab", "slowtabs"):      # CPF2c: the real page at 60 % of a core, the engine alone against the fix
+                for q in ("noqw", "") if r % 2 == 0 else ("", "noqw"):
+                    lab.slow(60); time.sleep(2); lab.realflow(60, ("at once" if part == "slowab" else "2 tabs") + (" OFF" if q else " ON"), q)
+                lab.slow(0); continue
             if part == "slow":      # the real site on a slowed-down tablet, six log-outs at most
                 if r == 0:
                     lab.real()
