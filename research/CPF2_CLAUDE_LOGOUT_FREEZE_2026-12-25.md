@@ -2,7 +2,7 @@
 
 Owner, 2026-12-25T21:26Z, verbatim: "the browser has trouble logging out of claude.ai website. It freezes and I have to close and reopen the browser". Second message: "For any changes, be sure not to negatively affect anything in the app, slow anything down, oR otherwise cause Regression".
 Tags: [M] measured in the uploads, [V] read in code or in the engine's own source (Firefox 162.0 release tag), [P] public source, [T] theory until the lab shows it.
-STATE: evidence collected, NOT YET reproduced (update this line).
+STATE: REPRODUCED, on a test page with controls (sections 6 and 8) and on the real claude.ai page (section 8). Fix in work (section 9).
 
 ## 1. What the tablet shows [M]
 - Read: every upload up to `2026-12-25/165352` (alpha171). CPF1's fix (alpha161) did not end it.
@@ -44,3 +44,27 @@ STATE: evidence collected, NOT YET reproduced (update this line).
 - claude.ai keeps this tablet's page thread busy for long stretches in ordinary loads: longest single stretch 4.9 to 15.2 s in 14 of the loads since 2026-12-06 (`lag=` first number). That is the "busy tab" of the lab.
 - Correction to section 3: an IndexedDB transaction that is OPEN when the wipe begins does need the page: `TransactionBase::Invalidate` aborts with aForce = false and then waits for the page's own abort message.
 - Private files travel separately: `FileSystemManagerParent::RequestAllowToClose` sends CloseAll from the file system's own queue and waits for the page's answer; localStorage's RequestAllowToClose comes by PBackground. If the page touches localStorage between the two, page and wipe wait for each other (LS gives up after 50 s). Lab part `files` tests this.
+
+## 8. The deadlock, and the real page [M]
+- Part `crowd` (run 51857399658): a page that always has 60 short tasks in line (a page that is starting up on a slow tablet), one in ten touching localStorage:
+
+| Case | header | main thread stopped | answered after |
+| :- | :- | :- | :- |
+| crowded, the page has used its private files (OPFS) once | yes | **49.9 s** (1 of 4 tries) | 50.2 s |
+| the same | no | no stop (2 of 2) | 0.1 s |
+| crowded, no private files | yes | no stop (2 of 2) | 0.1 s |
+| crowded, IndexedDB, no private files | yes | no stop (2 of 2) | 0.1 s |
+
+  49.9 s = the engine's own emergency limit for a localStorage call (`FAILSAFE_CANCEL_SYNC_OP_MS` = 50000): the page waits for the wipe, the wipe waits for the page's answer about its files. On an idle page (part `files`, run 51855536038) it did not happen in 18 tries: the answer has to queue behind other tasks of the page for the two to miss each other.
+- Part `slow` (run 51855299144): the REAL claude.ai, signed out, `/logout` opened over a live claude.ai page, the emulator held to a part of one processor core:
+
+| Speed | wipe began | sign-in page back after the wipe began |
+| :- | :- | :- |
+| 100 % of a core | 10.7 s | 6.2 s |
+| 60 %, /logout opened 1 s after the page had loaded | 68.0 s | **not in 82 s** (end of the watch) |
+| 60 %, a second claude.ai tab open | 54.5 s | **not in 96 s** (end of the watch); the engine's slow-script question came up for claude.ai/logout |
+| 40 % | 141.5 s | watch ended 9 s later: says nothing |
+| full speed, and 60 % once | the engine's line was lost from the log | log-out finished |
+
+- What the real page waited for (debuggerd, 12 s after the wipe began, both times): its main thread stands in the same native timed wait as the test page that is provably stuck in localStorage (same libxul offsets `76bf0c8 < 76be2af`, called straight from the page's JavaScript). Nothing else in either run stands there. (Names of the functions: Mozilla's symbol service is not reachable from the sandbox; not needed for the comparison.)
+- So the cause is proven on the real engine and the real page. What stays unproven: that THIS is what stopped the tablet on Dec 13, 21 and 23. It fits all that the uploads show (no slow-script question, all tabs of the process at once, signed out afterwards), but the uploads have no line that names it. The release adds one (section 9).

@@ -1813,7 +1813,7 @@ Owner, 2026-12-25T21:26Z (verbatim): "For any changes, be sure not to negatively
 Only these two things. Anything else noticed goes into the report, not into the code. No guess is shipped as a fix.
 - [ ] SND2 no Kestrel notification makes a sound; the notices themselves stay as they are; works on a tablet that already has the channels; a channel the owner switched off stays off {claude/kestrel-silent-logout-q4m8zt}
 - [ ] CPF2 logging out of claude.ai does not freeze the browser {claude/kestrel-silent-logout-q4m8zt}
-  - [ ] CPF2a read the uploads since alpha161 (up to 2026-12-25 16:53Z) for claude.ai log-outs; find the cause with evidence -> research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
-  - [ ] CPF2b reproduce it on the real engine (GitHub emulator lab)
+  - [x] CPF2a read the uploads since alpha161 (up to 2026-12-25 16:53Z) for claude.ai log-outs; find the cause with evidence -> research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
+  - [x] CPF2b reproduce it on the real engine (GitHub emulator lab) (proof: runs 51854344692 part hard, 51857399658 part crowd, 51855299144 part slow = the real page)
   - [ ] CPF2c fix with tests, or say plainly that the cause is not proven
 - [ ] SND2/CPF2 regression runs against alpha171, separate fresh review, release
