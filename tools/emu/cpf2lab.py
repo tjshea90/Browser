@@ -32,7 +32,7 @@ function hog(ms){L('hog',{ms:ms});var e=performance.now()+ms;while(performance.n
 if(bc&&Q.hog)bc.onmessage=function(){hog(+Q.hog);};
 if(Q.opfs)(window.OW=new Worker('/ow.js?ms='+Q.opfs)).onmessage=function(e){L('opfs',{e:String(e.data)});};
 if(Q.held)caches.open('c2').then(function(c){return c.addAll(['/blob?h']).then(function(){return c.match('/blob?h');});}).then(function(r){window.rd=r.body.getReader();return rd.read();}).then(function(x){L('held',{e:String(x.value&&x.value.length)});},function(e){L('helderr',{e:String(e)});});
-if(Q.crowd){var mc=new MessageChannel(),cn=0;mc.port1.onmessage=function(){cn++;var e=performance.now()+2;while(performance.now()<e);if(cn%10===0)ls();mc.port2.postMessage(0);};for(var ci=0;ci<+Q.crowd;ci++)mc.port2.postMessage(0);}
+if(Q.crowd){var mc=new MessageChannel(),cn=0;mc.port1.onmessage=function(){cn++;var e=performance.now()+2;while(performance.now()<e);if(cn%%10===0)ls();mc.port2.postMessage(0);};for(var ci=0;ci<+Q.crowd;ci++)mc.port2.postMessage(0);}
 if(Q.fast)(function k(){ls();setTimeout(k,0);})();
 if(Q.mfs)navigator.storage.getDirectory().then(function(d){window.FD=d;return d.getFileHandle('m',{create:true});}).then(function(f){L('mfs');if(Q.mfs<2)return;(async function k(){try{var w=await f.createWritable();await w.write(new Uint8Array(200000));await w.close();}catch(e){L('mfserr',{e:String(e)});return;}setTimeout(k,10);})();},function(e){L('mfserr',{e:String(e)});});
 if(Q.tx){var tr=indexedDB.open('long',1);tr.onupgradeneeded=function(){tr.result.createObjectStore('s');};tr.onsuccess=function(){var st=tr.result.transaction('s','readwrite').objectStore('s');(function k(){st.get(1).onsuccess=k;})();L('tx');};}
