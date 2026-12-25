@@ -25,13 +25,21 @@ var db=null,puts=0,idbErr='';
 function idb(){var r=indexedDB.open('keyval-store',1);r.onupgradeneeded=function(){r.result.createObjectStore('keyval');};r.onerror=function(){idbErr='open '+(r.error&&r.error.name);setTimeout(idb,500);};
  r.onsuccess=function(){db=r.result;db.onclose=function(){L('idbclose');db=null;idb();};put();};}
 function put(){if(!db)return;try{var x=db.transaction('keyval','readwrite');x.objectStore('keyval').put({a:new Array(200000).join('y'),n:puts},'c'+(puts%%20));x.oncomplete=function(){puts++;setTimeout(put,150);};x.onabort=x.onerror=function(){idbErr='tx '+(x.error&&x.error.name);if(db)setTimeout(put,500);};}catch(e){idbErr=String(e.name);if(db)setTimeout(put,500);}}
+if(Q.first){var ft=performance.now(),fe='';try{localStorage.getItem('k1');}catch(e){fe=String(e);}L('first',{ms:Math.round(performance.now()-ft),e:fe});}
 if(Q.ls){fill();setInterval(ls,100);}
+var bc=window.BroadcastChannel?new BroadcastChannel('lo'):null;
+function hog(ms){L('hog',{ms:ms});var e=performance.now()+ms;while(performance.now()<e);}
+if(bc&&Q.hog)bc.onmessage=function(){hog(+Q.hog);};
+if(Q.opfs)(window.OW=new Worker('/ow.js?ms='+Q.opfs)).onmessage=function(e){L('opfs',{e:String(e.data)});};
+if(Q.held)caches.open('c2').then(function(c){return c.addAll(['/blob?h']).then(function(){return c.match('/blob?h');});}).then(function(r){window.rd=r.body.getReader();return rd.read();}).then(function(x){L('held',{e:String(x.value&&x.value.length)});},function(e){L('helderr',{e:String(e)});});
+if(Q.tx){var tr=indexedDB.open('long',1);tr.onupgradeneeded=function(){tr.result.createObjectStore('s');};tr.onsuccess=function(){var st=tr.result.transaction('s','readwrite').objectStore('s');(function k(){st.get(1).onsuccess=k;})();L('tx');};}
 if(Q.idb)idb();
-if(Q.sw&&navigator.serviceWorker)navigator.serviceWorker.register('/sw.js').then(function(){L('sw');},function(e){L('swerr',{e:String(e)});});
+if(Q.sw&&navigator.serviceWorker)navigator.serviceWorker.register('/sw.js?slow='+(Q.sw>1?Q.sw:0)).then(function(){L('sw');},function(e){L('swerr',{e:String(e)});});
 if(Q.busy)setInterval(function(){var e=Date.now()+400;while(Date.now()<e);},450);
 if(Q.cache&&window.caches)caches.open('c1').then(function(c){return c.addAll(['/blob?1','/blob?2','/blob?3']);}).then(function(){L('cache');},function(e){L('cacheerr',{e:String(e)});});
 function out(){L('logout',{ls:lsN,puts:puts,lsmax:Math.round(lsMax)});lsMax=0;var t=performance.now();
- fetch('/api/auth/logout?h='+encodeURIComponent(Q.h||''),{method:'POST'}).then(function(r){L('answered',{ms:Math.round(performance.now()-t),st:r.status});if(!Q.stay)location.href='/login?from=logout&id='+ID+(Q.ls?'&ls=1':'')+(Q.idb?'&idb=1':'');},function(e){L('refused',{ms:Math.round(performance.now()-t),e:String(e)});});}
+ if(bc)bc.postMessage(1);
+ var fp=fetch('/api/auth/logout?d='+(Q.d||0)+'&h='+encodeURIComponent(Q.h||''),{method:'POST'}).then(function(r){L('answered',{ms:Math.round(performance.now()-t),st:r.status});if(!Q.stay)location.href='/login?from=logout&id='+ID+(Q.ls?'&ls=1':'')+(Q.idb?'&idb=1':'')+(Q.lf?'&first=1':'');},function(e){L('refused',{ms:Math.round(performance.now()-t),e:String(e)});});if(Q.self)hog(+Q.self);}
 addEventListener('pageshow',function(e){L('show',{ps:e.persisted?1:0,ls:lsN});});
 if(P==='logout'||Q.auto)addEventListener('load',function(){setTimeout(out,+(Q.after||(P==='logout'?300:4000)));});
 L('dom');
@@ -42,7 +50,11 @@ function post(o){fetch('/log',{method:'POST',body:JSON.stringify(o)}).catch(func
 onmessage=function(e){if(e.data.b)last=Date.now();else post(e.data.log);};
 setInterval(function(){var g=Date.now()-last;n++;if(g>400||n%5===0)post({k:'hb',p:p,id:id,gap:g,t:Date.now()});},200);"""
 
-SW = "addEventListener('install',function(e){skipWaiting();});addEventListener('activate',function(e){e.waitUntil(clients.claim());});addEventListener('fetch',function(e){if(/\\/(blob)/.test(e.request.url))e.respondWith(fetch(e.request));});"
+SW = "var SLOW=+new URLSearchParams(location.search).get('slow')||0;addEventListener('install',function(e){skipWaiting();if(SLOW)e.waitUntil(new Promise(function(r){setTimeout(r,SLOW);}));});addEventListener('activate',function(e){e.waitUntil(clients.claim());});addEventListener('fetch',function(e){if(/\\/(blob)/.test(e.request.url))e.respondWith(fetch(e.request));});"
+
+OPFSW = """var MS=+new URLSearchParams(location.search).get('ms');
+(async function(){try{var d=await navigator.storage.getDirectory(),f=await d.getFileHandle('db',{create:true}),h=await f.createSyncAccessHandle();h.write(new Uint8Array(65536));h.flush();postMessage('open');
+var bc=new BroadcastChannel('lo');bc.onmessage=function(){if(MS>1){var e=Date.now()+MS;while(Date.now()<e);}};}catch(e){postMessage('error '+e);}})();"""
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -52,7 +64,7 @@ class H(http.server.BaseHTTPRequestHandler):
         pass
 
     def _send(self, data, ctype="text/html; charset=utf-8", code=200, extra=()):
-        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store")
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-cache" if "bf=1" in self.path else "no-store")
         for k, v in extra:
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(data)
@@ -68,6 +80,7 @@ class H(http.server.BaseHTTPRequestHandler):
             else:
                 REQ.append((time.time(), self.path))
         if u.path == "/api/auth/logout":
+            time.sleep(int(q.get("d") or 0) / 1000.0)
             return self._send(b'{"success":true}', "application/json", 200, [("Clear-Site-Data", q["h"])] if q.get("h") else [])
         self._send(b"", "text/plain")
 
@@ -82,6 +95,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self._send(WORKER.encode(), "text/javascript")
             if n == "sw.js":
                 return self._send(SW.encode(), "text/javascript")
+            if n == "ow.js":
+                return self._send(OPFSW.encode(), "text/javascript")
             if n == "blob":
                 return self._send(b"z" * 400000, "application/octet-stream")
             return self._send(b"not found", "text/plain", 404)
@@ -131,6 +146,18 @@ CASES = {
         ("three tabs +sw", "ls=1&idb=1&sw=1", ST, {"second": 2}),
         ("flow two tabs +sw", "ls=1&idb=1&sw=1", ST, {"flow": 1, "second": 1}),
     ],
+    # what a heavy app on a slow tablet adds: a page that is busy for seconds while the wipe waits for it, a worker that takes long to install, files, streams and transactions held open. d = the server answers after so many ms
+    "hard": [
+        ("other tab busy 12 s", "ls=1&idb=1&hog=12000&d=300&lf=1", ST, {"flow": 1, "second": 1}),
+        ("other tab busy, no header", "ls=1&idb=1&hog=12000&d=300&lf=1", "", {"flow": 1, "second": 1}),
+        ("log-out page busy 8 s", "ls=1&idb=1&self=8000&d=300&lf=1", ST, {"flow": 1}),
+        ("worker installs 15 s", "ls=1&sw=15000&lf=1", ST, {"flow": 1}),
+        ("file held open (OPFS)", "ls=1&opfs=1&lf=1", ST, {"flow": 1}),
+        ("file held, worker busy", "ls=1&opfs=12000&d=300&lf=1", ST, {}),
+        ("cached stream held", "ls=1&held=1&lf=1", ST, {}),
+        ("endless transaction", "ls=1&tx=1&lf=1", ST, {}),
+        ("kept page (bfcache)", "ls=1&idb=1&bf=1&lf=1", ST, {"flow": 1}),
+    ],
 }
 
 
@@ -166,23 +193,26 @@ class Lab:
 
     def stacks(self, why):
         """The native stacks of every page process and of the browser process (debuggerd -b needs root: the emulator's adbd is root here). Main threads and the storage threads only."""
-        print("   stacks (%s):" % why, flush=True)
+        self.shots = getattr(self, "shots", set())
+        if self.now in self.shots or len(self.shots) > 5:
+            return
+        self.shots.add(self.now); print("   stacks (%s):" % why, flush=True)
         for pid, name in self.l.pids():
             if not re.search(r"tab|^%s$" % re.escape(self.a.pkg), name):
                 continue
             out = self.sh("debuggerd -b %d" % pid, 40)
             for blk in re.split(r"\n(?=\")", out):
                 m = re.match(r'"([^"]+)" sysTid=(\d+)', blk.strip())
-                if not m or not re.search(r"Gecko|Web Content|IPDL Background|QuotaManager|IndexedDB|LS Thread|StorageBG|DOM File|RemoteLzyStream|DOM Worker" if name == self.a.pkg else r"Gecko|Web Content|tab|IPDL|RemoteLzy|DOM File", m.group(1)):
+                if not m or not re.search(r"^Gecko$|IPDL Background" if name == self.a.pkg else r"^Gecko$|Web Content|DOM File", m.group(1)):
                     continue
                 fr = re.findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)(?: \((.*?)\))?", blk)
-                print("     %s [%s] %s" % (name.replace(self.a.pkg, "app"), m.group(1), " < ".join("%s+%s%s" % (os.path.basename(f), pc.lstrip("0"), " " + s[:60] if s else "") for pc, f, s in fr[:34])), flush=True)
+                print("     %s [%s] %s" % (name.replace(self.a.pkg, "app"), m.group(1), " < ".join("%s+%s" % (os.path.basename(f).replace("libxul.so", "xul"), pc.lstrip("0")) for pc, f, s in fr[:22])), flush=True)
             b = re.search(r"libxul\.so.*?BuildId: ([0-9a-f]+)", out)
             if b:
                 print("     libxul build id " + b.group(1), flush=True)
 
     def case(self, name, hold, hdr, more):
-        self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
+        self.now = name; self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
         self.debug("closetabs"); time.sleep(1.0); self.adb.run("logcat", "-c"); mark = len(EV)
         self.view("http://127.0.0.1:%d/other?id=%s" % (PORT, i)); self.wait(lambda: self.ev(mark, "show", "other", i), 25); time.sleep(0.5)       # a tab of another site
         for s in range(more.get("second", 0)):
@@ -203,7 +233,7 @@ class Lab:
             arrived = self.ev(m0, "show", "login", i)
             if arrived and time.time() - arrived[0][0] > 3:
                 break
-            hb = [(t, m) for t, m in self.ev(m0, "hb") if t >= t0 and m["gap"] > 4000]
+            hb = [(t, m) for t, m in self.ev(m0, "hb") if t >= t0 and m["gap"] > 4000 and m["p"] in ("app", "logout", "login") and "-2" not in m["id"]]
             if hb and not shot:
                 shot = True; self.stacks("page %s of tab %s stopped for %d ms" % (hb[-1][1]["p"], hb[-1][1]["id"], hb[-1][1]["gap"]))
             elif not arrived and not shot and time.time() - t0 > 8:
@@ -215,13 +245,33 @@ class Lab:
                 kk = m["p"] + (" (tab 2)" if "-2" in m["id"] else ""); gaps[kk] = max(gaps.get(kk, 0), m["gap"])
         ans = self.ev(m0, "answered", page, i) or self.ev(m0, "refused", page, i)
         row.update({"answer_ms": ans[0][1]["ms"] if ans else None, "login_ms": round((arrived[0][0] - t0) * 1000) if arrived else None, "stopped_ms": gaps, "lsblock": [m["ms"] for t, m in self.ev(m0, "lsblock") if t >= t0 - 1][:8],
-                    "notes": sorted({m["k"] + (":" + m.get("e", "") if m.get("e") else "") for t, m in self.ev(m0) if m["k"] in ("idbclose", "sw", "swerr", "cache", "cacheerr", "refused", "fillerr")})})
+                    "notes": sorted({m["k"] + (":" + m.get("e", "") if m.get("e") else "") for t, m in self.ev(m0) if m["k"] in ("idbclose", "sw", "swerr", "cache", "cacheerr", "refused", "fillerr", "opfs", "held", "helderr", "tx")}), "first": [(m["ms"], m.get("e", "")) for t, m in self.ev(m0, "first", "login")]})
         row["engine"] = [ln[-170:] for ln in self.adb.run("logcat", "-d", "-v", "raw", timeout=60).splitlines() if "ClearSiteData" in ln][-4:]
         self.say(row)
 
+    def store(self, when):
+        """What the site keeps on the device: the folders of the profile (names and sizes only) and its registered service workers."""
+        base = "/data/data/%s/files/mozilla" % self.a.pkg
+        out = self.sh("cd %s && du -k -d 4 */storage/default 2>/dev/null | grep -E 'claude|anthropic' | head -40; grep -a -A6 -B1 claude */serviceworker.txt | head -30" % base)
+        print("==CPF2 real: kept by claude.ai %s:\n%s" % (when, "\n".join("      " + x[-170:] for x in out.splitlines()) or "      nothing"), flush=True)
+
+    def real(self):
+        """The site itself, signed out, opened like any visitor would: which storage does it use, and what does its /logout page do? One visit of each page; a bot check is left alone (then there is nothing to learn here)."""
+        self.debug("closetabs"); time.sleep(1); self.adb.run("logcat", "-c")
+        for u, secs in (("https://claude.ai/login", 40), ("https://claude.ai/logout", 45)):
+            self.view(u); t0 = time.time(); time.sleep(secs)
+            log = self.adb.run("logcat", "-d", "-v", "raw", timeout=60)
+            print("==CPF2 real: %s after %d s" % (u, time.time() - t0), flush=True)
+            for ln in log.splitlines():
+                if re.search(r"^\+[\d.]+s (page (loaded|timing|painted)|tabs|net|dialog|guard|engine).*claude|ClearSiteData: ", ln):
+                    print("      " + ln[:420], flush=True)
+            self.sh("uiautomator dump /sdcard/u.xml", 40); x = self.sh("cat /sdcard/u.xml", 20)
+            print("      on screen: " + " | ".join(t for t in re.findall(r'text="([^"]{2,60})"', x))[:500], flush=True)
+            self.store("after " + u); self.adb.run("logcat", "-c")
+
     def say(self, row):
         self.rows.append(row)
-        print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, localStorage calls that blocked %s, %s" % (row["answer_ms"], row["login_ms"], json.dumps(row["stopped_ms"]), row["lsblock"], " ".join(row["notes"]))), flush=True)
+        print("==CPF2 %-26s %s" % (row["case"], row.get("error") or "answer %s ms, login page %s ms, longest stop of a page's main thread %s, first storage read on the login page %s ms, %s" % (row["answer_ms"], row["login_ms"], json.dumps({k: v for k, v in row["stopped_ms"].items() if k in ("app", "logout", "login")}), [a for a, e in row["first"]] or "-", " ".join(row["notes"]))), flush=True)
         for e in row.get("engine", []):
             print("      engine: " + e, flush=True)
 
@@ -252,12 +302,16 @@ def main():
     only = [x for x in a.only.split(",") if x]
     for r in range(a.rounds):
         for part in a.parts.split(","):
+            if part == "real":
+                if r == 0:
+                    lab.real()
+                continue
             for c in CASES.get(part, []):
                 if not only or any(o in c[0] for o in only):
                     lab.case(*c)
     json.dump(lab.rows, open(os.path.join(a.out, "cpf2-results.json"), "w"), indent=1)
-    bad = [r for r in lab.rows if r.get("error") or r["login_ms"] is None or max(list(r["stopped_ms"].values()) or [0]) > 4000]
-    print("==CPF2 SUMMARY %d cases, %d with a stop of more than 4 s or without the login page: %s" % (len(lab.rows), len(bad), ", ".join(r["case"] for r in bad)))
+    bad = [r for r in lab.rows if r.get("error") or r["login_ms"] is None or r["login_ms"] > 4000 or (r["answer_ms"] or 0) > 4000]
+    print("==CPF2 SUMMARY %d cases, %d that took more than 4 s or never came to the login page: %s" % (len(lab.rows), len(bad), ", ".join(r["case"] for r in bad)))
     return 0
 
 
