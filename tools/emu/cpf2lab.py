@@ -275,6 +275,23 @@ class Lab:
             if b:
                 print("     libxul build id " + b.group(1), flush=True)
 
+    def alive(self, when):
+        """Did the browser itself die since the last look? Then say what Android and the crash log say about it."""
+        pid = next((p for p, n in self.l.pids() if n == self.a.pkg), None); old = getattr(self, "pid", None); self.pid = pid
+        if old is None or pid == old:
+            return
+        self.deaths = getattr(self, "deaths", 0) + 1
+        print("==CPF2 THE BROWSER PROCESS WENT AWAY %s (was %s, now %s)" % (when, old, pid), flush=True)
+        ev = self.adb.run("logcat", "-b", "events", "-d", "-v", "time", timeout=60).splitlines()
+        for ln in [x for x in ev if re.search(r"am_(proc_died|kill|crash|anr|low_memory|wtf)", x)][-12:]:
+            print("      events: " + ln[:260], flush=True)
+        cr = self.adb.run("logcat", "-b", "crash", "-d", "-v", "time", timeout=60).splitlines()
+        for ln in cr[-45:]:
+            print("      crash: " + ln[:220], flush=True)
+        for ln in [x for x in self.adb.run("logcat", "-d", "-v", "time", timeout=60).splitlines() if re.search(r"lowmemorykiller|lmkd|Fatal signal|FATAL EXCEPTION|has died|Killing \d+|MOZ_CRASH|OutOfMemory|Gecko.*crash", x)][-15:]:
+            print("      log: " + ln[:260], flush=True)
+        self.adb.run("logcat", "-b", "crash", "-c"); self.adb.run("logcat", "-b", "events", "-c")
+
     def libc(self, off):
         """The name of a libc function of this device by its offset."""
         if not hasattr(self, "syms"):
@@ -297,6 +314,10 @@ class Lab:
     def sample(self, t):
         """One line: where the main thread of every page process stands, and how much processor time it used since the last sample."""
         for pid, name in self.l.pids():
+            if ":gpu" in name:       # who draws: its processor time and where its canvas and drawing threads stand
+                st = self.sh("cat /proc/%d/stat" % pid, 20); cpu = sum(int(x) for x in st[st.rfind(")") + 1:].split()[11:13]) * 10 if ")" in st else -1; used = cpu - getattr(self, "cpu", {}).get(pid, cpu); self.cpu[pid] = cpu
+                th = [(m.group(1), re.findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)", b)[:5]) for b in re.split(r"\n(?=\")", self.sh("debuggerd -b %d" % pid, 60)) for m in [re.match(r'"([^"]+)" sysTid=(\d+)', b.strip())] if m and re.search("Canvas|Render|Composit|SwComp", m.group(1))]
+                print("      %5.1f s: drawing process used %d ms; %s" % (t, used, "; ".join("%s at %s" % (n, " < ".join(("libc:" + self.libc(int(pc, 16)) if "libc.so" in f else os.path.basename(f).replace("libxul.so", "xul") + "+" + pc.lstrip("0")) for pc, f in fr)) for n, fr in th[:6])), flush=True)
             if "tab" not in name:
                 continue
             st = self.sh("cat /proc/%d/task/%d/stat" % (pid, pid), 20); cpu = sum(int(x) for x in st[st.rfind(")") + 1:].split()[11:13]) * 10 if ")" in st else -1; self.cpu = getattr(self, "cpu", {}); used = cpu - self.cpu.get(pid, cpu); self.cpu[pid] = cpu
@@ -312,6 +333,7 @@ class Lab:
 
     def case(self, name, hold, hdr, more):
         self.now = name; self.n += 1; i = str(self.n); base = "http://localhost:%d" % PORT; h = urllib.parse.quote(hdr)
+        self.alive("before the case " + name)
         self.debug("closetabs"); time.sleep(1.0); self.adb.run("logcat", "-c"); mark = len(EV)
         self.view("http://other.localhost:%d/other?id=%s" % (PORT, i)); self.wait(lambda: self.ev(mark, "show", "other", i), 25); time.sleep(0.5)       # a tab of another site
         for s in range(more.get("second", 0)):
@@ -387,7 +409,7 @@ class Lab:
 
     def realflow(self, pct, more, q=""):
         """A claude.ai page is open (signed out: its public sign-in page), then /logout is opened in the same tab, as when the owner types the address. How long until the sign-in page is back, and where did the time go?"""
-        name = "real %s%s" % ("%d %%" % pct if pct else "full speed", " " + more if more else ""); self.now = name
+        self.alive("before the next real log-out"); name = "real %s%s" % ("%d %%" % pct if pct else "full speed", " " + more if more else ""); self.now = name
         self.debug("closetabs"); time.sleep(2)
         if "2 tabs" in more:
             self.adb.run("logcat", "-c"); self.view("https://claude.ai/login"); self.wait(lambda: [1 for t, x in self.lines() if "page loaded host=claude.ai" in x], 120, 1.5); time.sleep(4)
@@ -435,10 +457,10 @@ def main():
     lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard")
     lab.sh("setprop debug.kestrel.moz_log 'ClearSiteData:5'")
     lab.l.kill(); time.sleep(1); lab.adb.run("logcat", "-c")
-    m = len(EV); lab.view("http://localhost:%d/app?id=cal&busy=1" % PORT)
+    m = len(EV); lab.adb.run("logcat", "-b", "crash", "-c"); lab.adb.run("logcat", "-b", "events", "-c"); lab.view("http://localhost:%d/app?id=cal&busy=1" % PORT)
     if not lab.wait(lambda: lab.ev(m, "show", "app", "cal"), 90):
         print("==CPF2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
-    time.sleep(12)
+    lab.alive(""); time.sleep(12); lab.alive("while the first page was open")
     hb = [x[1]["gap"] for x in lab.ev(m, "hb")]
     print("==CPF2 start: %d reports of the watching worker, largest %s ms (the page keeps its main thread busy 400 ms at a time: about 400 must show)" % (len(hb), max(hb or [0])), flush=True)
     print("==CPF2 processes: " + ", ".join(n.replace(a.pkg, "app") for _, n in lab.l.pids()), flush=True)
@@ -449,6 +471,10 @@ def main():
                 for q in ("noqw", "") if r % 2 == 0 else ("", "noqw"):
                     lab.slow(70); time.sleep(2); lab.realflow(70, ("at once" if part == "slowab" else "2 tabs") + (" OFF" if q else " ON"), q)
                 lab.slow(0); continue
+            if part == "slowon":                    # CPF2c, the hang of run 51859619525 again: 60 % of a core, the fix on, /logout one second after the page has loaded; a pause, because the site answers a quick second log-out without a wipe
+                if r:
+                    time.sleep(150)
+                lab.slow(60); time.sleep(2); lab.realflow(60, "at once ON", ""); lab.slow(0); continue
             if part == "slow":      # the real site on a slowed-down tablet, six log-outs at most
                 if r == 0:
                     lab.real()
@@ -466,6 +492,7 @@ def main():
                 if not only or any(o in c[0] for o in only):
                     lab.case(*c)
     json.dump(lab.rows, open(os.path.join(a.out, "cpf2-results.json"), "w"), indent=1)
+    lab.alive("before the end"); print("==CPF2 the browser process went away %d times" % getattr(lab, "deaths", 0))
     bad = [r for r in lab.rows if r.get("error") or r["login_ms"] is None or r["login_ms"] > 4000 or (r["answer_ms"] or 0) > 4000]
     print("==CPF2 SUMMARY %d cases, %d that took more than 4 s or never came to the login page: %s" % (len(lab.rows), len(bad), ", ".join(r["case"] for r in bad)))
     return 0
