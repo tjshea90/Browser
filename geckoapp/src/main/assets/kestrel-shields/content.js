@@ -544,8 +544,13 @@
         browser.runtime.sendMessage({ k: 'ph', p: location.href, ps: (e && e.persisted) ? 1 : 0, rs: rs === 'complete' ? 2 : (rs === 'interactive' ? 1 : 0), st: didStop ? 1 : (helped ? 2 : 0) }).catch(function () {});
       } catch (x) { /* never break the page */ }
     }, false);
+    // LV1 (owner 2026-12-25: the page that is left stops at once): a page left while its own text was still coming ends in the middle of it, and the engine keeps it like that because nothing is open any more. When the person
+    // comes back to it, it is on the screen at once as it was, and the rest is loaded now.
+    var textEnded = document.readyState !== 'loading';
+    document.addEventListener('DOMContentLoaded', function () { textEnded = true; }, true);
     window.addEventListener('pageshow', function (e) {
       try {
+        if (e && e.persisted && !textEnded) { textEnded = true; location.reload(); return; }
         var kept = !!(e && e.persisted), nt = '', ts = 0;
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }

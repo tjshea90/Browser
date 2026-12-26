@@ -419,23 +419,32 @@ class Lab:
                  ("page still loading pictures, 1.5 s", dict(url="/old?id=ID&k=pics", go="/new?id=ID&d=1.5", need="dcl")), ("html still coming, 1.5 s", dict(url="/old?id=ID&k=doc", go="/new?id=ID&d=1.5", need="start")), ("private tab, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", private=True)),
                  ("new page's own script is slow (blank at first)", dict(url="/old?id=ID", go="/new?id=ID&d=0.8&k=doc")), ("page process died behind Home, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", kill=True)), ("redirect", dict(url="/old?id=ID", go="/jump?id=ID")),
                  ("Back from Home", dict(url="/old?id=ID", go=None)), ("Back from Home, busy page", dict(url="/old?id=ID&k=busy", go=None)), ("Back from Home after 14 s", dict(url="/old?id=ID", go=None, rest=14)),
+                 ("a download from Home, 1.5 s", dict(url="/old?id=ID", go="/file?id=ID")), ("an empty answer from Home, 1.5 s", dict(url="/old?id=ID", go="/empty?id=ID")), ("Back while the new page is on its way, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=4", then="back")), ("Forward from Home, 1.5 s", dict(url="/older?id=ID", go="FORWARD", page="older")),
                  ("new address without Home (not part of the change)", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", nohome=True))]
         for name, c in cases:
             if self.a.only and self.a.only not in name:
                 continue
             for rep in range(2):
-                i, m = self.fresh(c["url"], private=c.get("private", False), need=c.get("need", "show"), settle=2.0 if c.get("need", "show") == "show" else 0.8)
+                i, m = self.fresh(c["url"], c.get("page", "old"), private=c.get("private", False), need=c.get("need", "show"), settle=2.0 if c.get("need", "show") == "show" else 0.8)
+                if c["go"] == "FORWARD":                                              # older > new, Back to older: Forward from Home must bring the new page and never show the older one
+                    self.cmd("submit", HOST + "/new?id=%s" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.2); self.cmd("back"); time.sleep(1.5)
                 if not c.get("nohome"):
                     self.cmd("home"); time.sleep(c.get("rest", 2.0))
                 if c.get("kill"):
                     pid = [v for k, v in self.pids().items() if "tab" in k]; self.sh("kill -9 %s" % " ".join(map(str, pid))); time.sleep(2.5)
-                act = (lambda: self.cmd("back")) if c["go"] is None else (lambda: self.cmd("submit", HOST + c["go"].replace("ID", i)))
+                def act():
+                    if c["go"] is None:
+                        return self.cmd("back")
+                    t1 = self.cmd("forward") if c["go"] == "FORWARD" else self.cmd("submit", HOST + c["go"].replace("ID", i))
+                    if c.get("then"):
+                        time.sleep(1.0); self.cmd(c["then"])
+                    return t1
                 if not rep:
                     self.peek("%s-%s-before" % (self.build, name[:24]))
                 t, fr = self.film(7, act); sp = self.spans(fr)
                 if not rep:
                     self.peek("%s-%s-after" % (self.build, name[:24]))
-                self.rows.append(dict(build=self.build, case=name, spans=sp)); old = sum(ms for w, ms in sp[0 if c.get("nohome") else 1:] if w.startswith("OLD")) if c["go"] else 0
+                self.rows.append(dict(build=self.build, case=name, spans=sp)); old = sum(ms for w, ms in sp[0 if c.get("nohome") else 1:] if w in ("OLD", "OLDPICTURE") or w == "OLDER" and c["go"] == "FORWARD") if c["go"] else 0
                 h = self.health(); cur = [x[3] for x in h if x[1] == "tabs" and x[2].startswith("curtain") and x[0] > t - 0.2]
                 if not rep:
                     self.say("%s   log around the press: %s" % (self.build, "; ".join("%d %s %s" % ((x[0] - t) * 1000, x[2], x[3][:36]) for x in h if -0.1 < x[0] - t < 5 and x[1] in ("gecko", "tabs", "nav", "page") and x[2] != "state")[:1400]))

@@ -141,3 +141,22 @@ test('IB2: without the helper a page that came back with Back is stopped again w
   await page.click('#plain');
   assert.equal(await stops(page), 2, 'and again after the page came back');
 });
+
+test('LV1: a page that was left in the middle of its own text loads again when the person comes back to it, a whole page does not', async () => {
+  const context = await browser.newContext({ viewport: { width: 400, height: 700 } });
+  const asked = [];
+  const half = '<script>if (!sessionStorage.getItem("cut")) { sessionStorage.setItem("cut", "1"); window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }</script>';   // the engine shows the kept page: its text had not ended
+  await context.route('https://**/*', (r) => { asked.push(new URL(r.request().url()).pathname); r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>t</title><body>' + (r.request().url().includes('/half') ? half : '') + '<p>text</p>' }); });
+  const page = await context.newPage();
+  await page.addInitScript(() => { window.browser = { runtime: { sendMessage: () => Promise.resolve(undefined) } }; });
+  await page.addInitScript({ content: CONTENT });
+  await page.goto('https://site.example/half').catch(() => {});                 // (its first load is replaced by the second one)
+  await page.waitForTimeout(400);
+  assert.equal(asked.filter((p) => p === '/half').length, 2);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('p').length), 1);
+  await page.goto('https://site.example/whole');
+  await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+  await page.waitForTimeout(300);
+  assert.equal(asked.filter((p) => p === '/whole').length, 1);
+  await context.close();
+});

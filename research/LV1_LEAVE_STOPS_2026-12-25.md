@@ -18,3 +18,28 @@ Tags: [S] read in the Firefox 162 source (tag FIREFOX_162_0_RELEASE), [C] read i
 - GeckoView keeps the drawn page of an inactive session (`browser.preserveLayers(true)` in geckoview.js): coming back needs no new drawing first.
 - The page process of an inactive page loses its priority (`active || priorityHint`): under Home it needs the priority hint, or Android may take it while Kestrel is in front.
 - `onFirstComposite` comes when the first frame of a NEW document has been drawn (WebRenderBridgeParent, `mIsFirstPaint` of the transaction, after the render); `onFirstContentfulPaint` can come BEFORE that frame (the event is posted while the page is being painted). A cover that must hide the old page has to wait for both.
+
+## 3. alpha171 in the lab [L] (suite `lv1`, x86 emulator, page server on the same machine; run 51868117217, 2026-12-26)
+| What | alpha171 |
+| :- | :- |
+| Home over a finished but busy page (two polls, a worker, a socket, live messages, a canvas) | 13, then about 7 to 9 requests a second for as long as Home is up, page process 15 to 28 % |
+| Home over an app page that is fetching its contents | goes on: 114 KB in the first second, 440 KB in 8 s |
+| Home over a page whose html is still coming | goes on to the end |
+| Home, then a new page; a typed address; a tapped link | the old page goes on until the new page's first bytes are there (busy page: about 13 small requests in 1.5 s), then nothing. Every browser does this; the engine needs the page awake to keep it for Back |
+| Back, Back twice quickly | almost nothing: 0 requests, 1.2 KB. (So the 10 s rule of NAV1 for quick Back presses costs nothing and stays) |
+| Back from Home | the same live page, typed text kept, also after 14 s and in a private tab |
+| Home, new page, Back | the same live page in 42 to 104 ms |
+| Back while a page opened from Home is still on its way | the tab becomes an empty new tab: the page behind Home is LOST |
+| A page left while its html was still coming (typed address or from Home), then Back | comes back from the kept pages and stays half for ever: NAV1's stop leaves nothing open, so the engine keeps it in the middle of its text |
+| An app page left while it fetched, then Back | sometimes ends at the step it was in (IB2 cancels what is open, tells the page, and keeps it): IB2's choice, not touched here |
+| Home to a new page: request / first content (server answers after 0.6 s) | 11 / 695 ms (finished page), 11 / 721 ms (busy page) |
+| "first frame" (`onFirstComposite`) after the tap | 72 to 90 ms, whatever the server does: the engine reports it when it draws again after Home has gone, so it does NOT mean the new page. A cover may only count it after the new page has landed |
+
+## 4. The change
+1. **Behind Home** (core `HomeRule`, `BrowserActivity.restBehindHome`): what the page still loads is stopped, then the page is made inactive (timers, workers, drawing, sound stand still); its process keeps the rank of a page in front (`setPriorityHint`), so Android does not take it sooner than before.
+   Not stopped: a page whose text field was used, one that has a player, the answer to a form (the background script names every page request that is not a plain GET), a link or form that has not been answered yet (it is stopped when it lands), a page that hands a running download over piece by piece (it does not rest at all until that is done). A FINISHED page is not stopped either: an upload or an answer that is being written has its request open and ends by itself; nothing new is started, because timers and workers stand still.
+2. **Back from Home**: the page is woken; if its load had been stopped it is loaded again in place (the engine keeps text fields and place), or its address is opened again when it had not arrived.
+3. **A page opened from Home** (`openFromHome`, `coverForNewPage`, core `HomeExit`): a cover in the page colour is up before Home goes and stays until the new page has landed, has something to show and has been drawn. The page behind Home is woken right before the load, because the engine keeps only an awake page for Back; one that had been cut is left asleep for that moment on purpose: the engine then does not keep it and Back loads it whole.
+   No page came (download, empty answer, Stop, Back pressed while waiting): Home comes back, with the page behind it as it was.
+4. **A page cut in the middle of its html** by any stop and shown again by Back: `content.js` loads it again (`pageshow` from the kept pages before the text had ended).
+5. **App switch** (core `AwayRule`): the page in front rests as before, but not while it is loading, nor in the 10 s after its load or a change of its address; 2 minutes at the most; at once when it plays something.

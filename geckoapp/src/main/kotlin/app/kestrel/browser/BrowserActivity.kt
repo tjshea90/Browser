@@ -2516,7 +2516,10 @@ open class BrowserActivity : Activity(), DockListener {
         val t = current ?: return
         if (t.error != null) { retry(t); return }
         val s = t.session ?: return
-        if (t.loading) { s.stop(); t.loading = false; t.progress = 0; t.pendingNav = null; updateUi() } else s.reload()
+        if (t.loading) {
+            s.stop(); t.loading = false; t.progress = 0; t.pendingNav = null; updateUi()
+            t.gecko.leftHome?.let { left -> Io.main.postDelayed({ nothingCame(t, left) }, HomeExit.NOTHING_CAME_MS) }      // LV1: Stop before the page opened from Home has come: Home again
+        } else s.reload()
     }
 
     override fun onShields(anchor: View) {
@@ -4072,14 +4075,19 @@ open class BrowserActivity : Activity(), DockListener {
     private var curtainWhy: CurtainRule.Why? = null
     private val curtainTimeout: Runnable = Runnable {
         val t = curtainTab; val left = t?.gecko?.leftHome
-        if (t != null && left != null && !left.cover.landed && t.loading) curtainWait()      // LV1: a slow address: the page behind Home stays covered for as long as the new one is on its way
-        else if (t != null && left != null) newPageShown(t, "timeout") else curtainDown("timeout")
+        when {
+            t == null || left == null -> curtainDown("timeout")
+            left.cover.landed -> newPageShown(t, "timeout")
+            t.loading -> curtainWait()      // LV1: a slow address: the page behind Home stays covered for as long as the new one is on its way
+            else -> { nothingCame(t, left); if (t.gecko.leftHome === left) newPageShown(t, "timeout") }
+        }
     }
     private fun curtainWait() { Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, HomeExit.PAINT_WAIT_MS) }
     private fun curtainUp(tab: Tab, why: CurtainRule.Why) {
         if (!::curtain.isInitialized) return
         curtain.setBackgroundColor(pal.windowBg)
         curtainTab = tab; curtainWhy = why
+        curtain.isClickable = why == CurtainRule.Why.HOME      // LV1: a tap on the empty page must not press something on the page that is still under it
         curtain.visibility = View.VISIBLE
         Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, CurtainRule.timeoutMs(why))
         Health.count("tabs.curtain"); Health.log("tabs", "curtain-up", "tab=${tab.id} why=$why private=${tab.isPrivateTab}")     // (no address)
