@@ -7,7 +7,8 @@ package app.kestrel.core.ui
  * other way round).
  */
 object CurtainRule {
-    enum class Why { UNPAINTED, KIND_CHANGED, SWAPPED }
+    /** HOME (LV1): the same session, but a page was opened from the Home screen: the view still holds the page that was behind Home (core HomeExit says when the cover goes). */
+    enum class Why { UNPAINTED, KIND_CHANGED, SWAPPED, HOME }
 
     /**
      * [newPainted]: the session being shown has already painted a page of its own (a live tab coming back). [prevPrivate]: whether the tab whose picture is still on the view was private (null = unknown or gone).
@@ -22,7 +23,7 @@ object CurtainRule {
     }
 
     /** An unpainted session keeps the curtain until its first contentful paint (or the end of its load); a live one only until its first frame is drawn on the view. */
-    fun untilPaint(why: Why): Boolean = why == Why.UNPAINTED
+    fun untilPaint(why: Why): Boolean = why == Why.UNPAINTED || why == Why.HOME
     /** The cap only guards against a page that never reports. An unpainted session waits for its paint far beyond the old 3 s: a slow link must show the plain page colour, never the old tab's frame. */
     fun timeoutMs(why: Why): Long = if (untilPaint(why)) 15_000L else 1_500L
 }

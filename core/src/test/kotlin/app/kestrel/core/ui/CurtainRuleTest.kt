@@ -20,6 +20,10 @@ class CurtainRuleTest {
         assertEquals(CurtainRule.Why.KIND_CHANGED, CurtainRule.needed(true, false, true))
     }
 
+    @Test fun aPageOpenedFromTheHomeScreenIsCoveredUntilItIsPainted() {
+        assertTrue("LV1: the view still holds the page that was behind Home", CurtainRule.untilPaint(CurtainRule.Why.HOME)); assertTrue(CurtainRule.timeoutMs(CurtainRule.Why.HOME) >= 10_000L)
+    }
+
     @Test fun anUnpaintedSessionWaitsForItsFirstPaintALiveOneOnlyForItsFirstFrame() {
         assertTrue(CurtainRule.untilPaint(CurtainRule.Why.UNPAINTED)); assertFalse(CurtainRule.untilPaint(CurtainRule.Why.KIND_CHANGED)); assertFalse(CurtainRule.untilPaint(CurtainRule.Why.SWAPPED))
         assertTrue(CurtainRule.timeoutMs(CurtainRule.Why.UNPAINTED) > CurtainRule.timeoutMs(CurtainRule.Why.KIND_CHANGED))

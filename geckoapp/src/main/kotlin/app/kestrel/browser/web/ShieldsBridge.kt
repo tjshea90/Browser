@@ -68,6 +68,8 @@ class ShieldsBridge(
     private val noStoreRelaxed: (String) -> Unit = {},
     /** RX3-BK1: the page that was just left still had this many requests open (the page's address, the count). Worker thread. */
     private val leftPending: (String, Int) -> Unit = { _, _ -> },
+    /** LV1: a page sent a form (its request is not a plain GET): the address the answer comes from. Kept in memory only, never logged. Worker thread. */
+    private val formSent: (String) -> Unit = {},
     /** RX4-M0a: how a playing video did since the page's last look: frames shown (t), dropped (d), corrupt (c), seconds (s), picture width and height (w, h) and the page of its tab (p). Numbers only. Worker thread. */
     private val videoQuality: (JSONObject) -> Unit = {},
     /** RX4-M0e: one scroll burst of a real page (only while the Settings switch is on): frames (n), gaps over 50 ms (a), over 100 ms (b), the longest gap in ms (mx) and the page of its tab (p). Worker thread. */
@@ -179,6 +181,7 @@ class ShieldsBridge(
                     "fc" -> { fileCheck(m); "" }
                     "ph" -> { pageLeft(m.optString("p"), m.optInt("ps") == 1, m.optInt("rs"), m.optInt("st")); "" }
                     "qw" -> { app.kestrel.browser.diag.Health.log("page", "site-wipe", if (m.optInt("e") == 0) "host=claude.ai begins, held=${m.optInt("q")}ms quiet-tabs=${m.optInt("t")}" else "host=claude.ai done=${m.optInt("w")}ms answered=${m.optInt("n")} kept=${m.optInt("s")}"); "" } // CPF2: two lines for each claude.ai log-out (background.js qwOver): the engine's wipe begins; it is over, and how many localStorage calls would have waited. A "begins" without a "done" = it hung
+                    "form" -> { formSent(m.optString("p")); "" }
                     "pend" -> { leftPending(m.optString("p"), m.optInt("n")); "" }
                     "rep" -> { onPageReport(m); "" }
                     else -> ""

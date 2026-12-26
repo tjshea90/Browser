@@ -1232,6 +1232,16 @@ test('RX3-BK1: a page left with requests still pending is reported once with how
   assert.equal(h.of('pend').length, 1);
 });
 
+test('LV1: the answer to a form (a page request that is not a plain GET) is named to the app once, an ordinary page is not', async () => {
+  const h = harness(standardApp());
+  h.mainFrame(PAGE, { requestId: '5', method: 'GET' });
+  h.mainFrame('https://example.com/send?x=1', { requestId: '6', method: 'POST' });
+  h.mainFrame('https://example.com/private', { requestId: '7', method: 'POST', incognito: true });          // in a private tab as well: it stays in memory and is never logged
+  h.req('xmlhttprequest', PLAIN, 'https://example.com/private');
+  await tick(20);
+  assert.deepEqual(h.of('form').map((m) => m.p), ['https://example.com/send?x=1', 'https://example.com/private']);
+});
+
 test('RX3-BK1: an answer to a request of the page the tab already left does not count as one of the new page', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE, { requestId: '5' });

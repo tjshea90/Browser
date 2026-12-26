@@ -32,6 +32,16 @@ class GeckoTabData {
     /** EM1k: the address of the page the engine last painted (first contentful paint); the "last look" of a page that is still loading is taken only when it matches the tab's address now. In memory only. */
     @JvmField var paintedFor = ""
     var pageStartUrl = ""
+    /** LV1: the page is under the Home screen and the engine has put it to rest (timers, workers, drawing and sound stand still). */
+    @JvmField var resting = false
+    /** LV1: what was stopped when Home was laid over the page (core HomeRule): made good when the page is shown again. */
+    @JvmField var cut = app.kestrel.core.session.HomeRule.Cut.NONE
+    /** LV1: a page was opened from the Home screen and is not on the screen yet. */
+    @JvmField var leftHome: LeftHome? = null
+    /** LV1: when (uptime ms) the tab's address last changed (a page landed, or moved inside itself), when its last load ended, and when the page last asked for the keyboard (the person used a text field). */
+    @JvmField var locatedAt = 0L
+    @JvmField var loadEndedAt = 0L
+    @JvmField var fieldUsedAt = 0L
     /** PDL1: when (uptime ms) this page handed a download over with its own stream (a service worker, a blob: file): while that download runs the tab is not put to sleep, or the file would be cut. */
     var handedAt = 0L
     var pictureH = 0
@@ -41,10 +51,13 @@ class GeckoTabData {
     var fieldInput: app.kestrel.browser.PageFieldInput? = null // AU3: sees the page's text field gain and lose focus; the mini keyboard types through it
 }
 
+/** LV1: the page that was behind Home when another one was opened from there ([url], [title], [icon], [cut]: put back when the new page does not come), and the cover's own state. [again]: Back from Home to an address that had been stopped. */
+class LeftHome(val url: String, val title: String, val icon: android.graphics.Bitmap?, val cut: app.kestrel.core.session.HomeRule.Cut, val at: Long, val again: Boolean = false) { val cover = app.kestrel.core.session.HomeExit() }
+
 internal val Tab.gecko: GeckoTabData get() = (engineData as? GeckoTabData) ?: GeckoTabData().also { engineData = it }
 internal var Tab.session: GeckoSession?
     get() = gecko.session
     // a session that is closed, hibernated or replaced sends no "deactivated": what it said about its media ("playing", the MediaSession object) must go with it (alpha49 review: otherwise a turn of the screen
     // covered a page with no video, "paused" a dead session and counted it, and the old session stayed reachable from the tab)
-    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false }; g.session = v }
+    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false; g.resting = false; g.cut = app.kestrel.core.session.HomeRule.Cut.NONE; g.leftHome = null }; g.session = v }
 internal val Tab.isPrivateTab: Boolean get() = gecko.privateTab

@@ -52,9 +52,11 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         val host = UrlParts.hostOf(url)
         tab.topHost = host
         tab.mainUrl = url
+        tab.gecko.locatedAt = android.os.SystemClock.uptimeMillis()
         tab.shields = Shields.effective(a.prefs, host)
         // The upgraded page is up: a later flaky reload is a network problem, not "this site has no HTTPS".
         if (tab.error == null) { tab.upgradedFrom = null; tab.upgradedTo = null }
+        a.pageLanded(tab)   // LV1
         a.tabChanged(tab)
     }
 
@@ -196,6 +198,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
 
     override fun onPageStart(session: GeckoSession, url: String) {
         lastStartUrl = url
+        tab.gecko.leftHome?.cover?.pageStarted()   // LV1
         tab.gecko.pageStartedAt = android.os.SystemClock.uptimeMillis(); tab.gecko.pageStartUrl = url // RX4-X2
         // NAV1: how long the next page took to START after the engine asked the app (a tap on a link): the part of "I tapped and nothing happened" that the app and the engine's own busy page cause. A number only; no address; nothing for a private tab.
         val asked = tab.gecko.loadRequestAt; tab.gecko.loadRequestAt = 0L
@@ -224,7 +227,12 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         if (success && tookMs > 0L) tab.reloadMs = tookMs      // PERF24: what it costs to bring this tab back after it slept
         // NAV1: this is the engine's answer to the stop the APP made right before it asked for another page (address bar, Back, Forward): the page that ended is the one being LEFT. The page being asked for is
         // already on its way, so the screen keeps showing "loading" (no full progress line, no visit written for the new address, no curtain or preview ended early). A watchdog ends it if no page ever starts.
-        if (app.kestrel.core.session.LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) { a.navStopAnswered(tab); return }
+        if (app.kestrel.core.session.LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) {
+            if (tab.gecko.resting) { tab.loading = false; tab.progress = 0; a.tabChanged(tab) } else a.navStopAnswered(tab)      // LV1: behind Home no other page follows the stop
+            return
+        }
+        tab.gecko.loadEndedAt = android.os.SystemClock.uptimeMillis()
+        if (success) tab.gecko.cut = app.kestrel.core.session.HomeRule.Cut.NONE   // LV1: it was done before our stop reached it
         tab.loading = false
         tab.progress = 100
         tab.savedCopyOnce = false

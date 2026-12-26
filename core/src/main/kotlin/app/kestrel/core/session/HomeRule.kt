@@ -1,0 +1,84 @@
+package app.kestrel.core.session
+
+/**
+ * LV1 (owner 2026-12-25: "When I go to the home page, then go to a new page from the home page, it begins to load the last page I went to before the home page. It shouldn't waste any time or internet or flash the
+ * prior page at all"; "Any time I ... go to ... the home page ... it should immediately stop loading the prior page. No cpu or internet"): what happens to the page that is under the Home screen.
+ *
+ * The page is not closed: Back brings it back as it was, with typed text and place (HM1, IB2). It is put to rest: the engine makes it inactive, its timers, workers, drawing and sound stand still. What it was still
+ * loading is stopped first, because an inactive page goes on loading. What was stopped is remembered ([Cut]), so that the page is whole when the person comes back to it.
+ *
+ * Pure (no Android), so it is unit tested. research/LV1_LEAVE_STOPS_2026-12-25.md
+ */
+object HomeRule {
+    /** What was stopped when Home was laid over the page. */
+    enum class Cut {
+        /** Nothing: the page had finished, or it must not be stopped. */
+        NONE,
+        /** The app had asked for an address and its first bytes had not come yet: it is asked for again. */
+        ADDRESS,
+        /** The page was there but not finished: it is loaded again. */
+        PAGE,
+    }
+
+    /**
+     * [loading]: the tab is still loading. [asked]: the app itself asked for the address that is on its way (typed, a tile, a menu: always a plain request that can be asked for again). [landed]: the page that is loading
+     * has taken the place of the one before. [keep]: a stop would lose something that cannot be brought back (see [keep]).
+     *
+     * A page asked for by the PAGE (a link, a form) that has not landed yet is left alone: it may carry what the person sent. It is judged again when it lands ([onLanded]).
+     */
+    fun onHome(loading: Boolean, asked: Boolean, landed: Boolean, keep: Boolean): Cut = when {
+        !loading -> Cut.NONE
+        asked -> Cut.ADDRESS
+        landed && !keep -> Cut.PAGE
+        else -> Cut.NONE
+    }
+
+    /** A page landed while Home is over it (a link was tapped, then Home): the rest of it is not loaded for nobody. */
+    fun onLanded(loading: Boolean, keep: Boolean): Cut = if (loading && !keep) Cut.PAGE else Cut.NONE
+
+    /**
+     * A page that is loading is not stopped when a stop would cost more than the rest of the load: the person has used a text field of it ([typed]), it plays or has just played something with sound ([media]), or it is
+     * the answer to a form the person sent ([answersForm]: loading it again would send the form again). It then only rests: what is open ends by itself and nothing new is started by a timer.
+     */
+    fun keep(typed: Boolean, media: Boolean, answersForm: Boolean): Boolean = typed || media || answersForm
+
+    /** How a page that was cut is made whole when it is shown again: only a page the person has seen is loaded again in place (its text fields and its place are kept by the engine); else its address is opened like a new one. */
+    enum class Finish { NOTHING, RELOAD, OPEN }
+
+    fun finish(cut: Cut, seen: Boolean): Finish = when (cut) {
+        Cut.NONE -> Finish.NOTHING
+        Cut.ADDRESS -> Finish.OPEN
+        Cut.PAGE -> if (seen) Finish.RELOAD else Finish.OPEN
+    }
+}
+
+/**
+ * LV1: a page was opened from the Home screen over another page. The page view still holds the last frame of the page behind Home, so a plain cover in the page colour stays over it until the new page itself is on the
+ * screen: it has landed ([located]), it has something to show ([painted]) and a frame of it has been drawn ([drawn]). The engine reports a "first frame" also when it only starts to draw again (as it does when Home goes
+ * away), so nothing before the landing counts. Each call says whether the cover can go now.
+ */
+class HomeExit {
+    private var started = false
+    var landed = false; private set
+    private var paint = false
+    private var frame = false
+
+    /** The engine began to load a page. */
+    fun pageStarted() { started = true }
+
+    /** The address changed. Without a load before it, it is a place in the page behind Home (#...): that page is the one that was asked for. */
+    fun located(): Boolean { if (!started) return true; landed = true; return paint && frame }
+
+    fun painted(): Boolean { if (!landed) return false; paint = true; return frame }
+
+    fun drawn(): Boolean { if (!landed) return false; frame = true; return paint }
+
+    companion object {
+        /** The new page has something to show but no frame was reported: the cover goes after this time all the same. */
+        const val FRAME_WAIT_MS = 500L
+        /** The new page has landed but never says that it has something to show (an empty page). */
+        const val PAINT_WAIT_MS = 15_000L
+        /** The load ended and no page came (a download, an empty answer, Stop): a moment for a second try of the app itself (https, a direct address) before Home comes back. */
+        const val NOTHING_CAME_MS = 300L
+    }
+}

@@ -81,6 +81,9 @@ import app.kestrel.browser.ui.LastLook
 import app.kestrel.browser.ui.ThumbStore
 import app.kestrel.core.session.BackLab
 import app.kestrel.core.session.BackScrollRules
+import app.kestrel.core.session.AwayRule
+import app.kestrel.core.session.HomeExit
+import app.kestrel.core.session.HomeRule
 import app.kestrel.core.session.LazyStart
 import app.kestrel.core.session.LeaveRule
 import app.kestrel.core.session.LastLookMeta
@@ -97,6 +100,7 @@ import app.kestrel.browser.ui.dpf
 import app.kestrel.browser.ui.PullChip
 import app.kestrel.browser.web.ErrorScreen
 import app.kestrel.browser.web.ExternalIntents
+import app.kestrel.browser.web.LeftHome
 import app.kestrel.browser.web.NavPolicy
 import app.kestrel.browser.web.Tab
 import app.kestrel.core.session.Session
@@ -600,7 +604,7 @@ open class BrowserActivity : Activity(), DockListener {
                 val burst2 = SystemClock.uptimeMillis()
                 GeckoEngine.warmUp(this)
                 val burst3 = SystemClock.uptimeMillis()
-                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y -> Io.main.post { onBackShown(p, kept, nt, ts, y) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
+                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y -> Io.main.post { onBackShown(p, kept, nt, ts, y) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, formSent = { p -> Io.main.post { formSent(p) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
                 shieldsBridge = sb   // AUD7 P1-1: onDestroy hands the extension's message port back so the closed screen is not kept alive by it
                 ShieldsBridge.install(this, sb)
                 val burst4 = SystemClock.uptimeMillis()
@@ -654,7 +658,7 @@ open class BrowserActivity : Activity(), DockListener {
         app.kestrel.browser.diag.AwayLedger.returned()
         KeepReadyService.stop(this)                    // KR1: the app is back in front: the hold that kept the page ready is over
         holdPagePriority(false)                        // HWA1d-1: and the page process's hint with it (the service's end says so too; this one does not wait for it)
-        Io.main.removeCallbacks(strayCheck)
+        Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(awayLook)
         ProcessLife.uiVisible = true; DownloadController.uiVisibilityChanged()
         downloadPopup.attach(); downloadPopup.resumed()
         val appCtx = applicationContext
@@ -702,7 +706,7 @@ open class BrowserActivity : Activity(), DockListener {
         PageProxy.refresh()                                           // pages through the phone: renew the phone's proxy door now (the app was away; the Wi-Fi may have changed)
         val t = current
         if (t != null && !t.isNewTab && t.session == null) attachContent(t) // hibernated while we were in the background: bring it back
-        t?.session?.setActive(true)
+        if (t != null && homeShown(t)) restBehindHome(t) else t?.session?.setActive(true)      // LV1: a page behind Home goes on resting
         refreshNtpIfShown()
         // AUD3 (Gemini F3a, F4a): every delayed start-up job is a NAMED runnable so onStop can take it back (a job posted at the front must not run after the app was left). The two network looks (the
         // lists and the app release) start together AutoUpdate.LISTS_DELAY_MS after the app came to the front, once the network monitor has its answer and not while the page in front is still loading
@@ -850,7 +854,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (drawTrialSteady != null) drawTrialSteadyNow("left after its first picture")      // PERF25
         else endStartMarks("the app was left before the engine drew a page picture (the Home page has none)")      // VF2h: an ordinary leave is not a failed start
         watchScreenReader(false); ScrollBoost.stop()       // YL2: no helper thread while the app is away
-        current?.session?.setActive(false) // stops rendering and throttles the page: saves battery and mobile data
+        leftAppAt = SystemClock.uptimeMillis(); restWhenLeft() // stops rendering and the page's timers: saves battery and mobile data (LV1: a page that is still loading finishes first)
         silenceStraysSoon() // SND1
         Io.fast { NetworkMonitor.stop() }
         Neon.foreground(false)
@@ -858,6 +862,25 @@ open class BrowserActivity : Activity(), DockListener {
         if (downloadsView?.parent != null) { if (downloadsKeepOnce) downloadsKeepOnce = false else closeDownloads() }      // CF2-F1: the list does not wait for the person when the app is left (opening or sharing a file from it keeps it once)
         app.kestrel.browser.diag.AwayLedger.left()                  // AUD1c: two counter reads now, two at the return: what the app did while it was away
         keepReadyOnLeave()
+    }
+
+    // ---- LV1 (owner 2026-12-25: "If I only switch apps, continue loading pages in the background so that when I switch back to kestrel they are loaded"): the page in front rests when the app is left, but one that is
+    // still loading (or has just loaded and may still be fetching its contents) stays awake until it is done; core AwayRule says how long. Never the page behind Home, never one that plays something (SND1).
+    private var leftAppAt = 0L
+    private val awayLook = Runnable { restWhenLeft() }
+    private fun restWhenLeft() {
+        Io.main.removeCallbacks(awayLook)
+        val t = current ?: return
+        val s = t.session ?: return
+        val g = t.gecko
+        if (g.resting) { s.setActive(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT); return }      // behind Home: at rest already; like every page of a browser that is not in front, its process may be taken when memory is short
+        val now = SystemClock.uptimeMillis()
+        fun since(at: Long) = if (at == 0L) Long.MAX_VALUE else now - at
+        val awake = !isFinishing && !isChangingConfigurations && t.error == null && !homeShown(t) &&
+            AwayRule.stayAwake(t.loading, since(g.loadEndedAt), since(g.locatedAt), now - leftAppAt, g.videoPlaying, lastPressAt > maxOf(g.loadEndedAt, g.locatedAt))
+        if (awake) { if (now == leftAppAt || now - leftAppAt < AwayRule.LOOK_MS) Health.count("away.finishing"); Io.main.postDelayed(awayLook, AwayRule.LOOK_MS); return }
+        s.setActive(false)
+        if (now - leftAppAt >= AwayRule.LOOK_MS) Health.log("nav", "away-rest", "after ${(now - leftAppAt) / 1000} s, loading=${t.loading}")
     }
 
     /**
@@ -1061,7 +1084,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (::inline.isInitialized) inline.stop("closing")
         try { fsTurner.exit() } catch (e: Exception) { /* RV8: leave the orientation as Android had it */ }
         if (::player.isInitialized) player.fullscreen(false)
-        Io.main.removeCallbacks(typingTick); turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); frameThread?.quitSafely(); frameThread = null; Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
+        Io.main.removeCallbacks(typingTick); turnSettler.abandon(); releaseGeckoHold("closing"); stopFrameWatch(); frameThread?.quitSafely(); frameThread = null; Io.main.removeCallbacks(turnAwaitTimeout); Io.main.removeCallbacks(strayCheck); Io.main.removeCallbacks(awayLook); Io.main.removeCallbacks(restLook); Io.main.removeCallbacks(barsCheck); Io.main.removeCallbacks(rehideAfterTurn); Io.main.removeCallbacks(vpUndo) // alpha49 review: no timer of ours may fire against a dead activity
         if (::downloadPopup.isInitialized) downloadPopup.detach()
         UpdateManager.removeListener(updateListener)
         kbProbe.detach()
@@ -1573,13 +1596,13 @@ open class BrowserActivity : Activity(), DockListener {
         if (prev !== tab && ::blockedChip.isInitialized) blockedChip.hide() // AUD3 (Gemini F6a): the icon belongs to the page that was blocked; it does not stay over another tab (page navigation does NOT hide it: a popup is blocked while its page navigates)
         if (prev != null && prev !== tab && !tab.isNewTab) { switchTab = tab; switchAt = SystemClock.uptimeMillis(); switchKind = if (tab.session == null) "revive" else "live" } else if (prev === tab) { /* the same tab again: not a switch */ }
         if (curtainTab != null && curtainTab !== tab) curtainDown("other-tab")
-        if (prev != null && prev !== tab) prev.session?.setActive(false) // HM1 (owner message 41): a tab that was left on the Home screen comes back as the Home screen (its page stays alive underneath; Back returns to it); only a new address, Back or the Home screen's own search shows the page again
+        if (prev != null && prev !== tab) { prev.session?.setActive(false); if (prev.gecko.resting) prev.session?.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) } // HM1 (owner message 41): a tab that was left on the Home screen comes back as the Home screen (its page stays alive underneath; Back returns to it); only a new address, Back or the Home screen's own search shows the page again
         current = tab
         if (restoringTab != null && restoringTab !== tab) hideRestoring("other-tab") // another tab came to the front: the overlay belonged to the one that died
         tab.lastActive = System.currentTimeMillis()
         applySkin()
         attachContent(tab)
-        tab.session?.setActive(true)
+        if (homeShown(tab)) restBehindHome(tab) else tab.session?.setActive(true)      // LV1: the page of a tab that was left on Home goes on resting
         applyPrivacyFlags()
         enforceLiveLimit()
         updateUi()
@@ -1643,8 +1666,8 @@ open class BrowserActivity : Activity(), DockListener {
             if (geckoView.session !== s) {
                 val prevPrivate = geckoView.session?.let { ps -> tabs.firstOrNull { it.session === ps }?.isPrivateTab }   // PV1: whose last frame is still on the page view
                 geckoView.releaseSession(); geckoView.setSession(s)
-                curtainUp(tab, CurtainRule.needed(tab.gecko.painted, prevPrivate, tab.isPrivateTab))   // FL1a: every swap of the page view hides the old tab's last frame
-            }
+                curtainUp(tab, if (tab.gecko.leftHome != null) CurtainRule.Why.HOME else CurtainRule.needed(tab.gecko.painted, prevPrivate, tab.isPrivateTab))   // FL1a: every swap of the page view hides the old tab's last frame
+            } else if (tab.gecko.leftHome != null && curtainTab !== tab) curtainUp(tab, CurtainRule.Why.HOME)      // LV1: back from another tab while the page opened from Home is still on its way
         }
         val homeNow = homeShown(tab)
         if (homeNow) { if (home.visibility != View.VISIBLE) { home.visibility = View.VISIBLE; home.field.setText("") }; refreshNtp() } // Home always starts with an empty field
@@ -1699,7 +1722,7 @@ open class BrowserActivity : Activity(), DockListener {
         s.contentBlockingDelegate = d
         s.setMediaSessionDelegate(d)   // RX3-S1: whether the page's video plays
         // AU3: the mini keyboard types into the page's own text field: this wrapper keeps the system keyboard down while the mini one is up and tells the panel when a field gains or loses focus
-        val input = PageFieldInput(s, s.textInput.delegate, held = { ::miniNav.isInitialized && miniNav.keyboardShowing }, changed = { Io.main.post { if (::miniNav.isInitialized) miniNav.pageFieldChanged() } })
+        val input = PageFieldInput(s, s.textInput.delegate, held = { ::miniNav.isInitialized && miniNav.keyboardShowing }, changed = { Io.main.post { if (::miniNav.isInitialized) miniNav.pageFieldChanged() } }, used = { tab.gecko.fieldUsedAt = SystemClock.uptimeMillis() })
         s.textInput.setDelegate(input) // (a setter and getter of different nullability: Kotlin has no property for it)
         tab.gecko.fieldInput = input
         return s
@@ -1792,7 +1815,10 @@ open class BrowserActivity : Activity(), DockListener {
     private val backWaitLine = Runnable { if (backCover != null) restoreOverlay.setWait(true, "") }
 
     internal fun goBack(t: Tab) { historyStep(t, -1) }
-    internal fun goForward(t: Tab) { historyStep(t, +1) }
+    internal fun goForward(t: Tab) {
+        if (t === current && t.showHome && !t.isNewTab && t.session != null) openFromHome(t) { historyStep(t, +1) }      // LV1: Forward of the small panel, pressed on the Home screen: that page is shown, not only loaded behind Home
+        else historyStep(t, +1)
+    }
 
     private var lastHistoryStepAt = 0L
 
@@ -1806,9 +1832,133 @@ open class BrowserActivity : Activity(), DockListener {
         val now = SystemClock.uptimeMillis()
         val stop = LeaveRule.stopBeforeHistoryStep(t.session != null, t.loading, if (lastHistoryStepAt == 0L) Long.MAX_VALUE else now - lastHistoryStepAt)
         lastHistoryStepAt = now
+        if (t.gecko.leftHome?.cover?.landed == true) newPageShown(t, "step")      // LV1: the page opened from Home is being left before its first picture: nothing to wait for
         armBackPicture(t, delta)
         if (stop) stopLeaving(t, if (delta < 0) "back" else "forward")
         if (delta < 0) t.session?.goBack() else t.session?.goForward()
+    }
+
+    // ---------------------------------------------------------------- LV1: the page behind the Home screen, and the page opened from there
+    // Owner 2026-12-25: "When I go to the home page, then go to a new page from the home page, it begins to load the last page I went to before the home page. It shouldn't waste any time or internet or flash the prior page at
+    // all. It should immediately load the new page" and "Any time I ... go to ... the home page ... it should immediately stop loading the prior page. No cpu or internet". Rules: core HomeRule / HomeExit / CurtainRule.HOME.
+
+    /** The address of the last form a page sent (the Shields background page names every page request that is not a plain GET) and when: such an answer is never stopped, loading it again would send the form again. RAM only. */
+    private var formSentTo = ""
+    private var formSentAt = 0L
+    private fun formSent(url: String) { formSentTo = url.substringBefore('#'); formSentAt = SystemClock.uptimeMillis() }
+
+    private fun keepLoading(t: Tab): Boolean {
+        val g = t.gecko
+        val form = formSentTo.isNotEmpty() && formSentTo == t.url.substringBefore('#') && SystemClock.uptimeMillis() - formSentAt < 600_000L
+        return HomeRule.keep(typed = g.fieldUsedAt > g.pageStartedAt, media = g.mediaSession != null, answersForm = form)
+    }
+
+    private val restLook = Runnable { current?.let { if (homeShown(it)) restBehindHome(it) } }
+
+    /** Home lies over [t]'s page: what it still loads is stopped and the page rests until it is shown again. Its process keeps the rank of a page in front (or Android might take it while Kestrel is being used). */
+    private fun restBehindHome(t: Tab) {
+        val s = t.session ?: return
+        val g = t.gecko
+        if (feedsDownload(t)) { Io.main.removeCallbacks(restLook); Io.main.postDelayed(restLook, 15_000L); return }      // the page itself hands a running download over, piece by piece: it goes on until that is done
+        when (HomeRule.onHome(t.loading, asked = t.pendingNav != null, landed = g.locatedAt >= g.pageStartedAt, keep = keepLoading(t))) {
+            HomeRule.Cut.ADDRESS -> { g.cut = HomeRule.Cut.ADDRESS; t.pendingNav = null; stopBehindHome(t) }
+            HomeRule.Cut.PAGE -> { g.cut = HomeRule.Cut.PAGE; noteVisitIfSeen(t); stopBehindHome(t) }
+            HomeRule.Cut.NONE -> {}
+        }
+        if (t === current && ProcessLife.uiVisible) s.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        s.setActive(false)
+        if (!g.resting) { g.resting = true; if (!t.isPrivateTab) { Health.count("home.rest"); Health.log("nav", "home-rest", "cut=${g.cut}") } }
+    }
+
+    private fun stopBehindHome(t: Tab) {
+        stopLeaving(t, "home")
+        t.loading = false; t.progress = 0
+        syncPageYield()
+    }
+
+    /** A page the person has seen is a visit, also when Home came before its load had ended (it used to end behind Home). */
+    private fun noteVisitIfSeen(t: Tab) {
+        if (t.isPrivateTab || t.error != null || !t.url.startsWith("http") || t.gecko.paintedFor != t.url) return
+        val u = withoutUserinfo(t.url); val ti = t.title
+        Io.exec { db?.recordVisit(u, ti) }
+    }
+
+    /** The page works again: it is about to be shown, or the next page is asked for (the engine keeps a page for Back only when it is awake at that moment). */
+    private fun wakeFromHome(t: Tab) {
+        if (!t.gecko.resting) return
+        t.gecko.resting = false
+        val s = t.session ?: return
+        if (t === current) s.setActive(true)
+        s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+    }
+
+    /** Back from the Home screen to the page behind it: as it was, and what the stop left out is loaded now. */
+    private fun showPageAgain(t: Tab) {
+        val finish = HomeRule.finish(t.gecko.cut, seen = t.gecko.paintedFor == t.url)
+        if (finish == HomeRule.Finish.OPEN) loadUrl(t, t.url, t.upgradedFrom, again = true)
+        else {
+            t.gecko.cut = HomeRule.Cut.NONE
+            t.showHome = false; attachContent(t); wakeFromHome(t)
+            if (finish == HomeRule.Finish.RELOAD) { t.loading = true; t.progress = 5; t.session?.reload() }
+            updateUi()
+        }
+        scheduleSave()
+    }
+
+    /** Another page is opened from the Home screen over [t]'s page by [step]: the cover comes up before Home goes, so the page behind Home is not seen, and it is awake only for the moment in which the engine decides to keep it. */
+    private fun openFromHome(t: Tab, step: () -> Unit) {
+        coverForNewPage(t, LeftHome(t.url, t.title, t.favicon, t.gecko.cut, SystemClock.uptimeMillis()))
+        val cut = t.gecko.cut == HomeRule.Cut.PAGE
+        t.gecko.cut = HomeRule.Cut.NONE
+        t.showHome = false
+        attachContent(t)
+        if (!cut) wakeFromHome(t)
+        step()
+        if (cut) wakeFromHome(t)      // a page that was stopped in the middle is still at rest when the engine looks at it: it is not kept, and Back loads it whole
+    }
+
+    private fun coverForNewPage(t: Tab, left: LeftHome) {
+        t.gecko.leftHome = left
+        if (restoringTab === t) hideRestoring("new-address")      // "bringing it back" with the old page's picture: that page is not wanted any more
+        curtainUp(t, CurtainRule.Why.HOME)
+    }
+
+    private fun newPageShown(t: Tab, why: String) {
+        t.gecko.leftHome = null
+        if (t === curtainTab) curtainDown(why)
+    }
+
+    /** The tab's address changed (called for every page that lands and for every place inside a page). */
+    internal fun pageLanded(t: Tab) {
+        val g = t.gecko
+        g.leftHome?.let { l ->
+            val first = !l.cover.landed
+            if (l.cover.located()) newPageShown(t, "landed")
+            else if (first && t === curtainTab) { Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, HomeExit.PAINT_WAIT_MS) }
+        }
+        if (g.resting && HomeRule.onLanded(t.loading, keepLoading(t)) == HomeRule.Cut.PAGE) { g.cut = HomeRule.Cut.PAGE; stopBehindHome(t); if (t === current) updateUi() }
+    }
+
+    /** The load ended and no page has landed: it was a download, an empty answer, an address for another app, or Stop was pressed. Home comes back (the person was there), not the page behind it. */
+    private fun nothingCame(t: Tab, left: LeftHome) {
+        if (t.gecko.leftHome === left && !left.cover.landed && !t.loading && t.error == null && tabs.contains(t)) backToHome(t, left)
+    }
+
+    private fun backToHome(t: Tab, left: LeftHome) {
+        t.gecko.leftHome = null
+        if (t.loading) stopBehindHome(t)
+        t.error = null; t.upgradedFrom = null; t.upgradedTo = null
+        if (t.gecko.handedAt < left.at) {                          // (the question of a download still needs its address: it puts the page's own back itself, leaveDownloadTab)
+            t.pendingNav = null
+            t.url = left.url; t.title = left.title; t.favicon = left.icon
+        }
+        t.topHost = UrlParts.hostOf(left.url); t.shields = Shields.effective(prefs, t.topHost); syncEngineProtection(t)
+        t.gecko.cut = left.cut
+        t.showHome = true
+        if (t === current) attachContent(t)
+        if (t === curtainTab) curtainDown("home")
+        restBehindHome(t)
+        updateUi(); scheduleSave()
     }
 
     /** NAV1: the engine answered our stop (see TabDelegates.onPageStop). If no page has started 4 s later (nothing was loaded after all), the tab stops showing "loading" the ordinary way. */
@@ -2090,6 +2240,7 @@ open class BrowserActivity : Activity(), DockListener {
     /** The content script of the page in front reported a Back / Forward show (UI thread). */
     private fun onBackShown(page: String, kept: Boolean, navType: String, transfer: Long, y: Int) {
         // the engine's cache restored the page: it is up and at its exact place, and a picture put up for it (the guess "cannot have been kept" was wrong) goes at once. A kept page has no first paint to wait for
+        if (kept) current?.let { c -> if (c.gecko.leftHome?.cover?.landed == true && BackScrollRules.keyOf(c.url) == BackScrollRules.keyOf(page)) newPageShown(c, "kept") }      // LV1: Forward from Home to a page the engine kept: it has no first paint
         if (kept) backCover?.let { c -> if (BackScrollRules.keyOf(c.tab.url) == BackScrollRules.keyOf(page)) hideRestoring("back-kept") }
         if (backLab.openKey() != BackScrollRules.keyOf(page)) return
         backLab.pageshow(SystemClock.uptimeMillis(), page, kept, navType, transfer, y)
@@ -2147,9 +2298,13 @@ open class BrowserActivity : Activity(), DockListener {
         BackPictures.dropTab(tab.id)
         if (geckoView.session === s) geckoView.releaseSession()
         try { s.close() } catch (e: Exception) { /* already gone */ }
+        if (addressNotThereYet(tab)) tab.gecko.state = null
         tab.session = null
         if (tab.gecko.state == null && tab.url.isNotEmpty()) tab.pendingLoad = tab.url
     }
+
+    /** LV1: the engine's saved state still describes the page before the one that was asked for. */
+    private fun addressNotThereYet(t: Tab) = t.gecko.cut == HomeRule.Cut.ADDRESS || t.gecko.leftHome?.cover?.landed == false
 
     /** A page opened a window (window.open / target=_blank): a new tab whose session the engine opens itself. */
     internal fun newPopupSession(opener: Tab, uri: String): GeckoSession {
@@ -2222,8 +2377,20 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     /** [savedCopy]: load from the HTTP cache only (the flag is per navigation, so any other navigation clears it). */
-    private fun loadUrl(tab: Tab, url: String, upgradedFrom: String?, savedCopy: Boolean = false) {
+    private fun loadUrl(tab: Tab, url: String, upgradedFrom: String?, savedCopy: Boolean = false, again: Boolean = false) {
         val stopOld = LeaveRule.stopBeforeAddress(tab.session != null, tab.loading)   // NAV1: read BEFORE this load marks the tab as loading
+        // LV1: opened from the Home screen, or typed while the page opened from there is still on its way: which page is under the cover
+        val fromHome = tab === current && tab.showHome
+        val waiting = tab.gecko.leftHome
+        val left = when {
+            tab !== current || tab.session == null -> null
+            fromHome -> LeftHome(tab.url, tab.title, tab.favicon, tab.gecko.cut, SystemClock.uptimeMillis(), again)
+            waiting == null -> null
+            waiting.cover.landed -> LeftHome(tab.url, tab.title, tab.favicon, HomeRule.Cut.PAGE, SystemClock.uptimeMillis())
+            else -> LeftHome(waiting.url, waiting.title, waiting.icon, waiting.cut, SystemClock.uptimeMillis())
+        }
+        val cutPage = tab.gecko.cut == HomeRule.Cut.PAGE
+        tab.gecko.cut = HomeRule.Cut.NONE
         tab.savedCopyOnce = savedCopy
         tab.prevUrl = tab.url
         tab.pendingNav = url
@@ -2247,9 +2414,12 @@ open class BrowserActivity : Activity(), DockListener {
         video.clearTab(tab, url)
         val s = ensureSession(tab, cover = false) // the address typed now replaces whatever the tab held: no preview of the old page
         syncEngineProtection(tab)
+        if (left != null) coverForNewPage(tab, left) else if (fromHome && restoringTab === tab) hideRestoring("new-address")
         if (current === tab) attachContent(tab)
         if (stopOld) stopLeaving(tab, "address")   // NAV1: the page that was still loading stops first; the engine gets both messages in this order
+        if (!cutPage) wakeFromHome(tab)
         s.loadUri(url)
+        if (cutPage) wakeFromHome(tab)             // LV1: see openFromHome
         updateUi()
     }
 
@@ -2294,6 +2464,8 @@ open class BrowserActivity : Activity(), DockListener {
         t.showHome = true
         attachContent(t)
         silenceStrays() // SND1: the page stays alive underneath the Home screen, but nobody is looking at it: its video must not go on making sound
+        if (t.gecko.leftHome != null) newPageShown(t, "home")
+        restBehindHome(t) // LV1: and it neither loads nor computes
         updateUi()
         scheduleSave() // AQ1: the session file says "on Home" at once, not only when the app next goes to the background
     }
@@ -3217,7 +3389,7 @@ open class BrowserActivity : Activity(), DockListener {
         try {
             s.setFocused(false); s.setFocused(true)
             (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.restartInput(geckoView)
-            s.setActive(false); s.setActive(true)
+            if (!homeShown()) { s.setActive(false); s.setActive(true) }      // LV1: a page behind Home goes on resting
         } catch (e: Exception) { Health.log("user", "refresh-R0R1-failed", e.toString()) }
         Io.main.postDelayed({ try { geckoView.requestNewSurface() } catch (e: Exception) { Health.log("user", "refresh-R2-failed", e.toString()) } }, 150)
     }
@@ -3576,7 +3748,7 @@ open class BrowserActivity : Activity(), DockListener {
         dock.bind(t, tabs.count { it.isPrivateTab == priv }, canBack || (t != null && (!t.isNewTab || t.showHome)), homeShown(t))
         miniNav.sync(canBack || (t != null && (!t.isNewTab || t.showHome)), t?.canGoForward == true, homeShown(t), if (t == null || homeShown(t) || !t.url.startsWith("http")) "" else t.url)
         miniNav.tabsChanged()                                         // MT1: the Tabs button's number and, when the tray is open, its rows
-        val p = if (t?.loading == true) t.progress else 0
+        val p = if (t?.loading == true && !homeShown(t)) t.progress else 0      // LV1: Home has no load of its own
         if (progress.progress != p) progress.progress = p
         updateNeonBusy()
         refreshDownloadButton()
@@ -3659,7 +3831,7 @@ open class BrowserActivity : Activity(), DockListener {
         Neon.busy(app.kestrel.core.session.NeonRules.busy(heavyLoad, kbTopScreen > 0, keyboardComing, t?.gecko?.videoPlaying == true || (::inline.isInitialized && inline.active)))   // RX3-S1: a playing video holds the glow still too
     }
     /** RX3-S1: the page's video started or stopped; only the tab in front matters for the glow. UI thread (the engine's delegates run there). */
-    internal fun videoStateChanged(tab: Tab) { Health.log("neon", "video", "playing=${tab.gecko.videoPlaying} front=${tab === current}"); if (tab === current) updateNeonBusy() }
+    internal fun videoStateChanged(tab: Tab) { Health.log("neon", "video", "playing=${tab.gecko.videoPlaying} front=${tab === current}"); if (tab === current) updateNeonBusy(); if (!ProcessLife.uiVisible && tab.gecko.videoPlaying) silenceStrays() }      // LV1: a page that finishes loading while the app is away starts no film
     private var loadSeen: Tab? = null
     private var loadSeenAt = 0L
 
@@ -3765,6 +3937,7 @@ open class BrowserActivity : Activity(), DockListener {
     internal fun errorChanged(tab: Tab) {
         if (tab.error != null && !tab.isPrivateTab) Health.log("page", "error", "host=${UrlParts.hostOf(tab.url) ?: ""} kind=${tab.error?.javaClass?.simpleName}") // SOAK1: the emulator lab counts these
         if (tab === restoringTab && tab.error != null) hideRestoring("error") // the error screen replaces the preview
+        if (tab.error != null && tab.gecko.leftHome != null) newPageShown(tab, "error")
         if (tab === current) { attachContent(tab); updateUi() }
     }
 
@@ -3777,7 +3950,11 @@ open class BrowserActivity : Activity(), DockListener {
             // the load ended (a page that never reported its first paint must not keep the preview up). The back cover (RX3-BK2) counts the end of the load as the paint and then still waits for the place: it never goes at the end of the load alone
             if (tab === backCover?.tab) backPainted("stop") else hideRestoring("page-stop")
         }
-        if (real && tab === curtainTab) curtainDown("page-stop")   // FL1a: the curtain now outlasts 3 s (a slow link), so the end of the load must end it too (the old line sat inside the restore-overlay block)
+        val left = tab.gecko.leftHome
+        if (real && left != null) {                                 // LV1: a small page has ended before its first frame is drawn; a load that brought no page (a download, an empty answer) brings Home back
+            if (left.cover.landed) Io.main.postDelayed({ if (tab.gecko.leftHome === left) newPageShown(tab, "page-stop") }, 2 * HomeExit.FRAME_WAIT_MS)
+            else Io.main.postDelayed({ nothingCame(tab, left) }, HomeExit.NOTHING_CAME_MS)
+        } else if (real && tab === curtainTab) curtainDown("page-stop")   // FL1a: the curtain now outlasts 3 s (a slow link), so the end of the load must end it too (the old line sat inside the restore-overlay block)
         // A failed or blocked load is not a visit (typos and malware URLs would otherwise fill history and the top sites).
         if (!tab.isPrivateTab && tab.error == null && tab.url.startsWith("http")) { val u = withoutUserinfo(tab.url); val ti = tab.title; Io.exec { db?.recordVisit(u, ti) } }
         scheduleSave()
@@ -3850,7 +4027,7 @@ open class BrowserActivity : Activity(), DockListener {
         endFullScreenOf(tab, if (crashed) "the page's process crashed" else "the page's process was killed")
         if (::inline.isInitialized && inline.tabOrNull === tab) inline.stop("the page's process went")
         val url = tab.url
-        val saved = tab.gecko.state
+        val saved = if (addressNotThereYet(tab)) null else tab.gecko.state
         tab.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* already unusable */ } }
         tab.session = null
         val now = SystemClock.elapsedRealtime()
@@ -3870,7 +4047,7 @@ open class BrowserActivity : Activity(), DockListener {
                 Health.count("gecko.reviveDeferred"); Health.log("tabs", "revive-deferred", "tab=${tab.id}")
                 return
             }
-            else if (url.startsWith("http")) showRestoring(tab, crashed)
+            else if (url.startsWith("http") && !homeShown(tab)) showRestoring(tab, crashed)      // LV1: not under the Home screen: a page opened from there would show the picture of the one before. Back from Home covers it then (coverRevive)
             attachContent(tab)
             updateUi()
         }
@@ -3893,7 +4070,12 @@ open class BrowserActivity : Activity(), DockListener {
     private lateinit var curtain: View
     private var curtainTab: Tab? = null
     private var curtainWhy: CurtainRule.Why? = null
-    private val curtainTimeout = Runnable { curtainDown("timeout") }
+    private val curtainTimeout: Runnable = Runnable {
+        val t = curtainTab; val left = t?.gecko?.leftHome
+        if (t != null && left != null && !left.cover.landed && t.loading) curtainWait()      // LV1: a slow address: the page behind Home stays covered for as long as the new one is on its way
+        else if (t != null && left != null) newPageShown(t, "timeout") else curtainDown("timeout")
+    }
+    private fun curtainWait() { Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, HomeExit.PAINT_WAIT_MS) }
     private fun curtainUp(tab: Tab, why: CurtainRule.Why) {
         if (!::curtain.isInitialized) return
         curtain.setBackgroundColor(pal.windowBg)
@@ -3910,7 +4092,7 @@ open class BrowserActivity : Activity(), DockListener {
         curtain.visibility = View.GONE
     }
     /** The view drew a frame of this tab's session: the old tab's picture is gone from it (enough for a live tab; a new one waits for its first paint). */
-    internal fun curtainComposite(tab: Tab) { if (tab === curtainTab && curtainWhy?.let { !CurtainRule.untilPaint(it) } == true) curtainDown("first-composite") }
+    internal fun curtainComposite(tab: Tab) { val left = tab.gecko.leftHome; if (left != null) { if (left.cover.drawn()) newPageShown(tab, "drawn") } else if (tab === curtainTab && curtainWhy?.let { !CurtainRule.untilPaint(it) } == true) curtainDown("first-composite") }
 
     private fun hideRestoring(why: String = "") {
         if (restoringTab != null) Health.log("tabs", "cover-hide", "tab=${restoringTab?.id} why=$why")
@@ -4028,7 +4210,10 @@ open class BrowserActivity : Activity(), DockListener {
     /** The engine painted real content for [tab] (called from ContentDelegate.onFirstContentfulPaint). */
     internal fun firstPaint(tab: Tab) {
         tab.gecko.paintedFor = tab.url // EM1k: this address is on the screen now (the last look may be taken at leaving even if the load never ends)
-        if (tab === curtainTab) curtainDown("first-paint")
+        val left = tab.gecko.leftHome
+        if (left == null) { if (tab === curtainTab) curtainDown("first-paint") }
+        else if (left.cover.painted()) newPageShown(tab, "painted")
+        else if (left.cover.landed) Io.main.postDelayed({ if (tab.gecko.leftHome === left) newPageShown(tab, "painted, no frame") }, HomeExit.FRAME_WAIT_MS)
         if (tab === current) StartTimeline.mark("paint")
         if (backLab.openKey() == BackScrollRules.keyOf(tab.url)) backLab.painted(SystemClock.uptimeMillis()) // RX3-BK1: the press this paint belongs to
         if (tab === restoringTab) { if (tab === lookTab) lookPainted() else if (tab === backCover?.tab) backPainted() else hideRestoring("first-paint") }
@@ -4098,7 +4283,8 @@ open class BrowserActivity : Activity(), DockListener {
         if (suggestions.visibility == View.VISIBLE || home.suggest.visibility == View.VISIBLE || typing()) { hideSuggestions(); clearUrlFocus(); updateUi(); return true }
         if (::inline.isInitialized && inline.backPressed()) return true   // ANS55f: Back closes the film inside the page, after everything that lies over the page (the sheet, the keyboard, the tab list...) and before the page itself goes back
         val t = current ?: return false
-        if (t.showHome && !t.isNewTab) { t.showHome = false; attachContent(t); updateUi(); scheduleSave(); return true } // Home laid over a page: Back returns to the page
+        if (t.showHome && !t.isNewTab) { showPageAgain(t); return true } // Home laid over a page: Back returns to the page
+        t.gecko.leftHome?.let { if (!it.cover.landed && !it.again && t.error == null) { backToHome(t, it); return true } }      // LV1: the page opened from Home is still on its way: Back is back to Home (the page behind it stays)
         if (t.error != null) {
             t.error = null
             if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else if (t.parentId != 0L && tabs.any { it.id == t.parentId }) doCloseTab(t) else showNewTabPage(t)

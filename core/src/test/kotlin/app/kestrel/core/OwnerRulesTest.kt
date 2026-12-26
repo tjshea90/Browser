@@ -313,7 +313,7 @@ class OwnerRulesTest {
     @Test fun aVideoThatIsNotShownDoesNotGoOnMakingSound() {
         val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
         assertTrue("every session is created with suspendMediaWhenInactive", act.contains(".suspendMediaWhenInactive(true)"))
-        assertTrue("the app leaving the screen sets the page inactive and starts the safety net", body(act, "override fun onStop() {").let { it.contains("setActive(false)") && it.contains("silenceStraysSoon()") })
+        assertTrue("the app leaving the screen sets the page inactive and starts the safety net", body(act, "override fun onStop() {").let { it.contains("restWhenLeft()") && it.contains("silenceStraysSoon()") } && body(act, "private fun restWhenLeft() {").contains("s.setActive(false)"))
         assertTrue("a tab switch starts the safety net", body(act, "private fun show(tab: Tab) {").contains("silenceStraysSoon()"))
         assertTrue("the Home screen over a playing page pauses it at once", body(act, "override fun onHome() {").contains("silenceStrays()"))
         val net = body(act, "private fun silenceStrays() {")
@@ -879,12 +879,34 @@ class OwnerRulesTest {
         assertTrue("the stop is the engine's own, counted by reason and noted once; a private tab leaves nothing", act.contains("try { s.stop() } catch (e: Exception) { return }") && act.contains("if (!t.isPrivateTab) { Health.count(\"nav.stop.\$why\"); Health.log(\"nav\", \"stop-before\", \"why=\$why\") }"))
         assertTrue("the leave picture is taken after the answer to the engine, not before it", act.contains("Io.main.post { captureThumb(tab, forBack = true) }"))
         val td = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt")
-        assertTrue("the engine's answer to OUR stop does not run the end-of-page work, and a watchdog ends 'loading' if no page starts", td.contains("LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) { a.navStopAnswered(tab); return }") && act.contains("t.gecko.pageStartedAt < stamp && t.loading"))
+        assertTrue("the engine's answer to OUR stop does not run the end-of-page work, and a watchdog ends 'loading' if no page starts", td.contains("LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) {") && td.contains("else a.navStopAnswered(tab)") && act.contains("t.gecko.pageStartedAt < stamp && t.loading"))
         assertTrue("NEVER a stop from the engine's load request (it would cancel the next page as well)", !td.contains("stopLeaving(") && !Regex("""session\.stop\(\)""").containsMatchIn(td))
         assertTrue("how long the next page took to start is measured (a number, no address, no private tab)", td.contains("Health.log(\"nav\", \"ask-to-start\"") && td.contains("if (asked != 0L && !tab.isPrivateTab)"))
         val c = source("geckoapp/src/main/assets/kestrel-shields/content.js")
         assertTrue("the page's own stop is ON until the app says otherwise and a form the person sends stops too", c.contains("var stopOnLeave = true, didStop = false;") && c.contains("window.addEventListener('submit', function (e) {") && c.contains("e.isTrusted !== true || e.defaultPrevented"))
         assertTrue("the web tests for it exist", java.io.File("../web-tests/leavestop.test.js").readText().contains("NAV1: a form the person sends stops") || java.io.File("web-tests/leavestop.test.js").readText().contains("NAV1: a form the person sends stops"))
+    }
+
+    /**
+     * LV1 (owner 2026-12-25 23:41Z / 23:46Z / 23:48Z): "When I go to the home page, then go to a new page from the home page, it begins to load the last page I went to before the home page ... It should immediately load the new page";
+     * "Any time I press back, go to a new page or the home page, or exit kestrel, it should immediately stop loading the prior page. No cpu or internet"; "If I only switch apps, continue loading pages in the background".
+     */
+    @Test fun lv1ThePageBehindHomeRestsAndAPageOpenedFromHomeIsCovered() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        assertTrue("Home: the page behind it is put to rest at once", body(act, "override fun onHome() {").contains("restBehindHome(t)"))
+        val rest = body(act, "private fun restBehindHome(t: Tab) {")
+        assertTrue("what it still loads is stopped BEFORE it rests (an inactive page goes on loading), and its process keeps its rank", rest.indexOf("stopBehindHome(t)") in 0 until rest.indexOf("s.setActive(false)") && rest.indexOf("PRIORITY_HIGH") in 0 until rest.indexOf("s.setActive(false)"))
+        assertTrue("a page that hands a running download over goes on", rest.contains("if (feedsDownload(t))"))
+        assertTrue("coming back to the app, or to a tab that was left on Home, does not wake the page behind Home", body(act, "override fun onResume() {").contains("if (t != null && homeShown(t)) restBehindHome(t) else t?.session?.setActive(true)") && body(act, "private fun show(tab: Tab) {").contains("if (homeShown(tab)) restBehindHome(tab) else tab.session?.setActive(true)"))
+        val load = act.substring(act.indexOf("private fun loadUrl(tab: Tab"), act.indexOf("private fun retry(tab: Tab)"))
+        assertTrue("the cover is up before Home goes away", load.indexOf("coverForNewPage(tab, left)") in 0 until load.indexOf("attachContent(tab)"))
+        assertTrue("a whole page is awake when the next one is asked for (or the engine would not keep it for Back), one that was cut is not (it is loaded again)", load.indexOf("if (!cutPage) wakeFromHome(tab)") in 0 until load.indexOf("s.loadUri(url)") && load.indexOf("if (cutPage) wakeFromHome(tab)") > load.indexOf("s.loadUri(url)"))
+        assertTrue("the 'bringing it back' picture never comes up under the Home screen", act.contains("else if (url.startsWith(\"http\") && !homeShown(tab)) showRestoring(tab, crashed)"))
+        val back = body(act, "private fun handleBack(): Boolean {")
+        assertTrue("Back from Home shows the page again, and Back while the page opened from Home is on its way is back to Home", back.contains("if (t.showHome && !t.isNewTab) { showPageAgain(t); return true }") && back.contains("backToHome(t, it); return true"))
+        assertTrue("leaving the app: a loading page finishes first, never one that plays, never the page behind Home", body(act, "private fun restWhenLeft() {").let { it.contains("AwayRule.stayAwake(t.loading") && it.contains("g.videoPlaying") && it.contains("!homeShown(t)") })
+        assertTrue("... and it is looked at no more when the app is back or gone", body(act, "override fun onStart() {").contains("removeCallbacks(awayLook)") && body(act, "override fun onDestroy() {").contains("removeCallbacks(awayLook)"))
+        assertTrue("the answer to a form is named by the background page (only when it is not a plain GET) and is never logged", source("geckoapp/src/main/assets/kestrel-shields/background.js").contains("if (d.method && d.method !== 'GET') send({ k: 'form'") && !Regex("Health\\.log\\([^\n]*formSentTo").containsMatchIn(act))
     }
 
     /** PERF12 (owner 2026-11-23: "Look at the latest diagnostics and see if anything can be improved"): cut-short loads, loops, the quieter journal, the attach beacon, the extension version. */

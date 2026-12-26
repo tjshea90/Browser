@@ -731,6 +731,7 @@ function onRequest(d) {
   if (d.type === 'sub_frame') frameNavigates(d);
   if (d.type === 'main_frame') {
     rv.pages++;
+    if (d.method && d.method !== 'GET') send({ k: 'form', p: String(d.url).slice(0, 2048) }).catch(function () {});   // LV1: the page that comes is the answer to a form: the app never stops it behind the Home screen (loading it again would send the form again)
     tabNavigates(d.tabId);   // CPF1 F1: the tab's next page is judged until the app says its site is Shields-off
     var left = pageLog.get(d.tabId);
     if (left && left.page && left.reqsT - left.done > 0) send({ k: 'pend', p: left.page, n: left.reqsT - left.done }).catch(function () {}); // RX3-BK1: the page that is being left still had requests open

@@ -29,6 +29,8 @@ class PageFieldInput(
     private val held: () -> Boolean,
     /** A field gained or lost focus (the page's, so the panel can follow it). */
     private val changed: () -> Unit,
+    /** The page asks for the keyboard: the person uses a text field of it (LV1). */
+    private val used: () -> Unit = {},
 ) : GeckoSession.TextInputDelegate {
     private var focusCount = 0
     private var cached: Field? = null
@@ -42,6 +44,7 @@ class PageFieldInput(
 
     override fun showSoftInput(session: GeckoSession) {
         cached = null
+        used()
         if (!held()) inner.showSoftInput(session)
     }
 
