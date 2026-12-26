@@ -594,6 +594,41 @@ class Lab:
                 self.say("%s %-46s %s | processes left after 8 s: %s" % (self.build, name, " | ".join(r), ",".join(left) or "none")); self.rows.append(dict(build=self.build, case=name, windows=r, left=left))
                 m = len(EV); self.view(HOST + "/new?id=again%s" % i); self.wait(lambda: self.ev(m, "load", "new", "again" + i), 60); time.sleep(6); self.clock()
 
+    # ---------------------------------------------------------- rest
+    def rest(self):
+        """Does Android itself die when the app is left after heavy pages (the emulated phone's system did in some `daily` runs, in "leave the app and return")? The same steps again and again, with Android's own reason. --only = just a number that keeps parallel runs apart."""
+        act = "%s/app.kestrel.browser.MainActivity" % self.pkg; dbg = lambda w, x="": self.sh("am start -n %s --es kestrel_debug %s%s >/dev/null" % (act, w, " --es kestrel_arg '%s'" % x if x else ""), 40)
+        ask = lambda: self.sh("pidof system_server || echo none", 15).strip()
+        self.sh("logcat -G 16M; settings put system screen_off_timeout 600000; svc power stayon false"); dbg("nolook"); time.sleep(2); dead = ok = 0; t00 = time.time()
+        for i in range(1, 13):
+            if time.time() - t00 > 32 * 60:
+                break
+            p0 = ask(); t0 = time.time(); seen = []
+            def look(where):
+                v = ask()
+                if (v.isdigit() or v == "none") and v != p0 and not seen:      # (no answer from the phone in time is no death)
+                    seen.append("%s, %.0f s into the round" % (where, time.time() - t0))
+            for mode in ("on", "off"):
+                dbg("shields", "%s|www.theguardian.com,theguardian.com" % mode); time.sleep(1); dbg("clearcache"); dbg("closetabs"); time.sleep(3); self.view("https://www.theguardian.com/international"); time.sleep(14); [self.sh("input swipe 300 700 300 200 150", 20) for _ in range(2)]; time.sleep(1); look("heavy page, shields " + mode)
+            dbg("shields", "on|www.theguardian.com,theguardian.com"); dbg("closetabs"); time.sleep(2); self.view("https://www.google.com/search?q=weather+in+london+today"); time.sleep(6); dbg("closetabs"); time.sleep(2); look("search page")
+            self.sh("input keyevent KEYCODE_HOME", 20); time.sleep(20); look("app left for 20 s"); self.front(); time.sleep(4); look("back in the app"); self.sh("input keyevent 26", 20); time.sleep(15); look("screen off for 15 s"); self.sh("input keyevent KEYCODE_WAKEUP", 20); self.sh("wm dismiss-keyguard", 20); time.sleep(4); look("screen on")
+            alive = bool(self.pids()); secs = time.time() - t0
+            if not seen and secs > 150:
+                time.sleep(75); look("a wait of 75 s more")                              # (Android's own watchdog takes a minute to act)
+            if not seen:
+                ok += 1; self.say("%s round %2d fine, %.0f s, app alive: %s" % (self.build, i, secs, alive)); continue
+            dead += 1; self.say("%s round %2d THE EMULATED ANDROID DIED: %s" % (self.build, i, seen[0]))
+            lines = [l.strip() for l in adb("logcat", "-d", "-v", "time", "-b", "system,main,crash,events", t=90).splitlines()]
+            for l in [l for l in lines if re.search(r"WATCHDOG|Watchdog|Blocked in|watchdog|surfaceflinger.*(died|exit|killed)|Fatal signal|Zygote.*(Exit|exit)|FATAL EXCEPTION IN SYSTEM|am_anr|lowmemorykiller|DeadSystem", l)][:45]:
+                self.say("    why:", l[:260])
+            back = self.wait(lambda: self.sh("getprop sys.boot_completed", 10).strip() == "1" and "package:" in self.sh("pm path android", 20), 200, 5); time.sleep(20)
+            if not back or ask() == "none":
+                self.say("  the emulated phone did not come back"); break
+            self.ready(); self.sh("svc power stayon false; logcat -G 16M"); self.front(); time.sleep(12); adb("logcat", "-c")
+            if not self.pids():
+                self.say("  the app does not start any more on this emulated phone"); break
+        self.say("%s REST: %d rounds fine, %d with a dead Android" % (self.build, ok, dead)); self.rows.append(dict(build=self.build, ok=ok, dead=dead))
+
     # ---------------------------------------------------------- back
     def tok(self, m, p, i):
         s = self.ev(m, "start", p, i); return s[-1][1]["tok"] if s else None
