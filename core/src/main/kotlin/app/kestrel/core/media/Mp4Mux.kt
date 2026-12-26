@@ -50,10 +50,21 @@ internal class Reader(private val b: ByteArray, private val end: Int = b.size) {
 class AudioCfg(val kind: Int, val rate: Int, val channels: Int, val config: ByteArray, val frameSamples: Int)
 
 /**
+ * VDL1: a track taken over from another MP4 as it is (a fragmented stream's own init section): [entry] is its complete sample entry box (`avc1`, `hvc1`, `mp4a`, `ec-3`, `Opus` ... with everything inside it), [scale] its own
+ * clock in ticks per second. [width] / [height] are the 16.16 numbers of its `tkhd`, [matrix] the 36 bytes that turn or flip the picture (null = none), [lang] the packed language of its `mdhd`.
+ */
+class RawTrack(val entry: ByteArray, val scale: Long, val width: Long = 0, val height: Long = 0, val matrix: ByteArray? = null, val lang: Int = LANG_UND) {
+    /** Two tracks are the same format when a player needs nothing new to go from one to the other. */
+    fun sameAs(o: RawTrack): Boolean = scale == o.scale && width == o.width && height == o.height && java.util.Arrays.equals(entry, o.entry)
+    companion object { const val LANG_UND = 0x55C4 }
+}
+
+/**
  * Writes a plain (progressive, not fragmented) MP4 while the samples are still arriving: `ftyp`, a `wide`+`mdat` header that is patched at the end, the samples in arrival order, and the
  * `moov` with all sample tables after them. Local files do not need the `moov` in front, and a progressive file scrubs and shares everywhere (a fragmented one does not).
  *
- * One picture track (H.264 or H.265, 90 kHz) and optionally one sound track (AAC, AC-3, E-AC-3 or MP3; time scale = its sample rate). Everything it does to its tables is also recorded in a small journal ([drainJournal]) in
+ * One picture track (H.264 or H.265, 90 kHz) and optionally one sound track (AAC, AC-3, E-AC-3 or MP3; time scale = its sample rate). VDL1: either track may instead be a [RawTrack] (any codec, its own clock), and a file
+ * with sound only is possible. Everything it does to its tables is also recorded in a small journal ([drainJournal]) in
  * the exact order it happened, so a fresh muxer can be brought to the same state with [replay] after the process was killed (the samples are already in the file).
  * [mark] / [rollback] cut the tables and the write position back to an earlier point (an advertisement run that turned out not to belong in the file).
  */
@@ -78,6 +89,10 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         private set
     private var avcC: ByteArray? = null      // the codec configuration of the picture track: `avcC` for H.264, `hvcC` for H.265
     private var hevc = false
+    /** Ticks per second of the picture track (90000 for a transport stream, the stream's own for a [RawTrack]). */
+    var videoScale = 90000L
+        private set
+    private var vRaw: RawTrack? = null
 
     // sound track: size and duration per frame (1024 ticks of the sample rate; a gap in the stream lengthens the frame before it)
     private var aSize = IntArray(2048)
@@ -92,6 +107,10 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     var sampleRate = 0
         private set
     private var channels = 0
+    /** Ticks per second of the sound track: its sample rate, or a [RawTrack]'s own clock. */
+    var audioScale = 0L
+        private set
+    private var aRaw: RawTrack? = null
 
     // chunks: runs of samples of one track that are contiguous in the file
     private var cOff = LongArray(1024)
@@ -108,7 +127,14 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     val videoDuration: Int get() = lastVideoDuration()
     /** End of the sound track in 90 kHz ticks (0 without sound). */
     val audioEnd90k: Long get() = if (sampleRate > 0 && audioCount > 0) aEndTick * 90000L / sampleRate else 0L
-    val hasAudioConfig: Boolean get() = asc != null && sampleRate > 0
+    val hasAudioConfig: Boolean get() = (asc != null && sampleRate > 0) || aRaw != null
+    val hasVideoConfig: Boolean get() = avcC != null || vRaw != null
+    /** Where everything kept so far ends, in ticks of the picture track's clock (of the sound's when there is no picture). */
+    val endTick: Long get() = when {
+        videoCount == 0 -> if (audioCount > 0) aEndTick else 0L
+        audioCount == 0 || audioScale <= 0 -> lastVideoDts + videoDuration
+        else -> maxOf(lastVideoDts + videoDuration, rescale(aEndTick, audioScale, videoScale))
+    }
     /** Where the next sound frame would start, in sample-rate ticks. */
     val audioEndTick: Long get() = aEndTick
 
@@ -124,13 +150,13 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
 
     /** The picture is H.264: [avcConfig] is the `avcC` body. */
     fun setVideo(w: Int, h: Int, avcConfig: ByteArray) {
-        width = w; height = h; avcC = avcConfig; hevc = false
+        width = w; height = h; avcC = avcConfig; hevc = false; vRaw = null; videoScale = 90000L
         journal.u8(E_CFGV); journal.varint(w.toLong()); journal.varint(h.toLong()); journal.varint(avcConfig.size.toLong()); journal.put(avcConfig)
     }
 
     /** The picture is H.265: [hvcConfig] is the `hvcC` body (sample entry `hvc1`; the parameter sets live there, not in the samples). */
     fun setVideoHevc(w: Int, h: Int, hvcConfig: ByteArray) {
-        width = w; height = h; avcC = hvcConfig; hevc = true
+        width = w; height = h; avcC = hvcConfig; hevc = true; vRaw = null; videoScale = 90000L
         journal.u8(E_CFGV2); journal.u8(1); journal.varint(w.toLong()); journal.varint(h.toLong()); journal.varint(hvcConfig.size.toLong()); journal.put(hvcConfig)
     }
 
@@ -138,9 +164,29 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     fun setAudio(config: ByteArray, rate: Int, channelCount: Int) = setAudio(AudioCfg(KIND_AAC, rate, channelCount, config, AAC_FRAME))
 
     fun setAudio(c: AudioCfg) {
-        asc = c.config; sampleRate = c.rate; channels = c.channels; aKind = c.kind; aFrame = c.frameSamples
+        asc = c.config; sampleRate = c.rate; channels = c.channels; aKind = c.kind; aFrame = c.frameSamples; aRaw = null; audioScale = c.rate.toLong()
         if (c.kind == KIND_AAC && c.frameSamples == AAC_FRAME) { journal.u8(E_CFGA); journal.varint(c.rate.toLong()); journal.varint(c.channels.toLong()); journal.varint(c.config.size.toLong()); journal.put(c.config) }
         else { journal.u8(E_CFGA2); journal.u8(c.kind); journal.varint(c.frameSamples.toLong()); journal.varint(c.rate.toLong()); journal.varint(c.channels.toLong()); journal.varint(c.config.size.toLong()); journal.put(c.config) }
+    }
+
+    /** VDL1: the picture track as another MP4 describes it; the times given to [addVideo] are then ticks of its own clock. */
+    fun setVideoRaw(t: RawTrack) { applyVideoRaw(t); journal.u8(E_RAWV); rawToJournal(t) }
+
+    /** VDL1: the sound track as another MP4 describes it; frames then come with their own lengths ([addAudioTimed]). */
+    fun setAudioRaw(t: RawTrack) { applyAudioRaw(t); journal.u8(E_RAWA); rawToJournal(t) }
+
+    private fun applyVideoRaw(t: RawTrack) { vRaw = t; avcC = null; hevc = false; width = (t.width shr 16).toInt(); height = (t.height shr 16).toInt(); videoScale = t.scale }
+    private fun applyAudioRaw(t: RawTrack) { aRaw = t; asc = null; sampleRate = 0; channels = 0; audioScale = t.scale }
+
+    private fun rawToJournal(t: RawTrack) {
+        journal.varint(t.scale); journal.varint(t.width); journal.varint(t.height); journal.varint(t.lang.toLong())
+        journal.varint((t.matrix?.size ?: 0).toLong()); t.matrix?.let { journal.put(it) }
+        journal.varint(t.entry.size.toLong()); journal.put(t.entry)
+    }
+    private fun rawFromJournal(r: Reader): RawTrack {
+        val scale = r.varint(); val w = r.varint(); val h = r.varint(); val lang = r.varint().toInt()
+        val m = r.varint().toInt().let { if (it > 0) r.bytes(it) else null }
+        return RawTrack(r.bytes(r.varint().toInt()), scale, w, h, m, lang)
     }
 
     fun addVideo(b: ByteArray, off: Int, len: Int, dts: Long, cts: Int, sync: Boolean) {
@@ -159,6 +205,22 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         applyAudio(sizes, n, total, startTick)
         journal.u8(E_A); journal.zigzag(startTick - (if (audioCount > n) before else 0L)); journal.varint(n.toLong()); for (i in 0 until n) journal.varint(sizes[i].toLong())
     }
+
+    /** [addAudio] for frames that say how long they last ([durs], ticks of the sound track's clock): the sound of another MP4. */
+    fun addAudioTimed(b: ByteArray, off: Int, total: Int, sizes: IntArray, durs: IntArray, n: Int, startTick: Long) {
+        require(n > 0 && audioScale > 0)
+        if (writing) out.write(pos, b, off, total)
+        val before = aEndTick
+        applyAudio(sizes, n, total, startTick, durs)
+        journal.u8(E_AT); journal.zigzag(startTick - (if (audioCount > n) before else 0L)); journal.varint(n.toLong())
+        var last = -1
+        for (i in 0 until n) { val same = durs[i] == last; journal.varint((sizes[i].toLong() shl 1) or (if (same) 1L else 0L)); if (!same) { journal.varint(durs[i].toLong()); last = durs[i] } }
+    }
+
+    /** VDL1 (repairing a finished file, [Mp4Repair]): the samples that follow are already in the file, at [p]; only the tables learn about them. */
+    fun indexAt(p: Long) { writing = false; if (p != pos) { open = false; pos = p } }
+    /** Back to writing, from [p] on. */
+    fun writeAt(p: Long) { writing = true; if (p != pos) { open = false; pos = p } }
 
     fun closeChunk() { open = false; journal.u8(E_CLOSE) }
 
@@ -190,15 +252,23 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
                         for (i in 0 until n) { sizes[i] = r.varint().toInt(); total += sizes[i] }
                         applyAudio(sizes, n, total, (if (audioCount > 0) aEndTick else 0L) + start)
                     }
+                    E_AT -> {
+                        val start = r.zigzag(); val n = r.varint().toInt()
+                        val sizes = IntArray(n); val durs = IntArray(n); var total = 0; var last = -1
+                        for (i in 0 until n) { val v = r.varint(); sizes[i] = (v ushr 1).toInt(); if (v and 1L == 0L) last = r.varint().toInt(); durs[i] = last; total += sizes[i] }
+                        applyAudio(sizes, n, total, (if (audioCount > 0) aEndTick else 0L) + start, durs)
+                    }
+                    E_RAWV -> applyVideoRaw(rawFromJournal(r))
+                    E_RAWA -> applyAudioRaw(rawFromJournal(r))
                     E_CLOSE -> open = false
                     E_ROLLBACK -> {
                         val p = r.varint(); val v = r.varint().toInt(); val a = r.varint().toInt(); val c = r.varint().toInt(); val ae = r.zigzag()
                         applyRollback(p, v, a, c, ae); prevDts = if (videoCount > 0) vDts[videoCount - 1] else 0L
                     }
-                    E_CFGV -> { val w = r.varint().toInt(); val h = r.varint().toInt(); val l = r.varint().toInt(); width = w; height = h; avcC = r.bytes(l); hevc = false }
-                    E_CFGV2 -> { val codec = r.u8(); val w = r.varint().toInt(); val h = r.varint().toInt(); val l = r.varint().toInt(); width = w; height = h; avcC = r.bytes(l); hevc = codec == 1 }
-                    E_CFGA -> { val rate = r.varint().toInt(); val ch = r.varint().toInt(); val l = r.varint().toInt(); sampleRate = rate; channels = ch; asc = r.bytes(l); aKind = KIND_AAC; aFrame = AAC_FRAME }
-                    E_CFGA2 -> { val kind = r.u8(); val fs = r.varint().toInt(); val rate = r.varint().toInt(); val ch = r.varint().toInt(); val l = r.varint().toInt(); sampleRate = rate; channels = ch; asc = r.bytes(l); aKind = kind; aFrame = fs }
+                    E_CFGV -> { val w = r.varint().toInt(); val h = r.varint().toInt(); val l = r.varint().toInt(); width = w; height = h; avcC = r.bytes(l); hevc = false; vRaw = null; videoScale = 90000L }
+                    E_CFGV2 -> { val codec = r.u8(); val w = r.varint().toInt(); val h = r.varint().toInt(); val l = r.varint().toInt(); width = w; height = h; avcC = r.bytes(l); hevc = codec == 1; vRaw = null; videoScale = 90000L }
+                    E_CFGA -> { val rate = r.varint().toInt(); val ch = r.varint().toInt(); val l = r.varint().toInt(); sampleRate = rate; channels = ch; asc = r.bytes(l); aKind = KIND_AAC; aFrame = AAC_FRAME; aRaw = null; audioScale = rate.toLong() }
+                    E_CFGA2 -> { val kind = r.u8(); val fs = r.varint().toInt(); val rate = r.varint().toInt(); val ch = r.varint().toInt(); val l = r.varint().toInt(); sampleRate = rate; channels = ch; asc = r.bytes(l); aKind = kind; aFrame = fs; aRaw = null; audioScale = rate.toLong() }
                     else -> error("unknown journal event $e")
                 }
             }
@@ -215,16 +285,17 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         chunk(0, 1, len)
     }
 
-    private fun applyAudio(sizes: IntArray, n: Int, total: Int, startTick: Long) {
+    private fun applyAudio(sizes: IntArray, n: Int, total: Int, startTick: Long, durs: IntArray? = null) {
         if (audioCount == 0) { aFirstTick = startTick; aEndTick = startTick }
         else {
             val gap = startTick - aEndTick
-            if (gap > sampleRate / 20) { aDur[audioCount - 1] += gap.toInt(); aEndTick = startTick }     // a real gap in the stream: the frame before it is held that much longer
+            if (gap > audioScale / 20) { aDur[audioCount - 1] += gap.toInt(); aEndTick = startTick }     // a real gap in the stream: the frame before it is held that much longer
         }
         for (i in 0 until n) {
             if (audioCount == aSize.size) { val m = audioCount * 2; aSize = aSize.copyOf(m); aDur = aDur.copyOf(m) }
-            aSize[audioCount] = sizes[i]; aDur[audioCount] = aFrame; audioCount++
-            aEndTick += aFrame
+            val d = if (durs != null) durs[i] else aFrame
+            aSize[audioCount] = sizes[i]; aDur[audioCount] = d; audioCount++
+            aEndTick += d
         }
         chunk(1, n, total)
     }
@@ -245,17 +316,16 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     }
 
     private fun lastVideoDuration(): Int = when {
-        videoCount >= 2 -> (vDts[videoCount - 1] - vDts[videoCount - 2]).coerceIn(1L, 450_000L).toInt()
-        else -> 3000
+        videoCount >= 2 -> (vDts[videoCount - 1] - vDts[videoCount - 2]).coerceIn(1L, minOf(5 * videoScale, Int.MAX_VALUE.toLong())).toInt()
+        else -> maxOf(1L, videoScale / 30).toInt()
     }
 
     /**
      * Ends the file: the `moov` goes after the samples, the `mdat` header in front is patched with the real size, and anything left over from an interrupted earlier run beyond the end is cut
-     * off. Returns the file's length. Needs at least one picture.
+     * off. Returns the file's length. Needs at least one picture, or (a file with sound only) one sound frame.
      */
     fun finish(): Long {
-        check(videoCount > 0 && avcC != null) { "no picture" }
-        val moov = buildMoov()
+        val moov = moov()
         val mdatEnd = pos
         out.write(mdatEnd, moov.a, 0, moov.n)
         val mdatBox = mdatEnd - (HEADER_END - 8)
@@ -274,13 +344,21 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
 
     // ---- moov
 
+    /** The `moov` box for everything in the tables. */
+    internal fun moov(): Bytes {
+        check(if (videoCount > 0) hasVideoConfig else audioCount > 0 && hasAudioConfig) { "no picture" }
+        return buildMoov()
+    }
+
     private fun ms(ticks: Long, scale: Long): Long = (ticks * 1000L + scale / 2) / scale
 
     private fun buildMoov(): Bytes {
         val m = Bytes(64 * 1024 + videoCount * 12 + audioCount * 10)
-        val hasAudio = audioCount > 0 && asc != null && sampleRate > 0
-        val vFirst = vDts[0]
-        val vMediaDur = vDts[videoCount - 1] - vFirst + lastVideoDuration()
+        val hasVideo = videoCount > 0
+        val hasAudio = audioCount > 0 && hasAudioConfig
+        val vs = videoScale; val als = audioScale
+        val vFirst = if (hasVideo) vDts[0] else 0L
+        val vMediaDur = if (hasVideo) vDts[videoCount - 1] - vFirst + lastVideoDuration() else 0L
         // Composition span of the pictures on the media timeline (0 = the first sample's decode time): B-frames are SHOWN after they are decoded, so the first picture shown is not at 0 and the last
         // one ends after the last decode time. The edit list must start at the first shown picture and end after the last, or a player cuts frames off.
         var vMinCt = Long.MAX_VALUE; var vCtEnd = 0L
@@ -290,31 +368,36 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
             if (ct < vMinCt) vMinCt = ct
             if (ct + dur > vCtEnd) vCtEnd = ct + dur
         }
-        val aFirst90 = if (hasAudio) aFirstTick * 90000L / sampleRate else Long.MAX_VALUE
+        // everything below counts in ticks of the picture track's clock (of the sound's own when there is no picture)
+        val cs = if (hasVideo) vs else als
+        val aFirstC = if (hasAudio) rescale(aFirstTick, als, cs) else Long.MAX_VALUE
         val aMediaDur = if (hasAudio) aEndTick - aFirstTick else 0L
-        val p0 = minOf(vFirst + vMinCt, aFirst90)                                // presentation zero: the earliest thing that is shown or heard
-        val vStart = vFirst + vMinCt - p0                                         // how long after zero the first picture is shown (90 kHz ticks)
-        val vEditDur = ms(vCtEnd - vMinCt, 90000L)
-        val vTrackDur = ms(vStart, 90000L) + vEditDur
-        val aStart = if (hasAudio) aFirst90 - p0 else 0L
-        val aEditDur = if (hasAudio) ms(aMediaDur, sampleRate.toLong()) else 0L
-        val aTrackDur = if (hasAudio) ms(aStart, 90000L) + aEditDur else 0L
+        val p0 = if (hasVideo) minOf(vFirst + vMinCt, aFirstC) else aFirstC      // presentation zero: the earliest thing that is shown or heard
+        val vStart = if (hasVideo) vFirst + vMinCt - p0 else 0L                   // how long after zero the first picture is shown
+        val vEditDur = if (hasVideo) ms(vCtEnd - vMinCt, vs) else 0L
+        val vTrackDur = ms(vStart, cs) + vEditDur
+        val aStart = if (hasAudio) aFirstC - p0 else 0L
+        val aEditDur = if (hasAudio) ms(aMediaDur, als) else 0L
+        val aTrackDur = if (hasAudio) ms(aStart, cs) + aEditDur else 0L
         val movieDur = maxOf(vTrackDur, aTrackDur)
         val created = nowMs() / 1000 + 2082844800L
+        val aId = if (hasVideo) 2 else 1
 
         m.box("moov") {
             m.fullBox("mvhd", 0, 0) {
                 m.u32(created); m.u32(created); m.u32(1000); m.u32(movieDur)
-                m.u32(0x00010000); m.u16(0x0100); m.zeros(10); matrix(m); m.zeros(24); m.u32(if (hasAudio) 3 else 2)
+                m.u32(0x00010000); m.u16(0x0100); m.zeros(10); matrix(m); m.zeros(24); m.u32(if (hasAudio) aId + 1 else 2)
             }
-            m.box("trak") {
+            if (hasVideo) m.box("trak") {
                 m.fullBox("tkhd", 0, 7) {
                     m.u32(created); m.u32(created); m.u32(1); m.u32(0); m.u32(vTrackDur)
-                    m.zeros(8); m.u16(0); m.u16(0); m.u16(0); m.u16(0); matrix(m); m.u32(width.toLong() shl 16); m.u32(height.toLong() shl 16)
+                    m.zeros(8); m.u16(0); m.u16(0); m.u16(0); m.u16(0)
+                    vRaw?.matrix?.let { m.put(it) } ?: matrix(m)
+                    m.u32(vRaw?.width ?: (width.toLong() shl 16)); m.u32(vRaw?.height ?: (height.toLong() shl 16))
                 }
-                edits(m, vStart, vMinCt, vEditDur)
+                edits(m, vStart, vMinCt, vEditDur, cs)
                 m.box("mdia") {
-                    m.fullBox("mdhd", 0, 0) { m.u32(created); m.u32(created); m.u32(90000); m.u32(vMediaDur); m.u16(0x55C4); m.u16(0) }
+                    mdhd(m, created, vs, vMediaDur, vRaw?.lang ?: RawTrack.LANG_UND)
                     handler(m, "vide", "VideoHandler")
                     m.box("minf") {
                         m.fullBox("vmhd", 0, 1) { m.zeros(8) }
@@ -325,12 +408,12 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
             }
             if (hasAudio) m.box("trak") {
                 m.fullBox("tkhd", 0, 7) {
-                    m.u32(created); m.u32(created); m.u32(2); m.u32(0); m.u32(aTrackDur)
+                    m.u32(created); m.u32(created); m.u32(aId); m.u32(0); m.u32(aTrackDur)
                     m.zeros(8); m.u16(0); m.u16(0); m.u16(0x0100); m.u16(0); matrix(m); m.u32(0); m.u32(0)
                 }
-                edits(m, aStart, 0L, aEditDur)
+                edits(m, aStart, 0L, aEditDur, cs)
                 m.box("mdia") {
-                    m.fullBox("mdhd", 0, 0) { m.u32(created); m.u32(created); m.u32(sampleRate.toLong()); m.u32(aMediaDur); m.u16(0x55C4); m.u16(0) }
+                    mdhd(m, created, als, aMediaDur, aRaw?.lang ?: RawTrack.LANG_UND)
                     handler(m, "soun", "SoundHandler")
                     m.box("minf") {
                         m.fullBox("smhd", 0, 0) { m.zeros(4) }
@@ -343,14 +426,20 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         return m
     }
 
+    /** The media header; a track whose length does not fit 32 bits (a 10 MHz clock runs over after 7 minutes) gets the 64-bit form. */
+    private fun mdhd(m: Bytes, created: Long, scale: Long, dur: Long, lang: Int) {
+        if (dur <= 0xFFFFFFFFL) m.fullBox("mdhd", 0, 0) { m.u32(created); m.u32(created); m.u32(scale); m.u32(dur); m.u16(lang); m.u16(0) }
+        else m.fullBox("mdhd", 1, 0) { m.u64(created); m.u64(created); m.u32(scale); m.u64(dur); m.u16(lang); m.u16(0) }
+    }
+
     private fun matrix(m: Bytes) { m.u32(0x00010000); m.u32(0); m.u32(0); m.u32(0); m.u32(0x00010000); m.u32(0); m.u32(0); m.u32(0); m.u32(0x40000000) }
 
     /**
-     * `edts`/`elst` in the form ffmpeg writes: an empty edit of [lead] ticks (90 kHz) while the track is silent / still (it starts after the earliest sample of the file), then the media from
+     * `edts`/`elst` in the form ffmpeg writes: an empty edit of [lead] ticks ([scale] per second) while the track is silent / still (it starts after the earliest sample of the file), then the media from
      * [mediaTime] (the composition time of the first picture shown: the B-frame delay) for [mainMs] milliseconds. Omitted when both are zero.
      */
-    private fun edits(m: Bytes, lead: Long, mediaTime: Long, mainMs: Long) {
-        val leadMs = ms(lead, 90000L)
+    private fun edits(m: Bytes, lead: Long, mediaTime: Long, mainMs: Long, scale: Long) {
+        val leadMs = ms(lead, scale)
         if (leadMs == 0L && mediaTime == 0L) return
         m.box("edts") {
             m.fullBox("elst", 0, 0) {
@@ -370,7 +459,9 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     }
 
     private fun videoTables(m: Bytes) {
-        m.fullBox("stsd", 0, 0) {
+        val raw = vRaw
+        if (raw != null) m.fullBox("stsd", 0, 0) { m.u32(1); m.put(raw.entry) }
+        else m.fullBox("stsd", 0, 0) {
             m.u32(1)
             m.box(if (hevc) "hvc1" else "avc1") {
                 m.zeros(6); m.u16(1); m.zeros(16); m.u16(width); m.u16(height); m.u32(0x00480000); m.u32(0x00480000); m.u32(0); m.u16(1); m.zeros(32); m.u16(0x0018); m.u16(0xFFFF)
@@ -392,7 +483,9 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     }
 
     private fun audioTables(m: Bytes, mediaDur: Long) {
-        m.fullBox("stsd", 0, 0) {
+        val raw = aRaw
+        if (raw != null) m.fullBox("stsd", 0, 0) { m.u32(1); m.put(raw.entry) }
+        else m.fullBox("stsd", 0, 0) {
             m.u32(1)
             val entry = when (aKind) { KIND_AC3 -> "ac-3"; KIND_EAC3 -> "ec-3"; else -> "mp4a" }
             m.box(entry) {
@@ -464,5 +557,15 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         private const val E_CFGA = 6
         private const val E_CFGV2 = 7                 // picture config with its codec (H.265): older journals only know E_CFGV
         private const val E_CFGA2 = 8                 // sound config with its kind and frame length (AC-3, E-AC-3, MP3)
+        private const val E_RAWV = 9                  // VDL1: a [RawTrack] picture / sound, and sound frames with their own lengths
+        private const val E_RAWA = 10
+        private const val E_AT = 11
+
+        /** [t] ticks of a clock with [from] ticks per second, in ticks of one with [to] (rounded down as before for whole numbers; whole seconds are kept apart so that no clock overflows). */
+        internal fun rescale(t: Long, from: Long, to: Long): Long {
+            if (from == to || from <= 0) return t
+            val s = Math.floorDiv(t, from); val r = Math.floorMod(t, from)
+            return s * to + r * to / from
+        }
     }
 }
