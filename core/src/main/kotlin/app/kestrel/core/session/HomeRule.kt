@@ -51,6 +51,16 @@ object HomeRule {
     fun pushesIn(waiting: Boolean, direct: Boolean, redirect: Boolean): Boolean = waiting && !direct && !redirect
     const val AGAIN_MAX = 3
 
+    /**
+     * ... but the engine also tries another form of the asked address by itself when that one fails: with or without "www." when the certificate is made out to the other name, https when the plain port is closed, http when its
+     * own https try failed. No page asked for that one ([trigger] is empty). A page the app opened refreshes itself without a trigger, too: that is the address of the page [behind] Home, and is no such try, unless it is the
+     * [asked] address in another form.
+     */
+    fun engineRetries(uri: String, trigger: String?, asked: String, behind: String): Boolean = trigger.isNullOrEmpty() && (plain(uri) == plain(asked) || plain(uri) != plain(behind))
+
+    /** The address without what those tries change: the scheme, "www.", and what makes no difference ("#...", a "/" at the end). */
+    private fun plain(url: String): String = url.substringBefore('#').substringAfter("://").removePrefix("www.").removeSuffix("/")
+
     /** How a page that was cut is made whole when it is shown again: only a page the person has seen is loaded again in place (its text fields and its place are kept by the engine); else its address is opened like a new one. */
     enum class Finish { NOTHING, RELOAD, OPEN }
 
@@ -73,6 +83,9 @@ class HomeExit {
     private var paint = false
     private var frameAt = 0L
     private var shown = false
+
+    /** A frame was drawn since the page landed. */
+    val framed: Boolean get() = frameAt != 0L
 
     /** The engine began to load a page. */
     fun pageStarted() { started = true }

@@ -545,14 +545,15 @@
       } catch (x) { /* never break the page */ }
     }, false);
     // LV1 (owner 2026-12-25: the page that is left stops at once): a page whose load the app stopped (Home, another address, Back) lacks what had not come yet, and the engine keeps it for Back like that. When the person comes
-    // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all; its text, a style, a script or a
+    // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all, and gets its `load` event when they are there; its text, a style, a script or a
     // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event. The engine sends the end-of-text event for a text that was cut, too, but only because of the stop: together with it or after it. Scripts and styles
     // that had not come 10 s after the text are nearly always adverts and counters: a page does not wait for them.
-    var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, came = new WeakSet();
+    var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, looking = false, backTimer = 0, came = new WeakSet();
     function stopped() { return !loaded && document.readyState === 'complete'; }
     function arrived(e) { var n = e.target && e.target.localName; if ((n === 'script' || n === 'link' || n === 'iframe') && !stopped()) came.add(e.target); }
-    document.addEventListener('DOMContentLoaded', function () { textAt = Date.now(); }, true);
-    document.addEventListener('readystatechange', function () { if (document.readyState === 'complete') doneAt = Date.now(); }, true);
+    // (the first of each counts: a page may send such events itself. The end of the text is noted in a turn of its own: the page's own work at that event may take longer than the 100 ms that tell a cut text from a whole one)
+    document.addEventListener('DOMContentLoaded', function () { if (!textAt) setTimeout(function () { textAt = textAt || Date.now(); }, 0); }, true);
+    document.addEventListener('readystatechange', function () { if (!doneAt && document.readyState === 'complete') doneAt = Date.now(); }, true);
     if (document.readyState !== 'complete') {
       document.addEventListener('load', arrived, true); document.addEventListener('error', arrived, true);
       window.addEventListener('load', function () { loaded = true; document.removeEventListener('load', arrived, true); document.removeEventListener('error', arrived, true); }, true);
@@ -566,13 +567,14 @@
       for (i = 0; i < l.length; i++) {
         e = l[i]; n = e.localName;
         if (came.has(e)) continue;
-        if (n === 'iframe' ? e.loading !== 'lazy' : (n === 'link' ? !e.sheet && !e.disabled && (!e.media || window.matchMedia(e.media).matches) : !e.noModule && (!e.type || /^(module|(text|application)\/(x-)?(java|ecma)script)$/i.test(e.type)))) return true;
+        if (n === 'iframe' ? e.loading !== 'lazy' : (n === 'link' ? !e.disabled && (!e.media || window.matchMedia(e.media).matches) : !e.noModule && (!e.type || /^(module|(text|application)\/(x-)?(java|ecma)script)$/i.test(e.type)))) return true;
       }
       return false;
     }
     function fill() {
       if (Date.now() - filledAt < 1000) return;
       filledAt = Date.now();
+      if (!looking) { looking = true; setTimeout(ended, 250); }
       for (var l = document.images, i = 0; i < l.length; i++) {
         var g = l[i];
         if (g.complete && !g.naturalWidth && g.currentSrc) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
@@ -582,26 +584,39 @@
     // stands still with its timers, so a timer that is set as it goes is the first thing that happens when it is back.
     window.addEventListener('pagehide', function (e) {
       try {
-        if (e && e.persisted && stopped() && halfText()) setTimeout(function () { browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: 1, nt: '', ts: 0, y: 0, c: 3 }).catch(function () {}); }, 0);
+        if (e && e.persisted && stopped() && halfText()) backTimer = setTimeout(function () { backTimer = 0; browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: 1, nt: '', ts: 0, y: 0, c: 3 }).catch(function () {}); }, 0);
       } catch (x) { /* never break the page */ }
     }, false);
+    // The engine sends no `load` event for a load that was stopped, and many a page shows its contents, or takes a cover away, only then. So it gets one when its pictures have come (or after half a minute).
+    function ended() {
+      try {
+        for (var l = document.images, i = 0, wait = 0; i < l.length; i++) if (!l[i].complete && l[i].loading !== 'lazy' && l[i].currentSrc) wait++;
+        if (wait && Date.now() - filledAt < 30000) { setTimeout(ended, 250); return; }
+        looking = false; filledAt = 0;
+        browser.runtime.sendMessage({ k: 'ct', p: location.href, w: 2 }).catch(function () {});
+        if (!loaded) window.dispatchEvent(new Event('load'));
+      } catch (x) { /* never break the page */ }
+    }
     document.addEventListener('visibilitychange', function () {
       try {
         if (document.visibilityState === 'hidden') {                                              // Home was laid over the page (or the tab was left) right after the stop: the app is told what kind of hole there is
           if (!stopped() || Date.now() - doneAt > 1500) return;
           cutLeft = !lacks();
           browser.runtime.sendMessage({ k: 'ct', p: location.href, w: cutLeft ? 1 : 0 }).catch(function () {});
-        } else if (cutLeft) { cutLeft = false; fill(); }
+        } else if (cutLeft || filledAt) {                                                          // visible, but is it seen? It may be under the cover of the next page, or behind Home for a moment after the screen was off
+          browser.runtime.sendMessage({ k: 'cv', p: location.href }).then(function (seen) { if (seen) { cutLeft = false; filledAt = 0; fill(); } }, function () {});
+        }
       } catch (x) { /* never break the page */ }
     }, true);
     window.addEventListener('pageshow', function (e) {
       try {
         var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
+        if (backTimer && kept) { clearTimeout(backTimer); backTimer = 0; if (halfText()) cut = 3; }   // (it was told after all: one word is enough)
         if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
-        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it)
+        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it; c = 3, half a text: whoever stopped it)
         if (kept) drop(); else pull();
       } catch (x) { /* never break the page */ }
     }, false);

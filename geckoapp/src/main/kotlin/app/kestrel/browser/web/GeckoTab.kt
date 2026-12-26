@@ -34,6 +34,12 @@ class GeckoTabData {
     var pageStartUrl = ""
     /** LV1: the page is under the Home screen and the engine has put it to rest (its timers, drawing and sound stand still). */
     @JvmField var resting = false
+    /** LV1: the next page was asked for from the Home screen while this one lay at rest: the tab is made active when that page is here (BrowserActivity.wakeNow), so that the old one goes on resting until then. */
+    @JvmField var wakeAtLanding = false
+    /** LV1: Home was pressed while an address was on its way ([cut] = ADDRESS): the page that is still there under it. */
+    @JvmField var underHome: LeftHome? = null
+    /** LV1: when (uptime ms) the page was shown again and began to ask for its missing pictures; 0 = they have come. */
+    @JvmField var filledAt = 0L
     /** LV1: what was stopped when Home was laid over the page (core HomeRule): made good when the page is shown again. */
     @JvmField var cut = app.kestrel.core.session.HomeRule.Cut.NONE
     /** LV1: the pages of this tab (their addresses, RAM only) that the app stopped while they were loading: one that comes back from the engine's kept pages with something missing is loaded again. */
@@ -69,5 +75,5 @@ internal var Tab.session: GeckoSession?
     get() = gecko.session
     // a session that is closed, hibernated or replaced sends no "deactivated": what it said about its media ("playing", the MediaSession object) must go with it (alpha49 review: otherwise a turn of the screen
     // covered a page with no video, "paused" a dead session and counted it, and the old session stayed reachable from the tab)
-    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false; g.resting = false; g.cut = app.kestrel.core.session.HomeRule.Cut.NONE; g.leftHome = null }; g.session = v }
+    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false; g.resting = false; g.cut = app.kestrel.core.session.HomeRule.Cut.NONE; g.leftHome = null; g.wakeAtLanding = false; g.underHome = null; g.filledAt = 0L; g.landedUrl = ""; g.stoppedPages.clear() }; g.session = v }
 internal val Tab.isPrivateTab: Boolean get() = gecko.privateTab

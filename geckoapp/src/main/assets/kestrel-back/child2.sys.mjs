@@ -5,7 +5,7 @@
  *   2. when the next page's first bytes arrive (CanonicalBrowsingContext::AllowedInBFCache): the old page has been running all that time (1 to 3 s on a phone's hotspot) and may have asked for something new.
  * For 1 this script swaps the two steps: in `beforeunload`, which the engine sends right before its question, it makes the call the engine is about to make (nsIDocumentLoader.stop). One difference on purpose: the engine
  * says "navigation" as the reason and a page's XMLHttpRequest is then told nothing at all (Bug 1505389); this page will come back, so its scripts must hear that the request ended, or they would wait for it for ever.
- * For 2 the parent half (parent1.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open. It does so only when told to: at once for a page that had something open (it often asks again
+ * For 2 the parent half (parent2.sys.mjs) asks this script, at the moment the next page has answered, to cancel what is open. It does so only when told to: at once for a page that had something open (it often asks again
  * straight away, and a next page from a near server or the engine's own cache answers within a few ms), and else when this script, which goes on watching, sees the old page start a new request.
  * It acts only when a web page is on its way (web()): the engine also sends `beforeunload` for a link or a script that opens another app, and then the page stays and keeps its requests. So nothing is cancelled that the engine
  * would not cancel itself a moment later, a page that stays (the link was a download, the answer was empty) keeps what it asks for afterwards, and a page without open requests costs nothing.
@@ -45,16 +45,18 @@ export class KestrelBackChild extends JSWindowActorChild {
   }
 
   /**
-   * LV1: the page behind Kestrel's Home screen is at rest, and the engine keeps only a page that is awake when the next one is asked for. The app asks for the next page first and wakes this one right after that; here, inside
-   * the engine's own load step, just before it looks, the page is taken out of its rest. The other way round went wrong in half of the tries (lab 2026-12-26): the page's scripts start the moment it wakes, and the engine,
-   * which is told at the same moment that another address is wanted, kills a script that is running and then never keeps that page (ProcessHangMonitor.cpp). At this place none of them can run in between.
-   * A page behind Home that leaves by itself (its own script asks for another address) stays at rest.
+   * LV1: the page behind Kestrel's Home screen is at rest (inactive, its timers stopped), and the engine keeps only a page whose timers are not stopped. So they are released here, inside the engine's own load step, just before it
+   * looks. The page stays inactive: it is still "hidden", draws nothing, and a timer of it runs once a second at most, until the next page has answered (then the parent half makes the tab active, for the next page).
+   * Waking it as a whole before the next page is asked for went wrong in half of the tries (lab 2026-12-26): its scripts start at that moment, and the engine, which hears at the same moment that another address is wanted,
+   * kills a script that is running and then never keeps that page (ProcessHangMonitor.cpp); and until the next page answered, the old one went on loading and computing.
+   * A page behind Home whose own script asks for another address stays at rest.
    */
   wake() {
     const utils = this.contentWindow.windowUtils;
     if (!utils.suspendedByBrowsingContextGroup) return;
     for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return;
-    utils.resumeTimeouts();                                                                         // (the engine's own "wake" a moment later finds it awake and leaves it at that)
+    utils.resumeTimeouts();                                                                         // (the engine's own "wake" later finds nothing to do and leaves it at that)
+    this.sendAsyncMessage('KestrelBack:Rest');
   }
 
   /**

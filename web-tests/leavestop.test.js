@@ -154,7 +154,7 @@ async function cutPage(body, prefix) {
   });
   const page = await context.newPage();
   await page.addInitScript(() => {
-    window.__msgs = []; window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); return Promise.resolve(undefined); } } };
+    window.__msgs = []; window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); return Promise.resolve(m.k === 'cv' ? window.__seen : undefined); } } };
     window.__rs = ''; window.__vs = 'visible';
     const real = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState').get;
     Object.defineProperty(document, 'readyState', { get: () => window.__rs || real.call(document) }); Object.defineProperty(document, 'visibilityState', { get: () => window.__vs });
@@ -168,15 +168,28 @@ async function cutPage(body, prefix) {
   return { page, context, count: (p) => asked.filter((x) => x === p).length, sent: (k) => page.evaluate((kk) => window.__msgs.filter((m) => m.k === kk), k) };
 }
 
-test('LV1: only pictures are missing when Home comes: the app is told so, and they are asked for again in place when the page is shown again', async () => {
+test('LV1: only pictures are missing when Home comes: the app is told so, and they are asked for again in place when the PERSON sees the page again, not when it only becomes visible under the next page', async () => {
   const c = await cutPage('<img src="/pic.png"><script src="/a.js"></script>');
-  await c.page.evaluate(() => { window.__stopped(); window.__see('hidden'); });
+  await c.page.evaluate(() => { window.__loads = 0; window.addEventListener('load', () => { window.__loads++; }); window.__stopped(); window.__see('hidden'); });
   assert.deepEqual((await c.sent('ct')).map((m) => m.w), [1]);
   assert.equal(c.count('/pic.png'), 1, 'nothing while it rests');
-  await c.page.evaluate(() => { window.__see('visible'); });
-  await c.page.waitForTimeout(200);
+  await c.page.evaluate(() => { window.__see('visible'); }); await c.page.waitForTimeout(200);
+  assert.equal((await c.sent('cv')).length, 1, 'it asks'); assert.equal(c.count('/pic.png'), 1, 'another page is on its way over it: nothing is asked for');
+  await c.page.evaluate(() => { window.__see('hidden'); window.__seen = 1; window.__see('visible'); }); await c.page.waitForTimeout(200);
   assert.equal(c.count('/pic.png'), 2); assert.equal(c.count('/page'), 1, 'not loaded again');
+  // the engine never sends `load` for a load that was stopped: the page gets it when its pictures have ended ("/hang.png" never does: it is taken away here)
+  assert.equal(await c.page.evaluate(() => window.__loads), 0); await c.page.evaluate(() => { document.querySelector('img[src="/hang.png"]').remove(); }); await c.page.waitForTimeout(500);
+  assert.equal(await c.page.evaluate(() => window.__loads), 1); assert.deepEqual((await c.sent('ct')).map((m) => m.w), [1, 2]);
   await c.context.close();
+});
+
+test('LV1: a deferred script that the stop cut is a hole also when the page works for long at its end-of-text event; a style that the stop cut is one, too', async () => {
+  // the engine's order: `error` of the cut script, the end of the text with the page's own work, and only then "complete"
+  const slow = '<script>document.addEventListener("DOMContentLoaded", function () { var e = performance.now() + 160; while (performance.now() < e); setTimeout(window.__stopped, 0); });</script>';
+  const c = await cutPage('', slow); await c.page.waitForTimeout(400); await c.page.evaluate(() => { window.__see('hidden'); });
+  assert.deepEqual((await c.sent('ct')).map((m) => m.w), [0]); await c.context.close();
+  const s = await cutPage('<link rel="stylesheet" href="/late.js">'); await s.page.evaluate(() => { window.__stopped(); window.__back(); });
+  assert.deepEqual((await s.sent('bf')).map((m) => m.c), [2]); await s.context.close();
 });
 
 test('LV1: a script, a style or a player is missing: the app is told that there is more to it, also when Back brings the page back', async () => {

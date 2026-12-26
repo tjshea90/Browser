@@ -62,8 +62,10 @@ class ShieldsBridge(
     private val backPlace: (String) -> String = { "" },
     /** RX3-BK1: a Back / Forward show: the page's address, kept by the engine's cache, the navigation type, the bytes its file cost (0 = from cache), the place at the show, and (LV1) what is missing in a page whose load had been stopped: 0 nothing, 1 pictures, 2 more. Worker thread. */
     private val backShown: (String, Boolean, String, Long, Int, Int) -> Unit = { _, _, _, _, _, _ -> },
-    /** LV1: the page the app stopped when Home was laid over it lacks only pictures (true: it asks for them itself when it is shown again) or more (false). The page's address. Worker thread. */
-    private val pageCut: (String, Boolean) -> Unit = { _, _ -> },
+    /** LV1: the page the app stopped when Home was laid over it lacks only pictures (1: it asks for them itself when it is shown again) or more (0); 2: those pictures have come. The page's address. Worker thread. */
+    private val pageCut: (String, Int) -> Unit = { _, _ -> },
+    /** LV1: a page that lacks only pictures has become visible: does the person see it again? The page's address. Worker thread. */
+    private val pageSeen: (String) -> Boolean = { false },
     /** RX3-BK1: the main response of this page said Cache-Control: no-store, so no cache may keep it. Worker thread. */
     private val noStore: (String) -> Unit = {},
     /** BK10: the extension made this page's response cacheable (`no-store` became `no-cache`), so the engine can keep it for Back (the page's address). Worker thread. */
@@ -173,7 +175,8 @@ class ShieldsBridge(
                     "vst", "vtap" -> player(m)
                     "bk" -> backPlace(m.optString("p"))
                     "bf" -> { backShown(m.optString("p"), m.optInt("ps") == 1, m.optString("nt"), m.optLong("ts"), m.optInt("y"), m.optInt("c")); "" }
-                    "ct" -> { pageCut(m.optString("p"), m.optInt("w") == 1); "" }
+                    "ct" -> { pageCut(m.optString("p"), m.optInt("w")); "" }
+                    "cv" -> if (pageSeen(m.optString("p"))) "1" else ""
                     "ns" -> { if (m.optInt("rx") == 1) noStoreRelaxed(m.optString("p")) else noStore(m.optString("p")); "" }
                     "nm" -> { nameClues(m); "" }
                     "pt" -> { pageTiming(m); "" }

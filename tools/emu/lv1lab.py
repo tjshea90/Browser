@@ -67,7 +67,7 @@ setInterval(function(){var e=performance.now()+40;while(performance.now()<e);},1
     "timers": "<script>addEventListener('load',function(){setInterval(function(){fetch(U('/tick?k=timer')).catch(function(){})},500)});</script>",
     # the page is there, 24 pictures and a script are still on their way (6 at a time, about 60 KB/s each)
     "pics": "<script>for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}var s=document.createElement('script');s.src=U('/slow?k=js&kb=60');document.head.appendChild(s);window.late=function(){W.late=1}</script>",
-    "pics2": "<script>W.late=1;for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
+    "pics2": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
     # loads itself again every 4 seconds, the way news and score pages do
     "refresh": "<script>addEventListener('load',function(){setTimeout(function(){location.reload()},4000)});</script>",
     # a page that has settled except for one advert that never comes
@@ -484,7 +484,7 @@ class Lab:
         return out
 
     def leave(self):
-        kinds = [("busy", "show", 2.5), ("pics", "dcl", 1.0), ("doc", "start", 1.2), ("app", "load", 0.4)]
+        kinds = [("busy", "show", 2.5), ("pics", "dcl", 1.0), ("pics2", "dcl", 1.0), ("doc", "start", 1.2), ("app", "load", 0.4)]
         ways = {"home": None, "home then a new page": "/new?id=ID&d=1.5", "home, other app and back to Kestrel": None, "home, screen off and on": None, "new address": "/new?id=ID&d=1.5", "tapped link": None, "Back": None, "Back twice quickly": None}
         for kind, need, settle in kinds:
             for way in ways:
@@ -681,6 +681,35 @@ class Lab:
                 k = [x for x in REQ[r0:] if x[1] == i + "-old"]
             return "requests of the old page after the new address: %d" % len(k)
 
+        def first():
+            """The app has just started and its Back helper is not there yet: Home and a new page within the first seconds."""
+            self.cmd("close"); time.sleep(0.5); self.sh("am force-stop %s" % self.pkg); time.sleep(1.5); self.n += 1; i = "s%d" % self.n; m = len(EV); self.view(HOST + "/old?id=%s&bt=1" % i); g = self.wait(lambda: self.ev(m, "show", "old", i), 60, 0.02)
+            if not g:
+                return "the first page never came"
+            tok = self.tok(m, "old", i); time.sleep(0.4); h = self.cmd("home"); time.sleep(0.5); s = self.cmd("submit", HOST + "/new?id=%s&d=0.6" % i); n = self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(4); m2 = len(EV); t0 = self.cmd("back")
+            return "Home %.1f s and the new address %.1f s after the first page, it came %s; %s" % (h - g[0][0], s - g[0][0], "after %.1f s" % (n[0][0] - s) if n else "NEVER", live("old", i, tok, m2, t0))
+
+        def forward():
+            """old > new, Back to old, Home, Forward from Home to new, Back to old."""
+            i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("submit", HOST + "/new?id=%s&bt=1" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.2); tn = self.tok(m, "new", i); self.cmd("back"); time.sleep(1.5); self.cmd("home"); time.sleep(1.5)
+            m1 = len(EV); t1 = self.cmd("forward"); a = live("new", i, tn, m1, t1); m2 = len(EV); t0 = self.cmd("back"); return "Forward: %s || Back: %s" % (a, live("old", i, tok, m2, t0))
+
+        def slow(d, wait):
+            """An address is on its way over the old page, Home, Back (it is asked for again): Back before it has come (wait False), or after."""
+            i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("submit", HOST + "/new?id=%s&d=%s" % (i, d)); time.sleep(0.6); self.cmd("home"); time.sleep(1.2); m1 = len(EV); self.cmd("back"); s = ""
+            if wait:
+                g = self.wait(lambda: self.ev(m1, "load", "new", i), 20); s = "the page %s; " % ("came" if g else "NEVER CAME"); time.sleep(1.5)
+            else:
+                time.sleep(1.0); self.cmd("back"); time.sleep(1.5); s = "Back again: screen %s, %s; " % (shot(), self.state()[:60])
+            m2 = len(EV); t0 = self.cmd("back"); return s + live("old", i, tok, m2, t0)
+
+        for k in range(2):
+            case("first seconds %d: Home, new page, Back" % (k + 1), first)
+        case("Forward from Home, then Back", forward); case("slow address, Home, Back, it comes, Back", lambda: slow(2, True)); case("slow address, Home, Back, Back, Back", lambda: slow(8, False))
+        for k in range(3):
+            case("asks when visible %d: Home, new page" % (k + 1), visible); case("asks when visible %d: Home, new page, Back" % (k + 1), via_new("/old?id=ID&k=vis"))
+        long = "&long=" + "x" * 1500
+        case("cut: long address, only pictures missing, Home, Back", cut("/old?id=ID&k=pics2" + long, "dcl", 1.0)); case("cut: long address, half the html, new page, Back", cut("/old?id=ID&k=doc" + long, "start", 1.2, away=True, home=False))
         case("Back from Home, finished page", from_home("/old?id=ID")); case("Back from Home, typed text", from_home("/old?id=ID", typed="hello")); case("Back from Home after 14 s, typed text", from_home("/old?id=ID", typed="hello", rest=14)); case("Back from Home, busy page", from_home("/old?id=ID&k=busy", settle=2.5))
         for k in range(8):
             case("typed again %d: Home, new page, Back" % (k + 1), via_new("/old?id=ID", typed="hello"))
@@ -689,14 +718,14 @@ class Lab:
         case("cut: only pictures missing, Home, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0)); case("cut: only pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True)); case("cut: only pictures missing, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True, home=False))
         case("Back from Home, an advert is missing, nothing typed", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5))
         case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5, typed="hello"))
-        case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: asks when visible", via_new("/old?id=ID&k=vis")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))
-        case("Home, new page, Back: an advert is missing", via_new("/old?id=ID&k=ad", need="dcl", settle=2.5)); case("no Home, new page, Back: finished page", via_new("/old?id=ID", home=False)); case("Home, new page (3 s), Back after 1 s", via_new("/old?id=ID", go="/new?id=ID&d=3", early=1.0)); case("asks when visible: Home, new page", visible)
+        case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))
+        case("Home, new page, Back: an advert is missing", via_new("/old?id=ID&k=ad", need="dcl", settle=2.5)); case("no Home, new page, Back: finished page", via_new("/old?id=ID", home=False)); case("Home, new page (3 s), Back after 1 s", via_new("/old?id=ID", go="/new?id=ID&d=3", early=1.0))
         case("cut: pictures missing, Home, Back", cut("/old?id=ID&k=pics", "dcl", 1.0)); case("cut: html half there, Home, Back", cut("/old?id=ID&k=doc", "start", 1.2)); case("cut: app page fetching, Home, Back", cut("/old?id=ID&k=app", "load", 0.5))
         case("cut: pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics", "dcl", 1.0, away=True)); case("cut: html half there, Home, new page, Back", cut("/old?id=ID&k=doc", "start", 1.2, away=True)); case("cut: app page fetching, Home, new page, Back", cut("/old?id=ID&k=app", "load", 0.5, away=True))
         case("cut: html half there, new page, Back", cut("/old?id=ID&k=doc", "start", 1.2, away=True, home=False)); case("cut: app page fetching, new page, Back", cut("/old?id=ID&k=app", "load", 0.5, away=True, home=False)); case("cut: pictures missing, new page, Back", cut("/old?id=ID&k=pics", "dcl", 1.0, away=True, home=False))
         case("cut: typed while the pictures come, Home, Back", cut("/old?id=ID&k=pics", "dcl", 0.5, typed="hello")); case("a form's answer is coming, Home, Back", form); case("Home, the same address with a place in it", again)
         case("link tapped, no answer yet, Home, Back", uncommitted); case("upload and answer behind Home", work)
-        case("Home, a download, Back", nowhere("/file?id=ID", "question")); case("Home, an empty answer, Back", nowhere("/empty?id=ID", "")); case("Home, an address that does not answer, Back", nowhere("http://localhost:9/x", ""))
+        case("Home, an address with the normal port closed, Back", nowhere("http://localhost/x", "")); case("Home, a download, Back", nowhere("/file?id=ID", "question")); case("Home, an empty answer, Back", nowhere("/empty?id=ID", "")); case("Home, an address that does not answer, Back", nowhere("http://localhost:9/x", ""))
 
     # ---------------------------------------------------------- eyes
     def eyes(self):

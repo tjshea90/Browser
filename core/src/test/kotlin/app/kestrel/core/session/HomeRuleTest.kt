@@ -51,11 +51,21 @@ class HomeRuleTest {
         assertEquals(Cut.NONE, HomeRule.onHome(loading = true, asked = false, landed = true, keep = true))
     }
 
+    @Test fun theEnginesOwnSecondTryOfTheAskedAddressIsNotThePageBehindHome() {
+        val a = "https://old.example/page?x=1"
+        assertTrue("the certificate is made out to the other name", HomeRule.engineRetries("https://www.new.example/", null, "https://new.example", a))
+        assertTrue("http on the normal port is closed", HomeRule.engineRetries("https://192.168.1.1/", "", "http://192.168.1.1/", a))
+        assertTrue("its own https try failed", HomeRule.engineRetries("http://new.example/p", null, "https://new.example/p", a))
+        assertFalse("the page behind Home refreshes itself", HomeRule.engineRetries(a, null, "https://new.example/", a)); assertFalse(HomeRule.engineRetries("$a#top", null, "https://new.example/", a))
+        assertFalse("a page asked for it", HomeRule.engineRetries("https://ad.example/", "https://old.example/page", "https://new.example/", a))
+        assertTrue("the same site lies behind Home under its other name", HomeRule.engineRetries("https://www.site.example/", null, "https://site.example/", "https://www.site.example/"))
+    }
+
     @Test fun theCoverWaitsForTheNewPageItselfItsPaintAndAFrame() {
         val a = HomeExit()
         assertFalse("a frame of the page behind Home: the engine draws again when Home goes", a.drawn(80)); assertFalse("a late paint of the page behind Home", a.painted(90))
         a.pageStarted(); assertFalse(a.drawn(100)); assertFalse(a.located()); assertTrue(a.landed)
-        assertFalse("something to show, but no frame of it yet", a.painted(1_500)); assertEquals(HomeExit.FRAME_WAIT_MS, a.frameWaitMs()); assertTrue(a.drawn(1_550))
+        assertFalse("something to show, but no frame of it yet", a.painted(1_500)); assertFalse(a.framed); assertEquals(HomeExit.FRAME_WAIT_MS, a.frameWaitMs()); assertTrue(a.drawn(1_550))
     }
 
     @Test fun aFrameFromBeforeThePaintCountsOnlyWhenBothReportsBelongTogether() {

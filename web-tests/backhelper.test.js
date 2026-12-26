@@ -91,6 +91,7 @@ test('IB2: pictures that were on their way when the page was left are asked for 
 test('LV1: the page behind the Home screen is woken inside the engine\'s own load step, before anything else is done with it, and only when the app asks for the next page', () => {
   const rest = (page, files, o) => { const h = child(o && o.open ? [new Channel()] : [], null, page); h.utils.suspendedByBrowsingContextGroup = !(o && o.up); h.script(...(files || [])); h.leave(o && o.ev); return h.log.join(); };
   assert.equal(rest(), 'awake'); assert.equal(rest({}, [], { open: 1 }), 'awake,stop');
+  { const h = child([]); h.utils.suspendedByBrowsingContextGroup = true; h.leave(); assert.deepEqual(h.sent, ['KestrelBack:Rest'], 'the parent half hears of it'); }
   assert.equal(rest({ parsed: false }), 'awake', 'also a page that was left in the middle: the engine keeps it, too'); assert.equal(rest({}, [], { ev: { returnValue: 'sure?' } }), 'awake');
   assert.equal(rest({}, ['https://site.example/app.js']), '', 'its own script leaves the page behind Home: it stays at rest'); assert.equal(rest({}, [], { up: 1 }), '', 'a page in front');
 });
@@ -183,9 +184,9 @@ test('IB2: asked by the parent half, the old page cancels everything it and its 
 });
 
 function parent() {
-  const topics = [], h = load('parent1.sys.mjs', { Services: { obs: { addObserver: (w, t) => { topics.push(t); h.watcher = w; }, removeObserver: (w, t) => { topics.splice(topics.indexOf(t), 1); } } } });
-  h.topics = topics;
-  h.actor = (id, answer) => { const a = new h.Actor(); a.browsingContext = { id }; a.asked = 0; a.sendQuery = () => { a.asked++; return answer || Promise.resolve(true); }; return a; };
+  const topics = [], h = load('parent2.sys.mjs', { Services: { tm: { dispatchToMainThread: (f) => h.turn.push(f) }, obs: { addObserver: (w, t) => { topics.push(t); h.watcher = w; }, removeObserver: (w, t) => { topics.splice(topics.indexOf(t), 1); } } } });
+  h.topics = topics; h.turn = [];
+  h.actor = (id, answer) => { const a = new h.Actor(); a.browsingContext = { id, top: { embedderElement: a.view = { docShellIsActive: false, frameLoader: { remoteTab: { priorityHint: true } } } } }; a.asked = 0; a.sendQuery = () => { a.asked++; return answer || Promise.resolve(true); }; return a; };
   h.response = (id, o) => { const ch = Object.assign({ responseStatus: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, loadInfo: { externalContentPolicyType: 6, browsingContextID: id }, held: 0, resumed: 0, suspend() { this.held++; }, resume() { this.resumed++; },
     QueryInterface() { return this; }, getResponseHeader(n) { if (!(n in this.headers)) throw new Error('none'); return this.headers[n]; } }, o); h.watcher.observe(ch); return ch; };
   return h;
@@ -215,6 +216,25 @@ test('IB2: a redirect, an empty answer, a download or a picture does not touch t
   const h = parent(), a = h.actor(7); a.receiveMessage(busy);
   for (const o of [{ responseStatus: 302 }, { responseStatus: 204 }, { headers: { 'content-type': 'application/zip' } }, { headers: { 'content-type': 'text/html', 'content-disposition': 'attachment; filename=x.html' } }, { headers: {} }]) assert.equal(h.response(7, o).held, 0, JSON.stringify(o));
   assert.equal(a.asked, 0); assert.equal(h.response(7).held, 1);
+});
+
+test('LV1: the tab of a page that lay at rest behind the Home screen becomes active with the answer of the next page, in a turn after the engine has decided about the old one; nothing else wakes it', () => {
+  const rest = { name: 'KestrelBack:Rest' }, turn = (h) => h.turn.splice(0).forEach((f) => f());
+  const h = parent(), a = h.actor(7); a.receiveMessage(rest); assert.equal(h.topics.length, 3);
+  h.response(8); h.response(7, { responseStatus: 302 }); h.response(7, { responseStatus: 204 }); h.response(7, { responseStatus: 304 }); h.response(7, { headers: { 'content-type': 'text/html', 'content-disposition': 'attachment; filename=a.html' } });
+  h.response(7, { loadInfo: { externalContentPolicyType: 2, browsingContextID: 7 } }); turn(h);
+  assert.equal(a.view.docShellIsActive, false, 'another tab, a redirect, an empty answer, a stored copy that is only checked, a download, a picture');
+  const ch = h.response(7, { headers: { 'content-type': 'application/pdf' } });
+  assert.equal(ch.held, 0, 'nothing waits'); assert.equal(a.view.docShellIsActive, false, 'not in the same turn'); turn(h); assert.equal(a.view.docShellIsActive, true); assert.deepEqual(h.topics, []); assert.equal(h.timers.length, 0);
+  const b = h.actor(9); b.view.frameLoader.remoteTab.priorityHint = false; b.receiveMessage(rest); h.response(9); turn(h); assert.equal(b.view.docShellIsActive, false, 'another tab is in front by now');
+  const c = h.actor(10); c.receiveMessage(rest); h.tick(31000); assert.deepEqual(h.topics, [], 'forgotten after half a minute: the app wakes the tab when the page has landed');
+  const d = h.actor(11); d.receiveMessage(rest); d.didDestroy(); assert.deepEqual(h.topics, []);
+});
+
+test('LV1: a page at rest that also had something open: the answer waits for it as ever, and the tab becomes active after that', async () => {
+  const h = parent(), a = h.actor(7); a.receiveMessage({ name: 'KestrelBack:Rest' }); a.receiveMessage(busy); assert.equal(h.topics.length, 3, 'listened to once');
+  const ch = h.response(7); assert.equal(ch.held, 1); assert.equal(h.turn.length, 0); await null; await null; await null;
+  assert.equal(ch.resumed, 1); h.turn.splice(0).forEach((f) => f()); assert.equal(a.view.docShellIsActive, true); assert.deepEqual(h.topics, []);
 });
 
 test('IB2: a busy page whose next page never answers is forgotten after half a minute, and when it is closed', () => {

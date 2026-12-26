@@ -1234,6 +1234,15 @@ test('RX3-BK1: a page left with requests still pending is reported once with how
   assert.equal(h.of('pend').length, 1);
 });
 
+test('LV1: a page says what is missing in it, and asks whether the person sees it again; a long address stays whole; frames get nothing', async () => {
+  const long = PAGE + '?q=' + 'x'.repeat(1500), h = harness((m) => (m.k === 'cv' ? (m.p === long ? '1' : '') : standardApp()(m)));
+  for (const w of [0, 1, 2, 7]) h.message({ k: 'ct', p: long, w }, 1, long, 0);
+  h.message({ k: 'ct', p: long, w: 1 }, 1, long, 4);
+  eq(h.of('ct').map((m) => [m.p === long, m.w]), [[true, 0], [true, 1], [true, 2], [true, 0]]);
+  assert.equal(await h.message({ k: 'cv', p: long }, 1, long, 0), 1); assert.equal(await h.message({ k: 'cv', p: PAGE }, 1, PAGE, 0), 0); assert.equal(h.message({ k: 'cv', p: long }, 1, long, 4), undefined);
+  h.message({ k: 'bf', p: long, ps: 1, nt: '', ts: 0, y: 0, c: 3 }, 1, long, 0); const b = h.of('bf').pop(); assert.ok(b.p === long && b.c === 3);
+});
+
 test('LV1: the answer to a form (a page request that is not a plain GET) is named to the app once, an ordinary page is not', async () => {
   const h = harness(standardApp());
   h.mainFrame(PAGE, { requestId: '5', method: 'GET' });

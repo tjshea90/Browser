@@ -66,7 +66,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
     override fun onLoadRequest(session: GeckoSession, request: NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
         val lower = request.uri.lowercase()
         val web = lower.startsWith("http://") || lower.startsWith("https://")
-        if (web && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT && a.pushedIn(tab, request.isDirectNavigation, request.isRedirect)) return GeckoResult.fromValue(deny)      // LV1
+        if (web && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT && a.pushedIn(tab, request.uri, request.triggerUri, request.isDirectNavigation, request.isRedirect)) return GeckoResult.fromValue(deny)      // LV1
         // Pop-up and forced-redirect guard. A window nobody tapped for, or a tab jump to another site right after a tap that was not on a link to it, is refused BEFORE it starts
         // (nothing of the page's state is disturbed). The tap report comes through the extension and can arrive a moment after this request: the jump then waits for it, at most JumpGuard.WAIT_MS.
         if (web && request.target == NavigationDelegate.TARGET_WINDOW_NEW) {
