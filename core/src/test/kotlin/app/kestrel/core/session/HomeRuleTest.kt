@@ -25,6 +25,7 @@ class HomeRuleTest {
         assertEquals("the person has seen it: the engine keeps its text fields and its place", Finish.RELOAD, HomeRule.finish(Cut.PAGE, seen = true))
         assertEquals("never seen: the page before it is still on the view, so it is opened like a new one", Finish.OPEN, HomeRule.finish(Cut.PAGE, seen = false))
         assertEquals(Finish.NOTHING, HomeRule.finish(Cut.NONE, seen = true))
+        assertEquals("only pictures are missing: the page stays and asks for them itself", Finish.NOTHING, HomeRule.finish(Cut.PARTS, seen = true))
     }
 
     @Test fun whatThePageItselfAskedForIsNotStoppedBeforeItLands() {
@@ -32,6 +33,17 @@ class HomeRuleTest {
         assertEquals("landed behind Home: the rest is loaded for nobody", Cut.PAGE, HomeRule.onLanded(loading = true, keep = false))
         assertEquals("the answer to a form: loading it again would send the form again", Cut.NONE, HomeRule.onLanded(loading = true, keep = true))
         assertEquals("a place inside a finished page", Cut.NONE, HomeRule.onLanded(loading = false, keep = false))
+    }
+
+    @Test fun aRefreshOfThePageBehindHomeDoesNotTakeTheNewPagesPlace() {
+        assertTrue(HomeRule.pushesIn(waiting = true, direct = false, redirect = false))
+        assertFalse("the app's own request", HomeRule.pushesIn(true, true, false)); assertFalse("a server sends the new page on", HomeRule.pushesIn(true, false, true)); assertFalse("the new page is there: its own requests are its own", HomeRule.pushesIn(false, false, false))
+    }
+
+    @Test fun homeDoesNotComeBackWhileASecondTryIsOnItsWay() {
+        assertTrue("asked again, not begun yet", HomeExit.mayStillCome(askedAt = 1_000, startedAt = 900, now = 1_400))
+        assertFalse("it has begun and ended: nothing came", HomeExit.mayStillCome(askedAt = 1_000, startedAt = 1_100, now = 1_400))
+        assertFalse("not even begun after a long time", HomeExit.mayStillCome(1_000, 900, 1_000 + HomeExit.AGAIN_MS))
     }
 
     @Test fun typedTextAPlayingFilmAndTheAnswerToAFormAreNeverStopped() {

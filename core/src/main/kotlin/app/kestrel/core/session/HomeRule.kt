@@ -4,8 +4,8 @@ package app.kestrel.core.session
  * LV1 (owner 2026-12-25: "When I go to the home page, then go to a new page from the home page, it begins to load the last page I went to before the home page. It shouldn't waste any time or internet or flash the
  * prior page at all"; "Any time I ... go to ... the home page ... it should immediately stop loading the prior page. No cpu or internet"): what happens to the page that is under the Home screen.
  *
- * The page is not closed: Back brings it back as it was, with typed text and place (HM1, IB2). It is put to rest: the engine makes it inactive, its timers, workers, drawing and sound stand still. What it was still
- * loading is stopped first, because an inactive page goes on loading. What was stopped is remembered ([Cut]), so that the page is whole when the person comes back to it.
+ * The page is not closed: Back brings it back as it was, with typed text and place (HM1, IB2). It is put to rest: the engine makes it inactive, its timers, drawing and sound stand still (requests that are open and
+ * workers go on by themselves: an upload or an answer that is being written ends). What it was still loading is stopped first, because an inactive page goes on loading. What was stopped is remembered ([Cut]), so that the page is whole when the person comes back to it.
  *
  * Pure (no Android), so it is unit tested. research/LV1_LEAVE_STOPS_2026-12-25.md
  */
@@ -18,6 +18,8 @@ object HomeRule {
         ADDRESS,
         /** The page was there but not finished: it is loaded again. */
         PAGE,
+        /** The page was there and only pictures (or adverts) are missing: it is shown as it is and asks for them itself (content.js). */
+        PARTS,
     }
 
     /**
@@ -42,11 +44,18 @@ object HomeRule {
      */
     fun keep(typed: Boolean, media: Boolean, answersForm: Boolean): Boolean = typed || media || answersForm
 
+    /**
+     * A page was opened from Home and has not come yet ([waiting]). A request that is neither the app's own ([direct]) nor a server's redirect comes from the page behind Home: it is awake for that moment, and a refresh of
+     * its own that fell due while it rested would take the place of the page the person asked for. It is refused, and the address of the person is asked for again (at most [AGAIN_MAX] times).
+     */
+    fun pushesIn(waiting: Boolean, direct: Boolean, redirect: Boolean): Boolean = waiting && !direct && !redirect
+    const val AGAIN_MAX = 3
+
     /** How a page that was cut is made whole when it is shown again: only a page the person has seen is loaded again in place (its text fields and its place are kept by the engine); else its address is opened like a new one. */
     enum class Finish { NOTHING, RELOAD, OPEN }
 
     fun finish(cut: Cut, seen: Boolean): Finish = when (cut) {
-        Cut.NONE -> Finish.NOTHING
+        Cut.NONE, Cut.PARTS -> Finish.NOTHING
         Cut.ADDRESS -> Finish.OPEN
         Cut.PAGE -> if (seen) Finish.RELOAD else Finish.OPEN
     }
@@ -58,7 +67,7 @@ object HomeRule {
  * away), so nothing before the landing counts. Each call says whether the cover can go now.
  */
 class HomeExit {
-    private var started = false
+    var started = false; private set
     var landed = false; private set
     private var paint = false
     private var frame = false
@@ -80,5 +89,10 @@ class HomeExit {
         const val PAINT_WAIT_MS = 15_000L
         /** The load ended and no page came (a download, an empty answer, Stop): a moment for a second try of the app itself (https, a direct address) before Home comes back. */
         const val NOTHING_CAME_MS = 300L
+        /** An address asked for again has not even begun to load after this time: it does not come. */
+        const val AGAIN_MS = 5_000L
+
+        /** The load ended without a page, but the app has asked for an address since ([askedAt] is later than the last start [startedAt]): that one may still come. */
+        fun mayStillCome(askedAt: Long, startedAt: Long, now: Long): Boolean = startedAt < askedAt && now - askedAt < AGAIN_MS
     }
 }

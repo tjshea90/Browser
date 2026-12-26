@@ -32,14 +32,18 @@ class GeckoTabData {
     /** EM1k: the address of the page the engine last painted (first contentful paint); the "last look" of a page that is still loading is taken only when it matches the tab's address now. In memory only. */
     @JvmField var paintedFor = ""
     var pageStartUrl = ""
-    /** LV1: the page is under the Home screen and the engine has put it to rest (timers, workers, drawing and sound stand still). */
+    /** LV1: the page is under the Home screen and the engine has put it to rest (its timers, drawing and sound stand still). */
     @JvmField var resting = false
     /** LV1: what was stopped when Home was laid over the page (core HomeRule): made good when the page is shown again. */
     @JvmField var cut = app.kestrel.core.session.HomeRule.Cut.NONE
+    /** LV1: the pages of this tab (their addresses, RAM only) that the app stopped while they were loading: one that comes back from the engine's kept pages with something missing is loaded again. */
+    @JvmField val stoppedPages = LinkedHashSet<String>()
     /** LV1: a page was opened from the Home screen and is not on the screen yet. */
     @JvmField var leftHome: LeftHome? = null
     /** LV1: when (uptime ms) the tab's address last changed (a page landed, or moved inside itself), when its last load ended, and when the page last asked for the keyboard (the person used a text field). */
     @JvmField var locatedAt = 0L
+    /** LV1: the address of the page that is there (the last one that landed), whatever has been asked for since. */
+    @JvmField var landedUrl = ""
     @JvmField var loadEndedAt = 0L
     @JvmField var fieldUsedAt = 0L
     /** PDL1: when (uptime ms) this page handed a download over with its own stream (a service worker, a blob: file): while that download runs the tab is not put to sleep, or the file would be cut. */
@@ -51,8 +55,14 @@ class GeckoTabData {
     var fieldInput: app.kestrel.browser.PageFieldInput? = null // AU3: sees the page's text field gain and lose focus; the mini keyboard types through it
 }
 
-/** LV1: the page that was behind Home when another one was opened from there ([url], [title], [icon], [cut]: put back when the new page does not come), and the cover's own state. [again]: Back from Home to an address that had been stopped. */
-class LeftHome(val url: String, val title: String, val icon: android.graphics.Bitmap?, val cut: app.kestrel.core.session.HomeRule.Cut, val at: Long, val again: Boolean = false) { val cover = app.kestrel.core.session.HomeExit() }
+/** LV1: the page that was behind Home when another one was opened from there ([url], [title], [icon], [cut]: [error]: put back when the new page does not come), and the cover's own state. [again]: Back from Home to an address that had been stopped.
+ * [asked], [askedAt]: the address the app last asked the engine for and when (uptime ms); [askedAgain]: how often because the page behind Home had pushed in. */
+class LeftHome(val url: String, val title: String, val icon: android.graphics.Bitmap?, val cut: app.kestrel.core.session.HomeRule.Cut, val at: Long, val again: Boolean = false, val error: ErrorScreen? = null) {
+    val cover = app.kestrel.core.session.HomeExit()
+    @JvmField var asked = ""
+    @JvmField var askedAt = 0L
+    @JvmField var askedAgain = 0
+}
 
 internal val Tab.gecko: GeckoTabData get() = (engineData as? GeckoTabData) ?: GeckoTabData().also { engineData = it }
 internal var Tab.session: GeckoSession?

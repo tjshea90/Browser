@@ -97,6 +97,20 @@ class KestrelGeckoView(ctx: Context) : GeckoView(ctx) {
         super.onDetachedFromWindow()
     }
 
+    /**
+     * LV1: told right after the engine's own view has reacted to its surface coming (true) or going (false). GeckoView makes the page active or inactive by itself at these two moments, whatever the app had decided: a page
+     * that should finish loading while another app is in front was put to rest, and one that rests behind Home was woken when Kestrel came back.
+     */
+    var surfaceListener: ((Boolean) -> Unit)? = null
+    private var surfaceThere = false      // (a new size of the same surface is no news: the engine's view does nothing then)
+    init {
+        for (i in 0 until childCount) (getChildAt(i) as? android.view.SurfaceView)?.holder?.addCallback(object : android.view.SurfaceHolder.Callback {      // (added after the engine's own, so it is called after it)
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) {}
+            override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) { if (!surfaceThere) { surfaceThere = true; surfaceListener?.invoke(true) } }
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) { surfaceThere = false; surfaceListener?.invoke(false) }
+        })
+    }
+
     /** ROT1: told whenever the page area changed size (a turn is not over while this keeps coming). */
     var sizeListener: (() -> Unit)? = null
 

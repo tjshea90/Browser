@@ -142,21 +142,71 @@ test('IB2: without the helper a page that came back with Back is stopped again w
   assert.equal(await stops(page), 2, 'and again after the page came back');
 });
 
-test('LV1: a page that was left in the middle of its own text loads again when the person comes back to it, a whole page does not', async () => {
-  const context = await browser.newContext({ viewport: { width: 400, height: 700 } });
-  const asked = [];
-  const half = '<script>if (!sessionStorage.getItem("cut")) { sessionStorage.setItem("cut", "1"); window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); }</script>';   // the engine shows the kept page: its text had not ended
-  await context.route('https://**/*', (r) => { asked.push(new URL(r.request().url()).pathname); r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>t</title><body>' + (r.request().url().includes('/half') ? half : '') + '<p>text</p>' }); });
+// LV1: what a page does whose load the APP stopped. The engine's own facts (read in its source, seen in the lab): a stopped page has `readyState` complete and never gets a `load` event; if its text was cut, the end-of-text event
+// comes after that. Chromium stops differently, so the page's state is acted out here: `readyState` is ours, a picture that never comes holds the real `load` event back.
+async function cutPage(body, prefix) {
+  const context = await browser.newContext({ viewport: { width: 400, height: 700 } }), asked = [];
+  await context.route('https://**/*', (r) => {
+    const u = new URL(r.request().url()); asked.push(u.pathname);
+    if (u.pathname === '/hang.png' || u.pathname === '/late.js') return;                                              // on its way for ever
+    if (u.pathname === '/pic.png') return r.abort();                                                                  // cut
+    return r.fulfill({ contentType: u.pathname.endsWith('.js') ? 'text/javascript' : 'text/html', body: u.pathname.endsWith('.js') ? '1' : '<!doctype html><title>t</title><body>' + (prefix || '') + '<p>text</p>' + body + '<img src="/hang.png">' });
+  });
   const page = await context.newPage();
-  await page.addInitScript(() => { window.browser = { runtime: { sendMessage: () => Promise.resolve(undefined) } }; });
+  await page.addInitScript(() => {
+    window.__msgs = []; window.browser = { runtime: { sendMessage: (m) => { window.__msgs.push(m); return Promise.resolve(undefined); } } };
+    window.__rs = ''; window.__vs = 'visible';
+    const real = Object.getOwnPropertyDescriptor(Document.prototype, 'readyState').get;
+    Object.defineProperty(document, 'readyState', { get: () => window.__rs || real.call(document) }); Object.defineProperty(document, 'visibilityState', { get: () => window.__vs });
+    window.__stopped = () => { window.__rs = 'complete'; document.dispatchEvent(new Event('readystatechange')); };
+    window.__see = (v) => { window.__vs = v; document.dispatchEvent(new Event('visibilitychange')); };
+    window.__back = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
   await page.addInitScript({ content: CONTENT });
-  await page.goto('https://site.example/half').catch(() => {});                 // (its first load is replaced by the second one)
-  await page.waitForTimeout(400);
-  assert.equal(asked.filter((p) => p === '/half').length, 2);
-  assert.equal(await page.evaluate(() => document.querySelectorAll('p').length), 1);
-  await page.goto('https://site.example/whole');
-  await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+  await page.goto('https://site.example/page', { waitUntil: 'commit' });
   await page.waitForTimeout(300);
-  assert.equal(asked.filter((p) => p === '/whole').length, 1);
-  await context.close();
+  return { page, context, count: (p) => asked.filter((x) => x === p).length, sent: (k) => page.evaluate((kk) => window.__msgs.filter((m) => m.k === kk), k) };
+}
+
+test('LV1: only pictures are missing when Home comes: the app is told so, and they are asked for again in place when the page is shown again', async () => {
+  const c = await cutPage('<img src="/pic.png"><script src="/a.js"></script>');
+  await c.page.evaluate(() => { window.__stopped(); window.__see('hidden'); });
+  assert.deepEqual((await c.sent('ct')).map((m) => m.w), [1]);
+  assert.equal(c.count('/pic.png'), 1, 'nothing while it rests');
+  await c.page.evaluate(() => { window.__see('visible'); });
+  await c.page.waitForTimeout(200);
+  assert.equal(c.count('/pic.png'), 2); assert.equal(c.count('/page'), 1, 'not loaded again');
+  await c.context.close();
+});
+
+test('LV1: a script, a style or a player is missing: the app is told that there is more to it, also when Back brings the page back', async () => {
+  for (const hole of ['<script async src="/late.js"></script>', '<iframe allowfullscreen src="/hang.png"></iframe>']) {
+    const c = await cutPage(hole);
+    await c.page.evaluate(() => { window.__stopped(); window.__see('hidden'); });
+    assert.deepEqual((await c.sent('ct')).map((m) => m.w), [0], hole);
+    await c.page.evaluate(() => { window.__see('visible'); window.__back(); });
+    await c.page.waitForTimeout(200);
+    assert.deepEqual((await c.sent('bf')).map((m) => m.c), [2], hole);
+    assert.equal(c.count('/page'), 1, 'the app decides (it knows whether it was the one that stopped the page)');
+    await c.context.close();
+  }
+});
+
+test('LV1: what never loads by itself is no hole: an old browser\'s script, a data block, a style for paper', async () => {
+  const c = await cutPage('<script nomodule src="/n.js"></script><script type="text/template" src="/t.js"></script><script src="/a.js"></script>');
+  await c.page.evaluate(() => { window.__stopped(); window.__back(); });
+  assert.deepEqual((await c.sent('bf')).map((m) => m.c), [1]);
+  await c.context.close();
+});
+
+test('LV1: a page that was left in the middle of its own text loads again when the person comes back to it, whoever stopped it; a whole page does not', async () => {
+  const half = '<script>if (!sessionStorage.getItem("cut")) { sessionStorage.setItem("cut", "1"); window.__stopped(); document.addEventListener("DOMContentLoaded", function () { setTimeout(window.__back, 0); }); }</script>';
+  const c = await cutPage('', half);
+  await c.page.waitForTimeout(400);
+  assert.equal(c.count('/page'), 2);
+  const w = await cutPage('');
+  await w.page.evaluate(() => { window.dispatchEvent(new Event('load')); window.__rs = 'complete'; window.__back(); });
+  await w.page.waitForTimeout(200);
+  assert.equal(w.count('/page'), 1); assert.deepEqual((await w.sent('bf')).map((m) => m.c), [0]); assert.equal((await w.sent('ct')).length, 0);
+  await c.context.close(); await w.context.close();
 });

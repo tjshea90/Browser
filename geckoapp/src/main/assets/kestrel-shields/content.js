@@ -544,18 +544,57 @@
         browser.runtime.sendMessage({ k: 'ph', p: location.href, ps: (e && e.persisted) ? 1 : 0, rs: rs === 'complete' ? 2 : (rs === 'interactive' ? 1 : 0), st: didStop ? 1 : (helped ? 2 : 0) }).catch(function () {});
       } catch (x) { /* never break the page */ }
     }, false);
-    // LV1 (owner 2026-12-25: the page that is left stops at once): a page left while its own text was still coming ends in the middle of it, and the engine keeps it like that because nothing is open any more. When the person
-    // comes back to it, it is on the screen at once as it was, and the rest is loaded now.
-    var textEnded = document.readyState !== 'loading';
-    document.addEventListener('DOMContentLoaded', function () { textEnded = true; }, true);
+    // LV1 (owner 2026-12-25: the page that is left stops at once): a page whose load the app stopped (Home, another address, Back) lacks what had not come yet, and the engine keeps it for Back like that. When the person comes
+    // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all; its text, a style, a script or a
+    // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event; the end-of-text event of a stopped page comes after that, the one of a whole text before it. Scripts and styles
+    // that had not come 10 s after the text are nearly always adverts and counters: a page does not wait for them.
+    var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, came = new WeakSet();
+    function stopped() { return !loaded && document.readyState === 'complete'; }
+    function arrived(e) { var n = e.target && e.target.localName; if ((n === 'script' || n === 'link' || n === 'iframe') && !stopped()) came.add(e.target); }
+    document.addEventListener('DOMContentLoaded', function () { if (document.readyState !== 'complete') textAt = Date.now(); }, true);
+    document.addEventListener('readystatechange', function () { if (document.readyState === 'complete') doneAt = Date.now(); }, true);
+    if (document.readyState !== 'complete') {
+      document.addEventListener('load', arrived, true); document.addEventListener('error', arrived, true);
+      window.addEventListener('load', function () { loaded = true; document.removeEventListener('load', arrived, true); document.removeEventListener('error', arrived, true); }, true);
+    } else loaded = true;
+    function lacks() {
+      if (!textAt) return true;
+      if (doneAt - textAt > 10000) return false;
+      if (blind) return true;
+      var l = document.querySelectorAll('script[src], link[rel~="stylesheet"][href], iframe[src][allowfullscreen]'), i, e, n;
+      for (i = 0; i < l.length; i++) {
+        e = l[i]; n = e.localName;
+        if (came.has(e)) continue;
+        if (n === 'iframe' ? e.loading !== 'lazy' : (n === 'link' ? !e.sheet && !e.disabled && (!e.media || window.matchMedia(e.media).matches) : !e.noModule && (!e.type || /^(module|(text|application)\/(x-)?(java|ecma)script)$/i.test(e.type)))) return true;
+      }
+      return false;
+    }
+    function fill() {
+      if (Date.now() - filledAt < 1000) return;
+      filledAt = Date.now();
+      for (var l = document.images, i = 0; i < l.length; i++) {
+        var g = l[i];
+        if (g.complete && !g.naturalWidth && g.currentSrc) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
+      }
+    }
+    document.addEventListener('visibilitychange', function () {
+      try {
+        if (document.visibilityState === 'hidden') {                                              // Home was laid over the page (or the tab was left) right after the stop: the app is told what kind of hole there is
+          if (!stopped() || Date.now() - doneAt > 1500) return;
+          cutLeft = !lacks();
+          browser.runtime.sendMessage({ k: 'ct', p: location.href, w: cutLeft ? 1 : 0 }).catch(function () {});
+        } else if (cutLeft) { cutLeft = false; fill(); }
+      } catch (x) { /* never break the page */ }
+    }, true);
     window.addEventListener('pageshow', function (e) {
       try {
-        if (e && e.persisted && !textEnded) { textEnded = true; location.reload(); return; }
-        var kept = !!(e && e.persisted), nt = '', ts = 0;
+        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
+        if (cut === 2 && !textAt && navigator.onLine !== false) { location.reload(); return; }   // half a text is never left standing, whoever stopped it
+        if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
-        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place() }).catch(function () {});
+        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it)
         if (kept) drop(); else pull();
       } catch (x) { /* never break the page */ }
     }, false);

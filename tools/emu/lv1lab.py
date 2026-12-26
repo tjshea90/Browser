@@ -67,6 +67,9 @@ setInterval(function(){var e=performance.now()+40;while(performance.now()<e);},1
     "timers": "<script>addEventListener('load',function(){setInterval(function(){fetch(U('/tick?k=timer')).catch(function(){})},500)});</script>",
     # the page is there, 24 pictures and a script are still on their way (6 at a time, about 60 KB/s each)
     "pics": "<script>for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}var s=document.createElement('script');s.src=U('/slow?k=js&kb=60');document.head.appendChild(s);window.late=function(){W.late=1}</script>",
+    "pics2": "<script>W.late=1;for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
+    # loads itself again every 4 seconds, the way news and score pages do
+    "refresh": "<script>addEventListener('load',function(){setTimeout(function(){location.reload()},4000)});</script>",
     # a page that has settled except for one advert that never comes
     "ad": "<script>var f=document.createElement('iframe');f.src=U('/hang?k=ad');f.width=10;f.height=10;document.getElementById('x').appendChild(f);</script>",
     # an app page: load is over at once, then it fetches its content step by step (with timers and a worker in between), the way a chat page or a video site does
@@ -220,6 +223,7 @@ CMD = '''
                         "norm" -> { val p = newTabInternal(null, privateTab = false); show(p); navigateTo(p, arg) }
                         "close" -> { for (x in tabs.toList()) doCloseTab(x) }
                         "switch" -> tabs.getOrNull(arg.toIntOrNull() ?: 0)?.let { show(it) }
+                        "soft" -> { prefs.labSoft = true; prefs.drawTrial = 0; prefs.drawTrialStart = 0L }
                     }
                     Health.log("lab", "state", "home=${t?.showHome} new=${t?.isNewTab} loading=${t?.loading} session=${t?.session != null} error=${t?.error != null} canBack=${t?.canGoBack} curtain=${curtainTab != null} cover=${restoringTab != null} tabs=${tabs.size} url=${t?.url?.substringAfter("//")?.substringAfter('/')?.take(40)}")
                 }
@@ -298,6 +302,10 @@ class Lab:
     def state(self):
         s = [x[3] for x in self.health() if x[1] == "lab" and x[2] == "state"]; return s[-1] if s else "?"
 
+    def skip(self, name):
+        """--only: parts of case names, "a/b" = a or b."""
+        return bool(self.a.only) and not any(x and x in name for x in self.a.only.split("/"))
+
     def view(self, u):
         self.sh("am start -a android.intent.action.VIEW -d '%s' -p %s >/dev/null" % (u, self.pkg), 60)
 
@@ -361,6 +369,8 @@ class Lab:
                 break
             self.say("  why:", " | ".join(x.strip()[-160:] for x in adb("logcat", "-d", "-b", "events,main,system").splitlines() if re.search(r"am_(kill|proc_died|crash|finish|stop_act|task_to)|Process .*died|Force finishing|FATAL", x) and self.pkg.split(".gecko")[0] in x)[-900:])
             self.front(); time.sleep(6)
+        if self.a.part in ("frames", "back"):                                          # drawn by the graphics chip the page area stays black in this emulator's screen capture (part eyes): the processor draws here, for both builds
+            self.cmd("soft"); time.sleep(2.5); self.sh("am force-stop %s" % self.pkg); time.sleep(1); m = len(EV); self.view(HOST + "/new?id=second"); assert self.wait(lambda: self.ev(m, "load", "new", "second"), 90), "the app did not start again"; time.sleep(9); self.clock()
         self.peek(name + "-started")
 
     # ---------------------------------------------------------- frames
@@ -420,9 +430,10 @@ class Lab:
                  ("new page's own script is slow (blank at first)", dict(url="/old?id=ID", go="/new?id=ID&d=0.8&k=doc")), ("page process died behind Home, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", kill=True)), ("redirect", dict(url="/old?id=ID", go="/jump?id=ID")),
                  ("Back from Home", dict(url="/old?id=ID", go=None)), ("Back from Home, busy page", dict(url="/old?id=ID&k=busy", go=None)), ("Back from Home after 14 s", dict(url="/old?id=ID", go=None, rest=14)),
                  ("a download from Home, 1.5 s", dict(url="/old?id=ID", go="/file?id=ID")), ("an empty answer from Home, 1.5 s", dict(url="/old?id=ID", go="/empty?id=ID")), ("Back while the new page is on its way, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=4", then="back")), ("Forward from Home, 1.5 s", dict(url="/older?id=ID", go="FORWARD", page="older")),
+                 ("page behind Home refreshes itself, 1.5 s", dict(url="/old?id=ID&k=refresh", go="/new?id=ID&d=1.5", rest=5.0)),
                  ("new address without Home (not part of the change)", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", nohome=True))]
         for name, c in cases:
-            if self.a.only and self.a.only not in name:
+            if self.skip(name):
                 continue
             for rep in range(2):
                 i, m = self.fresh(c["url"], c.get("page", "old"), private=c.get("private", False), need=c.get("need", "show"), settle=2.0 if c.get("need", "show") == "show" else 0.8)
@@ -469,11 +480,11 @@ class Lab:
 
     def leave(self):
         kinds = [("busy", "show", 2.5), ("pics", "dcl", 1.0), ("doc", "start", 1.2), ("app", "load", 0.4)]
-        ways = {"home": None, "home then a new page": "/new?id=ID&d=1.5", "new address": "/new?id=ID&d=1.5", "tapped link": None, "Back": None, "Back twice quickly": None}
+        ways = {"home": None, "home then a new page": "/new?id=ID&d=1.5", "home, other app and back to Kestrel": None, "home, screen off and on": None, "new address": "/new?id=ID&d=1.5", "tapped link": None, "Back": None, "Back twice quickly": None}
         for kind, need, settle in kinds:
             for way in ways:
                 name = "%s: %s" % (kind, way)
-                if self.a.only and self.a.only not in name:
+                if self.skip(name) or way.startswith("home, other app") and kind != "busy":
                     continue
                 if way.startswith("Back"):                                            # older > old (busy), then Back
                     i, m = self.fresh("/older?id=ID", "older", settle=1.0)
@@ -485,6 +496,8 @@ class Lab:
                     i, m = self.fresh("/old?id=ID&k=%s&nx=d%%3D1.5" % kind, need=need, settle=settle)
                     if way == "home":
                         t0 = self.cmd("home")
+                    elif way in ("home, other app and back to Kestrel", "home, screen off and on"):
+                        how = "screen off" if "screen" in way else ""; self.cmd("home"); time.sleep(1.5); self.switched(how, 0); time.sleep(4); self.returned(how); time.sleep(2.5); t0 = time.time()
                     elif way == "home then a new page":
                         self.cmd("home"); time.sleep(2); t0 = self.cmd("submit", HOST + ways[way].replace("ID", i))
                     elif way == "new address":
@@ -516,7 +529,7 @@ class Lab:
         for kind, need, settle, end in [("app", "load", 0.3, "done"), ("doc", "start", 0.8, "done"), ("pics", "dcl", 0.6, "load"), ("busy", "show", 2.5, None), ("work", "load", 0.5, "answer")]:
             for how in ("stay in front", "other app", "screen off"):
                 name = "%s: %s" % (kind, how)
-                if self.a.only and self.a.only not in name:
+                if self.skip(name):
                     continue
                 if how == "stay in front" and not end:
                     continue
@@ -532,7 +545,7 @@ class Lab:
         for kind, need, settle in [("doc", "start", 0.8), ("busy", "show", 2.5), ("pics", "dcl", 0.6)]:
             for how in ("swiped away", "app switch for 6 s, then swiped away"):
                 name = "%s: %s" % (kind, how)
-                if self.a.only and self.a.only not in name:
+                if self.skip(name):
                     continue
                 i, m = self.fresh("/old?id=ID&k=%s" % kind, need=need, settle=settle)
                 if "switch" in how:
@@ -556,7 +569,7 @@ class Lab:
 
     def back(self):
         def case(name, f):
-            if self.a.only and self.a.only not in name:
+            if self.skip(name):
                 return
             try:
                 r = f()
@@ -613,6 +626,13 @@ class Lab:
                 return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
             return f
 
+        def pushes():
+            """Does the page the person asked for come, although the page behind Home wants to load itself again at that moment?"""
+            i, m = self.fresh("/old?id=ID&k=refresh"); self.cmd("home"); time.sleep(5.5); m2 = len(EV); t0 = self.cmd("submit", HOST + "/new?id=%s&d=1.5" % i); g = self.wait(lambda: self.ev(m2, "load", "new", i), 12); time.sleep(5); o = self.ev(m2, "start", "old", i)
+            with LOCK:
+                n = len([1 for t, p, k, _ in REQ if p == i + "-new" and k == "page" and t >= t0])
+            return "the new page %s, asked for %d time(s); the old page began again %d time(s); %s" % ("came after %.1f s" % (g[0][0] - t0) if g else "NEVER CAME", n, len(o), self.state())
+
         def nowhere(go, what):
             def f():
                 i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("home"); time.sleep(1.5); self.cmd("submit", go.replace("ID", i) if "://" in go else HOST + go.replace("ID", i)); time.sleep(4); s1 = shot(); st = self.state()
@@ -647,6 +667,12 @@ class Lab:
             return "requests of the old page after the new address: %d" % len(k)
 
         case("Back from Home, finished page", from_home("/old?id=ID")); case("Back from Home, typed text", from_home("/old?id=ID", typed="hello")); case("Back from Home after 14 s, typed text", from_home("/old?id=ID", typed="hello", rest=14)); case("Back from Home, busy page", from_home("/old?id=ID&k=busy", settle=2.5))
+        for k in range(8):
+            case("typed again %d: Home, new page, Back" % (k + 1), via_new("/old?id=ID", typed="hello"))
+        for k in range(4):
+            case("refresh %d: the page behind Home refreshes itself, new page" % (k + 1), pushes)
+        case("cut: only pictures missing, Home, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0)); case("cut: only pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True)); case("cut: only pictures missing, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True, home=False))
+        case("Back from Home, an advert is missing, nothing typed", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5))
         case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5, typed="hello"))
         case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: asks when visible", via_new("/old?id=ID&k=vis")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))
         case("Home, new page, Back: an advert is missing", via_new("/old?id=ID&k=ad", need="dcl", settle=2.5)); case("no Home, new page, Back: finished page", via_new("/old?id=ID", home=False)); case("Home, new page (3 s), Back after 1 s", via_new("/old?id=ID", go="/new?id=ID&d=3", early=1.0)); case("asks when visible: Home, new page", visible)
@@ -675,7 +701,7 @@ class Lab:
         got = {}
         for kind in ("static", "busy", "timers"):
             for d in ("0.05", "0.6"):
-                if self.a.only and self.a.only not in kind:
+                if self.skip(kind):
                     continue
                 for _ in range(8):
                     i, m = self.fresh("/old?id=ID&k=%s" % kind, settle=1.2 if kind == "static" else 2.0); self.cmd("home"); time.sleep(1.6); self.clear(); t0 = self.cmd("submit", HOST + "/new?id=%s&d=%s" % (i, d)); f = self.wait(lambda: self.ev(m, "fcp", "new", i), 20); time.sleep(0.7)

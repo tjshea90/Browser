@@ -1198,7 +1198,7 @@ test('RX3-BK1: the show report is forwarded with its five fields only, from the 
   h.message({ k: 'bf', p: PAGE, ps: 1, nt: 'back_forward', ts: 4096.7, y: 640.2, junk: 'x'.repeat(5000) }, 1, PAGE, 0);
   h.message({ k: 'bf', p: PAGE, ps: 0, nt: 'back_forward', ts: 1, y: 0 }, 1, PAGE, 2); // a frame
   await tick(20);
-  eq(h.of('bf'), [{ k: 'bf', p: PAGE, ps: 1, nt: 'back_forward', ts: 4096, y: 640 }]);
+  eq(h.of('bf'), [{ k: 'bf', p: PAGE, ps: 1, nt: 'back_forward', ts: 4096, y: 640, c: 0 }]);
 });
 
 test('RX3-BK1: a main page that forbids caching (Cache-Control: no-store) is reported once; other responses and other pages are not', async () => {

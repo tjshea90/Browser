@@ -52,7 +52,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         val host = UrlParts.hostOf(url)
         tab.topHost = host
         tab.mainUrl = url
-        tab.gecko.locatedAt = android.os.SystemClock.uptimeMillis()
+        tab.gecko.locatedAt = android.os.SystemClock.uptimeMillis(); tab.gecko.landedUrl = url
         tab.shields = Shields.effective(a.prefs, host)
         // The upgraded page is up: a later flaky reload is a network problem, not "this site has no HTTPS".
         if (tab.error == null) { tab.upgradedFrom = null; tab.upgradedTo = null }
@@ -66,6 +66,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
     override fun onLoadRequest(session: GeckoSession, request: NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
         val lower = request.uri.lowercase()
         val web = lower.startsWith("http://") || lower.startsWith("https://")
+        if (web && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT && a.pushedIn(tab, request.isDirectNavigation, request.isRedirect)) return GeckoResult.fromValue(deny)      // LV1
         // Pop-up and forced-redirect guard. A window nobody tapped for, or a tab jump to another site right after a tap that was not on a link to it, is refused BEFORE it starts
         // (nothing of the page's state is disturbed). The tap report comes through the extension and can arrive a moment after this request: the jump then waits for it, at most JumpGuard.WAIT_MS.
         if (web && request.target == NavigationDelegate.TARGET_WINDOW_NEW) {
@@ -227,12 +228,13 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         if (success && tookMs > 0L) tab.reloadMs = tookMs      // PERF24: what it costs to bring this tab back after it slept
         // NAV1: this is the engine's answer to the stop the APP made right before it asked for another page (address bar, Back, Forward): the page that ended is the one being LEFT. The page being asked for is
         // already on its way, so the screen keeps showing "loading" (no full progress line, no visit written for the new address, no curtain or preview ended early). A watchdog ends it if no page ever starts.
-        if (app.kestrel.core.session.LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt)) {
+        // (LV1: a page opened from Home that began after the stop is not the one that was stopped: its end counts, or an empty answer would leave the cover up)
+        if (app.kestrel.core.session.LeaveRule.isAnswerToOurStop(success, android.os.SystemClock.uptimeMillis() - tab.gecko.navStopAt) && !(tab.gecko.leftHome != null && tab.gecko.pageStartedAt > tab.gecko.navStopAt)) {
             if (tab.gecko.resting) { tab.loading = false; tab.progress = 0; a.tabChanged(tab) } else a.navStopAnswered(tab)      // LV1: behind Home no other page follows the stop
             return
         }
         tab.gecko.loadEndedAt = android.os.SystemClock.uptimeMillis()
-        if (success) tab.gecko.cut = app.kestrel.core.session.HomeRule.Cut.NONE   // LV1: it was done before our stop reached it
+        if (success && !lastStartUrl.startsWith("about:")) { tab.gecko.cut = app.kestrel.core.session.HomeRule.Cut.NONE; a.pageWhole(tab) }   // LV1: it was done before our stop reached it
         tab.loading = false
         tab.progress = 100
         tab.savedCopyOnce = false
@@ -354,6 +356,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         val r = GeckoResult<PromptDelegate.PromptResponse>()
         if (prompt.type == PromptDelegate.FilePrompt.Type.FOLDER) { a.refuseFolder(); r.complete(prompt.dismiss()); return r }   // ATT1: a whole-folder ask is answered at once
         a.pickFiles(prompt.mimeTypes, prompt.type == PromptDelegate.FilePrompt.Type.MULTIPLE) { uris ->
+            if (uris.isNotEmpty()) tab.gecko.fieldUsedAt = android.os.SystemClock.uptimeMillis()      // LV1: files handed to the page count like typed text: it is not stopped behind Home while it sends them
             if (uris.isEmpty()) r.complete(prompt.dismiss()) else r.complete(prompt.confirm(a, uris.toTypedArray()))
         }
         return r

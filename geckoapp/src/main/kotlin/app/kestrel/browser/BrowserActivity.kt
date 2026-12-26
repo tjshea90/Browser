@@ -604,7 +604,7 @@ open class BrowserActivity : Activity(), DockListener {
                 val burst2 = SystemClock.uptimeMillis()
                 GeckoEngine.warmUp(this)
                 val burst3 = SystemClock.uptimeMillis()
-                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y -> Io.main.post { onBackShown(p, kept, nt, ts, y) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, formSent = { p -> Io.main.post { formSent(p) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
+                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y, c -> Io.main.post { onBackShown(p, kept, nt, ts, y, c) } }, pageCut = { p, light -> Io.main.post { pageCut(p, light) } }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, formSent = { p -> Io.main.post { formSent(p) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
                 shieldsBridge = sb   // AUD7 P1-1: onDestroy hands the extension's message port back so the closed screen is not kept alive by it
                 ShieldsBridge.install(this, sb)
                 val burst4 = SystemClock.uptimeMillis()
@@ -876,11 +876,23 @@ open class BrowserActivity : Activity(), DockListener {
         if (g.resting) { s.setActive(false); s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT); return }      // behind Home: at rest already; like every page of a browser that is not in front, its process may be taken when memory is short
         val now = SystemClock.uptimeMillis()
         fun since(at: Long) = if (at == 0L) Long.MAX_VALUE else now - at
-        val awake = !isFinishing && !isChangingConfigurations && t.error == null && !homeShown(t) &&
+        val awake = !isFinishing && !isChangingConfigurations && t.error == null && !homeShown(t) && NativePlayerActivity.live?.get() == null &&      // (Kestrel's own film screen in front is no app switch: the film has the link for itself)
             AwayRule.stayAwake(t.loading, since(g.loadEndedAt), since(g.locatedAt), now - leftAppAt, g.videoPlaying, lastPressAt > maxOf(g.loadEndedAt, g.locatedAt))
-        if (awake) { if (now == leftAppAt || now - leftAppAt < AwayRule.LOOK_MS) Health.count("away.finishing"); Io.main.postDelayed(awayLook, AwayRule.LOOK_MS); return }
+        if (awake) {
+            s.setActive(true)      // the engine's own view puts the page to rest when its surface goes (pageSurface): said again, or a page that fetches its contents step by step would stand still
+            if (!t.isPrivateTab && now - leftAppAt < AwayRule.LOOK_MS) Health.count("away.finishing")
+            Io.main.postDelayed(awayLook, AwayRule.LOOK_MS)
+            return
+        }
         s.setActive(false)
-        if (now - leftAppAt >= AwayRule.LOOK_MS) Health.log("nav", "away-rest", "after ${(now - leftAppAt) / 1000} s, loading=${t.loading}")
+        if (!t.isPrivateTab && now - leftAppAt >= AwayRule.LOOK_MS) Health.log("nav", "away-rest", "after ${(now - leftAppAt) / 1000} s, loading=${t.loading}")
+    }
+
+    /** The engine's view got ([there]) or lost its surface, and has just made the page active or put it to rest by itself: what the app wants is said again. */
+    private fun pageSurface(there: Boolean) {
+        val t = current ?: return
+        if (there) { if (homeShown(t)) restBehindHome(t) }
+        else if (!ProcessLife.uiVisible && !isDestroyed) restWhenLeft()
     }
 
     /**
@@ -1359,6 +1371,7 @@ open class BrowserActivity : Activity(), DockListener {
         turnCover = cover; turnHint = ring
         content.addView(cover, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         geckoView.sizeListener = { turnSettler.sizeChanged() }
+        geckoView.surfaceListener = { there -> pageSurface(there) }      // LV1
         findBar = FindBar(this, pal, object : FindBar.Listener {
             override fun query(q: String) { findIn(q, false) }
             override fun next(forward: Boolean) { findIn(findBar.input.text.toString(), !forward) }
@@ -1816,7 +1829,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     internal fun goBack(t: Tab) { historyStep(t, -1) }
     internal fun goForward(t: Tab) {
-        if (t === current && t.showHome && !t.isNewTab && t.session != null) openFromHome(t) { historyStep(t, +1) }      // LV1: Forward of the small panel, pressed on the Home screen: that page is shown, not only loaded behind Home
+        if (t === current && t.showHome && !t.isNewTab && t.session != null && t.canGoForward) openFromHome(t) { historyStep(t, +1) }      // LV1: Forward of the small panel, pressed on the Home screen: that page is shown, not only loaded behind Home
         else historyStep(t, +1)
     }
 
@@ -1834,7 +1847,7 @@ open class BrowserActivity : Activity(), DockListener {
         lastHistoryStepAt = now
         if (t.gecko.leftHome?.cover?.landed == true) newPageShown(t, "step")      // LV1: the page opened from Home is being left before its first picture: nothing to wait for
         armBackPicture(t, delta)
-        if (stop) stopLeaving(t, if (delta < 0) "back" else "forward")
+        if (stop) { noteStopped(t); stopLeaving(t, if (delta < 0) "back" else "forward") }
         if (delta < 0) t.session?.goBack() else t.session?.goForward()
     }
 
@@ -1847,10 +1860,41 @@ open class BrowserActivity : Activity(), DockListener {
     private var formSentAt = 0L
     private fun formSent(url: String) { formSentTo = url.substringBefore('#'); formSentAt = SystemClock.uptimeMillis() }
 
+    private fun answersForm(url: String) = formSentTo.isNotEmpty() && formSentTo == url.substringBefore('#') && SystemClock.uptimeMillis() - formSentAt < 600_000L
+
     private fun keepLoading(t: Tab): Boolean {
         val g = t.gecko
-        val form = formSentTo.isNotEmpty() && formSentTo == t.url.substringBefore('#') && SystemClock.uptimeMillis() - formSentAt < 600_000L
-        return HomeRule.keep(typed = g.fieldUsedAt > g.pageStartedAt, media = g.mediaSession != null, answersForm = form)
+        return HomeRule.keep(typed = g.fieldUsedAt > g.pageStartedAt, media = g.mediaSession != null, answersForm = answersForm(t.url))
+    }
+
+    /** The app stops [t]'s page while it is loading: remembered, so that it is made whole when Back brings it back (onBackShown). Not the answer to a form: loading it again would send the form again. */
+    private fun noteStopped(t: Tab) {
+        val g = t.gecko
+        val page = g.landedUrl
+        if (g.locatedAt < g.pageStartedAt || !page.startsWith("http") || answersForm(page)) return      // the page that was loading had not landed: nothing of it is on the screen
+        g.stoppedPages.remove(BackScrollRules.keyOf(page)); g.stoppedPages.add(BackScrollRules.keyOf(page))
+        if (g.stoppedPages.size > 12) g.stoppedPages.remove(g.stoppedPages.first())
+    }
+
+    /** The tab's page has loaded to its end. */
+    internal fun pageWhole(t: Tab) { if (t.gecko.stoppedPages.isNotEmpty()) t.gecko.stoppedPages.remove(BackScrollRules.keyOf(t.gecko.landedUrl)) }
+
+    /** The page says what kind of hole our stop left in it when Home was laid over it: only pictures = it is shown again as it is and asks for them itself. */
+    private fun pageCut(page: String, light: Boolean) {
+        val t = current ?: return
+        if (light && t.gecko.resting && t.gecko.cut == HomeRule.Cut.PAGE && BackScrollRules.keyOf(t.url) == BackScrollRules.keyOf(page)) t.gecko.cut = HomeRule.Cut.PARTS
+    }
+
+    /** The engine asks "may this load?": a request of the page behind Home while the page opened from there is on its way is refused, and the person's address is asked for again (the engine has let go of it for the other one). */
+    internal fun pushedIn(t: Tab, direct: Boolean, redirect: Boolean): Boolean {
+        val left = t.gecko.leftHome ?: return false
+        if (left.asked.isEmpty() || !HomeRule.pushesIn(!left.cover.landed, direct, redirect)) return false
+        if (!t.isPrivateTab) { Health.count("home.pushedIn"); Health.log("nav", "pushed-in", "the page behind Home wanted to load something (${left.askedAgain + 1})") }
+        if (left.askedAgain < HomeRule.AGAIN_MAX) {
+            left.askedAgain++; left.askedAt = SystemClock.uptimeMillis()
+            Io.main.post { if (t.gecko.leftHome === left && !left.cover.landed) { t.loading = true; t.session?.loadUri(left.asked); if (t === current) updateUi() } }
+        }
+        return true
     }
 
     private val restLook = Runnable { current?.let { if (homeShown(it)) restBehindHome(it) } }
@@ -1863,7 +1907,7 @@ open class BrowserActivity : Activity(), DockListener {
         when (HomeRule.onHome(t.loading, asked = t.pendingNav != null, landed = g.locatedAt >= g.pageStartedAt, keep = keepLoading(t))) {
             HomeRule.Cut.ADDRESS -> { g.cut = HomeRule.Cut.ADDRESS; t.pendingNav = null; stopBehindHome(t) }
             HomeRule.Cut.PAGE -> { g.cut = HomeRule.Cut.PAGE; noteVisitIfSeen(t); stopBehindHome(t) }
-            HomeRule.Cut.NONE -> {}
+            HomeRule.Cut.NONE, HomeRule.Cut.PARTS -> {}
         }
         if (t === current && ProcessLife.uiVisible) s.setPriorityHint(GeckoSession.PRIORITY_HIGH)
         s.setActive(false)
@@ -1871,6 +1915,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     private fun stopBehindHome(t: Tab) {
+        noteStopped(t)
         stopLeaving(t, "home")
         t.loading = false; t.progress = 0
         syncPageYield()
@@ -1894,7 +1939,8 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** Back from the Home screen to the page behind it: as it was, and what the stop left out is loaded now. */
     private fun showPageAgain(t: Tab) {
-        val finish = HomeRule.finish(t.gecko.cut, seen = t.gecko.paintedFor == t.url)
+        val finish = if (t.gecko.cut == HomeRule.Cut.PAGE && t.gecko.paintedFor == t.url && NetworkMonitor.state == NetworkMonitor.State.OFFLINE) HomeRule.Finish.NOTHING      // no connection: what is there is better than an error page
+            else HomeRule.finish(t.gecko.cut, seen = t.gecko.paintedFor == t.url)
         if (finish == HomeRule.Finish.OPEN) loadUrl(t, t.url, t.upgradedFrom, again = true)
         else {
             t.gecko.cut = HomeRule.Cut.NONE
@@ -1905,16 +1951,14 @@ open class BrowserActivity : Activity(), DockListener {
         scheduleSave()
     }
 
-    /** Another page is opened from the Home screen over [t]'s page by [step]: the cover comes up before Home goes, so the page behind Home is not seen, and it is awake only for the moment in which the engine decides to keep it. */
+    /** Another page is opened from the Home screen over [t]'s page by [step]: the cover comes up before Home goes, so the page behind Home is not seen. It is woken first: the engine keeps only an awake page for Back. */
     private fun openFromHome(t: Tab, step: () -> Unit) {
-        coverForNewPage(t, LeftHome(t.url, t.title, t.favicon, t.gecko.cut, SystemClock.uptimeMillis()))
-        val cut = t.gecko.cut == HomeRule.Cut.PAGE
+        coverForNewPage(t, LeftHome(t.url, t.title, t.favicon, t.gecko.cut, SystemClock.uptimeMillis(), error = t.error))
         t.gecko.cut = HomeRule.Cut.NONE
         t.showHome = false
         attachContent(t)
-        if (!cut) wakeFromHome(t)
+        wakeFromHome(t)
         step()
-        if (cut) wakeFromHome(t)      // a page that was stopped in the middle is still at rest when the engine looks at it: it is not kept, and Back loads it whole
     }
 
     private fun coverForNewPage(t: Tab, left: LeftHome) {
@@ -1936,18 +1980,24 @@ open class BrowserActivity : Activity(), DockListener {
             if (l.cover.located()) newPageShown(t, "landed")
             else if (first && t === curtainTab) { Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, HomeExit.PAINT_WAIT_MS) }
         }
-        if (g.resting && HomeRule.onLanded(t.loading, keepLoading(t)) == HomeRule.Cut.PAGE) { g.cut = HomeRule.Cut.PAGE; stopBehindHome(t); if (t === current) updateUi() }
+        if (t.loading && g.pageStartedAt < t.pendingNavAt && t.url.contains('#') && t.url.substringBefore('#') == t.prevUrl.substringBefore('#')) { t.loading = false; t.progress = 0; syncPageYield() }      // a place (#...) in the page that is there: nothing loads
+        if (g.resting) {
+            if (t === current && ProcessLife.uiVisible) t.session?.setPriorityHint(GeckoSession.PRIORITY_HIGH)      // (a page that lands may have a new process)
+            if (HomeRule.onLanded(t.loading, keepLoading(t)) == HomeRule.Cut.PAGE) { g.cut = HomeRule.Cut.PAGE; stopBehindHome(t); if (t === current) updateUi() }
+        }
     }
 
     /** The load ended and no page has landed: it was a download, an empty answer, an address for another app, or Stop was pressed. Home comes back (the person was there), not the page behind it. */
     private fun nothingCame(t: Tab, left: LeftHome) {
-        if (t.gecko.leftHome === left && !left.cover.landed && !t.loading && t.error == null && tabs.contains(t)) backToHome(t, left)
+        if (t.gecko.leftHome !== left || left.cover.landed || t.loading || t.error != null || !tabs.contains(t)) return
+        if (HomeExit.mayStillCome(left.askedAt, t.gecko.pageStartedAt, SystemClock.uptimeMillis())) Io.main.postDelayed({ nothingCame(t, left) }, 500L)      // the app has asked once more (http instead of https, a direct address)
+        else backToHome(t, left)
     }
 
     private fun backToHome(t: Tab, left: LeftHome) {
         t.gecko.leftHome = null
-        if (t.loading) stopBehindHome(t)
-        t.error = null; t.upgradedFrom = null; t.upgradedTo = null
+        if (t.loading) { stopLeaving(t, "home"); t.loading = false; t.progress = 0; syncPageYield() }
+        t.error = left.error; t.upgradedFrom = null; t.upgradedTo = null
         if (t.gecko.handedAt < left.at) {                          // (the question of a download still needs its address: it puts the page's own back itself, leaveDownloadTab)
             t.pendingNav = null
             t.url = left.url; t.title = left.title; t.favicon = left.icon
@@ -2238,7 +2288,8 @@ open class BrowserActivity : Activity(), DockListener {
     internal fun backLocated(url: String) { if (backLab.openKey() == BackScrollRules.keyOf(url)) backLab.located(SystemClock.uptimeMillis()) }
 
     /** The content script of the page in front reported a Back / Forward show (UI thread). */
-    private fun onBackShown(page: String, kept: Boolean, navType: String, transfer: Long, y: Int) {
+    private fun onBackShown(page: String, kept: Boolean, navType: String, transfer: Long, y: Int, cut: Int) {
+        if (kept && cut == 2) current?.let { c -> if (BackScrollRules.keyOf(c.url) == BackScrollRules.keyOf(page) && c.gecko.stoppedPages.remove(BackScrollRules.keyOf(page)) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE) c.session?.reload() }      // LV1: the app had stopped it in the middle: the rest is loaded now
         // the engine's cache restored the page: it is up and at its exact place, and a picture put up for it (the guess "cannot have been kept" was wrong) goes at once. A kept page has no first paint to wait for
         if (kept) current?.let { c -> if (c.gecko.leftHome?.cover?.landed == true && BackScrollRules.keyOf(c.url) == BackScrollRules.keyOf(page)) newPageShown(c, "kept") }      // LV1: Forward from Home to a page the engine kept: it has no first paint
         if (kept) backCover?.let { c -> if (BackScrollRules.keyOf(c.tab.url) == BackScrollRules.keyOf(page)) hideRestoring("back-kept") }
@@ -2384,12 +2435,12 @@ open class BrowserActivity : Activity(), DockListener {
         val waiting = tab.gecko.leftHome
         val left = when {
             tab !== current || tab.session == null -> null
-            fromHome -> LeftHome(tab.url, tab.title, tab.favicon, tab.gecko.cut, SystemClock.uptimeMillis(), again)
+            fromHome -> LeftHome(tab.url, tab.title, tab.favicon, tab.gecko.cut, SystemClock.uptimeMillis(), again, tab.error)
             waiting == null -> null
             waiting.cover.landed -> LeftHome(tab.url, tab.title, tab.favicon, HomeRule.Cut.PAGE, SystemClock.uptimeMillis())
-            else -> LeftHome(waiting.url, waiting.title, waiting.icon, waiting.cut, SystemClock.uptimeMillis())
+            else -> LeftHome(waiting.url, waiting.title, waiting.icon, waiting.cut, SystemClock.uptimeMillis(), error = waiting.error)
         }
-        val cutPage = tab.gecko.cut == HomeRule.Cut.PAGE
+        if (stopOld) noteStopped(tab)
         tab.gecko.cut = HomeRule.Cut.NONE
         tab.savedCopyOnce = savedCopy
         tab.prevUrl = tab.url
@@ -2414,12 +2465,17 @@ open class BrowserActivity : Activity(), DockListener {
         video.clearTab(tab, url)
         val s = ensureSession(tab, cover = false) // the address typed now replaces whatever the tab held: no preview of the old page
         syncEngineProtection(tab)
+        left?.let { it.asked = url; it.askedAt = SystemClock.uptimeMillis() }
+        val askEngine = {
+            if (stopOld) stopLeaving(tab, "address")   // NAV1: the page that was still loading stops first; the engine gets both messages in this order
+            wakeFromHome(tab)                          // LV1: the engine keeps only an awake page for Back
+            s.loadUri(url)
+        }
+        val ready = current !== tab || geckoView.session === s
+        if (ready) askEngine()                         // LV1: the engine is asked first, the screen follows in the same step (nothing is drawn in between)
         if (left != null) coverForNewPage(tab, left) else if (fromHome && restoringTab === tab) hideRestoring("new-address")
         if (current === tab) attachContent(tab)
-        if (stopOld) stopLeaving(tab, "address")   // NAV1: the page that was still loading stops first; the engine gets both messages in this order
-        if (!cutPage) wakeFromHome(tab)
-        s.loadUri(url)
-        if (cutPage) wakeFromHome(tab)             // LV1: see openFromHome
+        if (!ready) askEngine()
         updateUi()
     }
 
@@ -4500,6 +4556,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     internal fun loadInTab(tab: Tab, url: String) {
         val stopOld = LeaveRule.stopBeforeAddress(tab.session != null, tab.loading)   // NAV1: the address was swapped for another one (https upgrade, a fallback): the page still loading stops first
+        tab.gecko.leftHome?.let { it.asked = url; it.askedAt = SystemClock.uptimeMillis() }      // LV1: Home does not come back while this one is on its way
         Io.main.post { if (stopOld) stopLeaving(tab, "swap"); tab.session?.loadUri(url) }
     }
 
