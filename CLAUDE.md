@@ -70,6 +70,10 @@ Added on top of every other rule in this file; it changes and removes none of th
 
 **5. Big Java jobs** (Tj, 2026-12-20): for a large job in Java code (many files, or a big round of changes), install the Java language server (jdtls) at the start of the session, so that the jdtls-lsp plugin catches errors while editing. Small jobs skip it, because the GitHub Actions build still catches compile errors.
 
+**6. Review findings** (Tj, 2026-12-12): "Do not assume correctness". Check every finding in the code before you fix it.
+
+**A new repository** gets all of these rules in its `CLAUDE.md`, and a `HANDOFF.md`, with its first commit.
+
 ## Private files (PRIV1, 2026-11-16)
 INBOX.md, OUTBOX.md and .handoff/ are NOT in this public repo: they are symlinks into the PRIVATE repo tjshea90/Kestrel-Private (clone at ../kestrel-private), hidden from git by .git/info/exclude; `tools/private.sh` sets that up (every autosave, capture and resume) and pushes the clone. The clone is found in ANY letter case (`find_clone` in `tools/private.sh`, same rule in `tools/diag_digest.py`): the cloud harness makes `../Kestrel-Private`, a manual one `../kestrel-private`, `KESTREL_PRIVATE` overrides. A new container without it: `add_repo` Kestrel-Private (push), then `git clone --depth 1 https://github.com/tjshea90/kestrel-private ../kestrel-private`; without the clone resume.sh warns loudly and nothing is saved.
 
@@ -93,6 +97,7 @@ Every session has its own branch; the owner may run several accounts in parallel
 ## GitHub Actions does the building (the owner's rule on all repos: "Claude codes the app, GitHub makes the apk")
 `.github/workflows/android.yml` tests, builds, signs and releases the APKs. **Minutes are scarce: never add a `push:` branch trigger to any workflow** (autosave pushes after every tool call; `tools/test_handoff.sh` fails if you do). Tags and manual dispatch only.
 - **OWNER STANDING RULE (2026-11-20, verbatim: "Always ship new versions and release without stopping to ask me"):** when work is tested and checkpointed, SHIP IT: bump the version, run the release order below and give the owner the Release link. Never end a turn with "say go and I will ship"; an older note that says "wait for the owner's go" is void. Still never ship a tag twice, never ship red tests, and always say what was NOT run on the tablet.
+- **Release check first, every time (the owner, 2026-12-26; rule 3 of "Standing rules for all work" in `CLAUDE.md`):** before the release order below, compare with the last released version. Nothing that worked may be broken, slower or gone, and no more battery, CPU or RAM than needed (look for battery leaks and races). Write what was tested, and what was not, into the handoff. Shipping without asking stays as it is.
 - Release order: bump versionCode/versionName -> `bash ship.sh <web|gecko> "note"` -> dispatch the workflow (`mcp__github__actions_run_trigger`, `run_workflow`, `ref` = current branch, inputs `app` web|gecko|both, `full_build` true, `note`) ->
   wait (background `until` loop, a foreground `sleep` is blocked; `get_job_logs` answers 404 until the job ends, so polling it is waste) -> Release shows the APK -> `bash tools/record-release.sh <tag> "note"` ONLY after the run is green ->
   give the owner the Release link as plain tappable text on its own line. `full_build=false` is a ~1 min check of the gates. Full recipe: `HANDOFF.md` section 2.
