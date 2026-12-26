@@ -243,7 +243,7 @@ function logFailed(d, what) {
   reportLater(d.tabId);
 }
 browser.webRequest.onErrorOccurred.addListener(lstTimed(LST.err, function (d) {
-  if (qwOpen.size !== 0) qwOver(d.requestId);                                        // CPF2: claude.ai's log-out ended without an answer
+  if (qwOpen.size !== 0) qwOver(d.requestId, true);                                  // CPF2: claude.ai's log-out ended without an answer
   if (DONE_SET[d.type]) noteDone(d); // RX3-BK1: every counted request that ended, whatever the reason, is no longer pending (an aborted one or one we cancelled included)
   rvStart.delete(d.requestId);
   if (d.tabId < 0 || blockedIds.has(d.requestId)) return;
@@ -1343,8 +1343,8 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
 // asks every page and worker of the site to let go of its storage, and wipes when all have. A page that touches localStorage meanwhile stands still until then, and when the engine still waits for an answer of that
 // very page, both wait for each other (50 s in the lab). So the answer is held a moment longer HERE, before the engine reads that header: the site's open pages first switch their localStorage to a memory answer
 // (quietwipe-main.js), then the answer goes on UNCHANGED and the engine wipes as it always did. The answer reaches the page only when the wipe is over: then the pages get their own store back.
-// Only the requests of this one address reach the listener. The end of the request is heard in the listeners that were here before (onCompleted, onErrorOccurred, onBeforeRedirect: one comparison each): a first
-// onResponseStarted listener would make the engine do extra work for EVERY request of every page (WebRequest.sys.mjs getWrapper).
+// Only the requests of this one address reach the listener. The end of the request is heard in the listeners that were here before (onCompleted, onErrorOccurred: one comparison each; onBeforeRedirect for a request
+// of a script, which is what claude.ai sends; any other kind that is sent on to another address ends when that one has loaded): a first onResponseStarted listener would make the engine do extra work for EVERY request of every page (WebRequest.sys.mjs getWrapper).
 var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/logout*'];
 // The hold is short on purpose: the answer also takes the sign-in cookies away, and that must not wait for a page that is busy for many seconds. A busy page still switches in time: this message stands in its queue
 // before anything the engine asks of it later (lab part `cap`: a page busy for 9 s, held 3 s).
@@ -1352,24 +1352,24 @@ var QW_FRONT = 3000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;           
 var qwOpen = new Map();                                                              // requestId -> { tabs, pv, out: the answer was let go, at }: wipes that are running
 function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }
-function qwOver(id) {
-  var w = qwOpen.get(id), other = false;
+function qwOver(id, failed) {
+  var w = qwOpen.get(id), other = false, sent = false;
   if (!w) return;
   qwOpen.delete(id);
-  var took = Date.now() - w.at, first = true;
+  var took = Date.now() - w.at;
+  function line(r) {                                                                 // for the diagnostics, always once: from the first page that answers, or without a page's numbers (-1). Nothing about a private tab
+    if (sent || !w.out || w.pv === 1) return;
+    sent = true;
+    var n = String(r || '-1,-1').split(',');
+    send({ k: 'qw', e: failed ? 2 : 1, w: took, n: parseInt(n[0], 10), s: parseInt(n[1], 10) }).catch(function () {});
+  }
   qwOpen.forEach(function (o) {                                                      // a second log-out is still under way: its end wakes the pages
     if (o.pv !== w.pv) return;
     other = true; w.tabs.forEach(function (t) { if (o.tabs.indexOf(t) < 0) o.tabs.push(t); });
   });
-  if (other) return;
-  w.tabs.forEach(function (t) {
-    qwTell(t, 0, w.pv).then(function (r) {
-      if (!r || !first || !w.out || w.pv === 1) return;                              // one line for the diagnostics, from the first page that answers; nothing about a private tab
-      first = false;
-      var n = String(r).split(',');
-      send({ k: 'qw', e: 1, w: took, n: parseInt(n[0], 10) || 0, s: parseInt(n[1], 10) || 0 }).catch(function () {});
-    });
-  });
+  if (other) { line(''); return; }
+  Promise.all(w.tabs.map(function (t) { return qwTell(t, 0, w.pv).then(function (r) { if (r) line(r); }); })).then(function () { line(''); });
+  setTimeout(function () { line(''); }, 5000);                                       // a page that does not answer
 }
 browser.webRequest.onHeadersReceived.addListener(function (d) {
   try {
@@ -1385,7 +1385,7 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
       var w = qwOpen.get(id);
       if (!w) return {};
       w.out = true; w.at = Date.now();
-      if (pv === 0) send({ k: 'qw', e: 0, q: w.at - t0, t: up }).catch(function () {}); // the wipe begins: if the line of its end never follows, it hung
+      if (pv === 0) send({ k: 'qw', e: 0, q: w.at - t0, t: up }).catch(function () {}); // the wipe begins: if the line of its end never follows, it (or the browser) stopped there
       return {};
     });
   } catch (e) { return {}; }

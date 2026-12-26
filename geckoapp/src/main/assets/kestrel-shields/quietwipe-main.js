@@ -5,7 +5,7 @@
 //  - localStorage answers from memory, as the wiped store it is about to be: empty, plus what the page itself writes meanwhile;
 //  - at OFF the page has the real localStorage back, and what is left of its own writes is written there. That is what the engine gives such a page too (its call waits, then runs on the empty store), without the
 //    waiting. Not covered, the engine's own way as before: `x.name` on an object that a script kept from before, a method it bound before, and a page that starts while the wipe runs. A page that is left before the
-//    wipe is over loses what it wrote during it. The wipe itself is the engine's own, whole and unchanged. sessionStorage is never touched here: it does not wait.
+//    wipe is over loses what it wrote during it, and what a page writes between ON and the engine's own "let go" (well under a second) is kept, where the engine would have wiped it. The wipe itself is the engine's own, whole and unchanged. sessionStorage is never touched here: it does not wait.
 (function () {
   'use strict';
   var ON = 'kestrel-qw-1', OFF = 'kestrel-qw-0', SUM = 'kestrel-qw-n', HERE = 'kestrel-qw-here', MAX_MS = 120000;
