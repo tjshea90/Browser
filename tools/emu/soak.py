@@ -1470,6 +1470,58 @@ class Soak:
             except OSError:
                 self.vs_log_tail = []
 
+    def vdl_scene(self):
+        """VDL1 (owner message 2026-12-26: a saved video showed 0:00 and could not be sought, another had no sound): every way a web player gets its video (tools/sitelab/vdlkinds.py), found by the app, saved with one pick,
+        copied off the emulated tablet and read by ffprobe / ffmpeg: is it the whole film, does it say how long it is, does it have its sound and its keyframes, does it decode without an error?"""
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        sys.path.insert(0, os.path.join(root, "tools", "sitelab"))
+        import vdlkinds
+        gen = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "vdlgen"); os.makedirs(gen, exist_ok=True)
+        srv = subprocess.Popen([sys.executable, "-I", os.path.join(root, "tools", "sitelab", "vdlkinds.py"), "8000", gen], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(60):
+                time.sleep(1)
+                try:
+                    import urllib.request
+                    if urllib.request.urlopen("http://127.0.0.1:8000/watch/fmp4", timeout=3).status == 200: break
+                except Exception: pass
+            for kind, (_, _, want) in vdlkinds.KINDS.items():
+                before = self.ph.downloads(); lm = self.log.size()
+                self.ph.open_url("http://10.0.2.2:8000/watch/%s" % kind)
+                t0 = time.time()
+                while time.time() - t0 < 25 and not [e for e in health_events(self.log.since(lm), "page", "loaded") if "10.0.2.2" in e["rest"]]: time.sleep(1.5)
+                time.sleep(6)
+                r = {"kind": "vdl", "name": kind}
+                m1 = self.log.size(); self.ph.debug("videodl"); time.sleep(4)
+                if self.wait_dialog(m1, 40): self.answer(True)
+                said = health_events(self.log.since(m1), "lab", "videodl"); r["finder"] = said[-1]["rest"] if said else "no answer"
+                got = None; t1 = time.time(); last = {}
+                while time.time() - t1 < 90 and got is None:
+                    new = {k: v for k, v in self.ph.downloads().items() if k not in before and v > 20000}
+                    if new and new == last: got = new
+                    last = new; time.sleep(3)
+                r["took"] = round(time.time() - t1)
+                if not got:
+                    r["status"] = "FAILED: no file (%s)" % ([e["rest"][:120] for e in health_events(self.log.since(m1), "lab", "videodl-stream")][-2:],)
+                elif len(got) != 1:
+                    r["status"] = "FAILED: %d files instead of one: %s" % (len(got), sorted(got))
+                else:
+                    name = list(got)[0]; local = os.path.join(self.out, "vdl-%s.mp4" % kind)
+                    data = self.a.run("exec-out", "cat", "'/sdcard/Download/%s'" % name, timeout=60, binary=True)
+                    with open(local, "wb") as f: f.write(data or b"")
+                    sec, v, a, keys, err = vdlkinds.look(local); os.remove(local)
+                    r["file"] = "%s, %d bytes, %.2f s, %s + %s, %d keyframes%s" % (name, got[name], sec, v, a, keys, (", decode: " + err[:120]) if err else "")
+                    bad = [w for ok, w in ((name.endswith(".mp4"), "not an .mp4"), (abs(sec - vdlkinds.SECONDS) < 0.4, "length"), (v == "h264", "picture"), (a == want, "sound"), (keys >= vdlkinds.SECONDS / 4, "keyframes"), (not err, "damage")) if not ok]
+                    r["status"] = "ok" if not bad else "FAILED: " + ", ".join(bad)
+                say("VDL1 %s: %s | %s" % (kind, r["status"], r.get("file")))
+                if r["status"] != "ok": self.issue("high", "download-video", "VDL1 %s: %s (%s; %s)" % (kind, r["status"], r.get("file"), r["finder"]), shot=True)
+                self.record(r)
+                self.ph.debug("closetabs"); time.sleep(2)
+        finally:
+            try: srv.terminate()
+            except Exception: pass
+            self.check_alive("vdl scene")
+
     # ---- CR1: a person's YouTube visit, repeated, with the things that happen around it on a 2 GB tablet
     def mem_hog(self, mb):
         """Takes `mb` MB of the emulated phone's RAM the way another app would (a file in the RAM-backed /dev). False when this phone does not let the shell do it."""
@@ -4486,6 +4538,12 @@ class Soak:
                 L.extend(self.vs_log_tail[-25:])
                 L.append("```")
                 L.append("")
+        vd = [e for e in ev if e.get("kind") == "vdl"]
+        if vd:
+            L.append("## Every kind of web video: saved whole, with its length and its sound? (VDL1)")
+            L.append("")
+            for e in vd: L.append("- %s: %s; %s; finder: %s; %s s" % (e["name"], e["status"], e.get("file"), e.get("finder"), e.get("took")))
+            L.append("")
         lr = [e for e in ev if e.get("kind") == "lastrun"]
         if lr:
             L.append("## How the last run ended (CR1c): the app killed from outside, the next Diagnostics")
@@ -4685,7 +4743,7 @@ _install_daily()
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="soak-out")
-    ap.add_argument("--suite", default="soak", choices=["smoke", "fs", "soak", "all", "opt", "vc", "snd", "compat", "fsy", "kp", "yh", "np", "cp", "ap", "ho", "ip", "gp", "pv", "gv", "vp", "daily", "yt", "lr", "ql", "vs", "dm", "ro", "dr", "em", "back", "new", "tb", "new2"])
+    ap.add_argument("--suite", default="soak", choices=["smoke", "fs", "soak", "all", "opt", "vc", "snd", "compat", "fsy", "kp", "yh", "np", "cp", "ap", "ho", "ip", "gp", "pv", "gv", "vp", "daily", "yt", "lr", "ql", "vs", "vdl", "dm", "ro", "dr", "em", "back", "new", "tb", "new2"])
     ap.add_argument("--minutes", type=float, default=60)
     ap.add_argument("--pkg", default=PKG_DEFAULT)
     ap.add_argument("--port", type=int, default=8091)
@@ -4700,7 +4758,7 @@ def main():
         a.profile = "tablet" if a.suite in ("daily", "yt") else "standard"
     os.makedirs(a.out, exist_ok=True)
     if a.selftest:
-        a.minutes, a.suite = 0.4, (a.suite if a.suite in ("vc", "snd", "compat", "fsy", "kp", "yh", "np", "cp", "ap", "ho", "ip", "gp", "pv", "gv", "vp", "daily", "yt", "lr", "ql", "vs", "dm", "ro", "dr", "em", "new", "tb", "new2") else "all")
+        a.minutes, a.suite = 0.4, (a.suite if a.suite in ("vc", "snd", "compat", "fsy", "kp", "yh", "np", "cp", "ap", "ho", "ip", "gp", "pv", "gv", "vp", "daily", "yt", "lr", "ql", "vs", "vdl", "dm", "ro", "dr", "em", "new", "tb", "new2") else "all")
         _sleep = time.sleep
         time.sleep = lambda s: _sleep(min(s, 0.05))   # the fake phone needs no waiting
     s = Soak(a)
@@ -4761,6 +4819,8 @@ def main():
             s.back_scene()                                   # (BK10: Instant Back on the real engine: a no-store page kept by Back, and the sign-in-path control)
         if a.suite == "vs":
             s.vs_scene()                                     # (VS1: a vidsrc-style embed on the real engine: is the stream found and does one pick download it)
+        if a.suite == "vdl":
+            s.vdl_scene()                                    # (VDL1: every kind of web video saved on the emulated tablet and read back: length, sound, keyframes, decode)
         if a.suite in ("tb", "new2"):
             s.tb_scene()                                     # (TP1 / UC1 / MT1: the right preview on every tab, the Copy button of the address bar, the tab tray of the mini panel)
         if a.suite == "new2":
