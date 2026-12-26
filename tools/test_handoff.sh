@@ -4,6 +4,7 @@
 # clone with a fake remote and never touches the real settings file or the real remote.
 #   bash tools/test_handoff.sh        # exit 0 = all green
 set -uo pipefail
+unset KESTREL_SYNC # the tests below try the merging itself
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 PASS=0; FAIL=0

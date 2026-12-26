@@ -15,6 +15,8 @@
 # tools/merge-newest.sh (the newest card wins; each session's own card survives in .checkpoints/). Anything else that conflicts aborts the merge.
 set -uo pipefail
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; cd "$D" || exit 0
+# KESTREL_SYNC=off (set by hand, for one session): a branch that is being tested and reviewed for a release takes in no other session's unfinished code; its own work is saved and pushed as always
+[ "${KESTREL_SYNC:-}" = off ] && exit 0
 [ -e .git ] || exit 0
 QUIET=0; for a in "$@"; do [ "$a" = "--quiet" ] && QUIET=1; done
 say() { printf '%s\n' "$*"; }
