@@ -15,7 +15,7 @@ on:
       suite:
         description: 'smoke = one page + the Diagnostics text; fs = the full-screen turning checks; vc = the video controls and the long press on a video; snd = sound while the app is left; kp = the full-screen video controls Kestrel draws itself (owner message 49), taps and double taps and buttons and turning; fsy = a full-screen player box turned sideways and back, with the system bars hidden and kept (owner message 46), then the sound check; compat = every well-known site twice, Shields on then off, with speed, errors, scrolling and memory; soak = the long run (pages, videos, downloads); all = everything'
         type: choice
-        options: [smoke, opt, probe, fs, vc, snd, fsy, kp, yh, np, cp, ap, ho, vp, compat, daily, yt, lr, ql, vs, dm, ro, dr, em, back, new, tb, new2, pack, sweep, spd2, ib2, cpf2, snd2, reg, aot, soak, all]
+        options: [smoke, opt, probe, fs, vc, snd, fsy, kp, yh, np, cp, ap, ho, vp, compat, daily, yt, lr, ql, vs, dm, ro, dr, em, back, new, tb, new2, pack, sweep, spd2, ib2, cpf2, snd2, lv1, reg, aot, soak, all]
         default: smoke
       minutes:
         description: 'How long the soak part runs, in minutes (60 = one hour)'
@@ -56,7 +56,7 @@ jobs:
     strategy: # IB2: lab_suite = ib2 takes a JSON list in lab_minutes, one emulator per entry, side by side (["matrix","sites"]); every other suite is one job with its minutes, as before
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((inputs.suite == 'ib2' || inputs.suite == 'cpf2') && startsWith(inputs.minutes, '[') && inputs.minutes || format('["{0}"]', inputs.minutes)) }}
+        part: ${{ fromJSON((inputs.suite == 'ib2' || inputs.suite == 'cpf2' || inputs.suite == 'lv1') && startsWith(inputs.minutes, '[') && inputs.minutes || format('["{0}"]', inputs.minutes)) }}
     env:
       SUITE: ${{ inputs.suite }}
       MINUTES: ${{ matrix.part }}
@@ -80,7 +80,7 @@ jobs:
           echo "cores: $(nproc), memory: $(free -m | awk '/Mem:/ {print $2}') MB, free disk: $(df -h / | awk 'NR==2 {print $4}')"
 
       - name: ffmpeg (the lab makes its own video clips)
-        if: inputs.suite != 'spd2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && (inputs.suite != 'ib2' || contains(matrix.part, 'clip')) # no clips there, and this step can take 12 minutes and more on a slow mirror
+        if: inputs.suite != 'spd2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && (inputs.suite != 'ib2' || contains(matrix.part, 'clip')) && (inputs.suite != 'lv1' || contains(matrix.part, 'frames')) # no clips there, and this step can take 12 minutes and more on a slow mirror
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Choose the device profile (LAB3a)
@@ -118,6 +118,21 @@ jobs:
             (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
             ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
             cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/new.apk"
+            ls -l "$RUNNER_TEMP/apks"
+          elif [ "$SUITE" = lv1 ]; then
+            # LV1: the release before (alpha171) and this code, both with the lab-only command that presses Home, Back and opens an address; "@old" or "@new" in lab_minutes builds and runs only that one
+            mkdir -p "$RUNNER_TEMP/apks"
+            case "$MINUTES" in *@new*) ;; *)
+              git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha171; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+              python3 -I tools/emu/lv1lab.py --patch --repo-root "$RUNNER_TEMP/base"
+              [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
+              (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk");;
+            esac
+            case "$MINUTES" in *@old*) ;; *)
+              python3 -I tools/emu/lv1lab.py --patch --repo-root "$PWD"
+              ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
+              cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/new.apk";;
+            esac
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = reg ]; then
             # REG: alpha171 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
@@ -215,7 +230,7 @@ jobs:
           emulator -version | head -2
 
       - name: Install the app and start the lab server
-        if: inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && inputs.suite != 'aot'
+        if: inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'lv1' && inputs.suite != 'reg' && inputs.suite != 'aot'
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           APK="$(ls geckoapp/build/outputs/apk/debug/*.apk | head -1)"
@@ -290,6 +305,17 @@ jobs:
           set -o pipefail
           python3 -u -I tools/emu/snd2lab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" --pkg "$PKG" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
 
+      - name: Run the leaving lab (LV1)
+        if: inputs.suite == 'lv1'
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$RUNNER_TEMP/lab-out"
+          set -o pipefail
+          # one entry of lab_minutes = part[@old or @new][:case names]: "frames", "back:cut", "leave@old:busy"
+          PART="${MINUTES%%:*}"; ONLY=""; case "$MINUTES" in *:*) ONLY="${MINUTES#*:}";; esac
+          BUILDS=old,new; case "$PART" in *@old) BUILDS=old;; *@new) BUILDS=new;; esac; PART="${PART%%@*}"
+          python3 -u -I tools/emu/lv1lab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" --pkg "$PKG" --part "$PART" --builds "$BUILDS" --only "$ONLY" --out "$RUNNER_TEMP/lab-out" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
+
       - name: Run the comparison with the release before (REG)
         if: inputs.suite == 'reg'
         run: |
@@ -346,7 +372,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/lab-out/AOT-REPORT.md" ]; then cat "$RUNNER_TEMP/lab-out/AOT-REPORT.md" >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Run the lab (${{ inputs.suite }}, soak ${{ inputs.minutes }} min, net ${{ inputs.net }})
-        if: inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && inputs.suite != 'aot'
+        if: inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'lv1' && inputs.suite != 'reg' && inputs.suite != 'aot'
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -356,7 +382,7 @@ jobs:
           python3 -u -I tools/emu/soak.py --out "$RUNNER_TEMP/lab-out" --suite "$SUITE" --minutes "$MINUTES" --net "$NET" --pkg "$PKG" --port 8091 --profile "$PROFILE" --emu-cmd "$EMU_CMD" --apk "$APK" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
 
       - name: Keep the ART profile of this run (LAB5b, the methods the app really runs, raw material of a baseline profile)
-        if: always() && inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && inputs.suite != 'aot'
+        if: always() && inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'lv1' && inputs.suite != 'reg' && inputs.suite != 'aot'
         continue-on-error: true
         timeout-minutes: 4        # a dead emulator (lab opt v10) leaves every adb call waiting for ever and held the whole job, and with it the run's log, for 12+ minutes
         run: |
@@ -384,7 +410,7 @@ jobs:
           wc -l "$OUT"/*.txt "$OUT"/*.out 2>/dev/null | tail -8
 
       - name: The report for this build (LAB3d)
-        if: always() && inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'reg' && inputs.suite != 'aot'
+        if: always() && inputs.suite != 'pack' && inputs.suite != 'sweep' && inputs.suite != 'spd2' && inputs.suite != 'ib2' && inputs.suite != 'cpf2' && inputs.suite != 'snd2' && inputs.suite != 'lv1' && inputs.suite != 'reg' && inputs.suite != 'aot'
         run: |
           OUT="$RUNNER_TEMP/lab-out"
           mkdir -p "$OUT"
