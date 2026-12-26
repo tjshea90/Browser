@@ -217,10 +217,17 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         for (i in 0 until n) { val same = durs[i] == last; journal.varint((sizes[i].toLong() shl 1) or (if (same) 1L else 0L)); if (!same) { journal.varint(durs[i].toLong()); last = durs[i] } }
     }
 
+    // VDL1: a fragmented MP4's media goes through in the pieces it arrives in, without being gathered sample by sample: [put] writes, [videoDone] / [audioDone] tell the tables which sample the next bytes were.
+    private var ahead = 0L                            // bytes put and not yet named (negative while samples are named before their piece is written)
+
+    fun put(b: ByteArray, off: Int, len: Int) { if (writing) out.write(pos + ahead, b, off, len); ahead += len }
+    fun videoDone(len: Int, dts: Long, cts: Int, sync: Boolean) { val w = writing; writing = false; try { addVideo(NOTHING, 0, len, dts, cts, sync) } finally { writing = w }; ahead -= len }
+    fun audioDone(sizes: IntArray, durs: IntArray, n: Int, total: Int, startTick: Long) { val w = writing; writing = false; try { addAudioTimed(NOTHING, 0, total, sizes, durs, n, startTick) } finally { writing = w }; ahead -= total }
+    /** Bytes put for a sample that never became whole are forgotten: the next ones go over them. */
+    fun forgetPut() { ahead = 0 }
+
     /** VDL1 (repairing a finished file, [Mp4Repair]): the samples that follow are already in the file, at [p]; only the tables learn about them. */
     fun indexAt(p: Long) { writing = false; if (p != pos) { open = false; pos = p } }
-    /** Back to writing, from [p] on. */
-    fun writeAt(p: Long) { writing = true; if (p != pos) { open = false; pos = p } }
 
     fun closeChunk() { open = false; journal.u8(E_CLOSE) }
 
@@ -368,6 +375,7 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
             if (ct < vMinCt) vMinCt = ct
             if (ct + dur > vCtEnd) vCtEnd = ct + dur
         }
+        if (vMinCt < 0) vMinCt = 0                                                 // an edit list cannot start before the media does
         // everything below counts in ticks of the picture track's clock (of the sound's own when there is no picture)
         val cs = if (hasVideo) vs else als
         val aFirstC = if (hasAudio) rescale(aFirstTick, als, cs) else Long.MAX_VALUE
@@ -549,6 +557,7 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         const val KIND_AC3 = 1
         const val KIND_EAC3 = 2
         const val KIND_MP3 = 3
+        private val NOTHING = ByteArray(0)
         private const val E_V = 1
         private const val E_A = 2
         private const val E_CLOSE = 3
@@ -561,11 +570,7 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
         private const val E_RAWA = 10
         private const val E_AT = 11
 
-        /** [t] ticks of a clock with [from] ticks per second, in ticks of one with [to] (rounded down as before for whole numbers; whole seconds are kept apart so that no clock overflows). */
-        internal fun rescale(t: Long, from: Long, to: Long): Long {
-            if (from == to || from <= 0) return t
-            val s = Math.floorDiv(t, from); val r = Math.floorMod(t, from)
-            return s * to + r * to / from
-        }
+        /** [t] ticks of a clock with [from] ticks per second, in ticks of one with [to]: `t * to / from`, whole seconds kept apart so that no clock overflows. */
+        internal fun rescale(t: Long, from: Long, to: Long): Long = if (from == to || from <= 0) t else t / from * to + t % from * to / from
     }
 }

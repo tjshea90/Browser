@@ -24,17 +24,16 @@ class TsToMp4(
     nowMs: () -> Long = { System.currentTimeMillis() },
     /** False when the run lengths given to [beginSegment] are only relative weights (bytes of a finished .ts whose playlist is gone): the warning then says no seconds. */
     private val unitsAreMs: Boolean = true,
-) : TsDemux.Out {
-    class Finished(val length: Long, val warning: String?)
-
+) : StreamMux, TsDemux.Out {
     private val mux = Mp4Mux(out, nowMs)
     private val demux = TsDemux(this)
 
     /** True while the rest of a run is being left out (its format is not the main one): the engine need not fetch the segments that remain in that run. */
-    val leavingRunOut: Boolean get() = skipping
+    override val leavingRunOut: Boolean get() = skipping
 
     /** Bytes written to the output so far (the MP4 body; the `moov` follows at [finish]). */
-    val position: Long get() = mux.pos
+    override val position: Long get() = mux.pos
+    override val soundFrames: Int get() = mux.audioCount
 
     // ---- state of the whole stream (saved in every journal block)
     private var mainKey: String? = null
@@ -73,10 +72,10 @@ class TsToMp4(
     // ================================================================================================ lifecycle
 
     /** A new output: writes the file header and forgets any journal. */
-    fun startFresh() { journal.reset(); mux.start() }
+    override fun startFresh() { journal.reset(); mux.start() }
 
     /** Brings the muxer back to the state of the last checkpoint and returns the segment index to continue with; null = nothing to recover (call [startFresh]). */
-    fun recover(): Int? {
+    override fun recover(): Int? {
         val blocks = journal.recover()
         if (blocks.isEmpty()) return null
         return try {
@@ -94,7 +93,7 @@ class TsToMp4(
     }
 
     /** A segment starts. [discontinuity] is the playlist's flag; [runMs] is the playing time of the run this segment begins (only used when it begins one). */
-    fun beginSegment(index: Int, discontinuity: Boolean, runMs: Long) {
+    override fun beginSegment(index: Int, discontinuity: Boolean, runMs: Long) {
         val resume = recovered && !discontinuity && index != 0
         if (index == 0 || discontinuity || recovered) {
             startRun(if (resume) 0L else runMs, resume)
@@ -102,16 +101,16 @@ class TsToMp4(
         }
     }
 
-    fun feed(b: ByteArray, off: Int, len: Int) { demux.feed(b, off, len) }
+    override fun feed(b: ByteArray, off: Int, len: Int) { demux.feed(b, off, len) }
 
     /** The segment is over: its last pictures are flushed, and a run whose format could not be compared yet is settled. */
-    fun endSegment() {
+    override fun endSegment() {
         demux.endSegment()
         if (!resolved && !skipping) resolve()
     }
 
     /** Between segments: syncs the output, then appends what changed to the journal. [next] is the index of the first segment NOT yet fed. */
-    fun checkpoint(next: Int) {
+    override fun checkpoint(next: Int) {
         syncOut()
         val ev = mux.drainJournal()
         val blk = Bytes(ev.size + 64)
@@ -121,7 +120,7 @@ class TsToMp4(
     }
 
     /** Writes the `moov` and finishes the file. Throws [MuxException] when there is no picture. */
-    fun finish(): Finished {
+    override fun finish(): MuxResult {
         if (!resolved && !skipping) resolve()
         if (mux.videoCount == 0) throw MuxException("no picture could be read from the stream")
         val total = mux.finish()
@@ -131,7 +130,7 @@ class TsToMp4(
             totalMs > 0 && keptMs * 2 < totalMs -> "Only part of the stream could be saved."
             else -> null
         }
-        return Finished(total, warn)
+        return MuxResult(total, warn)
     }
 
     private fun writeState(b: Bytes, next: Int) {

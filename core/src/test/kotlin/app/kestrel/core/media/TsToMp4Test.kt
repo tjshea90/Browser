@@ -29,7 +29,7 @@ class TsToMp4Test {
         r.m.endSegment()
     }
 
-    private fun mux(segs: List<Seg>, piece: Int = 4096): Pair<ByteArray, Pair<TsToMp4.Finished, Run>> {
+    private fun mux(segs: List<Seg>, piece: Int = 4096): Pair<ByteArray, Pair<MuxResult, Run>> {
         val r = newRun(segs)
         r.m.startFresh()
         for (i in segs.indices) feedSegment(r, segs, i, piece)
