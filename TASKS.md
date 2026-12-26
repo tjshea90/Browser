@@ -1827,10 +1827,11 @@ Owner, verbatim, four messages of 2026-12-25:
 3. 23:46Z "Any time I press back, go to a new page or the home page, or exit kestrel, it should immediately stop loading the prior page. No cpu or internet. Of I'm navigating away from the page, it shouldn't waste any resources or time on it"
 4. 23:48Z "If I close the kestrel app completely, I want it to stop loading. If I only switch apps, continue loading pages in the background so that when I switch back to kestrel they are loaded" (settles "exit kestrel" of message 3)
 
-Branch `claude/kestrel-home-newpage-h7w3rd`, started from the branch of SND2 / CPF2 (`claude/kestrel-silent-logout-q4m8zt`), which releases FIRST. Findings, numbers, decisions: `research/LV1_LEAVE_STOPS_2026-12-25.md`.
-- [ ] LV1a repeat it on the real engine (lab suite `lv1`, tools/emu/lv1lab.py): what is on the screen between Home and the new page, what the old page still asks for, alpha171 beside the new build
-- [ ] LV1b measure what the old page still uses after Back, a new page, Home, an app switch, closing (requests, bytes, processor), for a page still loading and for a finished but busy one
-- [ ] LV1c Home to a new page: the old page never shows, loads or costs time; every way of opening a page from Home; private tabs too
-- [ ] LV1d Home, Back, a new page: the page that is left stops at once; Back still brings it back whole and live (IB2), typing kept, downloads and answers not lost
-- [ ] LV1e app switch: the page in front goes on loading until it is done, then goes quiet; closed completely: everything stops
-- [ ] LV1f nothing else slower or changed (suite `reg`, `ib2`, `daily`, tests); fresh review, each finding checked in the code; release after SND2 / CPF2 with the next free version
+Branch `claude/kestrel-home-newpage-00vi8l` (carries on `claude/kestrel-home-newpage-h7w3rd`), started from the branch of SND2 / CPF2 (`claude/kestrel-silent-logout-q4m8zt`), which releases FIRST. Findings, numbers, decisions: `research/LV1_LEAVE_STOPS_2026-12-25.md`.
+- [x] LV1a repeated on the real engine (lab `lv1`, frames): alpha172 shows the old page 350 to 2000 ms, now 0 ms in 38 of 38 rows (research section 3, 6, 7)
+- [x] LV1b measured (lab `lv1`, leave / away): what still runs is in research section 4 point 1 (a busy page behind Home: 4 to 5 small requests a second)
+- [x] LV1c Home to a new page (`HomeRuleTest`, `CurtainRuleTest`, `OwnerRulesTest`, lab frames / back rows, private tabs too)
+- [x] LV1d Home, Back, a new page stop the page at once; Back brings it back live or whole (`leavestop.test.js`, `backhelper.test.js`, lab back rows, `ib2`)
+- [x] LV1e app switch: the page in front finishes, then rests (`AwayRuleTest`, lab away); closed: every page is stopped first (`stopAllLoads`, `OwnerRulesTest`, lab "swiped away")
+- [x] LV1f nothing else slower (`reg` 5 emulators, `ib2`, `daily`, tests); three separate reviews, each finding checked; released as kestrel-g-v0.3.0-alpha173 (code 274)
+- [ ] LV1g the owner tries alpha173 on the tablet (nothing of LV1 has run on a device yet)
