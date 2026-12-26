@@ -3,7 +3,7 @@
 stop loading the prior page. No cpu or internet"; an app switch lets the page in front finish, closing stops everything. The release before (alpha171) and this code, one after the other on one emulator, real engine.
 
   python3 -I tools/emu/lv1lab.py --patch --repo-root DIR           on the runner, before each debug APK is built: a debug-only broadcast presses Home / opens an address / Back the way the buttons do (never committed)
-  python3 -u -I tools/emu/lv1lab.py --old A.apk --new B.apk --pkg app.kestrel.browser.gecko.debug --part frames|leave|away|back|speed --out DIR [--only text]
+  python3 -u -I tools/emu/lv1lab.py --old A.apk --new B.apk --pkg app.kestrel.browser.gecko.debug --part frames|leave|away|back|speed|eyes --out DIR [--only text]
 
 frames  the screen is filmed (screenrecord) from Home to the new page: how long is the old page (magenta), a cover with its picture, a blank and the new page (green) to be seen?
 leave   what the old page still does after Home, Home + a new page, a new address, a tapped link, Back: requests by kind, bytes, processor time of the page process, in windows after the moment of leaving
@@ -656,6 +656,19 @@ class Lab:
         case("cut: typed while the pictures come, Home, Back", cut("/old?id=ID&k=pics", "dcl", 0.5, typed="hello")); case("a form's answer is coming, Home, Back", form); case("Home, the same address with a place in it", again)
         case("link tapped, no answer yet, Home, Back", uncommitted); case("upload and answer behind Home", work)
         case("Home, a download, Back", nowhere("/file?id=ID", "question")); case("Home, an empty answer, Back", nowhere("/empty?id=ID", "")); case("Home, an address that does not answer, Back", nowhere("http://localhost:9/x", ""))
+
+    # ---------------------------------------------------------- eyes
+    def eyes(self):
+        """The film showed a black page area although the page was there: which way of drawing can this emulator's screen capture see?"""
+        for v in ("", "gfx.webrender.software=false", "gfx.webrender.software=true", "gfx.webrender.software.opengl=true", "layers.acceleration.disabled=true", "gfx.webrender.compositor=false", "secure"):
+            self.sh("am force-stop %s" % self.pkg); self.sh("setprop debug.kestrel.pref1 '%s'" % (v if "=" in v else "")); time.sleep(1); self.n += 1; i = "e%d" % self.n; m = len(EV)
+            if v == "secure":
+                self.sh("setprop debug.kestrel.nosecure 0")
+            self.view(HOST + "/old?id=%s" % i); ok = self.wait(lambda: self.ev(m, "load", "old", i), 60); time.sleep(5); self.say("eyes %-40s page came: %s, screen %s" % (v or "as shipped", bool(ok), self.word(self.grab()))); self.peek("%s-eyes%d" % (self.build, self.n))
+            if not v:
+                self.say("  layers:", " | ".join(x.strip() for x in self.sh("dumpsys SurfaceFlinger --list").splitlines() if "kestrel" in x or "Surface" in x)[:900])
+                d = self.sh("dumpsys SurfaceFlinger"); k = d.find("SurfaceView - "); self.say("  surface:", re.sub(r"\s+", " ", d[k:k + 900])); self.say("  gles:", " | ".join(x.strip() for x in d.splitlines() if "GLES" in x)[:300])
+            self.say("  engine:", " | ".join(x.strip()[-200:] for x in adb("logcat", "-d", "-t", "4000").splitlines() if re.search(r"WebRender|SWGL|swgl|EGL_BAD|eglCreate|Compositor", x))[-900:])
 
     # ---------------------------------------------------------- speed
     def speed(self):
