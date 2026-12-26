@@ -1507,7 +1507,7 @@ class Soak:
                     r["status"] = "FAILED: %d files instead of one: %s" % (len(got), sorted(got))
                 else:
                     name = list(got)[0]; local = os.path.join(self.out, "vdl-%s.mp4" % kind)
-                    data = self.a.run("exec-out", "cat", "'/sdcard/Download/%s'" % name, timeout=60, binary=True)
+                    data = self.ph.a.run("exec-out", "cat", "'/sdcard/Download/%s'" % name, timeout=60, binary=True)
                     with open(local, "wb") as f: f.write(data or b"")
                     sec, v, a, keys, err = vdlkinds.look(local); os.remove(local)
                     r["file"] = "%s, %d bytes, %.2f s, %s + %s, %d keyframes%s" % (name, got[name], sec, v, a, keys, (", decode: " + err[:120]) if err else "")

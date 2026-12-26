@@ -6,7 +6,8 @@ package app.kestrel.core.media
  * next. Pure and tolerant: anything that does not look like an MP4 is [Result.NotMp4].
  */
 object Mp4Probe {
-    class Info(val width: Int, val height: Int, val durationMs: Long, val videoCodec: String)
+    /** [sound] (VDL1): the file has a sound track. */
+    class Info(val width: Int, val height: Int, val durationMs: Long, val videoCodec: String, val sound: Boolean = true)
 
     sealed class Result {
         class Found(val info: Info) : Result()
@@ -44,14 +45,14 @@ object Mp4Probe {
 
     private fun parseMoov(b: ByteArray, from: Int, to: Int): Info? {
         var timescale = 0L; var duration = 0L
-        var width = 0; var height = 0; var codec = ""; var found = false
+        var width = 0; var height = 0; var codec = ""; var found = false; var sound = false
         forEachBox(b, from, to) { type, s, e ->
             when (type) {
                 "mvhd" -> if (e - s >= 20) {
                     val v = b[s].toInt()
                     if (v == 1 && e - s >= 32) { timescale = u32(b, s + 20); duration = u64(b, s + 24) } else { timescale = u32(b, s + 12); duration = u32(b, s + 16) }
                 }
-                "trak" -> if (!found) {
+                "trak" -> {
                     var handler = ""; var w = 0; var h = 0; var c = ""
                     forEachBox(b, s, e) { t2, s2, e2 ->
                         when (t2) {
@@ -66,13 +67,14 @@ object Mp4Probe {
                             }
                         }
                     }
-                    if (handler == "vide") { width = w; height = h; codec = name(c); found = true }
+                    if (handler == "soun") sound = true
+                    if (handler == "vide" && !found) { width = w; height = h; codec = name(c); found = true }
                 }
             }
         }
         if (!found) return null
         val ms = if (timescale > 0) duration * 1000 / timescale else 0L
-        return Info(width, height, ms, codec)
+        return Info(width, height, ms, codec, sound)
     }
 
     private fun name(c: String): String = when {

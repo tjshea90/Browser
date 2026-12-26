@@ -942,7 +942,7 @@ class Engine(
             override fun truncate(len: Long) { sink.truncate(len); length = len }
         })
         if (r.outcome == app.kestrel.core.media.Mp4Repair.Outcome.REPAIRED) r.length else -1L
-    } catch (e: RuntimeException) { -1L }                                                  // no room for the index, or a file that only looks like one: the video is kept as it came
+    } catch (e: Exception) { -1L }                                                         // no room for the index, or a file that only looks like one: the video is kept as it came
 
     // ================================================================================================ views
 

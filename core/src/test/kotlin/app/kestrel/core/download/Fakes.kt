@@ -113,10 +113,13 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
     @Volatile var published = false
     @Volatile var discarded = false
     @Volatile var failWrites: SinkException? = null
+    /** A disk that is full: nothing can be written past this many bytes. */
+    @Volatile var maxBytes = Long.MAX_VALUE
     val writes = AtomicInteger()
     override val uri: String? get() = uriValue
     override fun pwrite(pos: Long, b: ByteArray, off: Int, len: Int) {
         failWrites?.let { throw it }
+        if (pos + len > maxBytes) throw SinkException(Reason.NO_SPACE, "the fake disk is full")
         writes.incrementAndGet()
         synchronized(this) {
             val end = pos.toInt() + len
@@ -141,6 +144,7 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
 class FakeSinks : SinkFactory {
     val sinks = ConcurrentHashMap<String, FakeSink>()
     @Volatile var failCreate: SinkException? = null
+    @Volatile var maxBytes = Long.MAX_VALUE
     val deleted = CopyOnWriteArrayList<String>()
     /** The destination kind of every sink the engine asked for, in order. */
     val kinds = CopyOnWriteArrayList<Int>()
@@ -148,7 +152,7 @@ class FakeSinks : SinkFactory {
     override fun create(name: String, mime: String?, total: Long, priv: Boolean): Sink {
         failCreate?.let { throw it }
         val uri = "mem://${n.incrementAndGet()}/$name"
-        return FakeSink(name, total, uri).also { sinks[uri] = it }
+        return FakeSink(name, total, uri).also { it.maxBytes = maxBytes; sinks[uri] = it }
     }
     override fun create(name: String, mime: String?, total: Long, priv: Boolean, kind: Int): Sink { kinds.add(kind); return create(name, mime, total, priv) }
     override fun reopen(uri: String, total: Long): Sink? = sinks[uri]?.takeIf { !it.discarded }

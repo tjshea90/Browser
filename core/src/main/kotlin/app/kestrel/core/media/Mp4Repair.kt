@@ -53,7 +53,7 @@ object Mp4Repair {
         val moov = try { w.index() } catch (e: RuntimeException) { null } ?: return Result(Outcome.FAILED)
         val was = f.length
         try { f.write(end, moov.a, 0, moov.n); f.truncate(end + moov.n); f.sync() }
-        catch (e: RuntimeException) { try { f.truncate(was) } catch (x: RuntimeException) { /* what is left behind the last piece does no harm */ }; throw e }      // no room for the index: the file is what it was
+        catch (e: Exception) { try { f.truncate(was) } catch (x: Exception) { /* what is left behind the last piece does no harm */ }; throw e }      // no room for the index: the file is what it was
         val h = Bytes(16)
         h.u32(1); h.str("mdat"); h.u64(end - old.at)
         f.write(old.at, h.a, 0, 16)

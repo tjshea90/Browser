@@ -230,6 +230,15 @@ class StreamEngineVideoTest {
         assertEquals("nothing was fetched", 0, h.cdn.requests.size)
     }
 
+    @Test(timeout = 60_000) fun aFullTabletWhileFixingLeavesTheOldVideoAsItWas() {
+        val h = H(); val joined = Fmp4Builder.init(V) + (0 until 10).map { v(it) }.reduce { x, y -> x + y }
+        val s = h.sinks.create("Old film.mp4", "video/mp4", -1, false); s.pwrite(0, joined, 0, joined.size); s.publish(); h.sinks.sinks[s.uri]!!.maxBytes = joined.size + 50L
+        h.store.rows[1_000_000_005L] = StreamRec(1_000_000_005L).also { it.state = DlState.COMPLETED; it.name = "Old film.mp4"; it.nameStem = "Old film"; it.mime = "video/mp4"; it.destUri = s.uri; it.total = joined.size.toLong(); it.appended = it.total }
+        h.engine.restore(); h.engine.fixVideo(1_000_000_005L)
+        val d = h.await(1_000_000_005L, "tried") { it?.state == DlState.COMPLETED && it.note != null }!!
+        assertEquals("Could not fix this video: there is not enough free room on the tablet.", d.note); assertArrayEquals(joined, h.out(d)); assertTrue("it can be tried again", Action.FIX_VIDEO in d.actions)
+    }
+
     /** A pair the app had begun before the update: its picture is called "(picture)" and merged at the end, and it is finished that way. */
     @Test(timeout = 60_000) fun aPairBegunByAnOlderVersionIsFinishedTheOldWay() {
         val sinks = FakeSinks(); val fin = Finisher(sinks).also { it.mergeWorks = true }; val h = H(sinks = sinks, fin = fin)

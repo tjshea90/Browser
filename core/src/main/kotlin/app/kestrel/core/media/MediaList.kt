@@ -23,6 +23,8 @@ class MediaCandidate(
     var width = 0
     var height = 0
     var durationMs = 0L
+    /** VDL1: the file was looked into and has a picture but no sound track: its row says so. */
+    var silent = false
     /** What the page calls it ("720p", "HD") when it said so. */
     var label: String? = null
     /** Somebody showed interest in it (the page's player reported it, it was long-pressed, opened in the sheet or downloaded): it is never pushed out of a full list and never hidden as a preview ([MediaList]). */

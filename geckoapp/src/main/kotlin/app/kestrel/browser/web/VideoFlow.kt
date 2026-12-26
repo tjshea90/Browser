@@ -595,7 +595,7 @@ class VideoFlow(private val a: BrowserActivity) {
         DownloadController.fetchBytes(a, c.url, from, from + length - 1, requestHeaders(tab, c), 1, tab.isPrivateTab, onTotal = { n -> if (c.length <= 0) c.length = n }) { bytes ->
             if (bytes == null || depth > 3) return@fetchBytes
             when (val r = Mp4Probe.probe(bytes, bytes.size, from)) {
-                is Mp4Probe.Result.Found -> { if (c.height == 0 && r.info.height > 0) { c.width = r.info.width; c.height = r.info.height }; if (c.durationMs == 0L) c.durationMs = r.info.durationMs; refresh(tab) }
+                is Mp4Probe.Result.Found -> { if (c.height == 0 && r.info.height > 0) { c.width = r.info.width; c.height = r.info.height }; if (c.durationMs == 0L) c.durationMs = r.info.durationMs; c.silent = !r.info.sound; refresh(tab) }
                 is Mp4Probe.Result.NeedMore -> if (c.length <= 0 || r.offset < c.length) probe(tab, c, r.offset, r.length.coerceIn(16 * 1024, 4 * 1024 * 1024), depth + 1)
                 Mp4Probe.Result.NotMp4 -> {}
             }
@@ -646,7 +646,7 @@ class VideoFlow(private val a: BrowserActivity) {
                         val q = MediaLabels.quality(c.knownHeight)
                         val ext = MediaSniff.saveExtension(c.url, c.mime)
                         val title = if (c.audioOnly) "Audio only" else q.ifEmpty { "Video file" }
-                        val detail = rowDetail(MediaLabels.format(c), MediaLabels.size(c.length), MediaLabels.duration(c.durationMs))
+                        val detail = rowDetail(MediaLabels.format(c), MediaLabels.size(c.length), MediaLabels.duration(c.durationMs), if (c.silent) "no sound" else "")
                         val stem = MediaNames.defaultStem(c, tab.title, host, if (c.audioOnly) "audio" else q, tab.url, tab.nameClues)
                         into.add(VideoPanel.Choice("f|" + c.key, title, detail, stem, ext, c, badge = if (c === ranked.exact) "THIS VIDEO" else null))
                     }

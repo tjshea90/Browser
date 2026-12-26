@@ -2,6 +2,7 @@ package app.kestrel.core.media
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class Mp4ProbeTest {
@@ -37,5 +38,12 @@ class Mp4ProbeTest {
         val html = "<html><body>forbidden</body></html>".toByteArray()
         assertTrue(Mp4Probe.probe(html, html.size) is Mp4Probe.Result.NotMp4)
         assertTrue(Mp4Probe.probe(ByteArray(0), 0) is Mp4Probe.Result.NeedMore)
+    }
+
+    @Test fun itSaysWhetherThereIsSound() {
+        val snd = Fmp4Builder.A
+        fun sound(b: ByteArray) = (Mp4Probe.probe(b, b.size) as Mp4Probe.Result.Found).info.sound
+        assertTrue(sound(Fmp4Builder.init(Fmp4Builder.V, snd))); assertTrue(sound(Fmp4Builder.init(snd, Fmp4Builder.V))); assertFalse(sound(Fmp4Builder.init(Fmp4Builder.V)))
+        assertEquals(320, (Fmp4Builder.init(snd, Fmp4Builder.V).let { Mp4Probe.probe(it, it.size) } as Mp4Probe.Result.Found).info.width)
     }
 }

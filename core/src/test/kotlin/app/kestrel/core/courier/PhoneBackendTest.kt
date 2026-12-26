@@ -364,10 +364,27 @@ class PhoneBackendTest {
         }
     }
 
-    private fun soundPlaylist(cdn: FakeCdn): StreamSource {
+    /** [odd]: sound in a form that Kestrel's own MP4 writer cannot read, so the platform's converter is asked. */
+    private fun soundPlaylist(cdn: FakeCdn, odd: Boolean = false): StreamSource {
         val sb = StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n")
-        for (i in 0..1) { cdn.files["https://cdn.test/a/s$i.ts"] = Fixtures.bytes("a_$i.ts"); sb.append("#EXTINF:2.000,\ns$i.ts\n") }
+        for (i in 0..1) { cdn.files["https://cdn.test/a/s$i.ts"] = if (odd) ByteArray(30_000) { (it * 7 + i).toByte() } else Fixtures.bytes("a_$i.ts"); sb.append("#EXTINF:2.000,\ns$i.ts\n") }
         return StreamSource("https://cdn.test/a/index.m3u8", sb.append("#EXT-X-ENDLIST\n").toString(), "https://site.test/watch", "My clip", mapOf("Referer" to "https://site.test/"), 1, meteredOk = true, ext = "m4a")
+    }
+
+    /** VDL1: the phone lays the sound into the picture's own MP4 while both arrive; the platform's converter is not needed. */
+    @Test(timeout = 360_000) fun pictureAndSoundKeptApartArriveAsOneMp4WithoutTheConverter() {
+        val pcdn = FakeCdn().also { it.chunkDelayMs = 3 }
+        var fin: MergeFake? = null
+        val phone = Phone(FakeServer(testBytes(10)), root, cleanups, cdn = pcdn, finisherOf = { s -> MergeFake(s).also { fin = it } })
+        val picture = clip(tsPlaylist(pcdn, listOf("n_0.ts", "n_1.ts")))
+        val t = Tablet(FakeServer(testBytes(10)), tabletCdn = FakeCdn())
+        t.to(phone); t.startBackend()
+        val lid = t.backend.offloadStream(StreamSource(picture.playlistUrl, picture.playlistText, picture.pageUrl, picture.nameStem, picture.headers, picture.fetcher, meteredOk = true, companion = soundPlaylist(pcdn)))!!
+        await("copied") { t.backend.view(lid) == null && t.row()?.state == DlState.COMPLETED }
+        val r = Mp4Reader(t.bytesOf(t.row()!!))
+        assertEquals("My clip.mp4", t.sinks.sinks[t.row()!!.destUri]!!.name); assertTrue(r.track("vide")!!.samples.size > 50); assertTrue(r.track("soun")!!.samples.size > 50)
+        assertEquals("the converter was not asked", 0, fin!!.asked.get())
+        await("nothing is left on the phone") { phone.host.jobCount == 0 && File(phone.dir, "staging").walkTopDown().none { it.isFile } }
     }
 
     @Test(timeout = 360_000) fun pictureAndSoundKeptApartAreBothDownloadedAndMergedOnThePhoneAndCopiedToTheTablet() {
@@ -378,7 +395,7 @@ class PhoneBackendTest {
         val tcdn = FakeCdn()
         val t = Tablet(FakeServer(testBytes(10)), tabletCdn = tcdn)
         t.to(phone); t.startBackend()
-        val lid = t.backend.offloadStream(StreamSource(picture.playlistUrl, picture.playlistText, picture.pageUrl, picture.nameStem, picture.headers, picture.fetcher, meteredOk = true, companion = soundPlaylist(pcdn)))!!
+        val lid = t.backend.offloadStream(StreamSource(picture.playlistUrl, picture.playlistText, picture.pageUrl, picture.nameStem, picture.headers, picture.fetcher, meteredOk = true, companion = soundPlaylist(pcdn, odd = true)))!!
         await("the phone works on it") { t.backend.view(lid)?.note?.startsWith("On your phone") == true }
         await("copied") { t.backend.view(lid) == null && t.row()?.state == DlState.COMPLETED }
         val row = t.row()!!
@@ -396,7 +413,7 @@ class PhoneBackendTest {
         var fin: MergeFake? = null
         val phone = Phone(FakeServer(testBytes(10)), root, cleanups, cdn = pcdn, finisherOf = { s -> MergeFake(s).also { it.fails = true; fin = it } })
         val tcdn = FakeCdn()
-        val pic = clip(tsPlaylist(pcdn)); tsPlaylist(tcdn); soundPlaylist(pcdn)
+        val pic = clip(tsPlaylist(pcdn)); tsPlaylist(tcdn); soundPlaylist(pcdn, odd = true)
         val t = Tablet(FakeServer(testBytes(10)), tabletCdn = tcdn)
         t.to(phone); t.startBackend()
         t.backend.offloadStream(StreamSource(pic.playlistUrl, pic.playlistText, pic.pageUrl, pic.nameStem, pic.headers, pic.fetcher, meteredOk = true, companion = soundPlaylist(tcdn)))!!

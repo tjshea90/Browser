@@ -931,7 +931,7 @@ class StreamEngine(
                 s = try { sinks.reopen(uri, -1) } catch (e: Exception) { null } ?: return -1
                 synchronized(lock) { if (comp.sink == null) comp.sink = s }
             }
-            return try { s.pread(pos, b, off, len) } catch (e: RuntimeException) { -1 }
+            return try { s.pread(pos, b, off, len) } catch (e: Exception) { -1 }
         }
     }
 
@@ -1001,7 +1001,7 @@ class StreamEngine(
         if (mux != null) {                                                      // the MP4 is already in the file: only its index (the moov) is left to write
             try { val fin = mux.finish(); synchronized(lock) { job.written = fin.length; rec.note = fin.warning } }
             catch (e: MuxException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.message) }
-            catch (e: RuntimeException) { if (e is SinkException) throw e; job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.toString()) }
+            catch (e: RuntimeException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.toString()) }
             job.mux = null
         }
         val sounds = side && mux!!.soundFrames > 0 && mux.sideComplete
@@ -1155,7 +1155,7 @@ class StreamEngine(
         var s: Sink? = null
         try {
             s = synchronized(lock) { rec.destUri }?.let { sinks.reopen(it, -1) }
-            if (s == null || !s.readable) note = "Could not fix this video: the file is not there any more."
+            if (s == null || !s.readable) note = "Could not fix this video: the file is not there any more, or Kestrel may not change it."
             else {
                 val r = Mp4Repair.repair(fileOf(s))
                 note = when (r.outcome) {
@@ -1165,6 +1165,7 @@ class StreamEngine(
                     Mp4Repair.Outcome.FAILED -> "Could not fix this video: its pieces could not be read."
                 }
                 synchronized(lock) { rec.mux = MUX_MP4; if (r.length > 0) { rec.total = r.length; rec.appended = r.length } }
+                if (r.outcome == Mp4Repair.Outcome.REPAIRED) try { val done = s; s = null; done.publish() } catch (e: Exception) { /* the file is fixed: only the tablet's media list keeps its old length */ }   // published again: Android reads the file anew, so other apps see its length too
             }
         } catch (e: SinkException) { note = if (e.reason == Reason.NO_SPACE) "Could not fix this video: there is not enough free room on the tablet." else "Could not fix this video: it could not be written."; log("fix video failed", e)
         } catch (e: Throwable) { note = "Could not fix this video."; log("fix video failed", e)

@@ -70,6 +70,29 @@ class EngineTest {
         ex.shutdownNow()
     }
 
+    /** VDL1: one file in fragments (made for streaming) picked in the video sheet gets its length and index; anything else stays byte for byte what the server sent. */
+    @Test(timeout = 60_000) fun aVideoServedInFragmentsGetsItsLengthAndOtherFilesAreNotTouched() {
+        val b = app.kestrel.core.media.Fmp4Builder
+        val v = b.samples(960, 1001, 4000, 1, gop = 24, ctsOf = { 2002 })
+        val frag = b.cat(b.init(b.V), *(0 until 40).map { b.fragment(app.kestrel.core.media.Fmp4Builder.Traf(b.V, it * 24L * 1001, v.subList(it * 24, it * 24 + 24))) }.toTypedArray())
+        fun get(name: String, fixed: Boolean, data: ByteArray, digest: String? = null): Pair<H, DownloadView> {
+            val h = H(FakeServer(data).also { it.reprDigest = digest }, cfg(parallel = true))
+            return h to h.completed(h.engine.enqueue(Source("https://files.test/$name", null, name, null, emptyMap(), nameFixed = fixed)))
+        }
+        val (h, d) = get("Film.mp4", true, frag)
+        val f = h.sink(d).bytes; val r = app.kestrel.core.media.Mp4Reader(f)
+        assertTrue("its length: ${r.movieDuration}", r.movieDuration in 40_000..40_200); assertEquals(40, r.track("vide")!!.samples.count { it.sync }); assertEquals(b.bytesOf(v), b.contents(f, "vide"))
+        assertEquals(f.size.toLong(), d.total); assertEquals(d.total, d.done); assertTrue("published after the index was written", h.sink(d).published)
+        val sum = java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(frag))
+        for ((what, x) in linkedMapOf("an ordinary download" to get("Film.mp4", false, frag), "a file with a checksum of its own" to get("Film.mp4", true, frag, "sha-256=:$sum:"), "an archive" to get("Film.zip", true, frag)))
+            assertArrayEquals(what, frag, x.first.sink(x.second).bytes)
+        // no room left for the index: the video is kept as it came, the download is not lost
+        val full = FakeSinks(); val hf = H(FakeServer(frag), cfg(parallel = true), sinks = full); full.maxBytes = frag.size.toLong() + 100
+        val df = hf.completed(hf.engine.enqueue(Source("https://files.test/Film.mp4", null, "Film.mp4", null, emptyMap(), nameFixed = true)))
+        assertArrayEquals(frag, hf.sink(df).bytes); assertEquals(frag.size.toLong(), df.total); assertTrue(hf.sink(df).published)
+        val plain = testBytes(200_000); assertArrayEquals("something that is no MP4 at all", plain, get("Film.mp4", true, plain).let { it.first.sink(it.second).bytes })
+    }
+
     @Test(timeout = 60_000) fun plainDownloadWithoutRangeSupport() {
         val data = testBytes(3 * MiB)
         val s = FakeServer(data).also { it.supportRange = false; it.acceptRangesHeader = false; it.etag = null }
