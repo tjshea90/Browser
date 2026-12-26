@@ -418,6 +418,8 @@ object DownloadController {
     fun remove(id: Long, deleteFile: Boolean) { if (isPhone(id)) phone?.remove(id) else if (isStream(id)) streams?.remove(id, deleteFile) else engine?.remove(id, deleteFile) }
     /** "Make MP4" on a finished stream that was kept as a .ts. */
     fun makeMp4(ctx: Context, id: Long) { init(ctx); if (isStream(id)) streams?.makeMp4(id); DownloadService.start(ctx) }   // the service keeps the process alive while the file is converted
+    /** VDL1, "Fix length" on a finished video that an older version saved in pieces (players show 0:00): its index is added in place. */
+    fun fixVideo(ctx: Context, id: Long) { init(ctx); if (isStream(id)) streams?.fixVideo(id); DownloadService.start(ctx) }
     fun clearFinished() { engine?.clearFinished(); streams?.clearFinished(); phone?.clearFinished() }
 
     private val installerName = Regex("""^kestrel(-g)?[-_].*\.apk$""", RegexOption.IGNORE_CASE)

@@ -27,6 +27,7 @@ import android.os.SystemClock
 import app.kestrel.core.media.QualityLabel
 import app.kestrel.core.media.SizeEstimate
 import app.kestrel.core.media.StreamSource
+import app.kestrel.core.media.StreamTracks
 import app.kestrel.core.url.UrlParts
 
 /**
@@ -37,7 +38,7 @@ import app.kestrel.core.url.UrlParts
 class VideoFlow(private val a: BrowserActivity) {
     /** One quality of an HLS stream, ready to download. */
     private companion object { const val LOOKS_PER_PAGE = 6 }
-    private class StreamPick(val label: String, val url: String, val text: String?, val estimate: Long, val audioUrl: String?, val audioOnly: Boolean, val container: String, val repId: String? = null, val audioRepId: String? = null, val ext: String? = null, val headers: Map<String, String>? = null, val cand: MediaCandidate? = null)
+    private class StreamPick(val label: String, val url: String, val text: String?, val estimate: Long, val audioUrl: String?, val audioOnly: Boolean, val container: String, val repId: String? = null, val audioRepId: String? = null, val ext: String? = null, val headers: Map<String, String>? = null, val cand: MediaCandidate? = null, /** From a list no master named. */ val bare: Boolean = false)
     private sealed class Loaded {
         object Loading : Loaded()
         class Failed(val message: String) : Loaded()
@@ -50,6 +51,9 @@ class VideoFlow(private val a: BrowserActivity) {
     private val childUrls = HashMap<String, List<String>>() // master key -> its children (forgotten together with it)
     private val masterRungs = HashMap<String, List<QualityLabel.Rung>>() // ANS53d.2: master key -> the pictures its playlist offers (the quality list of a film that plays in the page)
     private val masterAsked = HashSet<String>()          // ANS53d.2: masters whose pictures were already asked for
+    private val tracks = HashMap<String, StreamTracks.Tracks>()   // VDL1: bare playlist (no master seen) -> what its first bytes hold: a silent picture is paired with the page's sound list, or says that it is silent
+    private val bareMs = HashMap<String, Long>()                 // ... and how long it plays
+    private val bareRows = HashMap<String, Pair<Hls.Media, String>>() // ... and its list, to draw its row again
     private var panel: VideoPanel? = null
     private var panelTab: Tab? = null
     private var panelPressed: String? = null
@@ -95,7 +99,7 @@ class VideoFlow(private val a: BrowserActivity) {
     }
 
     private fun forget(keys: List<String>) {
-        for (k in keys) { lookedKeys.remove(k); streamInfo.remove(k); probed.remove(k); sized.remove(k); masterRungs.remove(k); masterAsked.remove(k); childUrls.remove(k)?.forEach { children.remove(it) } }
+        for (k in keys) { lookedKeys.remove(k); streamInfo.remove(k); tracks.remove(k); bareMs.remove(k); bareRows.remove(k); probed.remove(k); sized.remove(k); masterRungs.remove(k); masterAsked.remove(k); childUrls.remove(k)?.forEach { children.remove(it) } }
     }
 
     /**
@@ -707,7 +711,7 @@ class VideoFlow(private val a: BrowserActivity) {
             val pl = text?.let { Hls.parse(it, c.base) }
             when (pl) {
                 null -> { streamInfo[c.key] = Loaded.Failed(whyNotRead(status)); refresh(tab) }
-                is Hls.MediaPlaylist -> { streamInfo[c.key] = ready(tab, c, null, pl.media, text, null); refresh(tab); sizeBareStream(tab, c, pl.media, text) }
+                is Hls.MediaPlaylist -> { streamInfo[c.key] = ready(tab, c, null, pl.media, text, null); refresh(tab); sizeBareStream(tab, c, pl.media, text); lookInside(tab, c, pl.media, text) }
                 is Hls.MasterPlaylist -> { c.master = true; noteMaster(c, pl.master); loadVariants(tab, c, pl.master, requestHeaders(tab, c)) }
             }
         }
@@ -793,6 +797,50 @@ class VideoFlow(private val a: BrowserActivity) {
         }
     }
 
+    /**
+     * VDL1: a list that no master named (the page's script builds the master itself) may be the picture alone, or the sound alone. One small request (its init section, or the start of its first part) tells; the rows then say so
+     * and [pickStream] downloads the two together.
+     */
+    private fun lookInside(tab: Tab, c: MediaCandidate, media: Hls.Media, text: String) {
+        if (media.problem != null || media.segments.isEmpty() || c.key in tracks) return
+        bareMs[c.key] = media.durationMs
+        val h = requestHeaders(tab, c)
+        fun answer(b: ByteArray?) {
+            val t = b?.let { StreamTracks.of(it) } ?: return
+            tracks[c.key] = t
+            Health.log("media", "tracks", "picture=${t.picture} sound=${t.sound} ${t.soundName}")
+            if (t.picture && t.sound) return
+            for ((k, st) in streamInfo.toList()) if (st is Loaded.Ready && k in tracks) {       // the partner's row may change too
+                val other = st.rows.firstOrNull()?.second?.cand ?: continue
+                if (other === c || StreamTracks.samePlayingTime(bareMs[k] ?: 0L, media.durationMs)) bareRows[k]?.let { streamInfo[k] = ready(tab, other, null, it.first, it.second, null, st.rows.first().second.estimate) }
+            }
+            refresh(tab)
+        }
+        bareRows[c.key] = media to text
+        val init = media.init
+        if (init != null && init.key < 0) {
+            val from = maxOf(0L, init.from)
+            DownloadController.fetchBytes(a, init.url, from, from + (if (init.len > 0) init.len else StreamTracks.HEAD.toLong()) - 1, h, 1, tab.isPrivateTab) { answer(it) }
+            return
+        }
+        if (init != null) return                                     // an encrypted init section: not worth more requests here
+        val seg = media.segments.firstOrNull { !it.ad } ?: media.segments[0]
+        val from = maxOf(0L, seg.from)
+        DownloadController.fetchBytes(a, seg.url, from, from + StreamTracks.HEAD - 1, h, 1, tab.isPrivateTab) { b ->
+            if (b == null || seg.key < 0) { answer(b); return@fetchBytes }
+            val key = media.keys[seg.key]
+            DownloadController.fetchBytes(a, key.url, 0L, 15L, h, 1, tab.isPrivateTab) { k -> answer(if (k != null && k.size == 16) StreamTracks.decrypt(b, k, key.iv ?: Hls.sequenceIv(seg.seq)) else null) }
+        }
+    }
+
+    /** The page's list of sound for a silent bare picture list: equally long, from the same player if possible; the one asked for last (the language that plays). */
+    private fun soundFor(tab: Tab, c: MediaCandidate): MediaCandidate? {
+        val t = tracks[c.key] ?: return null
+        if (!t.picture || t.sound) return null
+        return tab.media.usable().filter { o -> o !== c && o.kind == MediaKind.HLS && tracks[o.key]?.let { it.sound && !it.picture } == true && StreamTracks.samePlayingTime(bareMs[c.key] ?: 0L, bareMs[o.key] ?: 0L) }
+            .maxWithOrNull(compareBy<MediaCandidate>({ it.frame == c.frame }, { it.lastSeenAt }))
+    }
+
     private fun ready(tab: Tab, c: MediaCandidate, master: Hls.Master?, media: Hls.Media, mediaText: String?, probe: Hls.Variant?, sizeGuess: Long = -1L, points: List<Pair<Long, Double>> = emptyList()): Loaded {
         when (media.problem) {
             Hls.Problem.LIVE -> return Loaded.Failed("This is a live stream. Live streams cannot be saved.")
@@ -804,16 +852,21 @@ class VideoFlow(private val a: BrowserActivity) {
         val dur = MediaLabels.duration(media.durationMs)
         val rows = ArrayList<Pair<VideoPanel.Choice, StreamPick>>()
         if (master == null) {
-            val audio = media.container == "aac" || media.container == "mp3" || media.container == "m4a"
+            val t = tracks[c.key]
+            val onlySound = t != null && t.sound && !t.picture
+            val audio = media.container == "aac" || media.container == "mp3" || media.container == "m4a" || onlySound
+            val saved = if (onlySound && media.container == "mp4") "m4a" else media.container
+            val silent = t != null && t.picture && !t.sound && soundFor(tab, c) == null
             val est = if (media.exactBytes >= 0) media.exactBytes else sizeGuess
-            val pick = StreamPick(if (audio) "audio" else "", c.base, mediaText, est, null, audio, media.container, headers = requestHeaders(tab, c), cand = c)
-            val ext = if (audio) media.container else "mp4"          // a video stream is saved as one MP4 file
-            rows.add(streamChoice(tab, c, pick, if (audio) "Audio only" else "Video", rowDetail(ext.uppercase(), MediaLabels.size(est, estimate = media.exactBytes < 0 && est > 0), dur), ext) to pick)
+            val pick = StreamPick(if (audio) "audio" else "", c.base, mediaText, est, null, audio, media.container, ext = if (saved == "m4a") "m4a" else null, headers = requestHeaders(tab, c), cand = c, bare = true)
+            val ext = if (audio) saved else "mp4"          // a video stream is saved as one MP4 file
+            rows.add(streamChoice(tab, c, pick, if (audio) "Audio only" else "Video", rowDetail(ext.uppercase(), MediaLabels.size(est, estimate = media.exactBytes < 0 && est > 0), dur, if (silent) "no sound" else ""), ext) to pick)
             return Loaded.Ready(rows, null)
         }
         val seen = HashSet<String>()
-        for (v in master.variants.sortedWith(compareBy<Hls.Variant> { it.audioOnly }.thenByDescending { it.height }.thenByDescending { it.bandwidth })) {
+        for (v in master.variants.sortedWith(compareBy<Hls.Variant> { it.audioOnly }.thenByDescending { it.height }.thenBy { it.rareSound }.thenByDescending { it.bandwidth })) {
             if (!seen.add("${v.height}|${v.bandwidth / 100_000}|${v.audioOnly}")) continue
+            if (!v.audioOnly && !seen.add("u|" + v.url)) continue       // VDL1: one picture listed again with another sound (Dolby next to AAC): the AAC one came first
             val est = SizeEstimate.calibrated(v.bytesPerSecond, SizeEstimate.factorFor(v.bytesPerSecond, points), media.durationMs, media.container) // the declared rate is a peak: scaled by what the measured parts weighed (calibrateMaster)
             val sepAudio = master.audioFor(v)
             val text = if (v === probe) mediaText else null
@@ -847,19 +900,21 @@ class VideoFlow(private val a: BrowserActivity) {
             null -> {}
         }
         val dur = MediaLabels.duration(man.durationMs)
-        val sound = man.audio.firstOrNull { it.mp4Friendly && it.media != null }
+        val sound = man.sound
+        val silent = sound == null && man.audio.isNotEmpty()       // there is sound, in a form (WebM) that cannot go into the MP4
+        val pictures = man.pictures
         val rows = ArrayList<Pair<VideoPanel.Choice, StreamPick>>()
         var skipped = 0; var noPlan = 0; var badFormat = 0   // RVW2 V8: say WHICH reason it was
         val seen = HashSet<String>()
         for (v in man.video) {
             if (v.media == null) { skipped++; noPlan++; continue }
-            if (!v.mp4Friendly) { skipped++; badFormat++; continue }
+            if (v !in pictures) { skipped++; badFormat++; continue }
             if (!seen.add("${v.height}|${v.bandwidth / 100_000}")) continue
             val est = (v.bytesPerSecond + (sound?.bytesPerSecond ?: 0L)) * (man.durationMs / 1000)
             val pick = StreamPick(v.label, c.url, text, est, null, false, "mp4", repId = v.id, audioRepId = sound?.id, headers = requestHeaders(tab, c), cand = c)
-            rows.add(streamChoice(tab, c, pick, v.label, rowDetail("MP4", MediaLabels.size(est, estimate = true), dur), "mp4") to pick)
+            rows.add(streamChoice(tab, c, pick, v.label, rowDetail("MP4", MediaLabels.size(est, estimate = true), dur, if (silent) "no sound" else ""), "mp4") to pick)
         }
-        for (au in man.audio.filter { it.mp4Friendly && it.media != null }.take(2)) {
+        for (au in man.audio.filter { it.fits }.let { l -> l.filter { it.mp4Friendly }.ifEmpty { l } }.take(2)) {
             val est = au.bytesPerSecond * (man.durationMs / 1000)
             val pick = StreamPick("audio", c.url, text, est, null, true, "m4a", repId = au.id, ext = "m4a", headers = requestHeaders(tab, c), cand = c)
             rows.add(streamChoice(tab, c, pick, "Audio only", rowDetail("M4A", MediaLabels.size(est, estimate = true), dur), "m4a") to pick)
@@ -867,6 +922,7 @@ class VideoFlow(private val a: BrowserActivity) {
         val noPlanText = "Kestrel could not work out the list of parts of this stream (its manifest is laid out in a way Kestrel does not read yet)."
         val formatText = "use a format (WebM / VP9) that Kestrel cannot save yet."
         if (rows.isEmpty()) return Loaded.Failed(if (badFormat == 0 && noPlan > 0) noPlanText else "This stream's qualities $formatText")
+        if (silent && man.pictures.isNotEmpty()) return Loaded.Ready(rows, "This stream keeps its sound in WebM, which Kestrel cannot put into the video yet: the video would be saved without sound.")
         return Loaded.Ready(rows, if (skipped > 0) (if (badFormat == 0) "Some qualities could not be listed: their manifest is laid out in a way Kestrel does not read yet." else "Some qualities $formatText") else null)
     }
 
@@ -884,8 +940,11 @@ class VideoFlow(private val a: BrowserActivity) {
             val master = c?.url; val frame = c?.frame?.takeIf { it.isNotEmpty() }
             val ladder = if (c != null) listOf(h) + MediaHeaders.sets(c, tab.url).filter { it != h }.take(5) else emptyList()
             val made = System.currentTimeMillis()
+            val partner = if (p.bare && !p.audioOnly && c != null) soundFor(tab, c) else null       // VDL1: a silent picture list and the page's sound list become one video
             val companion = when {
                 p.audioRepId != null -> StreamSource(p.url, p.text, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, repId = p.audioRepId, ext = "m4a", masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
+                partner != null -> StreamSource(partner.url, null, page, soundStem, requestHeaders(tab, partner), fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, frame = partner.frame.takeIf { it.isNotEmpty() },
+                    headerSets = listOf(requestHeaders(tab, partner)) + MediaHeaders.sets(partner, tab.url).filter { it != requestHeaders(tab, partner) }.take(5), madeAt = made)
                 p.audioUrl != null -> StreamSource(p.audioUrl, null, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
                 else -> null
             }

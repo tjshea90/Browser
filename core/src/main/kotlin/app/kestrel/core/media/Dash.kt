@@ -41,6 +41,8 @@ object Dash {
         val bytesPerSecond: Long get() = bandwidth / 8
         /** This representation can sit in an MP4 (what Android's muxer can write next to AAC): H.264/H.265 video or AAC audio in an MP4 container. */
         val mp4Friendly: Boolean get() = mimeType.endsWith("mp4") && (audio && (codecs.isEmpty() || codecs.startsWith("mp4a")) || !audio && (videoCodec == "H.264" || videoCodec == "H.265" || codecs.isEmpty()))
+        /** VDL1: this representation can sit in the MP4 Kestrel writes itself: anything in an MP4 container (AAC, AC-3, E-AC-3, Opus, FLAC; H.264, H.265, AV1, VP9). */
+        val fits: Boolean get() = mimeType.endsWith("mp4") && media != null
     }
 
     class Manifest(val durationMs: Long, val reps: List<Rep>, val problem: Hls.Problem?) {
@@ -56,6 +58,17 @@ object Dash {
             val own = all.firstOrNull { !extra(it) }?.lang
             return all.sortedWith(compareBy<Rep>({ extra(it) }, { it.lang != own }).thenByDescending { it.bandwidth })
         }
+        /**
+         * The sound that goes with a picture: the first of [audio] that an MP4 can hold, AAC before the others of its own kind and language (every player knows it). It used to be AAC or nothing: a manifest whose sound was
+         * Opus or Dolby gave a silent video.
+         */
+        val sound: Rep? get() {
+            val fit = audio.filter { it.fits }
+            val first = fit.firstOrNull() ?: return null
+            return fit.firstOrNull { it.mp4Friendly && it.lang == first.lang && it.role == first.role } ?: first
+        }
+        /** The pictures that can be saved: H.264 / H.265, and only when there is none of those the newer codecs an MP4 can hold too (this tablet shows them slowly or not at all). */
+        val pictures: List<Rep> get() = video.filter { it.fits }.let { all -> all.filter { it.mp4Friendly }.ifEmpty { all } }
     }
 
     /** @return null when [text] is not an MPD. */

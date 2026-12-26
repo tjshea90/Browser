@@ -142,6 +142,8 @@ interface StreamFinisher {
     class Joined(val uri: String, val stem: String, val container: String, val size: Long, val priv: Boolean, val destKind: Int, val parts: List<Part> = emptyList()) {
         /** Set by the finisher when it returns null: one plain phrase for why the stream stays a .ts ("there is not enough free room"). */
         @Volatile var declined: String? = null
+        /** VDL1: the sound the stream announces ("DTS"), null = none or not known. A converter that finds no sound in it has to decline then: it used to write a silent MP4 and the .ts, which had the sound, was deleted. */
+        @Volatile var sound: String? = null
     }
     class Converted(val uri: String, val name: String, val mime: String, val size: Long)
     /** Two finished files of one video (picture and sound, as DASH keeps them) to be made one MP4. */
@@ -391,6 +393,7 @@ class StreamEngine(
             if (why != null) {                                                   // the MP4 writer cannot take it: the platform converter may (H.265, for one)
                 val f = finisher
                 val j = StreamFinisher.Joined(uri, rec.nameStem, "ts", size, rec.priv, rec.destKind, emptyList())
+                j.sound = TsToMp4.soundOf(head, 0, head.size)
                 try { src.close() } catch (e: Exception) { /* ignore */ }; src0 = null       // the platform converter opens the file itself
                 val c = if (f != null) try { f.convert(j) } catch (e: Throwable) { log("convert failed", e); null } else null
                 if (c == null) { note = "Could not make an MP4: ${j.declined ?: why}."; return }
@@ -1006,10 +1009,19 @@ class StreamEngine(
         if (comp != null && !side) waitForSound(job, comp)
         val media = synchronized(lock) { job.media!! }
         val fragmented = media.container == "mp4" || media.container == "m4a"
+        val tsSound = if (mux == null && media.container == "ts" && finisher != null && sink.readable) ByteArray(minOf(PROBE_BYTES, maxOf(0L, job.written)).toInt()).let { h -> TsToMp4.soundOf(h, 0, readFully(sink, 0, h)) } else null
         if (mux == null && fragmented) addIndex(job, sink)
         val uri = sink.publish()
         synchronized(lock) { rec.destUri = uri ?: rec.destUri; job.sink = null }
-        if (mux != null && (comp == null || sounds) && finisher != null && uri != null) {     // the MP4 was written by our own code: ask Android's parser whether it opens it (recorded in Diagnostics; the row says so when it does not)
+        if (mux != null && mux.pictures > 0) {                                                 // what the file is like when that matters to the owner
+            val say = when {
+                comp == null && mux.soundFrames == 0 -> "This stream has no sound in it."
+                mux.soundCodec in DOLBY -> "Its sound is ${StreamTracks.fourccName(mux.soundCodec)}: if a player stays silent, open the video in VLC."
+                else -> null
+            }
+            if (say != null) synchronized(lock) { rec.note = listOfNotNull(rec.note, say).joinToString(" ") }
+        }
+        if (mux != null && mux.pictures > 0 && (comp == null || sounds) && finisher != null && uri != null) {     // the MP4 was written by our own code: ask Android's parser whether it opens it (recorded in Diagnostics; the row says so when it does not)
             val problem = try { finisher.verify(uri) } catch (e: Throwable) { null }
             if (problem != null) synchronized(lock) { rec.note = listOfNotNull(rec.note, "Android's own video reader could not open the finished file ($problem); other players may still play it.").joinToString(" ") }
         }
@@ -1041,6 +1053,7 @@ class StreamEngine(
             val parts = partsOf(rec.breaks, media.segments, job.written)
             if (media.discontinuities == 0 || parts.size > 1) {
                 val j = StreamFinisher.Joined(uri, rec.nameStem, media.container, job.written, rec.priv, rec.destKind, parts)
+                j.sound = tsSound
                 converted = try { finisher.convert(j) } catch (e: Throwable) { log("convert failed", e); j.declined = "the conversion failed"; null }
                 if (converted == null) synchronized(lock) { if (rec.note == null) rec.note = "Kept as a .ts file: ${j.declined ?: "it could not be converted to MP4"}." }   // the MP4 writer's own reason (set when it looked at the first segment) says more than the platform's
             } else synchronized(lock) { rec.note = "Kept as a .ts file: this download began before the MP4 writer existed and its parts were not recorded." }
@@ -1662,6 +1675,7 @@ class StreamEngine(
         private const val PROBE_BYTES = 384L * 1024
         private const val MAX_INIT = 4L * 1024 * 1024
         private const val PICTURE_HALF = " (picture)."
+        private val DOLBY = setOf("ac-3", "ec-3", "ac-4")
         private const val WAIT = -2            // RVW1 V13: [claim] says "nothing to take right now"
 
         /**

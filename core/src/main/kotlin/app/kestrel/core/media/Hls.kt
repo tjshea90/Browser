@@ -18,6 +18,10 @@ object Hls {
         private fun codecList(): List<String> = codecs.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
         /** No picture: every codec listed is an audio one (and the playlist says no resolution). */
         val audioOnly: Boolean get() = height == 0 && width == 0 && codecList().let { it.isNotEmpty() && it.all(::isAudioCodec) }
+        /** The playlist names codecs and none of them is a sound. */
+        val pictureOnly: Boolean get() = codecList().let { c -> c.isNotEmpty() && c.none(::isAudioCodec) }
+        /** Its sound is Dolby's or DTS only: cheap players (and tablets) stay silent on it. */
+        val rareSound: Boolean get() = codecList().filter(::isAudioCodec).let { s -> s.isNotEmpty() && s.all { it.startsWith("ac-") || it.startsWith("ec-") || it.startsWith("dts") } }
         /** "H.264", "H.265", "VP9", "AV1" or "" when unknown. */
         val videoCodec: String get() = codecList().firstNotNullOfOrNull { c ->
             when {
@@ -37,16 +41,22 @@ object Hls {
             width > 0 -> "${width}px wide"
             else -> "Stream"
         }
-        private fun isAudioCodec(c: String) = c.startsWith("mp4a") || c.startsWith("ac-3") || c.startsWith("ec-3") || c.startsWith("opus") || c.startsWith("flac") || c.startsWith("vorbis") || c.startsWith("alac")
+        private fun isAudioCodec(c: String) = c.startsWith("mp4a") || c.startsWith("ac-3") || c.startsWith("ec-3") || c.startsWith("ac-4") || c.startsWith("dts") || c.startsWith("mp3") || c.startsWith("opus") || c.startsWith("flac") || c.startsWith("vorbis") || c.startsWith("alac")
     }
 
     class Rendition(val type: String, val groupId: String, val name: String, val url: String?, val isDefault: Boolean, val language: String?)
     class Master(val variants: List<Variant>, val renditions: List<Rendition>) {
-        /** The separate audio playlist a variant needs (its AUDIO group's default rendition with its own URI), or null when the audio is inside the variant. */
+        /**
+         * The separate audio playlist a variant needs (its AUDIO group's default rendition with its own URI), or null when the audio is inside the variant.
+         * VDL1: a rendition WITHOUT an address is the sound inside the variant itself (RFC 8216 4.3.4.2.1); when that is the default one, or no other is, the variant needs nothing. (The first foreign language with an address was
+         * taken instead.) And a variant that names no group although its codecs say that it has no sound takes the list's default sound: such a video was saved silent.
+         */
         fun audioFor(v: Variant): Rendition? {
-            val g = v.audioGroup ?: return null
-            val all = renditions.filter { it.type == "AUDIO" && it.groupId == g && it.url != null }
-            return all.firstOrNull { it.isDefault } ?: all.firstOrNull()
+            val g = v.audioGroup
+            val all = renditions.filter { it.type == "AUDIO" && (if (g != null) it.groupId == g else v.pictureOnly) }
+            val own = all.firstOrNull { it.isDefault }
+            if (own != null) return if (own.url != null) own else null
+            return if (all.any { it.url == null }) null else all.firstOrNull()
         }
     }
 

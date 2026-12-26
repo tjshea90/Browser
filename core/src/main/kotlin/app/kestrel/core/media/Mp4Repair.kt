@@ -26,8 +26,7 @@ object Mp4Repair {
     /** Is [f] an MP4 whose length and index are missing? Reads a few KB. */
     fun needed(f: MediaFile): Boolean {
         val m = firstMoov(f) ?: return false
-        val b = body(f, m) ?: return false
-        return hasBox(b, "mvex") && moofFollows(f, m.at + m.size)
+        return holds(f, m, "mvex") && moofFollows(f, m.at + m.size)
     }
 
     fun repair(f: MediaFile, nowMs: () -> Long = { System.currentTimeMillis() }): Result {
@@ -52,9 +51,9 @@ object Mp4Repair {
             if (fed > 1L shl 20) { fed = 0; w.forgetJournal() }
         }
         val moov = try { w.index() } catch (e: RuntimeException) { null } ?: return Result(Outcome.FAILED)
-        f.write(end, moov.a, 0, moov.n)
-        f.truncate(end + moov.n)
-        f.sync()
+        val was = f.length
+        try { f.write(end, moov.a, 0, moov.n); f.truncate(end + moov.n); f.sync() }
+        catch (e: RuntimeException) { try { f.truncate(was) } catch (x: RuntimeException) { /* what is left behind the last piece does no harm */ }; throw e }      // no room for the index: the file is what it was
         val h = Bytes(16)
         h.u32(1); h.str("mdat"); h.u64(end - old.at)
         f.write(old.at, h.a, 0, 16)
@@ -92,17 +91,14 @@ object Mp4Repair {
     /** Where the stream's own boxes end: at a `moov` that is the very last box of the file and not the first one, else at the end of the file. */
     private fun lastBoxes(f: MediaFile, first: Top): Long {
         var at = first.at + first.size
-        while (true) { val t = top(f, at) ?: return f.length; if (t.type == "moov" && at + t.size >= f.length) { val b = body(f, t); if (b != null && !hasBox(b, "mvex")) return at }; at += t.size }
+        while (true) { val t = top(f, at) ?: return f.length; if (t.type == "moov" && at + t.size >= f.length) { if (!holds(f, t, "mvex")) return at }; at += t.size }
     }
 
-    private fun body(f: MediaFile, t: Top): ByteArray? {
-        val b = ByteArray((t.size - t.head).toInt()); var p = 0
-        while (p < b.size) { val n = f.read(t.at + t.head + p, b, p, b.size - p); if (n <= 0) return null; p += n }
-        return b
-    }
-    private fun hasBox(b: ByteArray, type: String): Boolean {
-        var p = 0
-        while (p + 8 <= b.size) { val n = Fmp4Demux.u32(b, p); if (Fmp4Demux.name(b, p + 4) == type) return true; if (n < 8 || n > b.size - p) return false; p += n.toInt() }
+    /** Is there a [type] box right inside [t]? Reads the headers of its boxes only (the `moov` of a long film is several MB). */
+    private fun holds(f: MediaFile, t: Top, type: String): Boolean {
+        var at = t.at + t.head
+        val end = t.at + t.size
+        for (k in 0 until 256) { if (at + 8 > end) return false; val c = top(f, at) ?: return false; if (c.type == type) return true; at += c.size }
         return false
     }
 

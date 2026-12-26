@@ -153,7 +153,7 @@ class TsDemux(private val out: Out) {
             when {
                 vp < 0 && isVideo(type) -> { vt = type; vp = pid }
                 ap < 0 && isAudio(type) -> { at = type; ap = pid }
-                ap < 0 && type == 0x06 && hasDescriptor(s.buf, i + 5, minOf(i + 5 + infoLen, end), 0x6A) -> { at = 0x81; ap = pid }  // AC-3 carried as private data
+                ap < 0 && type == 0x06 -> { val t = privateSound(s.buf, i + 5, minOf(i + 5 + infoLen, end)); if (t != 0) { at = t; ap = pid } }
             }
             i += 5 + infoLen
         }
@@ -163,10 +163,28 @@ class TsDemux(private val out: Out) {
         programKnown = true
     }
 
-    private fun hasDescriptor(b: ByteArray, from: Int, to: Int, tag: Int): Boolean {
+    /** Sound carried as private data (stream type 0x06) names itself in a descriptor: DVB's tags for AC-3, E-AC-3 and DTS, or a registration ("Opus", "AC-3" ...). VDL1: only AC-3 was known, the others counted as "no sound" and were lost. */
+    private fun privateSound(b: ByteArray, from: Int, to: Int): Int {
         var i = from
-        while (i + 2 <= to) { if ((b[i].toInt() and 0xFF) == tag) return true; i += 2 + (b[i + 1].toInt() and 0xFF) }
-        return false
+        while (i + 2 <= to) {
+            val len = b[i + 1].toInt() and 0xFF
+            when (b[i].toInt() and 0xFF) {
+                0x6A -> return 0x81
+                0x7A -> return 0x87
+                0x7B -> return 0x82
+                0x7C -> return AAC_LATM
+                0x05 -> if (len >= 4 && i + 6 <= to) when (Fmp4Demux.name(b, i + 2)) { "AC-3" -> return 0x81; "EAC3" -> return 0x87; "Opus" -> return OPUS; "DTS1", "DTS2", "DTS3" -> return 0x82; "AC-4" -> return AC4 }
+            }
+            i += 2 + len
+        }
+        return 0
+    }
+
+    companion object {
+        /** Sound that has no stream type of its own in a program table ([audioType]). */
+        const val OPUS = 0x106
+        const val AC4 = 0x206
+        const val AAC_LATM = 0x11
     }
 
     private fun isVideo(t: Int) = t == 0x1B || t == 0x24 || t == 0x02 || t == 0x01 || t == 0x10 || t == 0xEA

@@ -913,9 +913,11 @@ class Engine(
                 synchronized(lock) { wipePartial(job) }   // the bytes are wrong: nothing worth resuming, a retry starts clean
                 throw SinkException(Reason.DIGEST, "checksum mismatch")
             }
+            val indexed = if (dg == null && rec.nameFixed && videoName.containsMatchIn(rec.name) && sink.readable) addIndex(sink, sum) else -1L
             val uri = sink.publish()
             synchronized(lock) {
                 rec.destUri = uri ?: rec.destUri; rec.done = sum; rec.total = if (rec.total < 0) sum else rec.total
+                if (indexed > 0) { rec.done = indexed; rec.total = indexed }
                 rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0
                 rec.finished = clock.now(); rec.updated = rec.finished; rec.headers = emptyMap(); rec.segs.clear()
             }
@@ -924,6 +926,23 @@ class Engine(
             control.execute { startQueued() }
         } catch (e: SinkException) { fail(job, e.reason, 0) }
     }
+
+    private val videoName = Regex("""\.(mp4|m4v|mov|m4a)$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * VDL1: a video picked in the video sheet that the site serves as FRAGMENTED MP4 (made for streaming: no length, no index) gets both, in place ([Mp4Repair]); every other file is left as the server sent it. Costs a look at a few
+     * box headers for an ordinary MP4. Returns the file's new length, -1 = nothing was changed.
+     */
+    private fun addIndex(sink: Sink, size: Long): Long = try {
+        val r = app.kestrel.core.media.Mp4Repair.repair(object : app.kestrel.core.media.MediaFile {
+            override var length = size
+            override fun read(pos: Long, b: ByteArray, off: Int, len: Int): Int = sink.pread(pos, b, off, len)
+            override fun write(pos: Long, b: ByteArray, off: Int, len: Int) { sink.pwrite(pos, b, off, len); length = maxOf(length, pos + len) }
+            override fun sync() = sink.sync()
+            override fun truncate(len: Long) { sink.truncate(len); length = len }
+        })
+        if (r.outcome == app.kestrel.core.media.Mp4Repair.Outcome.REPAIRED) r.length else -1L
+    } catch (e: RuntimeException) { -1L }                                                  // no room for the index, or a file that only looks like one: the video is kept as it came
 
     // ================================================================================================ views
 

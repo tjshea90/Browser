@@ -39,6 +39,8 @@ class TsToMp4(
     /** Bytes written to the output so far (the MP4 body; the `moov` follows at [finish]). */
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
+    override val pictures: Int get() = mux.videoCount
+    override val soundCodec: String get() = mux.soundCodec
     override val sideProblem: String? get() = sound?.problem
     override val sideComplete: Boolean get() = sound?.complete ?: false
     override val sideBytes: Long get() = sound?.bytes ?: 0L
@@ -376,7 +378,14 @@ class TsToMp4(
         private const val NONE = Long.MIN_VALUE
 
         private fun videoName(t: Int) = when (t) { 0x24 -> "H.265 (HEVC)"; 0x01, 0x02 -> "MPEG-2 video"; 0x10 -> "MPEG-4 video"; 0xEA -> "VC-1"; else -> "an unknown video format (stream type 0x${Integer.toHexString(t)})" }
-        internal fun audioName(t: Int) = when (t) { 0x81 -> "AC-3"; 0x87 -> "E-AC-3"; 0x03, 0x04 -> "MP3 (MPEG audio)"; 0x11 -> "AAC in LATM"; 0x82, 0x8A -> "DTS"; else -> "an unknown sound format (stream type 0x${Integer.toHexString(t)})" }
+        internal fun audioName(t: Int) = when (t) { 0x81 -> "AC-3"; 0x87 -> "E-AC-3"; 0x03, 0x04 -> "MP3 (MPEG audio)"; 0x11 -> "AAC in LATM"; 0x82, 0x8A -> "DTS"; 0x0F -> "AAC"; TsDemux.OPUS -> "Opus"; TsDemux.AC4 -> "AC-4"; else -> "an unknown sound format (stream type 0x${Integer.toHexString(t)})" }
+
+        /** The sound a transport stream announces ("AC-3"), or null when it has none (or no program table was met). */
+        fun soundOf(b: ByteArray, off: Int, len: Int): String? {
+            val d = TsDemux(object : TsDemux.Out { override fun video(es: ByteArray, len: Int, pts: Long, dts: Long) {}; override fun audio(es: ByteArray, len: Int, pts: Long) {} })
+            try { d.feed(b, off, len) } catch (e: RuntimeException) { return null }
+            return if (d.audioType == 0) null else audioName(d.audioType)
+        }
 
         /**
          * Looks at the start of a stream's first segment and says why it cannot be written as an MP4 here, or null when it can: an H.264 or H.265 picture with its parameters, and sound that is AAC, AC-3, E-AC-3, MP3 or absent.

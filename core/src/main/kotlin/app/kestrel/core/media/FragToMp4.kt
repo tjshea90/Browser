@@ -14,6 +14,9 @@ interface StreamMux {
     val leavingRunOut: Boolean
     /** Sound frames in the file so far (0 at the end = the file is silent). */
     val soundFrames: Int
+    val pictures: Int
+    /** The sound track's sample entry ("mp4a", "ac-3", "ec-3", "Opus" ...), "" without one. */
+    val soundCodec: String
     /** Why nothing could be made of the sound the stream keeps in a playlist of its own ([SideSource]), or null. */
     val sideProblem: String? get() = null
     /** All of that sound was read and laid into the file (asked after [finish]). */
@@ -60,6 +63,8 @@ class FragToMp4(
     override val leavingRunOut: Boolean get() = skipping
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
+    override val pictures: Int get() = mux.videoCount
+    override val soundCodec: String get() = mux.soundCodec
     override val sideProblem: String? get() = sound?.problem
     override val sideComplete: Boolean get() = sound?.complete ?: false
     override val sideBytes: Long get() = sound?.bytes ?: 0L

@@ -134,6 +134,7 @@ class Remuxer(
             val total = j.parts.sumOf { maxOf(it.durationMs, 1L) }
             if (keep.sumOf(weight) * 2 < total) return declined("the runs differ too much (${keep.size} of ${j.parts.size} share a format)")
             val vf = keep[0].vf; val af = keep[0].af
+            if (af == null && j.sound != null) return declined("the sound (${j.sound}) cannot be put into an MP4 here")
             val name = j.stem + ".mp4"
             val sink = sinks.create(name, "video/mp4", -1, j.priv, j.destKind).also { out = it }
             val fd = sink.descriptor() ?: run { sink.discard(); return declined("no file descriptor for the result") }
@@ -211,6 +212,7 @@ class Remuxer(
             val vt = pk.video; val at = pk.audio
             if (vt < 0) return declined("no H.264 / H.265 picture in the stream")
             if (at < 0 && pk.unsupportedAudio) return declined("the sound is not AAC, the MP4 muxer cannot take it")
+            if (at < 0 && j.sound != null) return declined("the sound (${j.sound}) cannot be put into an MP4 here")   // VDL1: a sound this tablet's reader does not even list: the MP4 would be silent and the .ts gone
             val vf = ex.getTrackFormat(vt)
             val af = if (at >= 0) ex.getTrackFormat(at) else null
             if (af != null && !af.containsKey("csd-0")) return declined("AAC without its configuration") // cannot be put in an MP4

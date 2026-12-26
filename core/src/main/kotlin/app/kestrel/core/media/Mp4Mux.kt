@@ -128,6 +128,8 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     /** End of the sound track in 90 kHz ticks (0 without sound). */
     val audioEnd90k: Long get() = if (sampleRate > 0 && audioCount > 0) aEndTick * 90000L / sampleRate else 0L
     val hasAudioConfig: Boolean get() = (asc != null && sampleRate > 0) || aRaw != null
+    /** The sound track's sample entry type, "" without sound. */
+    val soundCodec: String get() = if (audioCount == 0) "" else aRaw?.let { Fmp4Demux.name(it.entry, 4) } ?: when (aKind) { KIND_AC3 -> "ac-3"; KIND_EAC3 -> "ec-3"; else -> "mp4a" }
     val hasVideoConfig: Boolean get() = avcC != null || vRaw != null
     /** Where everything kept so far ends, in ticks of the picture track's clock (of the sound's when there is no picture). */
     val endTick: Long get() = when {
