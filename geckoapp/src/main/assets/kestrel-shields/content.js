@@ -545,7 +545,7 @@
       } catch (x) { /* never break the page */ }
     }, false);
     // LV1 (owner 2026-12-25: the page that is left stops at once): a page whose load the app stopped (Home, another address, Back) lacks what had not come yet, and the engine keeps it for Back like that. When the person comes
-    // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all, and gets its `load` event when they are there; its text, a style, a script or a
+    // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all, and gets its `load` event when they are there; its text, a style, a script, a web font or a
     // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event. The engine sends the end-of-text event for a text that was cut, too, but only because of the stop: together with it or after it. Scripts and styles
     // that had not come 10 s after the text are nearly always adverts and counters: a page does not wait for them.
     var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, looking = false, asking = false, backTimer = 0, came = new WeakSet(), drawn = new WeakSet();
@@ -573,7 +573,9 @@
         if (came.has(e)) continue;
         if (n === 'iframe' ? e.loading !== 'lazy' : (n === 'link' ? !e.disabled && (!e.media || window.matchMedia(e.media).matches) : !e.noModule && (!e.type || /^(module|(text|application)\/(x-)?(java|ecma)script)$/i.test(e.type)))) return true;
       }
-      return false;
+      var font = false;                                                                          // (the engine never asks for a web font again that was cut: other letters, and words in the place of icons)
+      try { document.fonts.forEach(function (f) { if (f.status === 'loading' || f.status === 'error') font = true; }); } catch (x) { /* none */ }
+      return font;
     }
     // What a stop leaves behind in this engine (imgRequestProxy::DoCancel tells the element nothing): `complete` without a size, or `complete` with a size when the first bytes were there (until the engine tries to draw it: only the `load`
     // event says that a picture is whole), or never `complete` again when an older picture was to be replaced (a placeholder, or one that was asked for a second time). [stuck]: ask for those, too (at `pageshow` the Back helper has done it).

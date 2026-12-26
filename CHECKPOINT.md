@@ -1,26 +1,24 @@
-# CHECKPOINT 7250 — read me first, then TASKS.md
+# CHECKPOINT 7251 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T08:52:34Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `eeae7677` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T09:01:40Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `c90ee037` (this checkpoint is the commit after it)
 
 ## Just done
-LV1 third review: pictures with srcset, photos over placeholders and a script added meanwhile no longer leave holes after Home / Back (content.js, child2); tests that act out Firefox's rule; lab rows for srcset pictures and a web font
+LV1: a web font that a stop cut counts as missing (lab: it stayed in error for good), the page is loaded again on return; lab rows: srcset pictures and placeholders whole 6 of 6
 
 ## Do this next
-read the font row of this commit (a cut web font: does it stay missing?), then the full set on the final commit; clean = release alpha173 / code 274
+full set on THIS commit (tests, lv1 back/away/frames/leave, ib2, reg, daily); clean = release alpha173 / code 274
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M geckoapp/src/main/assets/kestrel-back/child2.sys.mjs
      M geckoapp/src/main/assets/kestrel-shields/content.js
      M research/LV1_LEAVE_STOPS_2026-12-25.md
-     M tools/emu/lv1lab.py
-     M web-tests/backhelper.test.js
      M web-tests/leavestop.test.js
 
 ## Last ten checkpoints
 ```
+  c90ee037 ckpt 7250: LV1 third review: pictures with srcset, photos over placeholders and a scrip
   eeae7677 ckpt 7249: LV1: Kestrel closed completely stops every page at once (stopAllLoads), it u
   b08bad49 ckpt 7248: LV1: pictures that a stop leaves stuck are all found again (cut with a size,
   c12fdf5e ckpt 7247: LV1 after the second separate review: the old page is no longer woken before
@@ -30,5 +28,4 @@ read the font row of this commit (a cut web font: does it stay missing?), then t
   8c102dbf ckpt 7243: LV1: with the new order Back is live in 8 of 8 tries with typed text and in 
   a8b2d806 ckpt 7242: LV1: the page behind Home is woken by the Back helper inside the engine's ow
   76121466 ckpt 7223: SND2 + CPF2 released as kestrel-g-v0.3.0-alpha172 (code 273), APK checked, r
-  a00d7a7f ckpt 7221: gated kestrel-g-v0.3.0-alpha172 (code 273): stuck starts explained (faults o
 ```

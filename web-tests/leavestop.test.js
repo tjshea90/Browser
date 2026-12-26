@@ -234,6 +234,13 @@ test('LV1: Home a second time while the missing pictures come, then a new page a
   }
 });
 
+test('LV1: a web font that the stop cut is a hole (the engine never asks for it again); one the page does not use is not', async () => {
+  const face = '<style>@font-face{font-family:LF;src:url("/hang.png")}</style>';
+  for (const [html, w] of [[face + '<p style="font-family:LF">letters</p>', 0], [face, 1]]) {
+    const c = await cutPage(html); await c.page.evaluate(() => { window.__stopped(); window.__see('hidden'); }); assert.deepEqual((await c.sent('ct')).map((m) => m.w), [w]); await c.context.close();
+  }
+});
+
 test('LV1: a deferred script that the stop cut is a hole also when the page works for long at its end-of-text event; a style that the stop cut is one, too', async () => {
   // the engine's order: `error` of the cut script, the end of the text with the page's own work, and only then "complete"
   const slow = '<script>document.addEventListener("DOMContentLoaded", function () { var e = performance.now() + 160; while (performance.now() < e); setTimeout(window.__stopped, 0); });</script>';
