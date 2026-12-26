@@ -546,19 +546,20 @@
     }, false);
     // LV1 (owner 2026-12-25: the page that is left stops at once): a page whose load the app stopped (Home, another address, Back) lacks what had not come yet, and the engine keeps it for Back like that. When the person comes
     // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all; its text, a style, a script or a
-    // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event; the end-of-text event of a stopped page comes after that, the one of a whole text before it. Scripts and styles
+    // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event. The engine sends the end-of-text event for a text that was cut, too, but only because of the stop: together with it or after it. Scripts and styles
     // that had not come 10 s after the text are nearly always adverts and counters: a page does not wait for them.
     var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, came = new WeakSet();
     function stopped() { return !loaded && document.readyState === 'complete'; }
     function arrived(e) { var n = e.target && e.target.localName; if ((n === 'script' || n === 'link' || n === 'iframe') && !stopped()) came.add(e.target); }
-    document.addEventListener('DOMContentLoaded', function () { if (document.readyState !== 'complete') textAt = Date.now(); }, true);
+    document.addEventListener('DOMContentLoaded', function () { textAt = Date.now(); }, true);
     document.addEventListener('readystatechange', function () { if (document.readyState === 'complete') doneAt = Date.now(); }, true);
     if (document.readyState !== 'complete') {
       document.addEventListener('load', arrived, true); document.addEventListener('error', arrived, true);
       window.addEventListener('load', function () { loaded = true; document.removeEventListener('load', arrived, true); document.removeEventListener('error', arrived, true); }, true);
     } else loaded = true;
+    function halfText() { return !textAt || doneAt - textAt < 100; }
     function lacks() {
-      if (!textAt) return true;
+      if (halfText()) return true;
       if (doneAt - textAt > 10000) return false;
       if (blind) return true;
       var l = document.querySelectorAll('script[src], link[rel~="stylesheet"][href], iframe[src][allowfullscreen]'), i, e, n;
@@ -589,7 +590,7 @@
     window.addEventListener('pageshow', function (e) {
       try {
         var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
-        if (cut === 2 && !textAt && navigator.onLine !== false) { location.reload(); return; }   // half a text is never left standing, whoever stopped it
+        if (cut === 2 && halfText() && navigator.onLine !== false) { location.reload(); return; }   // half a text is never left standing, whoever stopped it
         if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }

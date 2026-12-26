@@ -586,8 +586,8 @@ class Lab:
             time.sleep(2.6); now = self.tok(0, p, i)
             if now != tok:                                                            # why was it not kept? what the page said when it was left, and what the app wrote down about memory and Back
                 hid = self.ev(0, "hide", p, i); self.say("    not live: kept when left: %s | %s" % (hid[0][1]["ps"] if hid else "?", " | ".join("%.1f %s %s %s" % (x[0] - t0, x[1], x[2], x[3][:110]) for x in self.health() if x[1] in ("mem", "back") or "kill" in x[2] or "trim" in x[2])[-1400:]))
-                for ln in [x for x in adb("logcat", "-d", "-v", "epoch").splitlines() if "SHIPBFCache" in x or "PageCache" in x or "GeckoViewNav" in x][-26:]:      # (only with part back+log)
-                    self.say("      engine:", re.sub(r"\s+", " ", ln)[:260])
+                for ln in self.sh("cat /data/data/%s/files/gecko-moz.log* 2>/dev/null | grep -a 'SHIPBFCache\\|PageCache' | sort | tail -34" % self.pkg).splitlines():      # (only with part back+log: the engine writes to that file)
+                    self.say("      engine:", re.sub(r"\s+", " ", ln)[:230])
             a = self.ev(m2, None, p, i); b = [e for t, e in a if e["k"] == "beat"]; sh = [(t, e) for t, e in a if e["k"] == "show"]
             return "%s%s, %s%s, screen %s" % ("LIVE" if now == tok else "LOADED AGAIN", " (from the kept pages, %d ms)" % round((sh[0][0] - t0) * 1000) if sh and sh[0][1]["ps"] else "", "its script runs" if len(b) > 1 and b[-1]["ticks"] > b[0]["ticks"] else "ITS SCRIPT IS SILENT",
                                               " " + json.dumps({k: b[-1][k] for k in ("text", "im", "w") if b[-1].get(k) not in (None, "", "{}", "0/0")}) if b else "", shot())
