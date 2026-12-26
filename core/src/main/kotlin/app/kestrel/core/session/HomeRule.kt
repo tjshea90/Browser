@@ -45,7 +45,7 @@ object HomeRule {
     fun keep(typed: Boolean, media: Boolean, answersForm: Boolean): Boolean = typed || media || answersForm
 
     /**
-     * A page was opened from Home and has not come yet ([waiting]). A request that is neither the app's own ([direct]) nor a server's redirect comes from the page behind Home: it is awake for that moment, and a refresh of
+     * A page was opened from Home and has not come yet ([waiting]). A request that is neither the app's own ([direct]) nor a server's redirect comes from the page behind Home: its timers are released for that moment, and a refresh of
      * its own that fell due while it rested would take the place of the page the person asked for. It is refused, and the address of the person is asked for again (at most [AGAIN_MAX] times).
      */
     fun pushesIn(waiting: Boolean, direct: Boolean, redirect: Boolean): Boolean = waiting && !direct && !redirect

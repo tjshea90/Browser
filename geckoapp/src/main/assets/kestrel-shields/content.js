@@ -590,6 +590,7 @@
     // The engine sends no `load` event for a load that was stopped, and many a page shows its contents, or takes a cover away, only then. So it gets one when its pictures have come (or after half a minute).
     function ended() {
       try {
+        if (document.visibilityState === 'hidden') { setTimeout(ended, 250); return; }
         for (var l = document.images, i = 0, wait = 0; i < l.length; i++) if (!l[i].complete && l[i].loading !== 'lazy' && l[i].currentSrc) wait++;
         if (wait && Date.now() - filledAt < 30000) { setTimeout(ended, 250); return; }
         looking = false; filledAt = 0;
@@ -612,7 +613,7 @@
       try {
         var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
         if (backTimer && kept) { clearTimeout(backTimer); backTimer = 0; if (halfText()) cut = 3; }   // (it was told after all: one word is enough)
-        if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
+        if (cut === 1) { cutLeft = false; filledAt = 0; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask

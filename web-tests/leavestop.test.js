@@ -183,6 +183,18 @@ test('LV1: only pictures are missing when Home comes: the app is told so, and th
   await c.context.close();
 });
 
+test('LV1: Home pressed again while the missing pictures are being asked for: they are asked for once more when the page is back, by Back from Home and by Back from another page', async () => {
+  for (const way of ['Back from Home', 'Back from another page']) {
+    const c = await cutPage(''), pics = () => c.count('/hang.png');
+    await c.page.evaluate(() => { window.__loads = 0; window.addEventListener('load', () => { window.__loads++; }); window.stop(); window.__stopped(); window.__see('hidden'); }); assert.equal(pics(), 1);
+    await c.page.evaluate(() => { window.__seen = 1; window.__see('visible'); }); await c.page.waitForTimeout(150); assert.equal(pics(), 2, 'asked for again');
+    await c.page.evaluate(() => { window.stop(); window.__see('hidden'); }); await c.page.waitForTimeout(600);        // (its timers go on for a moment while it is still hidden: the helper has released them, or the engine is about to show it)
+    assert.equal(await c.page.evaluate(() => window.__loads), 0, 'pictures that were stopped have not come'); assert.deepEqual((await c.sent('ct')).filter((m) => m.w === 2), []);
+    await c.page.evaluate((w) => { if (w === 'Back from Home') window.__see('visible'); else { window.__vs = 'visible'; window.__back(); } }, way); await c.page.waitForTimeout(150);
+    assert.equal(pics(), 3, way); await c.context.close();
+  }
+});
+
 test('LV1: a deferred script that the stop cut is a hole also when the page works for long at its end-of-text event; a style that the stop cut is one, too', async () => {
   // the engine's order: `error` of the cut script, the end of the text with the page's own work, and only then "complete"
   const slow = '<script>document.addEventListener("DOMContentLoaded", function () { var e = performance.now() + 160; while (performance.now() < e); setTimeout(window.__stopped, 0); });</script>';

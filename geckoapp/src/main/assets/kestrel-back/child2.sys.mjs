@@ -46,7 +46,7 @@ export class KestrelBackChild extends JSWindowActorChild {
 
   /**
    * LV1: the page behind Kestrel's Home screen is at rest (inactive, its timers stopped), and the engine keeps only a page whose timers are not stopped. So they are released here, inside the engine's own load step, just before it
-   * looks. The page stays inactive: it is still "hidden", draws nothing, and a timer of it runs once a second at most, until the next page has answered (then the parent half makes the tab active, for the next page).
+   * looks. The page stays inactive: it is still "hidden", draws nothing, and a timer of it runs once a second at most, until the engine has put the next page in its place (then the parent half makes the tab active, for the next page). Its workers and its sound graph go on as well: one engine call releases all of it.
    * Waking it as a whole before the next page is asked for went wrong in half of the tries (lab 2026-12-26): its scripts start at that moment, and the engine, which hears at the same moment that another address is wanted,
    * kills a script that is running and then never keeps that page (ProcessHangMonitor.cpp); and until the next page answered, the old one went on loading and computing.
    * A page behind Home whose own script asks for another address stays at rest.

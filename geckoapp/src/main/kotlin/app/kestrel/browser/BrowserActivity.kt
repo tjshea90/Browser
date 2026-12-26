@@ -1940,7 +1940,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.exec { db?.recordVisit(u, ti) }
     }
 
-    /** The page works again: it is about to be shown, or the next page is asked for (the engine keeps a page for Back only when it is awake at that moment). */
+    /** The page works again: it is about to be shown, or (Forward, or no Back helper yet) the next page is asked for: the engine keeps a page for Back only when its timers are not stopped at that moment. */
     private fun wakeFromHome(t: Tab) {
         if (!t.gecko.resting) return
         t.gecko.resting = false
@@ -1949,19 +1949,19 @@ open class BrowserActivity : Activity(), DockListener {
         s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
     }
 
-    /** The next page has been asked for from the Home screen: the page behind it goes on resting until that one is here. The high rank stays as well: it is the mark by which the Back helper knows the tab in front (parent2.sys.mjs). */
+    /** The next page has been asked for from the Home screen: the page behind it goes on resting until that one takes its place. The high rank stays as well: it is the mark by which the Back helper knows the tab in front (parent2.sys.mjs). */
     private fun wakeWhenLanded(t: Tab) {
         if (!t.gecko.resting) return
         t.gecko.resting = false; t.gecko.wakeAtLanding = true; seenAgain = ""
     }
 
-    /** The page that was waited for is here (or an error, or the wait is over). */
-    private fun wakeNow(t: Tab) {
+    /** The page that was waited for is here ([landed]), or an error, or the wait is over. A page that lands in a tab the person has left meanwhile finishes loading there, as pages in the background always did. */
+    private fun wakeNow(t: Tab, landed: Boolean = false) {
         if (!t.gecko.wakeAtLanding) return
         t.gecko.wakeAtLanding = false
         val s = t.session ?: return
-        if (t === current && !homeShown(t)) s.setActive(true) else putToRest(s)
-        s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+        if (t === current && !homeShown(t)) s.setActive(true) else if (t === current || !landed) putToRest(s)
+        if (priorityHeld !== s) s.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)      // (while Kestrel is away the keep-ready hold may have given it the high rank: that one stays until the hold ends)
     }
 
     /** The engine stops a page's timers when its tab BECOMES inactive: a page that has landed in an inactive tab, or whose timers the Back helper has released, would work on. */
@@ -1982,7 +1982,7 @@ open class BrowserActivity : Activity(), DockListener {
         scheduleSave()
     }
 
-    /** Another page is opened from the Home screen over [t]'s page by [step]: the cover comes up before Home goes, so the page behind Home is not seen. It is woken first: the engine keeps only an awake page for Back. */
+    /** Forward from the Home screen over [t]'s page ([step]): the cover comes up before Home goes, so the page behind Home is not seen. It is woken first: here the engine looks whether it can keep the page before the helper could do anything. */
     private fun openFromHome(t: Tab, step: () -> Unit) {
         coverForNewPage(t, behindHome(t))
         t.gecko.cut = HomeRule.Cut.NONE
@@ -2018,7 +2018,8 @@ open class BrowserActivity : Activity(), DockListener {
     /** The tab's address changed (called for every page that lands and for every place inside a page). */
     internal fun pageLanded(t: Tab) {
         val g = t.gecko
-        wakeNow(t)
+        wakeNow(t, landed = true)
+        g.filledAt = 0L      // (the pictures that were asked for again belonged to the page before: Home must not stop a finished page for them)
         g.leftHome?.let { l ->
             val first = !l.cover.landed
             if (l.cover.located()) newPageShown(t, "landed")
@@ -2027,9 +2028,10 @@ open class BrowserActivity : Activity(), DockListener {
         if (t.loading && g.pageStartedAt < t.pendingNavAt && t.url.contains('#') && t.url.substringBefore('#') == t.prevUrl.substringBefore('#')) { t.loading = false; t.progress = 0; syncPageYield() }      // a place (#...) in the page that is there: nothing loads
         if (g.resting) {
             if (t === current && ProcessLife.uiVisible) t.session?.setPriorityHint(GeckoSession.PRIORITY_HIGH)      // (a page that lands may have a new process)
-            if (t.loading) t.session?.let { putToRest(it) }
+            val stoppedNow = SystemClock.uptimeMillis() - g.navStopAt < LeaveRule.STOP_ANSWER_WINDOW_MS
+            if (t.loading || stoppedNow) t.session?.let { putToRest(it) }      // (stoppedNow: it lands although Home has just stopped it: its timers would go on behind Home)
             if (HomeRule.onLanded(t.loading, keepLoading(t)) == HomeRule.Cut.PAGE) { g.cut = HomeRule.Cut.PAGE; stopBehindHome(t); if (t === current) updateUi() }
-            else if (!t.loading && g.cut == HomeRule.Cut.NONE && t.url == g.pageStartUrl && SystemClock.uptimeMillis() - g.navStopAt < LeaveRule.STOP_ANSWER_WINDOW_MS) g.cut = HomeRule.Cut.PAGE      // it landed in the same moment as our stop: nothing of it is there yet
+            else if (!t.loading && g.cut == HomeRule.Cut.NONE && t.url == g.pageStartUrl && stoppedNow) g.cut = HomeRule.Cut.PAGE      // it landed in the same moment as our stop: nothing of it is there yet
         }
     }
 
@@ -2335,7 +2337,9 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** The content script of the page in front reported a Back / Forward show (UI thread). */
     private fun onBackShown(page: String, kept: Boolean, navType: String, transfer: Long, y: Int, cut: Int) {
-        if (kept && cut == 1) current?.gecko?.stoppedPages?.remove(BackScrollRules.keyOf(page))      // LV1: only pictures were missing: it asks for them itself
+        if (kept && cut == 1) current?.let { c ->      // LV1: only pictures were missing: it asks for them itself, now (filledAt: pressing Home stops that, too)
+            val key = BackScrollRules.keyOf(page); c.gecko.stoppedPages.remove(key); if (BackScrollRules.keyOf(c.url) == key) c.gecko.filledAt = SystemClock.uptimeMillis()
+        }
         if (kept && cut >= 2) current?.let { c ->      // LV1: it was left in the middle: the rest is loaded now, when the app had stopped it (cut 2) or when only half of its text is there (cut 3: never left standing, whoever stopped it)
             val key = BackScrollRules.keyOf(page); val here = BackScrollRules.keyOf(c.url) == key; val stopped = here && c.gecko.stoppedPages.remove(key); val go = here && (stopped || cut == 3) && !answersForm(c.url) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE
             Health.log("tabs", "back-unfinished", "tab=${c.id} cut=$cut here=$here stopped=$stopped again=$go"); if (go) c.session?.reload()

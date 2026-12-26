@@ -658,6 +658,19 @@ class Lab:
                 return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
             return f
 
+        def twice(away):
+            """Only pictures are missing: Home, Back (they are asked for again), Home again while they come, then Back, or a new page and Back: does the page still get them?"""
+            i, m = self.fresh("/old?id=ID&k=pics2", need="dcl", settle=1.0); tok = self.tok(m, "old", i); self.cmd("home"); time.sleep(2.0); self.cmd("back"); time.sleep(1.5); self.cmd("home"); time.sleep(0.4)
+            with LOCK:
+                r0 = len(REQ)
+            time.sleep(2.0)
+            with LOCK:
+                n = len([1 for x in REQ[r0:] if x[1] == i + "-old"])
+            if away:
+                self.cmd("submit", HOST + "/new?id=%s&d=0.5" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.5)
+            m2 = len(EV); t0 = self.cmd("back"); r = self.wait(lambda: [x for x in self.ev(m2, "beat", "old", i) if self.whole(x[1])], 45, 0.2); v = self.ev(m2, "beat", "old", i)
+            return "%s, %s after Back; %s; requests behind the second Home: %d; screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", v[-1][1].get("im") if v else "no word", n, shot())
+
         def pushes():
             """Does the page the person asked for come, although the page behind Home wants to load itself again at that moment?"""
             i, m = self.fresh("/old?id=ID&k=refresh"); self.cmd("home"); time.sleep(5.5); m2 = len(EV); t0 = self.cmd("submit", HOST + "/new?id=%s&d=1.5" % i); g = self.wait(lambda: self.ev(m2, "load", "new", i), 12); time.sleep(5); o = self.ev(m2, "start", "old", i)
@@ -706,9 +719,9 @@ class Lab:
             tok = self.tok(m, "old", i); time.sleep(0.4); h = self.cmd("home"); time.sleep(0.5); s = self.cmd("submit", HOST + "/new?id=%s&d=0.6" % i); n = self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(4); m2 = len(EV); t0 = self.cmd("back")
             return "Home %.1f s and the new address %.1f s after the first page, it came %s; %s" % (h - g[0][0], s - g[0][0], "after %.1f s" % (n[0][0] - s) if n else "NEVER", live("old", i, tok, m2, t0))
 
-        def forward():
-            """old > new, Back to old, Home, Forward from Home to new, Back to old."""
-            i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("submit", HOST + "/new?id=%s&bt=1" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.2); tn = self.tok(m, "new", i); self.cmd("back"); time.sleep(1.5); self.cmd("home"); time.sleep(1.5)
+        def forward(host=HOST):
+            """old > new, Back to old, Home, Forward from Home to new, Back to old. [host]: the new page on another site (the engine kills a running script of the page that is left only then)."""
+            i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("submit", host + "/new?id=%s&bt=1" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.2); tn = self.tok(m, "new", i); self.cmd("back"); time.sleep(1.5); self.cmd("home"); time.sleep(1.5)
             m1 = len(EV); t1 = self.cmd("forward"); a = live("new", i, tn, m1, t1); m2 = len(EV); t0 = self.cmd("back"); return "Forward: %s || Back: %s" % (a, live("old", i, tok, m2, t0))
 
         def slow(d, wait):
@@ -722,8 +735,8 @@ class Lab:
 
         for k in range(2):
             case("first seconds %d: Home, new page, Back" % (k + 1), first)
-        case("Forward from Home, then Back", forward); case("slow address, Home, Back, it comes, Back", lambda: slow(2, True)); case("slow address, Home, Back, Back, Back", lambda: slow(8, False))
-        for k in range(3):
+        case("Forward from Home, then Back", forward); [case("Forward from Home to another site %d, then Back" % (k + 1), lambda: forward("http://127.0.0.1:%d" % PORT)) for k in range(4)]; case("slow address, Home, Back, it comes, Back", lambda: slow(2, True)); case("slow address, Home, Back, Back, Back", lambda: slow(8, False))
+        for k in range(6):
             case("asks when visible %d: Home, new page" % (k + 1), visible); case("asks when visible %d: Home, new page, Back" % (k + 1), via_new("/old?id=ID&k=vis"))
         long = "&long=" + "x" * 1500
         case("cut: long address, only pictures missing, Home, Back", cut("/old?id=ID&k=pics2" + long, "dcl", 1.0)); case("cut: long address, half the html, new page, Back", cut("/old?id=ID&k=doc" + long, "start", 1.2, away=True, home=False))
@@ -733,6 +746,7 @@ class Lab:
         for k in range(4):
             case("refresh %d: the page behind Home refreshes itself, new page" % (k + 1), pushes)
         case("cut: only pictures missing, Home, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0)); case("cut: only pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True)); case("cut: only pictures missing, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True, home=False))
+        case("cut twice: only pictures missing, Home, Back, Home, Back", lambda: twice(False)); case("cut twice: only pictures missing, Home, Back, Home, new page, Back", lambda: twice(True))
         case("Back from Home, an advert is missing, nothing typed", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5))
         case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5, typed="hello"))
         case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))

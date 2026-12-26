@@ -3,7 +3,7 @@
 import { clearTimeout, setTimeout } from 'resource://gre/modules/Timer.sys.mjs';
 
 const TOPICS = ['http-on-examine-response', 'http-on-examine-cached-response', 'http-on-examine-merged-response'];
-const HOLD_MS = 150, KEEP_MS = 30000;
+const HOLD_MS = 150, KEEP_MS = 30000, SWAP_MS = 5000;
 const busy = new Map();                   // browsing context id -> { actor, timer }
 const rest = new Map();                   // LV1: the same for a page that lay at rest behind Kestrel's Home screen when the next page was asked for
 
@@ -53,11 +53,16 @@ function inFront(id) {
 }
 
 /**
- * LV1: the page asked for from the Home screen is here: its tab becomes active now, so that the page is born in an active tab, and not a moment later when the app hears of it (the app says the same again then). In a turn of its
- * own: the engine decides first whether it keeps the old page, and gives the view to the new one.
+ * LV1: the page asked for from the Home screen has answered. Its tab becomes active in the very moment the engine has put the old page away and given the view to the new one (`DidChangeBrowserRemoteness`, browser-custom-element.mjs):
+ * the new page is born in an active tab, and the old one is never woken. Not before: Kestrel Shields holds every page's answer for a moment (webRequest onHeadersReceived), so the engine decides about the old page only several turns
+ * after this script has heard of the answer. When the engine does not keep the old page there may be no such change: the app wakes the tab when the page has landed.
  */
 function wake(view) {
-  if (view) Services.tm.dispatchToMainThread(() => { try { view.docShellIsActive = true; } catch (e) { /* the app does it when the page has landed */ } });
+  if (!view) return;
+  const end = () => { clearTimeout(timer); view.removeEventListener('DidChangeBrowserRemoteness', now); };
+  const now = () => { end(); try { if (view.frameLoader.remoteTab.priorityHint) view.docShellIsActive = true; } catch (e) { /* the app does it when the page has landed */ } };
+  const timer = setTimeout(end, SWAP_MS);
+  view.addEventListener('DidChangeBrowserRemoteness', now);
 }
 
 function drop(id, map = busy) {
