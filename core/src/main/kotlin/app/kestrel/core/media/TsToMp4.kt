@@ -24,9 +24,14 @@ class TsToMp4(
     nowMs: () -> Long = { System.currentTimeMillis() },
     /** False when the run lengths given to [beginSegment] are only relative weights (bytes of a finished .ts whose playlist is gone): the warning then says no seconds. */
     private val unitsAreMs: Boolean = true,
+    /** The sound when the stream keeps it in a playlist of its own (VDL1): the transport stream's own sound is not used then. */
+    side: SideSource? = null,
+    /** How many runs (separated by #EXT-X-DISCONTINUITY) the playlist has; only needed with [side]. */
+    pictureRuns: Int = 1,
 ) : StreamMux, TsDemux.Out {
     private val mux = Mp4Mux(out, nowMs)
     private val demux = TsDemux(this)
+    private val sound = side?.let { SideTrack(mux, it, pictureRuns) }
 
     /** True while the rest of a run is being left out (its format is not the main one): the engine need not fetch the segments that remain in that run. */
     override val leavingRunOut: Boolean get() = skipping
@@ -34,6 +39,7 @@ class TsToMp4(
     /** Bytes written to the output so far (the MP4 body; the `moov` follows at [finish]). */
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
+    override val sideProblem: String? get() = sound?.problem
 
     // ---- state of the whole stream (saved in every journal block)
     private var mainKey: String? = null
@@ -97,6 +103,7 @@ class TsToMp4(
         val resume = recovered && !discontinuity && index != 0
         if (index == 0 || discontinuity || recovered) {
             startRun(if (resume) 0L else runMs, resume)
+            if (!resume) sound?.runBegins()
             recovered = false
         }
     }
@@ -123,12 +130,13 @@ class TsToMp4(
     override fun finish(): MuxResult {
         if (!resolved && !skipping) resolve()
         if (mux.videoCount == 0) throw MuxException("no picture could be read from the stream")
+        sound?.pump(0L, all = true)
         val total = mux.finish()
         journal.reset()
         val warn = when {
             droppedRuns > 0 -> "$droppedRuns part${if (droppedRuns > 1) "s" else ""} of the stream${if (unitsAreMs) " (about ${(droppedMs + 500) / 1000} s)" else ""} use a different picture or sound format and were left out."
             totalMs > 0 && keptMs * 2 < totalMs -> "Only part of the stream could be saved."
-            else -> null
+            else -> sound?.warning()
         }
         return MuxResult(total, warn)
     }
@@ -139,6 +147,7 @@ class TsToMp4(
         b.varint(if (k == null) 0L else k.size + 1L); if (k != null) b.put(k)
         b.varint(keptMs); b.varint(droppedRuns.toLong()); b.varint(droppedMs); b.u8(if (skipping) 1 else 0)
         b.u8(if (deltaValid) 1 else 0); b.zigzag(delta)
+        sound?.write(b)
     }
 
     private fun readState(r: Reader): Int {
@@ -147,6 +156,7 @@ class TsToMp4(
         mainKey = if (kl == 0) null else String(r.bytes(kl - 1), Charsets.UTF_8)
         keptMs = r.varint(); droppedRuns = r.varint().toInt(); droppedMs = r.varint(); skipping = r.u8() == 1
         deltaValid = r.u8() == 1; delta = r.zigzag()
+        sound?.read(r)
         return next
     }
 
@@ -156,7 +166,7 @@ class TsToMp4(
         curRunMs = runMs
         resolved = false
         videoStarted = false
-        rSps = null; rSpsInfo = null; rHevcInfo = null; rVps = null; rPps.clear(); rAudio = null; audioIgnored = false
+        rSps = null; rSpsInfo = null; rHevcInfo = null; rVps = null; rPps.clear(); rAudio = null; audioIgnored = sound != null
         lastInDts = NONE
         pendV.clear(); pendA.clear(); pendBytes = 0
         if (!resumed) { skipping = false; deltaValid = false; mux.closeChunk() }   // a resumed segment continues the run: same clock, same open chunk
@@ -176,19 +186,21 @@ class TsToMp4(
         val sps = rSps ?: return
         resolved = true
         val vt = demux.videoType
-        val supported = (vt == 0x1B || vt == 0x24) && demux.problem == null && (demux.audioType == 0 || demux.audioType in SUPPORTED_AUDIO)
+        val supported = (vt == 0x1B || vt == 0x24) && demux.problem == null && (demux.audioType == 0 || demux.audioType in SoundEs.SUPPORTED || sound != null)
         val snd = rAudio
         val hasSound = snd != null && !audioIgnored
-        val soundKey = if (hasSound) (if (snd!!.kind == Mp4Mux.KIND_AAC) "" else "k${snd.kind}:") + hex(snd.config) + "@" + snd.rate else "-"
-        val key = (if (hinfo != null) "H265:" + hex(rVps ?: ByteArray(0)) + "|" else "") + hex(sps) + "|" + rPps.joinToString(",") { hex(it) } + "|" + soundKey
+        val picture = (if (hinfo != null) "H265:" + hex(rVps ?: ByteArray(0)) + "|" else "") + hex(sps) + "|" + rPps.joinToString(",") { hex(it) } + "|"
+        // a run (or, after a kill, a part) whose sound has not come yet although its program table announces one is no other format for that
+        val key = if (!hasSound && !audioIgnored && !audioAbsent() && mainKey?.startsWith(picture) == true) mainKey!! else picture + (if (hasSound) soundKey(snd!!) else "-")
         val first = mainKey == null
         val replace = !first && supported && key != mainKey && curRunMs > keptMs
         if (!supported || (!first && key != mainKey && !replace)) {
             skipping = true; droppedRuns++; droppedMs += curRunMs
+            sound?.leftOut(pendV.firstOrNull()?.pts ?: 0L)
             pendV.clear(); pendA.clear(); pendBytes = 0
             return
         }
-        if (replace) { mux.rollback(INIT); droppedRuns++; droppedMs += keptMs; keptMs = 0; deltaValid = false }
+        if (replace) { mux.rollback(INIT); sound?.startOver(); droppedRuns++; droppedMs += keptMs; keptMs = 0; deltaValid = false }
         if (first || replace) {
             if (hinfo != null) mux.setVideoHevc(hinfo.width, hinfo.height, Hevc.hvcC(rVps, sps, hinfo, rPps))
             else mux.setVideo(info!!.width, info.height, Avc.avcC(sps, info, rPps))
@@ -301,51 +313,28 @@ class TsToMp4(
     }
 
     private fun emitVideo(b: ByteArray, n: Int, dts: Long, pts: Long, sync: Boolean) {
-        if (!deltaValid) { delta = runStart - dts; deltaValid = true }
+        if (!deltaValid) { delta = runStart - dts; deltaValid = true; sound?.placed(pts, pts + delta) }
         else if (lastInDts != NONE) {
             val jump = dts - lastInDts
-            if (jump > JUMP_FORWARD || jump < -JUMP_BACK) delta = endOfTimeline() - dts      // the stream's clock restarted without a tag: a new run on the muxer's timeline
+            if (jump > JUMP_FORWARD || jump < -JUMP_BACK) { delta = endOfTimeline() - dts; sound?.placed(pts, pts + delta) }      // the stream's clock restarted without a tag: a new run on the muxer's timeline
         }
         lastInDts = dts
         var md = dts + delta
         val mp = pts + delta
         if (mux.videoCount > 0 && md <= mux.lastVideoDts) md = mux.lastVideoDts + 1
+        if (sound != null && mux.videoCount > 0 && Math.floorDiv(md, SIDE_STEP) != Math.floorDiv(mux.lastVideoDts, SIDE_STEP)) sound.pump(md, all = false)   // every few seconds of picture: the separate sound up to here
         mux.addVideo(b, 0, n, md, (mp - md).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt(), sync)
     }
 
     // ================================================================================================ sound
 
     override fun audio(es: ByteArray, len: Int, pts: Long) {
-        if (skipping) return
-        val offs: IntArray; val lens: IntArray
-        when (demux.audioType) {
-            0x0F -> {
-                val frames = Adts.frames(es, 0, len)
-                if (frames.isEmpty()) return
-                if (rAudio == null) Adts.config(es, 0, len)?.let { rAudio = AudioCfg(Mp4Mux.KIND_AAC, it.sampleRate, it.channels, it.asc, Mp4Mux.AAC_FRAME) }
-                offs = IntArray(frames.size) { frames[it].payloadOffset }; lens = IntArray(frames.size) { frames[it].payloadLength }
-            }
-            0x81 -> {
-                val f = Ac3.frames(es, 0, len)
-                if (f.isEmpty()) return
-                if (rAudio == null) Ac3.info(es, f[0].offset, len)?.let { rAudio = AudioCfg(Mp4Mux.KIND_AC3, it.sampleRate, it.channels, it.config, it.frameSamples) }
-                offs = IntArray(f.size) { f[it].offset }; lens = IntArray(f.size) { f[it].length }
-            }
-            0x87 -> {
-                val f = Eac3.frames(es, 0, len)
-                if (f.isEmpty()) return
-                if (rAudio == null) Eac3.info(es, f[0].offset, len)?.let { rAudio = AudioCfg(Mp4Mux.KIND_EAC3, it.sampleRate, it.channels, it.config, it.frameSamples) }
-                offs = IntArray(f.size) { f[it].offset }; lens = IntArray(f.size) { f[it].length }
-            }
-            0x03, 0x04 -> {
-                val f = Mp3.frames(es, 0, len)
-                if (f.isEmpty()) return
-                if (rAudio == null) Mp3.info(es, f[0].offset, len)?.let { rAudio = AudioCfg(Mp4Mux.KIND_MP3, it.sampleRate, it.channels, it.config, it.frameSamples) }
-                offs = IntArray(f.size) { f[it].offset }; lens = IntArray(f.size) { f[it].length }
-            }
-            else -> return
-        }
-        if (!videoStarted || audioIgnored) { if (!resolved && keyComplete()) resolve(); return }   // sound before the first kept picture is dropped
+        if (skipping || sound != null) return
+        val f = SoundEs.frames(demux.audioType, es, 0, len) ?: return
+        val offs = f.offs; val lens = f.lens
+        if (rAudio == null) rAudio = SoundEs.config(demux.audioType, es, 0, len)
+        if (resolved && !mux.hasAudioConfig) lateSound()
+        if (!videoStarted || (audioIgnored && !resolved)) { if (!resolved && keyComplete()) resolve(); return }   // sound before the first kept picture is dropped
         val a = abuf
         a.clear()
         val sizes = IntArray(offs.size)
@@ -353,6 +342,17 @@ class TsToMp4(
         if (resolved) { if (mux.hasAudioConfig) emitAudio(a.a, sizes, sizes.size, pts, a.n) }
         else { pendA.add(PendA(a.a.copyOf(a.n), sizes, sizes.size, pts)); pendBytes += a.n; if (keyComplete()) resolve() }
     }
+
+    /** VDL1: the first segment had no sound yet (the track starts later, or its first frames did not come before a lot of picture): it joins the file when it comes. The file used to stay silent. */
+    private fun lateSound() {
+        val snd = rAudio ?: return
+        val k = mainKey ?: return
+        if (!k.endsWith("|-")) return
+        mux.setAudio(snd)
+        mainKey = k.dropLast(1) + soundKey(snd)
+    }
+
+    private fun soundKey(c: AudioCfg): String = (if (c.kind == Mp4Mux.KIND_AAC) "" else "k${c.kind}:") + hex(c.config) + "@" + c.rate
 
     private fun emitAudio(b: ByteArray, sizes: IntArray, n: Int, pts: Long, total: Int = b.size) {
         val rate = mux.sampleRate
@@ -370,11 +370,11 @@ class TsToMp4(
         private const val MAX_PENDING = 8 shl 20
         private const val JUMP_FORWARD = 10 * 90000L
         private const val JUMP_BACK = 90000L
+        private const val SIDE_STEP = 2 * 90000L
         private const val NONE = Long.MIN_VALUE
-        private val SUPPORTED_AUDIO = intArrayOf(0x0F, 0x81, 0x87, 0x03, 0x04)
 
         private fun videoName(t: Int) = when (t) { 0x24 -> "H.265 (HEVC)"; 0x01, 0x02 -> "MPEG-2 video"; 0x10 -> "MPEG-4 video"; 0xEA -> "VC-1"; else -> "an unknown video format (stream type 0x${Integer.toHexString(t)})" }
-        private fun audioName(t: Int) = when (t) { 0x81 -> "AC-3"; 0x87 -> "E-AC-3"; 0x03, 0x04 -> "MP3 (MPEG audio)"; 0x11 -> "AAC in LATM"; 0x82, 0x8A -> "DTS"; else -> "an unknown sound format (stream type 0x${Integer.toHexString(t)})" }
+        internal fun audioName(t: Int) = when (t) { 0x81 -> "AC-3"; 0x87 -> "E-AC-3"; 0x03, 0x04 -> "MP3 (MPEG audio)"; 0x11 -> "AAC in LATM"; 0x82, 0x8A -> "DTS"; else -> "an unknown sound format (stream type 0x${Integer.toHexString(t)})" }
 
         /**
          * Looks at the start of a stream's first segment and says why it cannot be written as an MP4 here, or null when it can: an H.264 or H.265 picture with its parameters, and sound that is AAC, AC-3, E-AC-3, MP3 or absent.
@@ -392,13 +392,8 @@ class TsToMp4(
                 }
                 override fun audio(es: ByteArray, len: Int, pts: Long) {
                     if (audio != null) return
-                    audio = when (dm?.audioType) {
-                        0x0F -> Adts.config(es, 0, len)?.let { AudioCfg(Mp4Mux.KIND_AAC, it.sampleRate, it.channels, it.asc, Mp4Mux.AAC_FRAME) }
-                        0x81 -> Ac3.frames(es, 0, len).firstOrNull()?.let { f -> Ac3.info(es, f.offset, len)?.let { AudioCfg(Mp4Mux.KIND_AC3, it.sampleRate, it.channels, it.config, it.frameSamples) } }
-                        0x87 -> Eac3.frames(es, 0, len).firstOrNull()?.let { f -> Eac3.info(es, f.offset, len)?.let { AudioCfg(Mp4Mux.KIND_EAC3, it.sampleRate, it.channels, it.config, it.frameSamples) } }
-                        0x03, 0x04 -> Mp3.frames(es, 0, len).firstOrNull()?.let { f -> Mp3.info(es, f.offset, len)?.let { AudioCfg(Mp4Mux.KIND_MP3, it.sampleRate, it.channels, it.config, it.frameSamples) } }
-                        else -> null
-                    }
+                    val t = dm?.audioType ?: return
+                    if (SoundEs.frames(t, es, 0, len) != null) audio = SoundEs.config(t, es, 0, len)
                 }
             })
             dm = d
@@ -407,7 +402,7 @@ class TsToMp4(
             if (!d.programKnown) return "the first part of the stream has no program table"
             if (d.videoType == 0) return "no picture stream"
             if (d.videoType != 0x1B && d.videoType != 0x24) return "the picture is ${videoName(d.videoType)}, not H.264 or H.265"
-            if (d.audioType != 0 && d.audioType !in SUPPORTED_AUDIO) return "the sound is ${audioName(d.audioType)}, not AAC, AC-3, E-AC-3 or MP3"
+            if (d.audioType != 0 && d.audioType !in SoundEs.SUPPORTED) return "the sound is ${audioName(d.audioType)}, not AAC, AC-3, E-AC-3 or MP3"
             if (!sps) return "no keyframe with its parameters in the first part of the stream"
             if (d.audioType != 0 && audio == null) return "the ${audioName(d.audioType)} sound cannot be read"
             return null

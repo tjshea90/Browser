@@ -9,7 +9,7 @@ package app.kestrel.core.media
  * The first picture track and the first sound track are read; others (subtitles, thumbnails) are ignored. Tolerant of what real packagers do: 64-bit boxes, a `moov` in every part, any order of runs in the `mdat`,
  * `tfhd` offsets counted from a file that is not there, missing `tfdt`. Copy protection (`encv` / `enca`) is only recognised ([Init.drm]).
  */
-class Fmp4Demux(private val out: Out) {
+class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4Repair]): samples that lie before the `moov` count too. */ private val indexing: Boolean = false) {
     interface Out {
         /** A `moov` has been read. */
         fun init(i: Init)
@@ -26,7 +26,7 @@ class Fmp4Demux(private val out: Out) {
     /** One track as the `moov` describes it. [shift]: what its edit list adds to a media time to get the time it is shown (ticks of its own clock). */
     class Track(val id: Long, val raw: RawTrack, val fourcc: String, val shift: Long, internal val defDur: Long, internal val defSize: Long, internal val defFlags: Long)
 
-    /** [fragmented]: the `moov` itself holds no samples (else it is an ordinary MP4, or one whose first piece is indexed the ordinary way). */
+    /** [fragmented]: the media is (or goes on) in `moof` boxes; false = an ordinary MP4. */
     class Init(val video: Track?, val audio: Track?, val drm: Boolean, val fragmented: Boolean, /** The whole `moov` box (to begin again after a kill). */ val moov: ByteArray)
 
     /** The samples whose bytes are still to come, in file order. */
@@ -108,6 +108,28 @@ class Fmp4Demux(private val out: Out) {
         flush()
     }
 
+    /** How much of the current `mdat` is still to come; 0 = the next byte is not media. */
+    val mediaLeft: Long get() = if (state == DATA) left else 0L
+
+    /** [n] bytes of media (no more than [mediaLeft]) that the caller has not read: their samples are announced as if they had come, without [Out.bytes]. */
+    fun pass(n: Long) {
+        flush()
+        var k = n
+        while (k > 0 && cur < f.n) {
+            if (got == 0) {
+                val so = f.off[cur]
+                if (at < so) { val s = minOf(so - at, k); at += s; k -= s; continue }
+                if (at > so || f.size[cur] == 0) { cur++; continue }
+                out.begin(f, cur)
+            }
+            val m = minOf((f.size[cur] - got).toLong(), k)
+            got += m.toInt(); at += m; k -= m
+            if (got == f.size[cur]) { got = 0; val i = cur++; if (!f.drop[i]) out.end(f, i) }
+        }
+        at += k; left -= n
+        if (left == 0L) startHead()
+    }
+
     /** A part of the stream is over: a box or sample that was cut off is forgotten, the next part starts with a box. */
     fun endSegment() { flush(); startHead(); at = 0; f.n = 0; f.from = 0; cur = 0; got = 0; garbage = false }
 
@@ -179,19 +201,20 @@ class Fmp4Demux(private val out: Out) {
         }
     }
 
-    private class RawTrak { var id = 0L; var handler = 0; var scale = 0L; var lang = RawTrack.LANG_UND; var w = 0L; var h = 0L; var matrix: ByteArray? = null; var entry: ByteArray? = null; var drm = false; var mediaTime = 0L; var empty = 0L; var samples = 0L }
+    private class RawTrak { var id = 0L; var handler = 0; var scale = 0L; var lang = RawTrack.LANG_UND; var w = 0L; var h = 0L; var matrix: ByteArray? = null; var entry: ByteArray? = null; var drm = false; var mediaTime = 0L; var empty = 0L; var samples = 0L; var stbl = 0; var stblEnd = 0 }
     private class Trex(val dur: Long, val size: Long, val flags: Long)
 
     private fun moov(n: Int) {
         val b = body
         var movieScale = 0L
+        var mvex = false
         val traks = ArrayList<RawTrak>()
         val trex = HashMap<Long, Trex>()
         boxes(b, 0, n) { t, s, e ->
             when (t) {
                 MVHD -> if (e - s >= 24) movieScale = if (b[s].toInt() == 1) u32(b, s + 20) else u32(b, s + 12)
                 TRAK -> trak(b, s, e)?.let { traks.add(it) }
-                MVEX -> boxes(b, s, e) { t2, s2, e2 -> if (t2 == TREX && e2 - s2 >= 24) trex[u32(b, s2 + 4)] = Trex(u32(b, s2 + 12), u32(b, s2 + 16), u32(b, s2 + 20)) }
+                MVEX -> { mvex = true; boxes(b, s, e) { t2, s2, e2 -> if (t2 == TREX && e2 - s2 >= 24) trex[u32(b, s2 + 4)] = Trex(u32(b, s2 + 12), u32(b, s2 + 16), u32(b, s2 + 20)) } }
             }
         }
         fun track(r: RawTrak): Track {
@@ -202,9 +225,55 @@ class Fmp4Demux(private val out: Out) {
         val v = traks.firstOrNull { it.handler == VIDE && it.entry != null && it.scale > 0 && name(it.entry!!, 4) !in STILLS }
         val a = traks.firstOrNull { it.handler == SOUN && it.entry != null && it.scale > 0 }
         val whole = ByteArray(n + 8); val h = Bytes(8); h.u32(n + 8); h.str("moov"); System.arraycopy(h.a, 0, whole, 0, 8); System.arraycopy(b, 0, whole, 8, n)
-        val i = Init(v?.let { track(it) }, a?.let { track(it) }, listOfNotNull(v, a).any { it.drm }, listOfNotNull(v, a).all { it.samples == 0L }, whole)
+        val i = Init(v?.let { track(it) }, a?.let { track(it) }, listOfNotNull(v, a).any { it.drm }, mvex || listOfNotNull(v, a).all { it.samples == 0L }, whole)
         init = i
         out.init(i)
+        if (!mvex || listOfNotNull(v, a).all { it.samples == 0L }) return
+        // the first piece of the file is indexed the ordinary way, the rest follows in `moof` boxes
+        if (cur >= f.n) { f.n = 0; cur = 0; got = 0 }
+        f.from = f.n
+        if (v != null) nextVideo = table(b, v, false)
+        if (a != null) nextAudio = table(b, a, true)
+        if (f.n == f.from) return
+        f.sort(f.from)
+        out.fragment(f)
+        if (indexing) while (cur < f.n && f.off[cur] < boxAt) { val k = cur++; if (f.size[k] > 0) { out.begin(f, k); if (!f.drop[k]) out.end(f, k) } }
+    }
+
+    /** The samples of an ordinary sample table; returns where the track ends. */
+    private fun table(b: ByteArray, r: RawTrak, audio: Boolean): Long {
+        var tts = -1; var tte = 0; var cts = -1; var cte = 0; var scs = -1; var szs = -1; var sze = 0; var cos = -1; var coe = 0; var co64 = false; var sss = -1; var sse = 0; var sce = 0
+        boxes(b, r.stbl, r.stblEnd) { t, s, e ->
+            when (t) { STTS -> { tts = s; tte = e }; CTTS -> { cts = s; cte = e }; STSC -> { scs = s; sce = e }; STSZ -> { szs = s; sze = e }; STCO -> { cos = s; coe = e }; CO64 -> { cos = s; coe = e; co64 = true }; STSS -> { sss = s; sse = e } }
+        }
+        if (tts < 0 || scs < 0 || szs < 0 || cos < 0 || sze - szs < 12) return 0L
+        val fixed = u32(b, szs + 4); val n = minOf(u32(b, szs + 8), MAX_SAMPLES.toLong()).toInt()
+        val chunks = u32(b, cos + 4); val scn = u32(b, scs + 4)
+        var time = 0L
+        var tp = tts + 8; var tLeft = 0L; var tDur = 0L
+        var cp = cts + 8; var cLeft = 0L; var cOff = 0
+        var sp = sss + 8; var nextSync = if (sss >= 0 && sp + 4 <= sse) u32(b, sp) else -1L
+        var k = 0; var chunk = 1L; var sc = 0L; var per = 0L
+        while (k < n && chunk <= chunks) {
+            while (sc < scn && scs + 8 + sc * 12 + 12 <= sce && u32(b, scs + 8 + (sc * 12).toInt()) <= chunk) { per = u32(b, scs + 8 + (sc * 12).toInt() + 4); sc++ }
+            val at = if (co64) (cos + 8 + (chunk - 1) * 8).toInt() else (cos + 8 + (chunk - 1) * 4).toInt()
+            if (at + (if (co64) 8 else 4) > coe || per == 0L) break
+            var o = if (co64) (u32(b, at) shl 32) or u32(b, at + 4) else u32(b, at)
+            var j = 0L
+            while (j < per && k < n) {
+                val size = if (fixed != 0L) fixed else { val p = szs + 12 + k * 4; if (p + 4 > sze) return time; u32(b, p) }
+                if (size > MAX_SAMPLE) return time
+                while (tLeft == 0L && tp + 8 <= tte) { tLeft = u32(b, tp); tDur = u32(b, tp + 4); tp += 8 }
+                if (cts >= 0) while (cLeft == 0L && cp + 8 <= cte) { cLeft = u32(b, cp); cOff = u32(b, cp + 4).toInt(); cp += 8 }
+                val sync = sss < 0 || nextSync == k + 1L
+                if (sss >= 0 && nextSync == k + 1L) { sp += 4; nextSync = if (sp + 4 <= sse) u32(b, sp) else -1L }
+                f.add(audio, o, size.toInt(), time, cOff, tDur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), sync)
+                time += tDur; o += size; if (tLeft > 0) tLeft--; if (cLeft > 0) { cLeft--; if (cLeft == 0L) cOff = if (cp + 8 <= cte) cOff else 0 }
+                k++; j++
+            }
+            chunk++
+        }
+        return time
     }
 
     private fun trak(b: ByteArray, from: Int, to: Int): RawTrak? {
@@ -236,7 +305,7 @@ class Fmp4Demux(private val out: Out) {
                         MDHD -> { val v1 = b[s2].toInt() == 1; if (e2 - s2 >= (if (v1) 34 else 22)) { r.scale = u32(b, s2 + (if (v1) 20 else 12)); r.lang = u16(b, s2 + (if (v1) 32 else 20)) } }
                         HDLR -> if (e2 - s2 >= 12) r.handler = u32(b, s2 + 8).toInt()
                         MINF -> boxes(b, s2, e2) { t3, s3, e3 ->
-                            if (t3 == STBL) boxes(b, s3, e3) { t4, s4, e4 ->
+                            if (t3 == STBL) { r.stbl = s3; r.stblEnd = e3; boxes(b, s3, e3) { t4, s4, e4 ->
                                 when (t4) {
                                     STSD -> {
                                         var first = true
@@ -247,7 +316,7 @@ class Fmp4Demux(private val out: Out) {
                                     }
                                     STSZ, STZ2 -> if (e4 - s4 >= 12) r.samples = u32(b, s4 + 8)
                                 }
-                            }
+                            } }
                         }
                     }
                 }
@@ -335,6 +404,7 @@ class Fmp4Demux(private val out: Out) {
         private val MOOV = cc("moov"); private val MOOF = cc("moof"); private val MDAT = cc("mdat"); private val MVHD = cc("mvhd"); private val TRAK = cc("trak"); private val MVEX = cc("mvex"); private val TREX = cc("trex")
         private val TKHD = cc("tkhd"); private val EDTS = cc("edts"); private val ELST = cc("elst"); private val MDIA = cc("mdia"); private val MDHD = cc("mdhd"); private val HDLR = cc("hdlr"); private val MINF = cc("minf")
         private val STBL = cc("stbl"); private val STSD = cc("stsd"); private val STSZ = cc("stsz"); private val STZ2 = cc("stz2"); private val ENCV = cc("encv"); private val ENCA = cc("enca")
+        private val STTS = cc("stts"); private val CTTS = cc("ctts"); private val STSC = cc("stsc"); private val STCO = cc("stco"); private val CO64 = cc("co64"); private val STSS = cc("stss")
         private val TRAF = cc("traf"); private val TFHD = cc("tfhd"); private val TFDT = cc("tfdt"); private val TRUN = cc("trun"); private val VIDE = cc("vide"); private val SOUN = cc("soun")
 
         internal fun u16(b: ByteArray, i: Int): Int = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)

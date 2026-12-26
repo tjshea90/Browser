@@ -14,6 +14,8 @@ interface StreamMux {
     val leavingRunOut: Boolean
     /** Sound frames in the file so far (0 at the end = the file is silent). */
     val soundFrames: Int
+    /** Why nothing could be made of the sound the stream keeps in a playlist of its own ([SideSource]), or null. */
+    val sideProblem: String? get() = null
     fun startFresh()
     fun recover(): Int?
     /** The stream's initialization section (EXT-X-MAP) that applies from here on; only fragmented MP4 has one. */
@@ -41,13 +43,20 @@ class FragToMp4(
     /** The whole playlist's playing time (for the "part of the stream could be saved" warning); 0 = unknown. */
     private val totalMs: Long,
     nowMs: () -> Long = { System.currentTimeMillis() },
+    side: SideSource? = null,
+    /** How many runs (separated by #EXT-X-DISCONTINUITY) the playlist has; only needed with [side]. */
+    pictureRuns: Int = 1,
+    /** The stream is a finished file and stays where it is: only its samples' places are noted ([Mp4Repair]). */
+    private val indexOnly: Boolean = false,
 ) : StreamMux, Fmp4Demux.Out {
     private val mux = Mp4Mux(out, nowMs)
-    private val demux = Fmp4Demux(this)
+    private val sound = side?.let { SideTrack(mux, it, pictureRuns) }
+    private val demux = Fmp4Demux(this, indexOnly)
 
     override val leavingRunOut: Boolean get() = skipping
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
+    override val sideProblem: String? get() = sound?.problem
 
     // ---- state of the whole stream (saved in every journal block)
     private var mainKey: String? = null
@@ -78,7 +87,7 @@ class FragToMp4(
     private var restoring = false
 
     // sound frames whose bytes are written but which are not in the tables yet (one entry for many frames)
-    private var aN = 0; private var aTotal = 0; private var aStart = 0L; private var aEnd = 0L
+    private var aN = 0; private var aTotal = 0; private var aPos = 0L; private var aStart = 0L; private var aEnd = 0L
     private var aSizes = IntArray(256); private var aDurs = IntArray(256)
 
     // ================================================================================================ lifecycle
@@ -108,6 +117,7 @@ class FragToMp4(
         val resume = recovered && !discontinuity && index != 0
         if (index == 0 || discontinuity || recovered) {
             startRun(if (resume) 0L else runMs, resume)
+            if (!resume) sound?.runBegins()
             recovered = false
         }
         newPart = true
@@ -127,13 +137,14 @@ class FragToMp4(
     }
 
     override fun finish(): MuxResult {
+        if (mux.videoCount > 0) sound?.pump(0L, all = true)
         if (mux.videoCount == 0 && (hasVideo || mux.audioCount == 0)) throw MuxException("nothing playable could be read from the stream")
         val total = mux.finish()
         journal.reset()
         val warn = when {
             droppedRuns > 0 -> "$droppedRuns part${if (droppedRuns > 1) "s" else ""} of the stream (about ${(droppedMs + 500) / 1000} s) use a different picture or sound format and were left out."
             totalMs > 0 && keptMs * 2 < totalMs -> "Only part of the stream could be saved."
-            else -> null
+            else -> sound?.warning()
         }
         return MuxResult(total, warn)
     }
@@ -147,6 +158,7 @@ class FragToMp4(
         b.zigzag(delta); b.zigzag(aFix); b.zigzag(demux.nextVideo); b.zigzag(demux.nextAudio)
         val m = demux.init?.moov
         b.varint(m?.size?.toLong() ?: 0L); if (m != null) b.put(m)                 // a stream that names no init section keeps its `moov` in its first part, which is gone after a kill
+        sound?.write(b)
     }
 
     private fun readState(r: Reader): Int {
@@ -160,8 +172,9 @@ class FragToMp4(
         val ml = r.varint().toInt()
         restoring = true
         try { if (ml > 0) demux.restoreInit(r.bytes(ml)) } finally { restoring = false }
-        runKey = demux.init?.let { keyOf(it) }
+        runKey = demux.init?.let { key(it) }
         demux.nextVideo = nv; demux.nextAudio = na
+        sound?.read(r)
         return next
     }
 
@@ -179,7 +192,7 @@ class FragToMp4(
     override fun init(i: Fmp4Demux.Init) {
         if (restoring) return
         // the same tracks again (some servers put them into every part): nothing changes. Other ones in the middle of a run: a splice nobody tagged, judged as a run of its own
-        val k = keyOf(i)
+        val k = key(i)
         val changed = runKey != null && k != runKey
         runKey = k
         if (changed && (resolved || skipping)) startRun(0L, resumed = false)
@@ -189,20 +202,22 @@ class FragToMp4(
     private fun resolve() {
         val i = demux.init ?: return
         resolved = true
-        val key = keyOf(i)
-        val supported = !i.drm && (i.video != null || i.audio != null)
+        val key = key(i)
+        val supported = !i.drm && (i.video != null || i.audio != null && sound == null)
         val first = mainKey == null
         if (!first && key == mainKey) { if (!deltaValid) runStart = mux.endTick; keptMs += curRunMs; return }
         val replace = !first && supported && curRunMs > keptMs
         if (!supported || (!first && !replace)) { skipping = true; droppedRuns++; droppedMs += curRunMs; return }
-        if (replace) { mux.rollback(INIT); droppedRuns++; droppedMs += keptMs; keptMs = 0; deltaValid = false }
+        if (replace) { mux.rollback(INIT); sound?.startOver(); droppedRuns++; droppedMs += keptMs; keptMs = 0; deltaValid = false }
         i.video?.let { mux.setVideoRaw(it.raw) }
-        i.audio?.let { mux.setAudioRaw(it.raw) }
+        if (sound == null) i.audio?.let { mux.setAudioRaw(it.raw) }
         hasVideo = i.video != null
         mainKey = key
         runStart = 0
         keptMs += curRunMs
     }
+
+    private fun key(i: Fmp4Demux.Init): String = if (sound == null) keyOf(i) else i.video?.let { entryKey(it.raw) } ?: "-"
 
     /** A picture (sound) time of this run in ticks of the file's own picture (sound) clock. A run may count in another clock than the first one did. */
     private fun vt(t: Long): Long { val v = demux.init!!.video!!; return Mp4Mux.rescale(t, v.raw.scale, mux.videoScale) }
@@ -214,11 +229,15 @@ class FragToMp4(
     // ================================================================================================ samples
 
     override fun fragment(f: Fmp4Demux.Frag) {
-        if (!resolved && !skipping) resolve()
-        if (skipping || !resolved) { for (k in f.from until f.n) f.drop[k] = true; return }
         val i = demux.init!!
+        if (!resolved && !skipping) {
+            resolve()
+            if (skipping && sound != null) sound.leftOut((f.from until f.n).firstOrNull { !f.audio[it] }?.let { Mp4Mux.rescale(f.dts[it] + f.cts[it] + i.video!!.shift, i.video.raw.scale, mux.videoScale) } ?: 0L)
+        }
+        if (skipping || !resolved) { for (k in f.from until f.n) f.drop[k] = true; return }
+        if (sound != null) { for (k in f.from until f.n) if (f.audio[k]) f.drop[k] = true; if ((f.from until f.n).none { !f.audio[it] }) return }
         var v0 = -1; var a0 = -1; var syncs = 0; var pics = 0
-        for (k in f.from until f.n) if (f.audio[k]) { if (a0 < 0) a0 = k } else { if (v0 < 0) v0 = k; pics++; if (f.sync[k]) syncs++ }
+        for (k in f.from until f.n) if (f.audio[k]) { if (a0 < 0 && !f.drop[k]) a0 = k } else { if (v0 < 0) v0 = k; pics++; if (f.sync[k]) syncs++ }
         // which pictures one can seek to: a packager that marks all or none of them says nothing, and then a fragment starts with one
         if (v0 >= 0 && ((syncs == pics && pics >= ALL_SYNC_MIN) || (syncs == 0 && !videoStarted))) for (k in f.from until f.n) if (!f.audio[k]) f.sync[k] = k == v0
         // leading pictures that need one the stream does not have are of no use
@@ -233,14 +252,20 @@ class FragToMp4(
         val lead = if (v0 >= 0) tv else soundToMain(ta)
         val back = if (newPart) mainScale / 4 else mainScale
         newPart = false
+        var place = !deltaValid
         if (!deltaValid) { delta = runStart - lead; deltaValid = true; aFix = 0 }
         else {
             val end = mux.endTick
             val own = if (v0 >= 0) (if (vSeen) mux.lastVideoDts + mux.videoDuration else NONE) else if (aSeen) soundToMain(mux.audioEndTick) else NONE
             val t = lead + delta + (if (v0 >= 0) 0L else soundToMain(aFix))
-            if (t > end + JUMP_S * mainScale || t < (if (own != NONE) own - back else end - JUMP_S * mainScale)) { delta = end - lead; aFix = 0 }
+            if (t > end + JUMP_S * mainScale || t < (if (own != NONE) own - back else end - JUMP_S * mainScale)) { delta = end - lead; aFix = 0; place = true }
         }
-        if (v0 >= 0) { vSeen = true; if (firstShown == NONE) firstShown = tv + f.cts[v0].let { vt(it.toLong()) } + delta }
+        if (v0 >= 0) {
+            vSeen = true
+            val shown = tv + vt(f.cts[v0].toLong())
+            if (firstShown == NONE) firstShown = shown + delta
+            if (place) sound?.placed(shown, shown + delta)
+        }
         if (a0 >= 0) {
             // the sound's clock restarts and the picture's does not: the sound goes on where it was
             if (v0 >= 0 && aSeen) {
@@ -251,32 +276,41 @@ class FragToMp4(
         }
         val aDelta = mainToSound(delta) + aFix
         for (k in f.from until f.n) {
-            if (f.audio[k]) { f.dts[k] = at(f.dts[k] + aShift) + aDelta; if (i.audio!!.raw.scale != mux.audioScale) f.dur[k] = maxOf(1L, at(f.dur[k].toLong())).toInt() }
+            if (f.audio[k]) { if (a0 >= 0) f.dts[k] = at(f.dts[k] + aShift) + aDelta; if (i.audio!!.raw.scale != mux.audioScale) f.dur[k] = maxOf(1L, at(f.dur[k].toLong())).toInt() }
             else { f.dts[k] = vt(f.dts[k] + vShift) + delta; if (i.video!!.raw.scale != mux.videoScale) f.cts[k] = vt(f.cts[k].toLong()).toInt() }
         }
     }
 
     override fun begin(f: Fmp4Demux.Frag, i: Int) {
         if (f.drop[i]) return
-        if (!f.audio[i]) { flushSound(); return }
+        if (!f.audio[i]) {
+            flushSound()
+            if (sound != null && mux.videoCount > 0) {                              // every few seconds of picture: the separate sound up to here
+                val step = SIDE_S * mux.videoScale; val t = f.dts[i]
+                if (Math.floorDiv(t, step) != Math.floorDiv(mux.lastVideoDts, step)) { demux.flush(); sound.pump(t, all = false) }
+            }
+            return
+        }
         // a sound frame that is over before the first picture is shown, or that repeats what the file already has, is not wanted
         val end = if (aN > 0) aEnd else if (mux.audioCount > 0) mux.audioEndTick else NONE
         val t = f.dts[i]
         if (firstShown != NONE && soundToMain(t + f.dur[i]) <= firstShown || end != NONE && t + f.dur[i] / 2 < end) { f.drop[i] = true; flushSound() }
     }
 
-    override fun bytes(b: ByteArray, off: Int, len: Int) = mux.put(b, off, len)
+    override fun bytes(b: ByteArray, off: Int, len: Int) { if (!indexOnly) mux.put(b, off, len) }
 
     override fun end(f: Fmp4Demux.Frag, i: Int) {
         if (!f.audio[i]) {
             var d = f.dts[i]; val shown = d + f.cts[i]
             if (mux.videoCount > 0 && d <= mux.lastVideoDts) d = mux.lastVideoDts + 1
+            if (indexOnly) mux.indexAt(f.off[i])
             mux.videoDone(f.size[i], d, (shown - d).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt(), f.sync[i])
             return
         }
         val t = f.dts[i]
         if (aN > 0 && Math.abs(t - aEnd) > mux.audioScale / 100) flushSound()       // a gap: a new entry
-        if (aN == 0) { aStart = t; aEnd = t }
+        if (indexOnly && aN > 0 && f.off[i] != aPos + aTotal) flushSound()
+        if (aN == 0) { aStart = t; aEnd = t; aPos = f.off[i] }
         if (aN == aSizes.size) { aSizes = aSizes.copyOf(aN * 2); aDurs = aDurs.copyOf(aN * 2) }
         aSizes[aN] = f.size[i]; aDurs[aN] = f.dur[i]; aN++; aTotal += f.size[i]; aEnd += f.dur[i]
         if (aN >= MAX_BATCH) flushSound()
@@ -286,14 +320,25 @@ class FragToMp4(
         if (aN == 0) return
         val n = aN; val t = aTotal
         aN = 0; aTotal = 0
+        if (indexOnly) mux.indexAt(aPos)
         mux.audioDone(aSizes, aDurs, n, t, aStart)
     }
+
+    // ---- [Mp4Repair]: the whole file is one part, its media is never read
+
+    internal val mediaLeft: Long get() = demux.mediaLeft
+    internal fun pass(n: Long) = demux.pass(n)
+    internal val init: Fmp4Demux.Init? get() = demux.init
+    /** The new `moov`; null = nothing playable was found. [mux]'s journal is not used here and would only take memory. */
+    internal fun index(): Bytes? { demux.endSegment(); flushSound(); forgetJournal(); return if (mux.videoCount == 0 && (hasVideo || mux.audioCount == 0)) null else mux.moov() }
+    internal fun forgetJournal() { mux.drainJournal() }
 
     companion object {
         private val INIT = Mp4Mux.Mark(Mp4Mux.HEADER_END, 0, 0, 0, 0L)
         private const val NONE = Long.MIN_VALUE
         private const val ANY = Long.MIN_VALUE + 1        // no limit
         private const val JUMP_S = 10L
+        private const val SIDE_S = 2L
         private const val MAX_BATCH = 4096
         private const val ALL_SYNC_MIN = 8
 
