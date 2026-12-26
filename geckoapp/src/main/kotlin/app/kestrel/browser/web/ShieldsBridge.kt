@@ -180,7 +180,7 @@ class ShieldsBridge(
                     "typ" -> { typingWait(m); "" }
                     "fc" -> { fileCheck(m); "" }
                     "ph" -> { pageLeft(m.optString("p"), m.optInt("ps") == 1, m.optInt("rs"), m.optInt("st")); "" }
-                    "qw" -> { app.kestrel.browser.diag.Health.log("page", "site-wipe", if (m.optInt("e") == 0) "host=claude.ai begins, held=${m.optInt("q")}ms quiet-tabs=${m.optInt("t")}" else "host=claude.ai done=${m.optInt("w")}ms answered=${m.optInt("n")} kept=${m.optInt("s")}"); "" } // CPF2: two lines for each claude.ai log-out (background.js qwOver): the engine's wipe begins; it is over, and how many localStorage calls would have waited. A "begins" without a "done" = it hung
+                    "qw" -> { app.kestrel.browser.diag.Health.log("page", "site-wipe", "host=claude.ai " + when (m.optInt("e")) { 0 -> "begins, held=${m.optInt("q")}ms quiet-tabs=${m.optInt("t")}"; 2 -> "no answer after ${m.optInt("w")}ms"; else -> "done=${m.optInt("w")}ms answered=${m.optInt("n")} kept=${m.optInt("s")}" }); "" } // CPF2: two lines for each claude.ai log-out (background.js qwOver): the engine's wipe begins; it is over, and how many localStorage calls would have waited (-1 = no page was left to say). A "begins" that nothing follows = it stopped there
                     "form" -> { formSent(m.optString("p")); "" }
                     "pend" -> { leftPending(m.optString("p"), m.optInt("n")); "" }
                     "rep" -> { onPageReport(m); "" }

@@ -78,7 +78,7 @@ function harness(app, opts) {
     performance: { now: () => Number(process.hrtime.bigint()) / 1e6 },
     atob: (s) => Buffer.from(s, 'base64').toString('latin1'),
     // short timers (the chunk-transfer yields) run at once; the 500 ms / 5 s batching timers wait until the test runs them
-    setTimeout: (f, ms) => { if (!ms || ms < 100) { setImmediate(f); return -1; } timers.push(f); return timers.length; },
+    setTimeout: (f, ms) => { if (!ms || ms < 100) { setImmediate(f); return -1; } const g = () => f(); g.ms = ms; timers.push(g); return timers.length; },
     clearTimeout: (id) => { if (id > 0 && timers[id - 1]) timers[id - 1] = () => {}; },
     indexedDB: fakeIdb(opts.idb || new Map()),
     browser: {
@@ -109,7 +109,7 @@ function harness(app, opts) {
         // the sniffer's listener is not blocking; ANS52h's (the picture size cap of HLS master playlists) is: kept apart so the old tests keep calling `listeners.headers`
         onHeadersReceived: { addListener: (f, filter, spec) => { if (spec && spec.indexOf('blocking') >= 0) { if (filter && filter.types && filter.types.length === 1 && filter.types[0] === 'main_frame') { listeners.bkHeaders = f; listeners.bkFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('/api/auth/logout') >= 0)) { listeners.qwHeaders = f; listeners.qwFilter = filter; } else if (filter && filter.urls && filter.urls.some((u) => u.indexOf('video*') >= 0)) { listeners.jsonHeaders = f; listeners.jsonFilter = filter; } else { listeners.hlsHeaders = f; listeners.hlsFilter = filter; listeners.hlsSpec = spec; } } else listeners.headers = f; } },
         filterResponseData: (id) => { if (opts.noFilter) throw new Error('no stream filters here'); const fl = fakeStreamFilter(id); filters.push(fl); return fl; },
-        onBeforeRedirect: { addListener: (f) => { listeners.redirect = f; } },
+        onBeforeRedirect: { addListener: (f, filter) => { listeners.redirect = f; regs.redirect = filter; } },
         onErrorOccurred: { addListener: (f, filter) => { listeners.error = f; regs.error = filter; } },
         onResponseStarted: { addListener: () => { throw new Error('CPF2: a first onResponseStarted listener makes the engine work more for every request of every page (WebRequest.sys.mjs getWrapper)'); } },
         onCompleted: { addListener: (f, filter) => { listeners.completed = f; regs.completed = filter; } },
@@ -125,6 +125,8 @@ function harness(app, opts) {
     /** a message from a content script (the first listener that answers wins, like the browser) */
     message: (m, tabId, senderUrl, frameId) => { for (const f of listeners.message || []) { const r = f(m, { tab: tabId === undefined ? { id: 1 } : (tabId < 0 ? undefined : { id: tabId }), url: senderUrl, frameId: frameId === undefined ? 0 : frameId }); if (r !== undefined) return r; } return undefined; },
     req,
+    /** only the waiting timers of up to [max] ms, the others go on waiting (CPF2) */
+    timersUpTo: async (max) => { timers.forEach((f, i) => { if (f.ms <= max) { timers[i] = () => {}; f(); } }); await tick(5); },
     flushTimers: async () => { const t = timers.splice(0); t.forEach((f) => f()); await tick(); },
     of: (k) => sent.filter((m) => m.k === k),
   };
@@ -2948,14 +2950,17 @@ test('CPF2: the other claude.ai tabs are told too, other sites are not; a tab th
   await tick(20);
   eq(qws(h), [1, 2]);
   assert.equal(done, false);
-  await h.flushTimers();                                                             // the short wait for the others is over
+  await h.timersUpTo(249); assert.equal(done, false);
+  await h.timersUpTo(250); assert.equal(done, true, 'the short wait for the others is over');
   eq(await held, {});
   const g = harness(standardApp(), { tabReply: () => new Promise(() => {}) });
   g.mainFrame('https://claude.ai/logout');
   const stuck = logout(g); let gone = false; stuck.then(() => { gone = true; });
-  await tick(20); assert.equal(gone, false);
-  await g.flushTimers(); await tick(5);
-  assert.equal(gone, true, 'the caps let the answer through');
+  await tick(20); await g.timersUpTo(2999); assert.equal(gone, false);
+  await g.timersUpTo(3000); assert.equal(gone, true, 'the cap lets the answer through');
+  assert.equal(g.ctx.qwOpen.size, 1); await g.timersUpTo(119999); assert.equal(g.ctx.qwOpen.size, 1);
+  await g.timersUpTo(120000);                                                        // the end was never heard: the pages are woken all the same
+  assert.equal(g.ctx.qwOpen.size, 0); eq(qws(g, 0), [1]);
 });
 
 test('CPF2: a log-out that is answered with another address or an error ends the same way', async () => {
@@ -2965,16 +2970,21 @@ test('CPF2: a log-out that is answered with another address or an error ends the
     eq(await logout(h), {});
     end(h); await tick(5);
     eq(qws(h, 0), [1]); assert.equal(h.ctx.qwOpen.size, 0);
+    assert.ok(h.regs.redirect.types.includes('xmlhttprequest') && h.regs.completed.types.includes('xmlhttprequest') && !h.regs.error.types, 'the three listeners hear such a request');
   }
 });
 
-test('CPF2: a log-out that is cancelled while it is held wakes the pages and leaves no line; a tab that cannot be reached, and one a worker asked from, hold nothing up', async () => {
+test('CPF2: a log-out that is cancelled while it is held wakes the pages and never says that a wipe was done; a tab that cannot be reached, and one a worker asked from, hold nothing up', async () => {
   const h = harness(standardApp(), { tabReply: (t, m) => (m.k === 'qw' && m.on === 1 ? new Promise(() => {}) : Promise.resolve('0,0')) });
   h.mainFrame('https://claude.ai/logout'); h.mainFrame('https://claude.ai/new', { tabId: 2 });
+  const abort = () => h.listeners.error({ requestId: '77', tabId: 1, url: OUT, type: 'xmlhttprequest', error: 'NS_BINDING_ABORTED' });
   logout(h); await tick(5);
-  h.listeners.error({ requestId: '77', tabId: 1, url: OUT, type: 'xmlhttprequest', error: 'NS_BINDING_ABORTED' }); await tick(5);
+  abort(); await tick(5);
   eq(qws(h, 0), [1, 2]); assert.equal(h.of('qw').length, 0, 'nothing was wiped');
   await h.flushTimers(); await tick(5); assert.equal(h.of('qw').length, 0);
+  // the engine says it only when the hold is over (WebRequest.sys.mjs applyChanges): then the second line says that no answer came
+  const held = logout(h); await tick(5); await h.timersUpTo(3000); await held; abort(); await tick(5);
+  eq(h.of('qw').map((m) => m.e), [0, 2]);
   const g = harness(standardApp(), { tabReply: () => Promise.reject(new Error('Could not establish connection')) });
   g.mainFrame('https://claude.ai/logout');
   eq(await logout(g), {});
@@ -2991,6 +3001,26 @@ test('CPF2: two log-outs at once: the end of the first does not wake the pages, 
   eq(qws(h, 0), []);
   ended(h, '78'); await tick(5);
   eq(qws(h, 0).sort(), [1, 2], 'a private tab\'s log-out is another store: it holds nothing up');
+  eq(h.of('qw').map((m) => m.e), [0, 0, 1, 1], 'each log-out leaves its two lines');
+  // the first one came from a frame in a tab of another site: the second does not know that tab, but wakes it
+  const g = harness(standardApp(), { tabReply: (t, m) => Promise.resolve(m.on === 1 ? 1 : '0,0') });
+  g.mainFrame('https://example.com/', { tabId: 7 }); g.mainFrame('https://claude.ai/logout');
+  await logout(g, { tabId: 7, frameId: 3 }); await logout(g, { requestId: '78' });
+  ended(g, '77'); await tick(5); eq(qws(g, 0), []);
+  ended(g, '78'); await tick(5); eq(qws(g, 0).sort(), [1, 7]);
+});
+
+test('CPF2: the line of the end is always there, once: from the first page that answers, or without numbers when none does', async () => {
+  const run = async (reply) => {
+    const h = harness(standardApp(), { tabReply: (t, m) => (m.on === 1 ? Promise.resolve(1) : reply(t)) });
+    h.mainFrame('https://claude.ai/logout'); h.mainFrame('https://claude.ai/new', { tabId: 2 });
+    await logout(h); h.clock.now += 300; ended(h); await tick(5); await h.timersUpTo(5000);
+    return h.of('qw').filter((m) => m.e === 1);
+  };
+  eq(await run((t) => Promise.resolve(t === 1 ? undefined : '4,2')), [{ k: 'qw', e: 1, w: 300, n: 4, s: 2 }], 'the page that logged out is gone already');
+  eq(await run((t) => Promise.resolve(t + ',0')), [{ k: 'qw', e: 1, w: 300, n: 1, s: 0 }]);
+  eq(await run(() => Promise.reject(new Error('gone'))), [{ k: 'qw', e: 1, w: 300, n: -1, s: -1 }]);
+  eq(await run(() => new Promise(() => {})), [{ k: 'qw', e: 1, w: 300, n: -1, s: -1 }]);
 });
 
 test('CPF2: a private tab: the message says so, and nothing reaches the app', async () => {

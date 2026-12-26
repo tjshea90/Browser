@@ -75,9 +75,9 @@ STATE: REPRODUCED, on a test page with controls (sections 6 and 8) and on the re
 1. `background.js`: a blocking `onHeadersReceived` listener for ONE address, `https://claude.ai/api/auth/logout*`. Extensions see an answer before the engine reads its `Clear-Site-Data` (section 3). If the answer wipes storage, the pages of claude.ai are told ("qw", on), the answer waits until the page that logged out has said "ready" (with a limit), then goes on UNCHANGED.
 2. `quietwipe.js` + `quietwipe-main.js` (content scripts of `https://claude.ai/*` only): asleep until told. While the wipe runs, localStorage answers from memory as an empty store that keeps what the page writes.
 3. The answer reaches the page only when the wipe is over. The end of the request (heard in listeners that were there before) tells the pages "over": they have the engine's own functions back, and what is left of their own writes goes into the wiped store. That is the same result as today (a waiting call runs after the wipe, on an empty store), without the waiting.
-4. Two Health lines per log-out, the evidence the tablet's uploads were missing: `page site-wipe host=claude.ai begins, held=..ms quiet-tabs=..` and `page site-wipe host=claude.ai done=..ms answered=.. kept=..` (`answered` = localStorage calls that would have waited). A "begins" without a "done" is a wipe or a page that hung.
+4. Two Health lines per log-out, the evidence the tablet's uploads were missing: `page site-wipe host=claude.ai begins, held=..ms quiet-tabs=..` and `page site-wipe host=claude.ai done=..ms answered=.. kept=..` (`answered` = localStorage calls that would have waited, -1 = no page was left to say; `no answer after ..ms` = the request was cancelled or failed). A "begins" that nothing follows: it stopped there.
 
-**Not covered (these calls still wait as in alpha171):** `x.name` or `Object.keys(x)` on a localStorage object that a script kept from before, a method bound before, a page or frame that starts while the wipe runs. **Different from alpha171:** a page that is left before the wipe is over loses what it wrote during it; a page and its frame that write the same key during it are written back one after the other; an engine function kept from before and called on the memory store throws.
+**Not covered (these calls still wait as in alpha171):** `x.name` or `Object.keys(x)` on a localStorage object that a script kept from before, a method bound before, a page or frame that starts while the wipe runs. **Different from alpha171:** a page that is left before the wipe is over loses what it wrote during it; what a page writes between "on" and the moment the engine would have closed its store (0.2 to 0.7 s on the real page) is kept, where the engine wiped it; a patch that a page puts on `Storage.prototype` during the wipe is gone afterwards; a frame that calls `document.open()` during it stays on the memory answer until it is left (or 120 s); a page and its frame that write the same key during it are written back one after the other; an engine function kept from before and called on the memory store throws.
 
 **What it does not do:** it does not shorten the wipe itself. When ANOTHER tab or a worker of claude.ai is busy, the log-out still waits for it (12 s in the lab), but the page and the browser stay alive.
 
@@ -92,5 +92,22 @@ STATE: REPRODUCED, on a test page with controls (sections 6 and 8) and on the re
 | nothing kept, 2 each | none | none | 0.24 s / 0.26 s |
 
 After every log-out with the wipe, on and off alike, the next page found only the two keys the page had written during the log-out: the old 40 are gone, the new ones are kept.
+
+**A page that is busy the way claude.ai is on the tablet** (part `cap`, runs 51866085896 and 51867178182: one long task of 9 s that keeps using localStorage, private files open, the log-out answer arrives in the middle of it):
+
+| | page stopped (its own 9 s included) | tries |
+| :- | :- | :- |
+| the engine alone | **about 50 s in 11 of 13** | 13 |
+| the fix, the answer held 3 s at most | 9 s, never more | 13 |
+| the fix, held 20 s at most | 9 s, never more | 3 |
+
+So the short hold is enough (the message stands in the page's queue before the engine's own requests), and the sign-out cookies in that answer do not have to wait for the busy page: 3 s was chosen. `ab*8` and `ab*4` with the corrected code: engine alone 1 of 8 and 3 of 4 (50 s), fix 0 of 12.
+
+**The real claude.ai page with the fix** (signed out, `/logout` over a live page, emulator held to 60 or 70 % of one core): 8 log-outs with a wipe, 7 came back 5 to 29 s after the wipe began, the wipe itself took 0.3 to 4.8 s. In one of them the page made **191 localStorage calls during a wipe of 1.2 s** (`answered=191 kept=72`): each of those would have waited in alpha171.
+- **One did not come back** in the 108 s that were watched (run 51859619525 part slowab, 60 %, first version of the fix). Its main thread stood in ANOTHER native wait (`libc+a306c < xul+39741c1`), not the localStorage one. Six later tries at 60 and 70 % did not show it again, so what it was is not known (a canvas read back from the drawing process is a guess). The emulator draws with the processor, so that limit hits drawing much harder than on the tablet.
+- What this allows to say: the proven cause is gone. Not: claude.ai can never hang again.
+- The engine alone, same kind of run: 2 of 6 not back in 82 and 96 s, the others after 13 to 38 s.
+
+**The browser process went away in 2 of about 28 lab jobs:** not this change. That emulator had started with a Java heap limit of 16 MB for every app (`growth limit 16777216`, `OutOfMemoryError` seconds after the first page), the known fault of some boots (research/IB2_..., soak.py). The lab now names such a boot.
 
 **Rejected:** changing or delaying the header (another account on the tablet could see old data), switching off the engine's newer localStorage or private files for all sites, closing other claude.ai tabs, a shorter engine limit (`dom.storage...failsafe` is a constant), doing this for every site (the listener would sit in every request's path and nothing shows that another site does this).

@@ -460,6 +460,10 @@ def main():
     m = len(EV); lab.adb.run("logcat", "-b", "crash", "-c"); lab.adb.run("logcat", "-b", "events", "-c"); lab.view("http://localhost:%d/app?id=cal&busy=1" % PORT)
     if not lab.wait(lambda: lab.ev(m, "show", "app", "cal"), 90):
         print("==CPF2 the app never opened the first page"); print(lab.adb.run("logcat", "-d", "-t", "200")[-6000:]); return 1
+    lim = [int(x) for e in lab.l.health_since_clear() if e["layer"] == "start" and e["ev"] == "heap" for x in re.findall(r"limit (\d+) MB", e["rest"])]
+    print("==CPF2 java heap limit of the app: %s MB; the wait at libc+a306c is %s" % (lim, lab.libc(0xa306c)), flush=True)
+    if lim and min(lim) < 64:                                       # some boots of the emulated phone give every app 16 MB (ib2lab.py): the app dies again and again, whatever it does
+        print("==CPF2 this boot is useless (a lottery of the lab's emulator, not the app): nothing was measured"); return 1
     lab.alive(""); time.sleep(12); lab.alive("while the first page was open")
     hb = [x[1]["gap"] for x in lab.ev(m, "hb")]
     print("==CPF2 start: %d reports of the watching worker, largest %s ms (the page keeps its main thread busy 400 ms at a time: about 400 must show)" % (len(hb), max(hb or [0])), flush=True)
