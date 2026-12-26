@@ -22,6 +22,27 @@ MP4_MUX.md section 9 had this as "STILL OPEN (nothing the owner has reported dep
 5. A page that hands its player the picture's own playlist (the master never crosses the network, or was not read): the row is a video-only playlist, saved without its sound.
 6. `TsToMp4`: sound that only appears after the first segment (no discontinuity tag) is dropped for the whole film.
 
+### 1.4 Both faults reproduced (2026-12-26, alpha173 engine code, self-made 40 s streams, real files opened in VLC 3.0.20)
+| Stream | Saved as | File says | VLC shows | Sound tracks |
+| :- | :- | :- | :- | :- |
+| HLS, TS parts, picture + sound together | plain MP4 | 40.02 s | 40.02 s | 1 |
+| HLS, fMP4 parts, together | joined fragments (52 boxes) | **0.00 s** | **0.00 s**, plays | 1 |
+| HLS, fMP4 H.265 | joined fragments | **0.00 s** | **0.00 s** | 1 |
+| HLS, fMP4, sound apart (AAC / E-AC-3), merge refused | "(picture).mp4" | **0.00 s** | **0.00 s** | **0** |
+| HLS, TS, sound apart, merge refused | "(picture).mp4" | 40.00 s | 40.00 s | **0** |
+| DASH, sound AAC / Opus, merge refused | "(picture).mp4" | **0.00 s** | **0.00 s** | **0** |
+| HLS, TS with Opus sound | plain MP4, no message | 16.02 s | 16.02 s | **0** |
+
+Exactly the owner's two reports: "0:00 ... although it played well" and "the video was fine but there was no sound".
+Lab: `core/src/test/.../StreamLabTest.kt` + `tools/stream-lab.sh`.
+
+### 1.5 How others do it (read 2026-12-26; nothing copied)
+- **yt-dlp** 2026.12.12 (public domain, Unlicense): joins HLS parts, then ALWAYS runs ffmpeg over the result: `FFmpegFixupM3u8PP` (`-c copy -f mp4 -bsf:a aac_adtstoasc`), `FFmpegFixupM4aPP` ("writing DASH m4a. Only some players support
+  this container"), `FFmpegFixupDuplicateMoovPP`; separate picture and sound go through `FFmpegMergerPP` (`-c copy -map i:v:0 -map j:a:0`): one plain MP4, any codec the container holds, interleaved.
+- **NewPipe** (GPL-3, so read for the idea only): `Mp4DashReader` + `Mp4FromDashWriter` / `Mp4FromDashMuxer`, `M4aNoDash`: turns fragmented DASH files into a plain MP4 with its own small writer, picture and sound chunks alternating.
+- **SuperX Video Downloader** (GPL-3, see VIDEO_DOWNLOADER.md 1.2): ffmpeg `-c copy -movflags +faststart`.
+Common to all: never leave joined fragments behind, and put the sound in whatever its codec. Kestrel has no ffmpeg (no native code), so its own writer has to do the same.
+
 ## 2. Design
 - **One writer for everything that can be an MP4.** `Mp4Mux` learns verbatim sample entries and any time scale (the TS path must stay byte-identical: test). New `Fmp4Demux` (fragmented MP4 reader) and `FragToMp4` (same contract as
   `TsToMp4`: beginSegment / feed / endSegment / checkpoint / recover / finish, same journal, same run rules). A fragmented stream is then written as a plain MP4 WHILE it downloads: no second copy, no wait at the end.
