@@ -322,8 +322,9 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p "$RUNNER_TEMP/lab-out"
           set -o pipefail
-          R="$MINUTES"; [ "$R" -ge 1 ] 2>/dev/null && [ "$R" -le 12 ] || R=4 # lab_minutes = how many rounds
-          python3 -u -I tools/emu/reglab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" --newq "$RUNNER_TEMP/apks/newq.apk" --pkg "$PKG" --rounds "$R" --repo-root "$PWD" --out "$RUNNER_TEMP/lab-out" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
+          R="$MINUTES"; EXTRA_ARGS=(); case "$R" in starts*) R="${R#starts}"; R="${R%%[!0-9]*}"; EXTRA_ARGS=(--starts-only);; esac # "starts10b" = ten rounds of nothing but starts of the old and the new build (the letter only keeps parallel runs apart)
+          [ "$R" -ge 1 ] 2>/dev/null && [ "$R" -le 20 ] || R=4 # lab_minutes = how many rounds
+          python3 -u -I tools/emu/reglab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" $([ ${#EXTRA_ARGS[@]} -eq 0 ] && echo --newq "$RUNNER_TEMP/apks/newq.apk") "${EXTRA_ARGS[@]}" --pkg "$PKG" --rounds "$R" --repo-root "$PWD" --out "$RUNNER_TEMP/lab-out" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
 
       - name: Run the ahead-of-time compile lab (LAB5b)
         if: inputs.suite == 'aot'

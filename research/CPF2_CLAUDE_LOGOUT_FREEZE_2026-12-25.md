@@ -93,21 +93,35 @@ STATE: REPRODUCED, on a test page with controls (sections 6 and 8) and on the re
 
 After every log-out with the wipe, on and off alike, the next page found only the two keys the page had written during the log-out: the old 40 are gone, the new ones are kept.
 
-**A page that is busy the way claude.ai is on the tablet** (part `cap`, runs 51866085896 and 51867178182: one long task of 9 s that keeps using localStorage, private files open, the log-out answer arrives in the middle of it):
+**A page that is busy the way claude.ai is on the tablet** (part `cap`, runs 51866085896, 51867178182 and, the final version, the one of 2026-12-26 00:36Z: one long task of 9 s that keeps using localStorage, private files open, the log-out answer arrives in the middle of it):
 
 | | page stopped (its own 9 s included) | tries |
 | :- | :- | :- |
-| the engine alone | **about 50 s in 11 of 13** | 13 |
-| the fix, the answer held 3 s at most | 9 s, never more | 13 |
+| the engine alone | **about 50 s in 16 of 18** | 18 |
+| the fix, the answer held 3 s at most (= as released) | 9 s, never more | 18 |
 | the fix, held 20 s at most | 9 s, never more | 3 |
 
-So the short hold is enough (the message stands in the page's queue before the engine's own requests), and the sign-out cookies in that answer do not have to wait for the busy page: 3 s was chosen. `ab*8` and `ab*4` with the corrected code: engine alone 1 of 8 and 3 of 4 (50 s), fix 0 of 12.
+So the short hold is enough (the message stands in the page's queue before the engine's own requests), and the sign-out cookies in that answer do not have to wait for the busy page: 3 s was chosen. `ab*8` and `ab*4` with the corrected code: engine alone 1 of 8 and 3 of 4 (50 s), fix 0 of 12; the final version once more, `ab*4`: 0 of 4 and 0 of 4 (this one is a matter of luck).
 
 **The real claude.ai page with the fix** (signed out, `/logout` over a live page, emulator held to 60 or 70 % of one core): 8 log-outs with a wipe, 7 came back 5 to 29 s after the wipe began, the wipe itself took 0.3 to 4.8 s. In one of them the page made **191 localStorage calls during a wipe of 1.2 s** (`answered=191 kept=72`): each of those would have waited in alpha171.
-- **One did not come back** in the 108 s that were watched (run 51859619525 part slowab, 60 %, first version of the fix). Its main thread stood in ANOTHER native wait (`libc+a306c < xul+39741c1`), not the localStorage one. Six later tries at 60 and 70 % did not show it again, so what it was is not known (a canvas read back from the drawing process is a guess). The emulator draws with the processor, so that limit hits drawing much harder than on the tablet.
+- **One did not come back** in the 108 s that were watched (run 51859619525 part slowab, 60 %, first version of the fix). Its main thread stood in ANOTHER native wait, not the localStorage one: `libc+a306c` is `sem_timedwait`. In Firefox 162 that is the semaphore between a page and the process that draws its canvas (`CrossProcessSemaphore_posix.cpp:123`, used by `CanvasDrawEventRecorder::WaitForCheckpoint`: 100 ms at a time until the drawing process has caught up) [V]. The emulator draws with the processor, so the 60 % limit hits drawing much harder than on the tablet, which has a graphics chip. Six later tries at 60 and 70 % did not show it again. So: slow drawing by all signs, not the wipe; not proven (one look, 12 s after the wipe began).
 - What this allows to say: the proven cause is gone. Not: claude.ai can never hang again.
 - The engine alone, same kind of run: 2 of 6 not back in 82 and 96 s, the others after 13 to 38 s.
 
 **The browser process went away in 2 of about 28 lab jobs:** not this change. That emulator had started with a Java heap limit of 16 MB for every app (`growth limit 16777216`, `OutOfMemoryError` seconds after the first page), the known fault of some boots (research/IB2_..., soak.py). The lab now names such a boot.
 
 **Rejected:** changing or delaying the header (another account on the tablet could see old data), switching off the engine's newer localStorage or private files for all sites, closing other claude.ai tabs, a shorter engine limit (`dom.storage...failsafe` is a constant), doing this for every site (the listener would sit in every request's path and nothing shows that another site does this).
+
+## 10. Compared with alpha171 [M]
+Suite `reg` (run 51866087746, 8 rounds, three builds in turn on one emulator; "scripts" = the new build with claude.ai's two scripts also on the lab's page, so what a claude.ai page pays):
+
+| median | alpha171 | new | new + scripts |
+| :- | :- | :- | :- |
+| cold start, page loaded | 3.96 s | 3.99 s | 4.01 s |
+| warm start, page loaded | 3.71 s | 3.78 s | 3.76 s |
+| page of 300 modules, rows drawn | 1.46 s | 1.41 s | 1.42 s |
+| processor per load, browser / page | 1.85 / 0.76 s | 1.78 / 0.75 s | 1.80 / 0.77 s |
+| switch to a live tab, first frame | 67 ms | 70 ms | 69 ms |
+| memory, all processes | 572 MB | 578 MB | 574 MB |
+
+All differences are inside the spread of one build. (The first run, 4 rounds, had the cold start 7 % slower and the page process 8 % busier with the scripts: neither came back.) Blocking the same. Back: 64 of 70 kept, the same list as alpha171 (suite `ib2`).

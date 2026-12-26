@@ -73,7 +73,7 @@ def main():
     ap = argparse.ArgumentParser()
     for x in ("old", "new", "newq"):
         ap.add_argument("--" + x, default="")
-    ap.add_argument("--patch", action="store_true"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--out", default=".")
+    ap.add_argument("--patch", action="store_true"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--starts-only", action="store_true"); ap.add_argument("--out", default=".")
     a = ap.parse_args(); root = os.path.abspath(a.repo_root)
     if a.patch:
         patch(root); return 0
@@ -118,6 +118,63 @@ def main():
                 k = "parent" if name == a.pkg else "tab" if "tab" in name else "other"; o[k] = o.get(k, 0) + t
         return o
 
+    sysp = {"pid": adb.sh("pidof system_server", timeout=30).strip(), "starts": 0}
+
+    def android(when):
+        """Did the emulated Android itself (system_server) go down? After about 105 app starts in one boot its process list breaks (ActivityManager: IndexOutOfBoundsException Index: -1), whatever app it is: then it restarts."""
+        pid = adb.sh("pidof system_server", timeout=30).strip()
+        if pid != sysp["pid"]:
+            print("==REG THE EMULATED ANDROID RESTARTED (%s): system_server %s -> %s after %d starts" % (when, sysp["pid"], pid, sysp["starts"]), flush=True)
+            end = time.time() + 180
+            while time.time() < end and "package:" not in adb.sh("pm path android", timeout=30):
+                time.sleep(3)
+            time.sleep(15); adb.sh("input keyevent KEYCODE_WAKEUP"); adb.sh("wm dismiss-keyguard"); sysp.update(pid=adb.sh("pidof system_server", timeout=30).strip(), starts=0); return True
+        return False
+
+    def stuck(n, r, k, s):
+        """A start that never showed its page: everything that can say why."""
+        if android("seen after a stuck start of " + n):
+            return
+        print("==REG STUCK %s round %d start %d: %s" % (n, r, k, {x: s.get(x) for x in ("am_total_ms", "runtime_ready_s", "page_loaded_s", "ui_block_ms", "wall_s")}), flush=True)
+        print("   processes: " + ", ".join("%s %d" % (nm.replace(a.pkg, "app"), p) for p, nm in lab.pids()), flush=True)
+        for e in lab.health_since_clear()[-60:]:
+            print("   health +%.2f %s %s %s" % (e["t"], e["layer"], e["ev"], (e["rest"] or "")[:200]), flush=True)
+        for ln in [x for x in adb.run("logcat", "-b", "events", "-d", "-v", "time", timeout=60).splitlines() if "am_" in x and "kestrel" in x][-25:]:
+            print("   events " + ln[:240], flush=True)
+        for ln in [x for x in adb.run("logcat", "-d", "-v", "time", timeout=60).splitlines() if __import__("re").search(r" [EWF]/", x)][-60:]:
+            print("   log " + ln[:240], flush=True)
+        for pid, nm in lab.pids():
+            out = adb.sh("debuggerd -b %d" % pid, timeout=60)
+            for blk in __import__("re").split(r"\n(?=\")", out):
+                m = __import__("re").match(r'"([^"]+)" sysTid=(\d+)', blk.strip())
+                if m and __import__("re").search(r"^Gecko$|Web Content|WebExtensions|IPDL|main|kestrel|IPC", m.group(1)):
+                    fr = __import__("re").findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)(?: \((.*?)\))?", blk)
+                    print("   stack %s [%s] %s" % (nm.replace(a.pkg, "app"), m.group(1), " < ".join("%s+%s%s" % (os.path.basename(f).replace("libxul.so", "xul"), pc.lstrip("0"), " " + sy[:40] if sy else "") for pc, f, sy in fr[:14])), flush=True)
+        view("http://localhost:8092/ping?again"); time.sleep(20)
+        ok = any(e["layer"] == "page" and e["ev"] == "loaded" for e in lab.health_since_clear()); time.sleep(20); android("40 s after a stuck start of " + n); print("   20 s after opening another page: %s" % ("it loaded" if ok else "still nothing"), flush=True)
+
+    if a.starts_only:                                           # how often does a start never show its page? fresh install, then six starts, again and again; every failure is described
+        cnt = {n: [0, 0] for n, _ in apks}
+        for r in range(a.rounds):
+            for n, apk in (apks if r % 2 == 0 else apks[::-1]):
+                if not lab.install(n, apk):
+                    time.sleep(20); android("at an install that failed")
+                    if not lab.install(n, apk):
+                        continue
+                for k in range(7):
+                    if k:
+                        lab.kill()
+                        if k % 2 == 0:
+                            lab.drop_caches()
+                        time.sleep(2)
+                    s = lab.launch("http://localhost:8092/ping", 120 if k == 0 else 90); cnt[n][0] += 1; sysp["starts"] += 1
+                    if s.get("crash"):
+                        cnt[n][1] += 1; stuck(n, r, k, s)
+                    if k == 0:
+                        time.sleep(12)
+            print("==REG STARTS after round %d: %s" % (r, ", ".join("%s %d starts, %d stuck" % (n, c[0], c[1]) for n, c in cnt.items())), flush=True)
+        return 0
+
     for r in range(a.rounds):
         order = apks[r % len(apks):] + apks[:r % len(apks)]
         for n, apk in (order if r % 2 == 0 else order[::-1]):
@@ -133,7 +190,7 @@ def main():
                     lab.drop_caches()
                 time.sleep(2); s = lab.launch(ping, 90); w = "cold" if k % 2 else "warm"
                 if s.get("crash"):
-                    bad.append("%s round %d: start failed" % (n, r)); continue
+                    bad.append("%s round %d: start failed" % (n, r)); stuck(n, r, k, s); continue
                 add(n, "start %s, Android's total ms" % w, s["am_total_ms"]); add(n, "start %s, engine ready ms" % w, round(s["runtime_ready_s"] * 1000) if s["runtime_ready_s"] else None); add(n, "start %s, page loaded ms" % w, round(s["page_loaded_s"] * 1000))
                 add(n, "start, longest stop of the app's screen thread ms", s["ui_block_ms"])
             time.sleep(6); tag = "%s%d" % (n, r); mine = lambda: [x for x in REP if x.get("a") == tag and "mod" in x]
