@@ -63,28 +63,37 @@ object HomeRule {
 
 /**
  * LV1: a page was opened from the Home screen over another page. The page view still holds the last frame of the page behind Home, so a plain cover in the page colour stays over it until the new page itself is on the
- * screen: it has landed ([located]), it has something to show ([painted]) and a frame of it has been drawn ([drawn]). The engine reports a "first frame" also when it only starts to draw again (as it does when Home goes
- * away), so nothing before the landing counts. Each call says whether the cover can go now.
+ * screen: it has landed ([located]), it has something to show ([painted]) and a frame with that in it has been drawn ([drawn]). The engine reports a "first frame" also when it only starts to draw again (as it does when
+ * Home goes away), and once more after the landing with the old picture still in it (seen on film: the old page for one or two frames, 2026-12-26). So nothing before the landing counts, and a frame from before the paint
+ * counts only when the two reports belong together ([SAME_FRAME_MS]: they come by different ways). Each call says whether the cover can go now; [now] = uptime in ms.
  */
 class HomeExit {
     var started = false; private set
     var landed = false; private set
     private var paint = false
-    private var frame = false
+    private var frameAt = 0L
+    private var shown = false
 
     /** The engine began to load a page. */
     fun pageStarted() { started = true }
 
     /** The address changed. Without a load before it, it is a place in the page behind Home (#...): that page is the one that was asked for. */
-    fun located(): Boolean { if (!started) return true; landed = true; return paint && frame }
+    fun located(): Boolean { if (!started) return true; landed = true; return shown }
 
-    fun painted(): Boolean { if (!landed) return false; paint = true; return frame }
+    fun painted(now: Long): Boolean { if (!landed) return false; paint = true; if (frameAt != 0L && now - frameAt <= SAME_FRAME_MS) shown = true; return shown }
 
-    fun drawn(): Boolean { if (!landed) return false; frame = true; return paint }
+    fun drawn(now: Long): Boolean { if (!landed) return false; frameAt = now; if (paint) shown = true; return shown }
+
+    /** The page has something to show, but no frame of it has been reported: how long the cover waits for one before it goes all the same. */
+    fun frameWaitMs(): Long = if (frameAt != 0L) LATE_FRAME_MS else FRAME_WAIT_MS
 
     companion object {
-        /** The new page has something to show but no frame was reported: the cover goes after this time all the same. */
+        /** The new page has something to show but no frame was reported at all: the cover goes after this time all the same. */
         const val FRAME_WAIT_MS = 500L
+        /** ... but there was a frame before it had something to show: the engine may not report another one, and the next frame is a matter of a few screen refreshes. */
+        const val LATE_FRAME_MS = 120L
+        /** A frame reported at most this long before "something to show" is the frame that shows it. */
+        const val SAME_FRAME_MS = 40L
         /** The new page has landed but never says that it has something to show (an empty page). */
         const val PAINT_WAIT_MS = 15_000L
         /** The load ended and no page came (a download, an empty answer, Stop): a moment for a second try of the app itself (https, a direct address) before Home comes back. */

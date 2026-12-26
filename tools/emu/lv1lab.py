@@ -40,7 +40,7 @@ function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.t=Date.now();o.v=documen
 function U(p){return p+(p.indexOf('?')<0?'?':'&')+'p='+ID+'-'+P+'&r='+Math.random().toString(36).slice(2)}
 addEventListener('pageshow',function(e){var a=ticks;L('show',{ps:e.persisted?1:0});setTimeout(function(){L('alive',{d:ticks-a,ps:e.persisted?1:0,text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W)})},900)});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0})});
-document.addEventListener('visibilitychange',function(){L('vis',{text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W),ticks:ticks})});
+if(location.search.indexOf('q=1')<0)document.addEventListener('visibilitychange',function(){L('vis',{text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W),ticks:ticks})});
 function imgs(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth)g++;return g+'/'+a.length}
 setInterval(function(){ticks++},100);
 try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(e.name==='first-contentful-paint')L('fcp',{at:Math.round(performance.timeOrigin+e.startTime)})})}).observe({type:'paint',buffered:true})}catch(e){}
@@ -429,9 +429,10 @@ class Lab:
                  ("page still loading pictures, 1.5 s", dict(url="/old?id=ID&k=pics", go="/new?id=ID&d=1.5", need="dcl")), ("html still coming, 1.5 s", dict(url="/old?id=ID&k=doc", go="/new?id=ID&d=1.5", need="start")), ("private tab, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", private=True)),
                  ("new page's own script is slow (blank at first)", dict(url="/old?id=ID", go="/new?id=ID&d=0.8&k=doc")), ("page process died behind Home, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", kill=True)), ("redirect", dict(url="/old?id=ID", go="/jump?id=ID")),
                  ("Back from Home", dict(url="/old?id=ID", go=None)), ("Back from Home, busy page", dict(url="/old?id=ID&k=busy", go=None)), ("Back from Home after 14 s", dict(url="/old?id=ID", go=None, rest=14)),
-                 ("a download from Home, 1.5 s", dict(url="/old?id=ID", go="/file?id=ID")), ("an empty answer from Home, 1.5 s", dict(url="/old?id=ID", go="/empty?id=ID")), ("Back while the new page is on its way, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=4", then="back")), ("Forward from Home, 1.5 s", dict(url="/older?id=ID", go="FORWARD", page="older")),
+                 ("Back while the new page is on its way, 1.5 s", dict(url="/old?id=ID", go="/new?id=ID&d=4", then="back")), ("Forward from Home, 1.5 s", dict(url="/older?id=ID", go="FORWARD", page="older")),
                  ("page behind Home refreshes itself, 1.5 s", dict(url="/old?id=ID&k=refresh", go="/new?id=ID&d=1.5", rest=5.0)),
-                 ("new address without Home (not part of the change)", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", nohome=True))]
+                 ("new address without Home (not part of the change)", dict(url="/old?id=ID", go="/new?id=ID&d=1.5", nohome=True)),
+                 ("an empty answer from Home, 1.5 s", dict(url="/old?id=ID", go="/empty?id=ID")), ("a download from Home, 1.5 s", dict(url="/old?id=ID", go="/file?id=ID"))]      # (last: its question stays on the screen and darkens what follows)
         for name, c in cases:
             if self.skip(name):
                 continue
@@ -709,7 +710,7 @@ class Lab:
                 if self.skip(kind):
                     continue
                 for _ in range(8):
-                    i, m = self.fresh("/old?id=ID&k=%s" % kind, settle=1.2 if kind == "static" else 2.0); self.cmd("home"); time.sleep(1.6); self.clear(); t0 = self.cmd("submit", HOST + "/new?id=%s&d=%s" % (i, d)); f = self.wait(lambda: self.ev(m, "fcp", "new", i), 20); time.sleep(0.7)
+                    i, m = self.fresh("/old?id=ID&q=1&k=%s" % kind, settle=1.2 if kind == "static" else 2.0); self.cmd("home"); time.sleep(1.6); self.clear(); t0 = self.cmd("submit", HOST + "/new?id=%s&d=%s" % (i, d)); f = self.wait(lambda: self.ev(m, "fcp", "new", i), 20); time.sleep(0.7)
                     with LOCK:
                         rq = [t for t, p, k, _ in REQ if p == i + "-new" and k == "page"]
                     h = self.health(); comp = [x[0] for x in h if x[1] == "gecko" and x[2] == "first-composite" and x[0] > t0]; cd = [x[0] for x in h if x[1] == "tabs" and x[2] == "curtain-down" and x[0] > t0]; k = (kind, d)

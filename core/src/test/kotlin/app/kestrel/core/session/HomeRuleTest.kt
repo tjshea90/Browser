@@ -53,14 +53,20 @@ class HomeRuleTest {
 
     @Test fun theCoverWaitsForTheNewPageItselfItsPaintAndAFrame() {
         val a = HomeExit()
-        assertFalse("a frame of the page behind Home: the engine draws again when Home goes", a.drawn()); assertFalse("a late paint of the page behind Home", a.painted())
-        a.pageStarted(); assertFalse(a.drawn()); assertFalse(a.located()); assertTrue(a.landed)
-        assertFalse("something to show, but no frame of it yet", a.painted()); assertTrue(a.drawn())
-        val b = HomeExit(); b.pageStarted(); b.located(); assertFalse("an empty first frame", b.drawn()); assertTrue(b.painted())
+        assertFalse("a frame of the page behind Home: the engine draws again when Home goes", a.drawn(80)); assertFalse("a late paint of the page behind Home", a.painted(90))
+        a.pageStarted(); assertFalse(a.drawn(100)); assertFalse(a.located()); assertTrue(a.landed)
+        assertFalse("something to show, but no frame of it yet", a.painted(1_500)); assertEquals(HomeExit.FRAME_WAIT_MS, a.frameWaitMs()); assertTrue(a.drawn(1_550))
+    }
+
+    @Test fun aFrameFromBeforeThePaintCountsOnlyWhenBothReportsBelongTogether() {
+        val a = HomeExit(); a.pageStarted(); a.located()
+        assertFalse(a.drawn(1_674)); assertTrue("two reports of the same frame", a.painted(1_676))
+        val b = HomeExit(); b.pageStarted(); b.located()
+        assertFalse(b.drawn(976)); assertFalse("that frame still held the old page", b.painted(1_041)); assertEquals("the engine may not report another one", HomeExit.LATE_FRAME_MS, b.frameWaitMs()); assertTrue(b.drawn(1_104))
     }
 
     @Test fun aSecondStartOrAPlaceInsideTheNewPageDoesNotStartTheWaitAgain() {
-        val a = HomeExit(); a.pageStarted(); a.located(); assertFalse(a.painted()); a.pageStarted(); assertTrue("the paint still counts", a.drawn()); assertTrue(a.located())
+        val a = HomeExit(); a.pageStarted(); a.located(); assertFalse(a.painted(10)); a.pageStarted(); assertTrue("the paint still counts", a.drawn(20)); assertTrue(a.located())
     }
 
     @Test fun aPlaceInThePageBehindHomeIsThatPageAndNeedsNoCover() {

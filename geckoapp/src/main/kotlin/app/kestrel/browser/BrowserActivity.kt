@@ -4156,7 +4156,7 @@ open class BrowserActivity : Activity(), DockListener {
         curtain.visibility = View.GONE
     }
     /** The view drew a frame of this tab's session: the old tab's picture is gone from it (enough for a live tab; a new one waits for its first paint). */
-    internal fun curtainComposite(tab: Tab) { val left = tab.gecko.leftHome; if (left != null) { if (left.cover.drawn()) newPageShown(tab, "drawn") } else if (tab === curtainTab && curtainWhy?.let { !CurtainRule.untilPaint(it) } == true) curtainDown("first-composite") }
+    internal fun curtainComposite(tab: Tab) { val left = tab.gecko.leftHome; if (left != null) { if (left.cover.drawn(SystemClock.uptimeMillis())) newPageShown(tab, "drawn") } else if (tab === curtainTab && curtainWhy?.let { !CurtainRule.untilPaint(it) } == true) curtainDown("first-composite") }
 
     private fun hideRestoring(why: String = "") {
         if (restoringTab != null) Health.log("tabs", "cover-hide", "tab=${restoringTab?.id} why=$why")
@@ -4276,8 +4276,8 @@ open class BrowserActivity : Activity(), DockListener {
         tab.gecko.paintedFor = tab.url // EM1k: this address is on the screen now (the last look may be taken at leaving even if the load never ends)
         val left = tab.gecko.leftHome
         if (left == null) { if (tab === curtainTab) curtainDown("first-paint") }
-        else if (left.cover.painted()) newPageShown(tab, "painted")
-        else if (left.cover.landed) Io.main.postDelayed({ if (tab.gecko.leftHome === left) newPageShown(tab, "painted, no frame") }, HomeExit.FRAME_WAIT_MS)
+        else if (left.cover.painted(SystemClock.uptimeMillis())) newPageShown(tab, "painted")
+        else if (left.cover.landed) Io.main.postDelayed({ if (tab.gecko.leftHome === left) newPageShown(tab, "painted, no frame") }, left.cover.frameWaitMs())
         if (tab === current) StartTimeline.mark("paint")
         if (backLab.openKey() == BackScrollRules.keyOf(tab.url)) backLab.painted(SystemClock.uptimeMillis()) // RX3-BK1: the press this paint belongs to
         if (tab === restoringTab) { if (tab === lookTab) lookPainted() else if (tab === backCover?.tab) backPainted() else hideRestoring("first-paint") }
