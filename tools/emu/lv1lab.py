@@ -40,8 +40,10 @@ function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.t=Date.now();o.v=documen
 function U(p){return p+(p.indexOf('?')<0?'?':'&')+'p='+ID+'-'+P+'&r='+Math.random().toString(36).slice(2)}
 addEventListener('pageshow',function(e){var a=ticks;L('show',{ps:e.persisted?1:0});setTimeout(function(){L('alive',{d:ticks-a,ps:e.persisted?1:0,text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W)})},900)});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0})});
-if(location.search.indexOf('q=1')<0)document.addEventListener('visibilitychange',function(){L('vis',{text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W),ticks:ticks})});
-function imgs(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth)g++;return g+'/'+a.length}
+if(location.search.indexOf('q=1')<0)document.addEventListener('visibilitychange',function(){L('vis',{text:document.getElementById('i').value,im:imgs(),half:half(),w:JSON.stringify(W),ticks:ticks})});
+addEventListener('load',function(e){if(e.target.localName==='img')e.target.whole=1},true);addEventListener('error',function(e){if(e.target.localName==='img')e.target.whole=0},true);
+function imgs(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth&&a[i].whole&&a[i].currentSrc.slice(0,5)!=='data:')g++;return g+'/'+a.length}
+function half(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth&&!a[i].whole)g++;return g}
 setInterval(function(){ticks++},100);
 try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(e.name==='first-contentful-paint')L('fcp',{at:Math.round(performance.timeOrigin+e.startTime)})})}).observe({type:'paint',buffered:true})}catch(e){}
 addEventListener('load',function(){L('load',{im:imgs()})});document.addEventListener('DOMContentLoaded',function(){L('dcl')});
@@ -67,6 +69,7 @@ setInterval(function(){var e=performance.now()+40;while(performance.now()<e);},1
     "timers": "<script>addEventListener('load',function(){setInterval(function(){fetch(U('/tick?k=timer')).catch(function(){})},500)});</script>",
     # the page is there, 24 pictures and a script are still on their way (6 at a time, about 60 KB/s each)
     "pics": "<script>for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}var s=document.createElement('script');s.src=U('/slow?k=js&kb=60');document.head.appendChild(s);window.late=function(){W.late=1}</script>",
+    "pics3": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});function A(top){var m=new Image();m.width=20;if(top){m.style.cssText='display:block;margin-top:900px'}document.getElementById('x').appendChild(m);return m}for(var i=0;i<12;i++)(function(m){m.onload=function(){m.onload=null;m.src=U('/slow?k=pic&kb=240')};m.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'})(A(0));for(i=0;i<6;i++)A(1).src=U('/slow?k=pic&kb=240')</script>",
     "pics2": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
     # loads itself again every 4 seconds, the way news and score pages do
     "refresh": "<script>addEventListener('load',function(){setTimeout(function(){location.reload()},4000)});</script>",
@@ -663,13 +666,13 @@ class Lab:
             i, m = self.fresh("/old?id=ID&k=pics2", need="dcl", settle=1.0); tok = self.tok(m, "old", i); self.cmd("home"); time.sleep(2.0); self.cmd("back"); time.sleep(1.5); self.cmd("home"); time.sleep(0.4)
             with LOCK:
                 r0 = len(REQ)
-            time.sleep(2.0)
+            time.sleep(4.5)                                                               # (longer than one picture takes: the next six would be asked for in this time)
             with LOCK:
                 n = len([1 for x in REQ[r0:] if x[1] == i + "-old"])
             if away:
                 self.cmd("submit", HOST + "/new?id=%s&d=0.5" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.5)
-            m2 = len(EV); t0 = self.cmd("back"); r = self.wait(lambda: [x for x in self.ev(m2, "beat", "old", i) if self.whole(x[1])], 45, 0.2); v = self.ev(m2, "beat", "old", i)
-            return "%s, %s after Back; %s; requests behind the second Home: %d; screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", v[-1][1].get("im") if v else "no word", n, shot())
+            m2 = len(EV); t0 = self.cmd("back"); r = self.wait(lambda: [x for x in self.ev(m2, "beat", "old", i) if self.whole(x[1])], 45, 0.2); v = self.ev(m2, "beat", "old", i); hv = [x[1].get("half") for x in self.ev(m2, "vis", "old", i)]
+            return "%s, %s after Back; %s, cut with a size when it was back: %s; requests behind the second Home: %d; screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", v[-1][1].get("im") if v else "no word", hv[:2], n, shot())
 
         def pushes():
             """Does the page the person asked for come, although the page behind Home wants to load itself again at that moment?"""
@@ -746,7 +749,9 @@ class Lab:
         for k in range(4):
             case("refresh %d: the page behind Home refreshes itself, new page" % (k + 1), pushes)
         case("cut: only pictures missing, Home, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0)); case("cut: only pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True)); case("cut: only pictures missing, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True, home=False))
-        case("cut twice: only pictures missing, Home, Back, Home, Back", lambda: twice(False)); case("cut twice: only pictures missing, Home, Back, Home, new page, Back", lambda: twice(True))
+        case("cut: pictures over placeholders and far below, Home, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5)); case("cut: pictures over placeholders and far below, Home, new page, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5, away=True)); case("cut: pictures over placeholders and far below, new page, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5, away=True, home=False))
+        for k in range(4):
+            case("cut twice %d: only pictures missing, Home, Back, Home, Back" % (k + 1), lambda: twice(False)); case("cut twice %d: only pictures missing, Home, Back, Home, new page, Back" % (k + 1), lambda: twice(True))
         case("Back from Home, an advert is missing, nothing typed", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5))
         case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5, typed="hello"))
         case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))

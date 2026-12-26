@@ -195,6 +195,23 @@ test('LV1: Home pressed again while the missing pictures are being asked for: th
   }
 });
 
+test('LV1: a picture that was cut after its first bytes says that it is complete and has a size, one that was to replace another never says that it is complete: both are asked for again; one that has come is not, and the page gets its load event only when all are there', async () => {
+  const c = await cutPage('<img id="ok" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><img id="swap" src="/pic.png">');
+  await c.page.evaluate(() => { window.__loads = 0; window.addEventListener('load', () => { window.__loads++; }); window.stop(); window.__stopped(); window.__see('hidden');
+    const swap = document.getElementById('swap'); Object.defineProperty(swap, 'complete', { get: () => false });
+    const half = document.querySelector('img[src="/hang.png"]'), ok = document.getElementById('ok'); Object.defineProperty(half, 'naturalWidth', { get: () => 5 }); Object.defineProperty(half, 'currentSrc', { get: () => 'https://site.example/hang.png' });   // (as Firefox's engine does: Chromium has no address while it asks again)
+    window.__asked = []; for (const i of [half, ok, swap]) { const set = i.setAttribute; i.setAttribute = function (n, v) { window.__asked.push(i.id || 'half'); set.call(i, n, v); }; } });
+  assert.equal(c.count('/hang.png'), 1);
+  for (const n of [2, 3]) {                                                                                             // (the second time it was cut while it was being asked for again)
+    await c.page.evaluate(() => { window.__seen = 1; window.__see('visible'); }); await c.page.waitForTimeout(400);
+    assert.equal(c.count('/hang.png'), n); assert.equal(await c.page.evaluate(() => window.__loads), 0, 'not whole yet');
+    await c.page.evaluate(() => { window.stop(); window.__see('hidden'); }); await c.page.waitForTimeout(300);
+  }
+  assert.deepEqual((await c.page.evaluate(() => window.__asked)).sort(), ['half', 'half', 'swap', 'swap']);
+  await c.page.evaluate(() => { window.__vs = 'visible'; window.__back(); }); await c.page.waitForTimeout(150);
+  assert.deepEqual((await c.page.evaluate(() => window.__asked)).sort(), ['half', 'half', 'half', 'swap', 'swap'], 'Back from another page: the Back helper has asked for that one'); await c.context.close();
+});
+
 test('LV1: a deferred script that the stop cut is a hole also when the page works for long at its end-of-text event; a style that the stop cut is one, too', async () => {
   // the engine's order: `error` of the cut script, the end of the text with the page's own work, and only then "complete"
   const slow = '<script>document.addEventListener("DOMContentLoaded", function () { var e = performance.now() + 160; while (performance.now() < e); setTimeout(window.__stopped, 0); });</script>';

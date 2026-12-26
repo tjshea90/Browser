@@ -548,15 +548,19 @@
     // back it is on the screen at once as it was, and the rest is made good: only pictures are missing = they are asked for again in place and the page stays as it is, typed text and all, and gets its `load` event when they are there; its text, a style, a script or a
     // player is missing = it is loaded again. A stop shows here as `readyState` complete without a `load` event. The engine sends the end-of-text event for a text that was cut, too, but only because of the stop: together with it or after it. Scripts and styles
     // that had not come 10 s after the text are nearly always adverts and counters: a page does not wait for them.
-    var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, looking = false, backTimer = 0, came = new WeakSet();
+    var textAt = document.readyState === 'loading' ? 0 : Date.now(), blind = textAt !== 0, doneAt = 0, loaded = false, cutLeft = false, filledAt = 0, looking = false, asking = false, backTimer = 0, came = new WeakSet(), drawn = new WeakSet();
     function stopped() { return !loaded && document.readyState === 'complete'; }
-    function arrived(e) { var n = e.target && e.target.localName; if ((n === 'script' || n === 'link' || n === 'iframe') && !stopped()) came.add(e.target); }
+    function arrived(e) {
+      var n = e.target && e.target.localName;
+      if (n === 'img') { if (e.type === 'load') drawn.add(e.target); else drawn.delete(e.target); }
+      else if ((n === 'script' || n === 'link' || n === 'iframe') && !stopped()) came.add(e.target);
+    }
     // (the first of each counts: a page may send such events itself. The end of the text is noted in a turn of its own: the page's own work at that event may take longer than the 100 ms that tell a cut text from a whole one)
     document.addEventListener('DOMContentLoaded', function () { if (!textAt) setTimeout(function () { textAt = textAt || Date.now(); }, 0); }, true);
     document.addEventListener('readystatechange', function () { if (!doneAt && document.readyState === 'complete') doneAt = Date.now(); }, true);
     if (document.readyState !== 'complete') {
       document.addEventListener('load', arrived, true); document.addEventListener('error', arrived, true);
-      window.addEventListener('load', function () { loaded = true; document.removeEventListener('load', arrived, true); document.removeEventListener('error', arrived, true); }, true);
+      window.addEventListener('load', function (e) { loaded = true; if (e.isTrusted) { document.removeEventListener('load', arrived, true); document.removeEventListener('error', arrived, true); } }, true);
     } else loaded = true;
     function halfText() { return !textAt || doneAt - textAt < 100; }
     function lacks() {
@@ -571,13 +575,16 @@
       }
       return false;
     }
-    function fill() {
+    // What a stop leaves behind in this engine (imgRequestProxy::DoCancel tells the element nothing): `complete` without a size, or `complete` with a size when the first bytes were there (until the engine tries to draw it: only the `load`
+    // event says that a picture is whole), or never `complete` again when an older picture was to be replaced (a placeholder, or one that was asked for a second time). [stuck]: ask for those, too (at `pageshow` the Back helper has done it).
+    function fill(stuck) {
+      asking = false;
       if (Date.now() - filledAt < 1000) return;
       filledAt = Date.now();
       if (!looking) { looking = true; setTimeout(ended, 250); }
       for (var l = document.images, i = 0; i < l.length; i++) {
         var g = l[i];
-        if (g.complete && !g.naturalWidth && g.currentSrc) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
+        if (g.currentSrc && (g.complete ? !g.naturalWidth || (!blind && !drawn.has(g)) : stuck)) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
       }
     }
     // Half a text is never left standing, whoever stopped it. The engine keeps such a page, too, but tells it nothing when it comes back (no `pageshow`, it even still says that it is hidden: lab 2026-12-26). A page that is kept
@@ -590,7 +597,7 @@
     // The engine sends no `load` event for a load that was stopped, and many a page shows its contents, or takes a cover away, only then. So it gets one when its pictures have come (or after half a minute).
     function ended() {
       try {
-        if (document.visibilityState === 'hidden') { setTimeout(ended, 250); return; }
+        if (asking || document.visibilityState === 'hidden') { setTimeout(ended, 250); return; }                    // (what Home has stopped looks as if it had come)
         for (var l = document.images, i = 0, wait = 0; i < l.length; i++) if (!l[i].complete && l[i].loading !== 'lazy' && l[i].currentSrc) wait++;
         if (wait && Date.now() - filledAt < 30000) { setTimeout(ended, 250); return; }
         looking = false; filledAt = 0;
@@ -605,7 +612,8 @@
           cutLeft = !lacks();
           browser.runtime.sendMessage({ k: 'ct', p: location.href, w: cutLeft ? 1 : 0 }).catch(function () {});
         } else if (cutLeft || filledAt) {                                                          // visible, but is it seen? It may be under the cover of the next page, or behind Home for a moment after the screen was off
-          browser.runtime.sendMessage({ k: 'cv', p: location.href }).then(function (seen) { if (seen) { cutLeft = false; filledAt = 0; fill(); } }, function () {});
+          asking = true;
+          browser.runtime.sendMessage({ k: 'cv', p: location.href }).then(function (seen) { asking = false; if (seen) { cutLeft = false; filledAt = 0; fill(true); } }, function () { asking = false; });
         }
       } catch (x) { /* never break the page */ }
     }, true);
@@ -613,7 +621,7 @@
       try {
         var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
         if (backTimer && kept) { clearTimeout(backTimer); backTimer = 0; if (halfText()) cut = 3; }   // (it was told after all: one word is enough)
-        if (cut === 1) { cutLeft = false; filledAt = 0; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
+        if (cut === 1) { cutLeft = false; filledAt = 0; asking = true; setTimeout(function () { fill(false); }, 0); }                  // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
