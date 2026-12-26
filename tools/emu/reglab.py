@@ -118,8 +118,23 @@ def main():
                 k = "parent" if name == a.pkg else "tab" if "tab" in name else "other"; o[k] = o.get(k, 0) + t
         return o
 
+    sysp = {"pid": adb.sh("pidof system_server", timeout=30).strip(), "starts": 0}
+
+    def android(when):
+        """Did the emulated Android itself (system_server) go down? After about 105 app starts in one boot its process list breaks (ActivityManager: IndexOutOfBoundsException Index: -1), whatever app it is: then it restarts."""
+        pid = adb.sh("pidof system_server", timeout=30).strip()
+        if pid != sysp["pid"]:
+            print("==REG THE EMULATED ANDROID RESTARTED (%s): system_server %s -> %s after %d starts" % (when, sysp["pid"], pid, sysp["starts"]), flush=True)
+            end = time.time() + 180
+            while time.time() < end and "package:" not in adb.sh("pm path android", timeout=30):
+                time.sleep(3)
+            time.sleep(15); adb.sh("input keyevent KEYCODE_WAKEUP"); adb.sh("wm dismiss-keyguard"); sysp.update(pid=adb.sh("pidof system_server", timeout=30).strip(), starts=0); return True
+        return False
+
     def stuck(n, r, k, s):
         """A start that never showed its page: everything that can say why."""
+        if android("seen after a stuck start of " + n):
+            return
         print("==REG STUCK %s round %d start %d: %s" % (n, r, k, {x: s.get(x) for x in ("am_total_ms", "runtime_ready_s", "page_loaded_s", "ui_block_ms", "wall_s")}), flush=True)
         print("   processes: " + ", ".join("%s %d" % (nm.replace(a.pkg, "app"), p) for p, nm in lab.pids()), flush=True)
         for e in lab.health_since_clear()[-60:]:
@@ -136,21 +151,23 @@ def main():
                     fr = __import__("re").findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)(?: \((.*?)\))?", blk)
                     print("   stack %s [%s] %s" % (nm.replace(a.pkg, "app"), m.group(1), " < ".join("%s+%s%s" % (os.path.basename(f).replace("libxul.so", "xul"), pc.lstrip("0"), " " + sy[:40] if sy else "") for pc, f, sy in fr[:14])), flush=True)
         view("http://localhost:8092/ping?again"); time.sleep(20)
-        ok = any(e["layer"] == "page" and e["ev"] == "loaded" for e in lab.health_since_clear()); print("   20 s after opening another page: %s" % ("it loaded" if ok else "still nothing"), flush=True)
+        ok = any(e["layer"] == "page" and e["ev"] == "loaded" for e in lab.health_since_clear()); time.sleep(20); android("40 s after a stuck start of " + n); print("   20 s after opening another page: %s" % ("it loaded" if ok else "still nothing"), flush=True)
 
     if a.starts_only:                                           # how often does a start never show its page? fresh install, then six starts, again and again; every failure is described
         cnt = {n: [0, 0] for n, _ in apks}
         for r in range(a.rounds):
             for n, apk in (apks if r % 2 == 0 else apks[::-1]):
                 if not lab.install(n, apk):
-                    continue
+                    time.sleep(20); android("at an install that failed")
+                    if not lab.install(n, apk):
+                        continue
                 for k in range(7):
                     if k:
                         lab.kill()
                         if k % 2 == 0:
                             lab.drop_caches()
                         time.sleep(2)
-                    s = lab.launch("http://localhost:8092/ping", 120 if k == 0 else 90); cnt[n][0] += 1
+                    s = lab.launch("http://localhost:8092/ping", 120 if k == 0 else 90); cnt[n][0] += 1; sysp["starts"] += 1
                     if s.get("crash"):
                         cnt[n][1] += 1; stuck(n, r, k, s)
                     if k == 0:
