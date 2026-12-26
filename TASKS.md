@@ -19,6 +19,18 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## VDL1 - Video downloads: length, seeking and sound (owner 2026-12-26, relayed by the main chat; branch claude/kestrel-video-downloads-v1d7m4; written down BEFORE any code)
+Owner's words (verbatim text with the site and the two titles is in the PRIVATE INBOX.md, 2026-12-26; this repo is public): one downloaded video "download and played fine, but it didn't have any time data. When I opened the video in vlc media player, it didn't show the total time length of the video (it showed 0:00) and didn't seek properly, although it played well." For another "the video was fine but there was no sound." "Improve kestrel browser video downloading functionality so it can download videos properly with all necessary metadata and headers and anything else needed so that the videos download and play flawlessly. You may consult code for any video download apps ... Make sure any changes or updates to kestrel browser do not cause any regression in the app, slow anything down unnecessarily, or break or interfere with other features."
+Owner's standing rules of 2026-12-26 for every build (short form; they add to the older rules, they replace none): (1) use any tool, skill or plugin that helps; (2) save progress to GitHub often, a fresh account must be able to carry on from the repo alone; (3) before a release make sure nothing regressed, nothing got slower, no more battery / CPU / RAM than needed (look for battery leaks and races); updates must be positive only.
+Limits for this job: do not open the owner's site or download the two titles (test with self-made or freely licensed streams, keep the fix general); no way around DRM: a protected video fails with a clear message.
+Findings and test logs: research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md
+- [ ] VDL1a find the real cause of the missing length / seeking in the code, reproduced on self-made streams
+- [ ] VDL1b find the real cause of the missing sound in the code, reproduced on self-made streams
+- [ ] VDL1c read how other downloaders (yt-dlp, ffmpeg, NewPipe, Seal ...) handle each kind of source; note licences
+- [ ] VDL1d fix, each with a test; finished files checked with real tools (ffprobe, VLC) for length, seeking and sound
+- [ ] VDL1e regression check: ordinary files, pause/resume, background, several at once, memory of a long video, battery, races
+- [ ] VDL1f release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
+
 ## LDR1 - Live diagnostics review 2026-12-21 (owner 2026-12-21, relayed by the main chat; branch claude/kestrel-diagnostics-review-jl00da; written down BEFORE any code)
 Owner (verbatim): "For my browser and kestrel-private repos and the kestrel browser app, the live diagnostics have not been reviewed in a long time. There are many days of live diagnostics that claude has not reviewed. Review them now and determine if any updates should be made to kestrel, and if so, build them and release"
 Owner, 2026-12-21T23:50Z (verbatim, a rule for every audit or improvement review, on top of the others): "If I ask claude to audit or look for improvements in apps, do not make up improvements if there are none or if they are likely to cause regressions. It is a legitimate response for claude to respond that it could not find updates or changes worth building into the app. Updates and changes must be legitimate and worth building, and unlikely to cause regressions or problems or slow down the app or waste battery."
