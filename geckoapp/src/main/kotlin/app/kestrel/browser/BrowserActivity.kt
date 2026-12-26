@@ -1969,7 +1969,10 @@ open class BrowserActivity : Activity(), DockListener {
 
     private fun newPageShown(t: Tab, why: String) {
         t.gecko.leftHome = null
-        if (t === curtainTab) curtainDown(why)
+        if (t !== curtainTab) return
+        if (why != "drawn" && why != "painted" && why != "kept") { curtainDown(why); return }
+        // the engine says "drawn" when it hands the picture over; the screen shows it one or two refreshes later, and the old page was still there for that long (film 2026-12-26: 1 of 14, a busy page)
+        curtain.postOnAnimation { curtain.postOnAnimation { if (curtainTab === t && curtainWhy == CurtainRule.Why.HOME && t.gecko.leftHome == null) curtainDown(why) } }
     }
 
     /** The tab's address changed (called for every page that lands and for every place inside a page). */

@@ -1,30 +1,24 @@
-# CHECKPOINT 7242 — read me first, then TASKS.md
+# CHECKPOINT 7243 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T02:10:03Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-home-newpage-h7w3rd` · **builds on:** `a35c6d9d` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T05:43:34Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-home-newpage-h7w3rd` · **builds on:** `a8b2d806` (this checkpoint is the commit after it)
 
 ## Just done
-LV1: the page behind Home is woken by the Back helper inside the engine's own load step (child2.sys.mjs, helper 1.0.2) and the new address is asked for first: waking it before had the engine kill its running script and refuse to keep it (Back then loaded it again in half of the tries); a half text says so itself when Back brings it (timer set in pagehide)
+LV1: with the new order Back is live in 8 of 8 tries with typed text and in every other row; half pages come back whole; film: old page gone in 35 of 36 rows, 33 ms once, so the cover now gives the new picture two screen refreshes; one quoted line in OwnerRulesTest corrected
 
 ## Do this next
-read lab lv1 (typed again, cut, back rows, speed, frames), then reg, ib2, daily, tests, second review
+read runs: tests, lv1 (speed, frames, back forms/uploads, leave, away), ib2, reg, daily; second separate review of git diff 7612146 HEAD; then release alpha173
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
      M core/src/test/kotlin/app/kestrel/core/OwnerRulesTest.kt
-    RM geckoapp/src/main/assets/kestrel-back/child1.sys.mjs -> geckoapp/src/main/assets/kestrel-back/child2.sys.mjs
-     M geckoapp/src/main/assets/kestrel-back/manifest.json
-     M geckoapp/src/main/assets/kestrel-back/parent.js
-     M geckoapp/src/main/assets/kestrel-back/parent1.sys.mjs
-     M geckoapp/src/main/assets/kestrel-shields/content.js
      M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
-     M geckoapp/src/main/kotlin/app/kestrel/browser/web/InstantBack.kt
-     M web-tests/backhelper.test.js
-     M web-tests/leavestop.test.js
+     M tools/emu/lv1lab.py
 
 ## Last ten checkpoints
 ```
+  a8b2d806 ckpt 7242: LV1: the page behind Home is woken by the Back helper inside the engine's ow
   76121466 ckpt 7223: SND2 + CPF2 released as kestrel-g-v0.3.0-alpha172 (code 273), APK checked, r
   a00d7a7f ckpt 7221: gated kestrel-g-v0.3.0-alpha172 (code 273): stuck starts explained (faults o
   582bffce ckpt 7227: LV1 after the first review (16 findings, all checked in the code): cut pages
@@ -34,5 +28,4 @@ read lab lv1 (typed again, cut, back rows, speed, frames), then reg, ib2, daily,
   e29c3ef0 ckpt 7217: version alpha172 / code 273 set, HANDOFF entry for SND2 + CPF2 written
   4b6cdc5c ckpt 7223: LV1: a page cut in its text loads again on Back (content.js + web test), Sto
   530c7205 ckpt 7216: second review: ship. Its small findings corrected: the end line always comes
-  467da93e ckpt 7222: lab lv1: the pages report on a port of their own (six busy picture connectio
 ```

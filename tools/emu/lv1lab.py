@@ -751,7 +751,9 @@ def main():
             lab.say("---- %s: %s" % (a.part, {"old": "alpha172", "new": "this code"}[b])); lab.install(b); lab.say("clock:", "%.3f s apart (asked in %.0f ms)" % (lab.skew, (lab.clock() or (0, 0))[0] * 1000)); getattr(lab, a.part)()
     finally:
         json.dump(lab.rows, open(os.path.join(a.out, "lv1-%s.json" % a.part), "w"), indent=1)
-        c = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if a.pkg in l or "FATAL" in l]; lab.say("crashes in the log: %d %s" % (len(c), " | ".join(c[:3])[:300]))
+        k = adb("logcat", "-d", "-b", "crash").splitlines(); c = [l for l in k if a.pkg in l or "FATAL" in l]; lab.say("crashes in the log: %d %s" % (len(c), " | ".join(c[:3])[:300]))
+        for l in k[:14] if c else []:                                                 # (an emulated Android that boots with a 16 MB memory limit per app kills any app at its start: the first lines say so)
+            lab.say("    crash:", l[:220])
     return 0
 
 
