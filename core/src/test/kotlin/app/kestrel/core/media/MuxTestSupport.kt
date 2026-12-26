@@ -151,7 +151,7 @@ class Mp4Reader(private val d: ByteArray) {
                 edits = l
             }
             "mdia" -> for (e in boxes(b.bodyStart, b.end)) when (e.type) {
-                "mdhd" -> { timescale = u32(e.bodyStart + 12); mdur = u32(e.bodyStart + 16) }
+                "mdhd" -> if (u8(e.bodyStart) == 1) { timescale = u32(e.bodyStart + 20); mdur = u64(e.bodyStart + 24) } else { timescale = u32(e.bodyStart + 12); mdur = u32(e.bodyStart + 16) }
                 "hdlr" -> handler = type(e.bodyStart + 8)
                 "minf" -> for (f in boxes(e.bodyStart, e.end)) if (f.type == "stbl") stbl = f
             }
