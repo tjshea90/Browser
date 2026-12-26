@@ -149,7 +149,7 @@ async function cutPage(body, prefix) {
   await context.route('https://**/*', (r) => {
     const u = new URL(r.request().url()); asked.push(u.pathname);
     if (u.pathname === '/hang.png' || u.pathname === '/late.js') return;                                              // on its way for ever
-    if (u.pathname === '/pic.png') return r.abort();                                                                  // cut
+    if (u.pathname === '/pic.png' || u.pathname.startsWith('/cut-')) return r.abort();                                                                  // cut
     return r.fulfill({ contentType: u.pathname.endsWith('.js') ? 'text/javascript' : 'text/html', body: u.pathname.endsWith('.js') ? '1' : '<!doctype html><title>t</title><body>' + (prefix || '') + '<p>text</p>' + body + '<img src="/hang.png">' });
   });
   const page = await context.newPage();
@@ -210,6 +210,28 @@ test('LV1: a picture that was cut after its first bytes says that it is complete
   assert.deepEqual((await c.page.evaluate(() => window.__asked)).sort(), ['half', 'half', 'swap', 'swap']);
   await c.page.evaluate(() => { window.__vs = 'visible'; window.__back(); }); await c.page.waitForTimeout(150);
   assert.deepEqual((await c.page.evaluate(() => window.__asked)).sort(), ['half', 'half', 'half', 'swap', 'swap'], 'Back from another page: the Back helper has asked for that one'); await c.context.close();
+});
+
+test('LV1: pictures with srcset and in <picture> are asked for again, too (Firefox loads nothing when srcset is set to the value it has)', async () => {
+  const kinds = { '/cut-b.png': '<img src="/cut-b1.png" srcset="/cut-b.png 1x">', '/cut-c.png': '<img src="/cut-c1.png" srcset="/cut-c.png 400w, /cut-c2.png 800w" sizes="100vw">', '/cut-d.png': '<img srcset="/cut-d.png 1x">', '/cut-e.png': '<picture><source srcset="/cut-e.png"><img src="/cut-e1.png"></picture>', '/cut-f.png': '<picture><source srcset="/cut-f.png"><img src="/cut-f1.png" srcset="/cut-f1.png 1x"></picture>' };
+  for (const way of ['Back from Home', 'Back from another page']) {
+    const c = await cutPage(Object.values(kinds).join(''));
+    await c.page.evaluate(() => { const set = Element.prototype.setAttribute; Element.prototype.setAttribute = function (n, v) { if (this.localName === 'img' && n === 'srcset' && this.getAttribute('srcset') === String(v)) return; set.call(this, n, v); };
+      window.stop(); window.__stopped(); window.__see('hidden'); });
+    await c.page.evaluate((w) => { window.__seen = 1; if (w === 'Back from Home') window.__see('visible'); else { window.__vs = 'visible'; window.__back(); } }, way); await c.page.waitForTimeout(200);
+    for (const p of Object.keys(kinds)) assert.equal(c.count(p), 2, way + ' ' + p);
+    await c.context.close();
+  }
+});
+
+test('LV1: Home a second time while the missing pictures come, then a new page and Back: they are asked for again also when the page has added a script of its own meanwhile', async () => {
+  for (const added of ['/a.js', '/pic.png']) {
+    const c = await cutPage('');
+    await c.page.evaluate(() => { Object.defineProperty(document.querySelector('img'), 'currentSrc', { get: () => 'https://site.example/hang.png' }); window.stop(); window.__stopped(); window.__see('hidden'); window.__seen = 1; window.__see('visible'); }); await c.page.waitForTimeout(150); assert.equal(c.count('/hang.png'), 2);
+    await c.page.evaluate((a) => { const s = document.createElement('script'); s.src = a; document.body.appendChild(s); }, added); await c.page.waitForTimeout(100);
+    await c.page.evaluate(() => { window.__seen = 0; window.stop(); window.__see('hidden'); window.__vs = 'visible'; window.__back(); }); await c.page.waitForTimeout(150);
+    assert.deepEqual((await c.sent('bf')).map((m) => m.c), [1]); assert.equal(c.count('/hang.png'), 3, added); await c.context.close();
+  }
 });
 
 test('LV1: a deferred script that the stop cut is a hole also when the page works for long at its end-of-text event; a style that the stop cut is one, too', async () => {

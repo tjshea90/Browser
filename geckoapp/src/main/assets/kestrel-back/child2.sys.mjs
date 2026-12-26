@@ -114,7 +114,10 @@ export class KestrelBackChild extends JSWindowActorChild {
     this.waits = true;
     this.contentWindow.addEventListener('pageshow', (e) => {
       if (!e.persisted) return;                                                                     // the page was still loading: the stop ends that, and the engine sends a `pageshow` for it
-      for (const i of this.pictures) try { i.forceReload(true); } catch (x) { /* it has no address any more */ }
+      for (const i of this.pictures) try {
+        const src = i.getRequest(Ci.nsIImageLoadingContent.PENDING_REQUEST) && i.getAttribute('src');      // it was to replace another picture (a placeholder): `forceReload` would load that one again and forget this one
+        if (src) i.setAttribute('src', src); else i.forceReload(true);
+      } catch (x) { /* it has no address any more */ }
       this.pictures.clear();
     }, { mozSystemGroup: true });
   }

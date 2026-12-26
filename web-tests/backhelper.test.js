@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const DIR = path.join(__dirname, '..', 'geckoapp', 'src', 'main', 'assets', 'kestrel-back');
 const read = (n) => fs.readFileSync(path.join(DIR, n), 'utf8');
-const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_INTERNAL_EVENTSOURCE: 34, TYPE_DOCUMENT: 6, TYPE_MEDIA: 15 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIHttpChannel: 'http' };
+const Ci = { nsIContentPolicy: { TYPE_INTERNAL_IMAGE_FAVICON: 41, TYPE_INTERNAL_EVENTSOURCE: 34, TYPE_DOCUMENT: 6, TYPE_MEDIA: 15 }, nsIDocumentLoader: 'loader', nsIDocShellTreeItem: { typeAll: 0x7fffffff }, nsIDocShell: { ENUMERATE_FORWARDS: 0 }, nsIRequest: 'request', nsIImageLoadingContent: { PENDING_REQUEST: 1 }, nsIHttpChannel: 'http' };
 class Channel { constructor(o) { Object.assign(this, { loadFlags: 0, loadInfo: { internalContentPolicyType: 19 }, cancelled: 0 }, o); } QueryInterface() { return this; } cancel() { this.cancelled++; } }
 Ci.nsIChannel = Channel; Channel.LOAD_DOCUMENT_URI = 1 << 16;
 class Socket { constructor() { this.cancelled = 0; } QueryInterface() { return this; } cancel() { this.cancelled++; } }      // a WebSocket is a request but not a channel
@@ -77,13 +77,15 @@ test('IB2: a second tap while the first link\'s page is still on its way: that l
 });
 
 test('IB2: pictures that were on their way when the page was left are asked for again when it comes back, and only those', async () => {
-  const pic = (complete, currentSrc) => ({ complete, currentSrc, again: 0, forceReload() { this.again++; if (this.gone) throw new Error('no address'); } });
+  const pic = (complete, currentSrc) => ({ complete, currentSrc, again: 0, set: 0, getRequest(which) { return which === 1 && this.over || null; }, getAttribute() { return 'https://a/real.jpg'; }, setAttribute(n, v) { assert.deepEqual([n, v], ['src', 'https://a/real.jpg']); this.set++; }, forceReload() { this.again++; if (this.gone) throw new Error('no address'); } });
   const done = pic(true, 'https://a/1.jpg'), half = pic(false, 'https://a/2.jpg'), gone = Object.assign(pic(false, 'https://a/3.jpg'), { gone: true }), half2 = pic(false, 'https://a/4.jpg'), later = pic(false, '');
   const h = child([new Channel()], null, { images: [done, half, gone, half2, later] });
   h.leave(); half.complete = half2.complete = gone.complete = true;                       // a cancelled picture counts as "complete"
   h.show(false); assert.equal(half.again, 0, 'the page was still loading: the stop ends that and the engine says so with a pageshow of its own');
   h.show(true); assert.deepEqual([done, half, gone, half2, later].map((p) => p.again), [0, 1, 1, 1, 0]);
   h.show(true); assert.equal(half.again, 1, 'once');
+  const over = Object.assign(pic(false, 'https://a/small.jpg'), { over: {} }), o = child([new Channel()], null, { images: [over] }); o.leave(); o.show(true);
+  assert.deepEqual([over.set, over.again], [1, 0], 'one that was to replace a placeholder: its own address, not the placeholder once more');
   const reqs = [], late = pic(false, 'https://a/5.jpg'), k = child(reqs, null, { images: [late] });
   k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.show(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
 });

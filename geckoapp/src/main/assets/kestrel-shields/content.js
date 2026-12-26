@@ -577,6 +577,7 @@
     }
     // What a stop leaves behind in this engine (imgRequestProxy::DoCancel tells the element nothing): `complete` without a size, or `complete` with a size when the first bytes were there (until the engine tries to draw it: only the `load`
     // event says that a picture is whole), or never `complete` again when an older picture was to be replaced (a placeholder, or one that was asked for a second time). [stuck]: ask for those, too (at `pageshow` the Back helper has done it).
+    // Only `src` loads again when it is set to the value it has (HTMLImageElement::AfterMaybeChangeAttr), and it does so for the file chosen from `srcset` or <picture>, too; a `srcset` alone has to go and come back.
     function fill(stuck) {
       asking = false;
       if (Date.now() - filledAt < 1000) return;
@@ -584,7 +585,10 @@
       if (!looking) { looking = true; setTimeout(ended, 250); }
       for (var l = document.images, i = 0; i < l.length; i++) {
         var g = l[i];
-        if (g.currentSrc && (g.complete ? !g.naturalWidth || (!blind && !drawn.has(g)) : stuck)) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
+        if (g.currentSrc && (g.complete ? !g.naturalWidth || (!blind && !drawn.has(g)) : stuck)) {
+          var a = g.getAttribute('src'), v = g.getAttribute('srcset');
+          if (a) g.setAttribute('src', a); else if (v) { g.removeAttribute('srcset'); g.setAttribute('srcset', v); }
+        }
       }
     }
     // Half a text is never left standing, whoever stopped it. The engine keeps such a page, too, but tells it nothing when it comes back (no `pageshow`, it even still says that it is hidden: lab 2026-12-26). A page that is kept
@@ -619,7 +623,7 @@
     }, true);
     window.addEventListener('pageshow', function (e) {
       try {
-        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
+        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (!filledAt && lacks() ? 2 : 1) : 0;      // (filledAt: only pictures were missing, and what the page has added since is its own affair)
         if (backTimer && kept) { clearTimeout(backTimer); backTimer = 0; if (halfText()) cut = 3; }   // (it was told after all: one word is enough)
         if (cut === 1) { cutLeft = false; filledAt = 0; asking = true; setTimeout(function () { fill(false); }, 0); }                  // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
