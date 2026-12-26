@@ -41,7 +41,7 @@ function U(p){return p+(p.indexOf('?')<0?'?':'&')+'p='+ID+'-'+P+'&r='+Math.rando
 addEventListener('pageshow',function(e){var a=ticks;L('show',{ps:e.persisted?1:0});setTimeout(function(){L('alive',{d:ticks-a,ps:e.persisted?1:0,text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W)})},900)});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0})});
 if(location.search.indexOf('q=1')<0)document.addEventListener('visibilitychange',function(){L('vis',{text:document.getElementById('i').value,im:imgs(),half:half(),w:JSON.stringify(W),ticks:ticks})});
-addEventListener('load',function(e){if(e.target.localName==='img')e.target.whole=1},true);addEventListener('error',function(e){if(e.target.localName==='img')e.target.whole=0},true);
+document.addEventListener('load',function(e){if(e.target.localName==='img')e.target.whole=1},true);document.addEventListener('error',function(e){if(e.target.localName==='img')e.target.whole=0},true);
 function imgs(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth&&a[i].whole&&a[i].currentSrc.slice(0,5)!=='data:')g++;return g+'/'+a.length}
 function half(){var a=document.images,g=0;for(var i=0;i<a.length;i++)if(a[i].complete&&a[i].naturalWidth&&!a[i].whole)g++;return g}
 setInterval(function(){ticks++},100);
@@ -567,8 +567,8 @@ class Lab:
                 self.rows.append(dict(build=self.build, case=name, windows=r, done=dn[0][0] - t0 if dn else None))
                 self.say("%s %-26s %s | %s | processes %s | on return: %s%s" % (self.build, name, ("done while away after %.1f s" % (dn[0][0] - t0) if dn else "NOT done while away; done %s s after the return" % ("%.1f" % (late[0][0] - tb) if late else "NEVER")) if end else "-", " | ".join(r), ",".join(alive),
                                                                           "LOADED AGAIN" if again else "the same page", " " + json.dumps({k: v[-1][k] for k in ("im", "w") if k in v[-1]}) if v else ""))
-        for kind, need, settle in [("doc", "start", 0.8), ("busy", "show", 2.5), ("pics", "dcl", 0.6)]:
-            for how in ("swiped away", "app switch for 6 s, then swiped away"):
+        for kind, need, settle, how in [(k, n, s, h) for k, n, s in (("doc", "start", 0.8), ("busy", "show", 2.5), ("pics", "dcl", 0.6)) for h in ("swiped away", "app switch for 6 s, then swiped away")] + [("pics", "dcl", 0.6, "%s, try %d" % (h, t)) for t in (2, 3, 4) for h in ("swiped away", "app switch for 6 s, then swiped away")]:
+            if True:
                 name = "%s: %s" % (kind, how)
                 if self.skip(name):
                     continue

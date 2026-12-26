@@ -1,24 +1,25 @@
-# CHECKPOINT 7248 — read me first, then TASKS.md
+# CHECKPOINT 7249 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T07:57:46Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `c12fdf5e` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T08:10:26Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `b08bad49` (this checkpoint is the commit after it)
 
 ## Just done
-LV1: pictures that a stop leaves stuck are all found again (cut with a size, or cut while replacing another one): content.js looks at the picture's own load event; test, lab rows (cut twice x4, pictures over placeholders and far below), research section 5
+LV1: Kestrel closed completely stops every page at once (stopAllLoads), it used to load on for 1 to 5 seconds; lab: pictures counted by their load event (document, not window), swipe rows x4
 
 ## Do this next
-tests + lv1 cut rows + ib2 matrix + reg on this commit; read the rest of the runs of c12fdf5e; clean = release alpha173 / code 274
+tests + lv1 (cut rows, over placeholders, away swiped rows both builds) + reg + daily + ib2 matrix on this commit; clean = release alpha173 / code 274
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M geckoapp/src/main/assets/kestrel-shields/content.js
+     M core/src/test/kotlin/app/kestrel/core/OwnerRulesTest.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
      M research/LV1_LEAVE_STOPS_2026-12-25.md
      M tools/emu/lv1lab.py
-     M web-tests/leavestop.test.js
 
 ## Last ten checkpoints
 ```
+  b08bad49 ckpt 7248: LV1: pictures that a stop leaves stuck are all found again (cut with a size,
   c12fdf5e ckpt 7247: LV1 after the second separate review: the old page is no longer woken before
   a30a3286 ckpt 7246: lab lv1: tells the 16 MB memory fault of the emulated Android (it starts And
   3747d3b0 ckpt 7245: LV1 taken over from the cut-off session (branch h7w3rd, tip 7b0397c6, all it
@@ -28,5 +29,4 @@ tests + lv1 cut rows + ib2 matrix + reg on this commit; read the rest of the run
   76121466 ckpt 7223: SND2 + CPF2 released as kestrel-g-v0.3.0-alpha172 (code 273), APK checked, r
   a00d7a7f ckpt 7221: gated kestrel-g-v0.3.0-alpha172 (code 273): stuck starts explained (faults o
   582bffce ckpt 7227: LV1 after the first review (16 findings, all checked in the code): cut pages
-  c4b80854 ckpt 7220: stuck starts: in 4 of 4 runs the EMULATED ANDROID itself broke after about 1
 ```

@@ -813,6 +813,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     override fun onPause() {
         super.onPause()
+        if (isFinishing) stopAllLoads()
         onScreenNow = false; turnSettler.abandon(); releaseGeckoHold("the app was left"); turnResizeAwaited = false; stopFrameWatch()
         if (::inline.isInitialized) inline.stop("the app was left")      // ANS55f: SND1: no sound when the app is not in front
         Health.log("life", "pause"); fsTurner.paused()
@@ -887,6 +888,14 @@ open class BrowserActivity : Activity(), DockListener {
         }
         s.setActive(false)
         if (!t.isPrivateTab && now - leftAppAt >= AwayRule.LOOK_MS) Health.log("nav", "away-rest", "after ${(now - leftAppAt) / 1000} s, loading=${t.loading}")
+    }
+
+    /**
+     * LV1 (owner 2026-12-25: "If I close the kestrel app completely, I want it to stop loading"): Kestrel is closed for good. Closing the pages alone lets what they load run on until the engine has taken them down or the process ends
+     * (lab: 1 to 5 seconds, and new files were still asked for), and Android calls onDestroy only when the next screen is quiet: so everything is stopped first, already with onPause when the screen in front is closed.
+     */
+    private fun stopAllLoads() {
+        for (t in tabs) if (!feedsDownload(t)) try { t.session?.stop() } catch (e: Exception) { /* already gone */ }      // (a download that a page hands over ends as it always did)
     }
 
     /** The engine's view got ([there]) or lost its surface, and has just made the page active or put it to rest by itself: what the app wants is said again. */
@@ -1104,6 +1113,7 @@ open class BrowserActivity : Activity(), DockListener {
         NetworkMonitor.removeListener(netListener)
         Io.main.removeCallbacks(saveRunnable)
         Io.main.removeCallbacks(lookScrollTimer); Io.main.removeCallbacks(lookCheckTick); Io.main.removeCallbacks(lookNoteShow)
+        stopAllLoads()
         for (t in tabs) { try { t.session?.close() } catch (e: Exception) { /* already gone */ }; t.session = null; app.kestrel.browser.diag.PageTimes.forget(t) }      // CF2-F2
         try { privateAnchor?.close() } catch (e: Throwable) { /* gone */ }; privateAnchor = null
         UpdateManager.beforeInstallScreen = null
