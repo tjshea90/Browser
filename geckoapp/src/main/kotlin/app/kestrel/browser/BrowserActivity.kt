@@ -2471,8 +2471,12 @@ open class BrowserActivity : Activity(), DockListener {
         left?.let { it.asked = url; it.askedAt = SystemClock.uptimeMillis() }
         val askEngine = {
             if (stopOld) stopLeaving(tab, "address")   // NAV1: the page that was still loading stops first; the engine gets both messages in this order
-            wakeFromHome(tab)                          // LV1: the engine keeps only an awake page for Back
+            // LV1: the engine keeps only an awake page for Back. The helper wakes the page inside the engine's own load step (child2.sys.mjs), so the load is asked for first: a page that is woken before it has its scripts running
+            // at the very moment the engine hears of the new address, and then it is killed there and not kept (half of the tries in the lab). Without the helper that is still the best there is.
+            val helper = app.kestrel.browser.web.InstantBack.mode(prefs.instantBack) == 2
+            if (!helper) wakeFromHome(tab)
             s.loadUri(url)
+            if (helper) wakeFromHome(tab)
         }
         val ready = current !== tab || geckoView.session === s
         if (ready) askEngine()                         // LV1: the engine is asked first, the screen follows in the same step (nothing is drawn in between)

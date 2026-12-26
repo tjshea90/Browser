@@ -28,6 +28,7 @@ export class KestrelBackChild extends JSWindowActorChild {
     try {
       if (event.type === 'DOMContentLoaded') { this.parsed = true; return; }                       // the page's own scripts have all run
       if (event.type === 'click') { this.tapped(); return; }
+      if (event.type === 'beforeunload') this.wake();
       if (event.type !== 'beforeunload' || !this.parsed || event.defaultPrevented || event.returnValue || !this.web()) return;   // (defaultPrevented, returnValue: the page may be about to ask "leave this page?" and the person may stay)
       const shell = this.docShell;
       if (this.open().fragile) return;
@@ -41,6 +42,19 @@ export class KestrelBackChild extends JSWindowActorChild {
       }
       if (busy) { this.turn = (this.turn || 0) + 1; this.sendAsyncMessage('KestrelBack:Busy'); } else this.watch(LOOKS);   // (`turn`: a watch from a tap before this one ends)
     } catch (e) { /* the engine then decides as it always did */ }
+  }
+
+  /**
+   * LV1: the page behind Kestrel's Home screen is at rest, and the engine keeps only a page that is awake when the next one is asked for. The app asks for the next page first and wakes this one right after that; here, inside
+   * the engine's own load step, just before it looks, the page is taken out of its rest. The other way round went wrong in half of the tries (lab 2026-12-26): the page's scripts start the moment it wakes, and the engine,
+   * which is told at the same moment that another address is wanted, kills a script that is running and then never keeps that page (ProcessHangMonitor.cpp). At this place none of them can run in between.
+   * A page behind Home that leaves by itself (its own script asks for another address) stays at rest.
+   */
+  wake() {
+    const utils = this.contentWindow.windowUtils;
+    if (!utils.suspendedByBrowsingContextGroup) return;
+    for (let f = Components.stack; f; f = f.caller) if (f.filename && !OURS.test(f.filename)) return;
+    utils.resumeTimeouts();                                                                         // (the engine's own "wake" a moment later finds it awake and leaves it at that)
   }
 
   /**

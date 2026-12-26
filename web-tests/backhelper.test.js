@@ -29,17 +29,17 @@ function shellOf(requests, log) {
   return s;
 }
 function child(requests, active, page) {
-  const h = load('child1.sys.mjs'), a = new h.Actor(), log = [], sent = [];
+  const h = load('child2.sys.mjs'), a = new h.Actor(), log = [], sent = [];
   a.docShell = shellOf(requests, log); const shown = [];                                                        // the listeners the helper puts on the page's window
   a.document = Object.assign({ activeElement: active || null, images: [] }, page);
   const listen = (kind, list) => (n, f, o) => { assert.equal(n, kind); assert.ok(o.mozSystemGroup, 'after the listeners of the page'); list.push(f); }, going = [];
-  a.contentWindow = { addEventListener: listen('pageshow', shown), navigation: { addEventListener: listen('navigate', going), removeEventListener: (n, f, o) => { assert.ok(n === 'navigate' && o.mozSystemGroup && going.includes(f)); going.splice(going.indexOf(f), 1); } } };
+  a.contentWindow = { windowUtils: h.utils = { suspendedByBrowsingContextGroup: false, resumeTimeouts() { log.push('awake'); } }, addEventListener: listen('pageshow', shown), navigation: { addEventListener: listen('navigate', going), removeEventListener: (n, f, o) => { assert.ok(n === 'navigate' && o.mozSystemGroup && going.includes(f)); going.splice(going.indexOf(f), 1); } } };
   h.going = going; h.tap = () => a.handleEvent({ type: 'click' });
   a.sendAsyncMessage = (n) => sent.push(n);
   h.show = (persisted) => shown.slice().forEach((f) => f({ persisted }));
   /** The engine's `navigate` event: only for web addresses the page itself asks for. */
   h.navigate = (o) => going.slice().forEach((f) => f(Object.assign({ defaultPrevented: false, destination: { sameDocument: false }, downloadRequest: null, navigationType: 'push' }, o)));
-  h.script = (...files) => { h.ctx.Components.stack = ['resource://android/assets/kestrel-back/child1.sys.mjs', ...files].reduceRight((caller, filename) => ({ filename, caller }), null); };
+  h.script = (...files) => { h.ctx.Components.stack = ['resource://android/assets/kestrel-back/child2.sys.mjs', ...files].reduceRight((caller, filename) => ({ filename, caller }), null); };
   h.script();
   if (!page || page.parsed !== false) a.handleEvent({ type: 'DOMContentLoaded' });
   return Object.assign(h, { a, log, sent, leave: (ev) => a.handleEvent(Object.assign({ type: 'beforeunload', defaultPrevented: false, returnValue: '' }, ev)) });
@@ -86,6 +86,13 @@ test('IB2: pictures that were on their way when the page was left are asked for 
   h.show(true); assert.equal(half.again, 1, 'once');
   const reqs = [], late = pic(false, 'https://a/5.jpg'), k = child(reqs, null, { images: [late] });
   k.leave(); assert.equal(k.log.length, 0); reqs.push(nextPage(), new Channel()); k.a.receiveMessage({ name: 'KestrelBack:Quiet' }); k.show(true); assert.equal(late.again, 1, 'also the ones that began while the page was being left');
+});
+
+test('LV1: the page behind the Home screen is woken inside the engine\'s own load step, before anything else is done with it, and only when the app asks for the next page', () => {
+  const rest = (page, files, o) => { const h = child(o && o.open ? [new Channel()] : [], null, page); h.utils.suspendedByBrowsingContextGroup = !(o && o.up); h.script(...(files || [])); h.leave(o && o.ev); return h.log.join(); };
+  assert.equal(rest(), 'awake'); assert.equal(rest({}, [], { open: 1 }), 'awake,stop');
+  assert.equal(rest({ parsed: false }), 'awake', 'also a page that was left in the middle: the engine keeps it, too'); assert.equal(rest({}, [], { ev: { returnValue: 'sure?' } }), 'awake');
+  assert.equal(rest({}, ['https://site.example/app.js']), '', 'its own script leaves the page behind Home: it stays at rest'); assert.equal(rest({}, [], { up: 1 }), '', 'a page in front');
 });
 
 test('IB2: nothing is stopped when the page asks "leave this page?"', () => {

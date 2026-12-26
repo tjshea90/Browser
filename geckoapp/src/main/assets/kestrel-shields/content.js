@@ -578,6 +578,13 @@
         if (g.complete && !g.naturalWidth && g.currentSrc) { if (g.getAttribute('srcset')) g.setAttribute('srcset', g.getAttribute('srcset')); else if (g.getAttribute('src')) g.setAttribute('src', g.getAttribute('src')); }
       }
     }
+    // Half a text is never left standing, whoever stopped it. The engine keeps such a page, too, but tells it nothing when it comes back (no `pageshow`, it even still says that it is hidden: lab 2026-12-26). A page that is kept
+    // stands still with its timers, so a timer that is set as it goes is the first thing that happens when it is back.
+    window.addEventListener('pagehide', function (e) {
+      try {
+        if (e && e.persisted && stopped() && halfText()) setTimeout(function () { browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: 1, nt: '', ts: 0, y: 0, c: 3 }).catch(function () {}); }, 0);
+      } catch (x) { /* never break the page */ }
+    }, false);
     document.addEventListener('visibilitychange', function () {
       try {
         if (document.visibilityState === 'hidden') {                                              // Home was laid over the page (or the tab was left) right after the stop: the app is told what kind of hole there is
@@ -589,12 +596,12 @@
     }, true);
     window.addEventListener('pageshow', function (e) {
       try {
-        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (halfText() ? 3 : (lacks() ? 2 : 1)) : 0;
+        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
         if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
-        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it; c = 3, half a text: whoever stopped it)
+        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it)
         if (kept) drop(); else pull();
       } catch (x) { /* never break the page */ }
     }, false);

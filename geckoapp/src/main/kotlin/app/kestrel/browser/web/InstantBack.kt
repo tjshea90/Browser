@@ -13,7 +13,7 @@ import org.mozilla.geckoview.WebExtensionController
 
 /**
  * IB2 (owner message 2026-12-24T05:45Z: Back must bring up the last two pages at once, live, without downloading): starts the small built-in extension assets/kestrel-back, which lets the engine keep a page that still
- * had a request open when it was left (child1.sys.mjs says how; research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md says why). It is separate from Kestrel Shields so that a fault here can never touch the ad blocker.
+ * had a request open when it was left (child2.sys.mjs says how; research/IB2_INSTANT_BACK_TWO_PAGES_2026-12-24.md says why). It is separate from Kestrel Shields so that a fault here can never touch the ad blocker.
  *
  * Never on the cold-start path: an extension that is on makes every start of the engine about 0.1 s longer (measured on the emulator). So it is started [DELAY_MS] after the first page of a run has loaded and switched off
  * again as soon as it has run: what it registered stays for the life of the process, and the next start of the engine finds it off. (A run that is killed between the two finds it on once, and switches it off.)

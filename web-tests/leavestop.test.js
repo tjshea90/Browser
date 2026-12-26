@@ -199,14 +199,17 @@ test('LV1: what never loads by itself is no hole: an old browser\'s script, a da
   await c.context.close();
 });
 
-test('LV1: a page that was left in the middle of its own text is told from every other when the person comes back to it (the app loads it again, whoever stopped it); a whole page is no such page', async () => {
-  const half = '<script>if (!sessionStorage.getItem("cut")) { sessionStorage.setItem("cut", "1"); window.__stopped(); document.addEventListener("DOMContentLoaded", function () { setTimeout(window.__back, 0); }); }</script>';
+test('LV1: a page that was left in the middle of its own text says so when Back has brought it (the engine tells such a page nothing), whoever stopped it; a whole page does not', async () => {
+  // acted out: the stop comes while the text is still coming (the end of the text follows from it), then the page is kept and brought back without a word
+  const half = '<script>window.__stopped(); document.addEventListener("DOMContentLoaded", function () { window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })); });</script>';
   const c = await cutPage('', half);
-  await c.page.waitForTimeout(400);
-  assert.deepEqual((await c.sent('bf')).map((m) => m.c), [3]); assert.equal(c.count('/page'), 1, 'the app does it');
+  await c.page.waitForTimeout(300);
+  assert.deepEqual((await c.sent('bf')).map((m) => [m.c, m.ps]), [[3, 1]]); assert.equal(c.count('/page'), 1, 'the app loads it again');
+  const gone = await cutPage('', half.replace('persisted: true', 'persisted: false'));
+  await gone.page.waitForTimeout(300); assert.equal((await gone.sent('bf')).length, 0, 'not kept');
   const w = await cutPage('');
-  await w.page.evaluate(() => { window.dispatchEvent(new Event('load')); window.__rs = 'complete'; window.__back(); });
+  await w.page.evaluate(() => { window.dispatchEvent(new Event('load')); window.__rs = 'complete'; window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); window.__back(); });
   await w.page.waitForTimeout(200);
   assert.equal(w.count('/page'), 1); assert.deepEqual((await w.sent('bf')).map((m) => m.c), [0]); assert.equal((await w.sent('ct')).length, 0);
-  await c.context.close(); await w.context.close();
+  await c.context.close(); await gone.context.close(); await w.context.close();
 });

@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Kestrel Instant Back",
   "description": "Lets the engine keep the page that is being left, so that Back shows it at once. No page content is read, nothing is stored, nothing is sent.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "browser_specific_settings": { "gecko": { "id": "back@kestrel.app" } },
   "experiment_apis": {
     "kestrelBack": {
