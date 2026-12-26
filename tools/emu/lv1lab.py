@@ -12,13 +12,14 @@ back    does everything still work: Back from Home, Back from the new page (the 
 speed   Home to a new page: the request, the first content, the first frame; Back from Home (medians)
 Printed between ==LV1 markers. x86 emulator: only the differences inside one run count. Standard library only.
 """
-import argparse, base64, glob, hashlib, http.server, json, os, random, re, socketserver, statistics, struct, subprocess, sys, threading, time, urllib.parse, zlib
+import argparse, base64, hashlib, http.server, json, os, random, re, socketserver, statistics, struct, subprocess, sys, threading, time, urllib.parse, zlib
 
 PORT = 8088
 HOST = "http://localhost:%d" % PORT
 LOGPORT = 8089                          # the pages report here: a browser opens six connections to one address at most, and a page whose pictures use all six could not speak until they are done
 EV, REQ, BYTES = [], [], []             # (host time, dict) from the pages; (host time, page id, kind, path) of every request; (host time, page id, kind, n) of every piece of a body that was written or read
 LOCK = threading.Lock()
+FONT = [b""]                          # a real font file, read from the emulated phone
 
 
 def png(w, h, rgb, level=6):
@@ -70,7 +71,8 @@ setInterval(function(){var e=performance.now()+40;while(performance.now()<e);},1
     # the page is there, 24 pictures and a script are still on their way (6 at a time, about 60 KB/s each)
     "pics": "<script>for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}var s=document.createElement('script');s.src=U('/slow?k=js&kb=60');document.head.appendChild(s);window.late=function(){W.late=1}</script>",
     "pics4": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});function N(){return U('/slow?k=pic&kb=240')}for(var i=0;i<6;i++){var m=new Image();m.width=20;m.srcset=N()+' 1x';m.src=N();var n=new Image();n.width=20;n.sizes='100px';n.srcset=N()+' 200w, '+N()+' 400w';n.src=N();var q=document.createElement('picture'),s=document.createElement('source'),o=new Image();o.width=20;s.srcset=N();q.appendChild(s);q.appendChild(o);o.src=N();var x=document.getElementById('x');x.appendChild(m);x.appendChild(n);x.appendChild(q)}</script>",
-    "font": "<style>@font-face{font-family:LF;src:url('/font')}</style><p style='font-family:LF'>letters</p><script>W.late=1;setInterval(function(){document.fonts.forEach(function(f){W.font=f.status})},300);for(var i=0;i<4;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
+    "late": "<script>window.late=function(){W.late=1;W.whole=1};var s=document.createElement('script');s.src=U('/slow?k=js&kb=240');document.head.appendChild(s)</script>",
+    "font": "<style>@font-face{font-family:LF;src:url('/font')}</style><p style='font-family:LF'>letters</p><script>W.late=1;function F(){document.fonts.forEach(function(f){W.font=f.status})}setInterval(F,300);addEventListener('visibilitychange',F,true);for(var i=0;i<4;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
     "pics3": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});function A(top){var m=new Image();m.width=20;if(top){m.style.cssText='display:block;margin-top:900px'}document.getElementById('x').appendChild(m);return m}for(var i=0;i<12;i++)(function(m){m.onload=function(){m.onload=null;m.src=U('/slow?k=pic&kb=240')};m.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'})(A(0));for(i=0;i<6;i++)A(1).src=U('/slow?k=pic&kb=240')</script>",
     "pics2": "<script>W.late=1;addEventListener('load',function(){W.ld=(W.ld||0)+1});for(var i=0;i<24;i++){var m=new Image();m.width=20;m.src=U('/slow?k=pic&kb=240');document.getElementById('x').appendChild(m)}</script>",
     # loads itself again every 4 seconds, the way news and score pages do
@@ -163,7 +165,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(body[o:o + 6144]); self.wfile.flush(); self._b(q, q.get("k"), len(body[o:o + 6144])); time.sleep(0.1)
                 return
             if p == "/font":                                                         # a web font that comes slowly
-                f = next((x for x in glob.glob("/usr/share/fonts/**/*.ttf", recursive=True) if os.path.getsize(x) > 90000), None); body = open(f, "rb").read() if f else b""
+                body = FONT[0]
                 self.send_response(200); self.send_header("Content-Type", "font/ttf"); self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "max-age=600"); self.end_headers()
                 for o in range(0, len(body), len(body) // 40 + 1):
                     self.wfile.write(body[o:o + len(body) // 40 + 1]); self.wfile.flush(); time.sleep(0.1)
@@ -268,7 +270,8 @@ def med(v):
 
 class Lab:
     def __init__(self, a):
-        self.a = a; self.pkg = a.pkg; self.n = 0; self.build = ""; self.rows = []; self.skew = 0.0
+        self.a = a; self.pkg = a.pkg; self.n = 0; self.build = ""; self.rows = []; self.skew = 0.0; FONT[0] = adb("exec-out", "cat", "/system/fonts/Roboto-Regular.ttf", raw=True)
+        self.say("font file: %d KB" % (len(FONT[0]) // 1024))
 
     def say(self, *x):
         print("==LV1", *x, flush=True)
@@ -666,7 +669,8 @@ class Lab:
                         q = ["%.1f %s" % (x[0] - t0, x[2]) for x in REQ if x[1] == i + "-old" and x[0] > t0 - 12]
                     self.say("    page: %s | asked: %s" % (" ; ".join("%.1f %s %s" % (x[0] - t0, x[1]["k"], " ".join(str(x[1].get(k)) for k in ("ps", "rs") if k in x[1])) for x in self.ev(m, None, "old", i) if x[1]["k"] != "beat" and x[0] > t0 - 12)[:700], ", ".join(q)[:200]))
                     self.say("    app: " + " | ".join("%.1f %s %s %s" % (x[0] - t0, x[1], x[2], x[3][:80]) for x in self.health() if x[0] > t0 - 9 and x[1] in ("tabs", "page", "back", "nav", "load", "lab") and x[0] < t0 + 6)[-1900:])
-                return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
+                ff = [json.loads(x[1].get("w") or "{}").get("font") for x in self.ev(m2, "vis", "old", i)][:1] if "k=font" in url else None
+                return "%s%s, %s after Back; %s, screen %s" % ("the font when it was back: %s; " % ff if ff else "", "the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
             return f
 
         def twice(away):
@@ -758,6 +762,9 @@ class Lab:
             case("refresh %d: the page behind Home refreshes itself, new page" % (k + 1), pushes)
         case("cut: only pictures missing, Home, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0)); case("cut: only pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True)); case("cut: only pictures missing, new page, Back", cut("/old?id=ID&k=pics2", "dcl", 1.0, away=True, home=False))
         case("cut: pictures over placeholders and far below, Home, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5)); case("cut: pictures over placeholders and far below, Home, new page, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5, away=True)); case("cut: pictures over placeholders and far below, new page, Back", cut("/old?id=ID&k=pics3", "dcl", 1.5, away=True, home=False))
+        for k in range(6):
+            case("cut: a script missing %d, Home, new page, Back" % (k + 1), cut("/old?id=ID&k=late", "dcl", 1.0, away=True))
+        case("a web font: the page is left alone", cut("/old?id=ID&k=font", "load", 1.0))
         for what, k in (("pictures with srcset", "pics4"), ("a web font", "font")):
             case("cut: %s missing, Home, Back" % what, cut("/old?id=ID&k=" + k, "dcl", 1.0)); case("cut: %s missing, Home, new page, Back" % what, cut("/old?id=ID&k=" + k, "dcl", 1.0, away=True)); case("cut: %s missing, new page, Back" % what, cut("/old?id=ID&k=" + k, "dcl", 1.0, away=True, home=False))
         for k in range(4):

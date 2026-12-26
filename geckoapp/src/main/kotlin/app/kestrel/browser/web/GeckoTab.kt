@@ -44,6 +44,9 @@ class GeckoTabData {
     @JvmField var cut = app.kestrel.core.session.HomeRule.Cut.NONE
     /** LV1: the pages of this tab (their addresses, RAM only) that the app stopped while they were loading: one that comes back from the engine's kept pages with something missing is loaded again. */
     @JvmField val stoppedPages = LinkedHashSet<String>()
+    /** The page that was struck off [stoppedPages] last because the engine said that it had loaded to its end, and when: the engine says that of a page it has KEPT, too, the moment Back shows it again, before the page can say what it lacks. */
+    @JvmField var wholeKey = ""
+    @JvmField var wholeAt = 0L
     /** LV1: a page was opened from the Home screen and is not on the screen yet. */
     @JvmField var leftHome: LeftHome? = null
     /** LV1: when (uptime ms) the tab's address last changed (a page landed, or moved inside itself), when its last load ended, and when the page last asked for the keyboard (the person used a text field). */
@@ -75,5 +78,5 @@ internal var Tab.session: GeckoSession?
     get() = gecko.session
     // a session that is closed, hibernated or replaced sends no "deactivated": what it said about its media ("playing", the MediaSession object) must go with it (alpha49 review: otherwise a turn of the screen
     // covered a page with no video, "paused" a dead session and counted it, and the old session stayed reachable from the tab)
-    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false; g.resting = false; g.cut = app.kestrel.core.session.HomeRule.Cut.NONE; g.leftHome = null; g.wakeAtLanding = false; g.underHome = null; g.filledAt = 0L; g.landedUrl = ""; g.stoppedPages.clear() }; g.session = v }
+    set(v) { val g = gecko; if (v == null || v !== g.session) { g.videoPlaying = false; g.mediaSession = null; g.vpOk = false; g.resting = false; g.cut = app.kestrel.core.session.HomeRule.Cut.NONE; g.leftHome = null; g.wakeAtLanding = false; g.underHome = null; g.filledAt = 0L; g.landedUrl = ""; g.stoppedPages.clear(); g.wholeKey = "" }; g.session = v }
 internal val Tab.isPrivateTab: Boolean get() = gecko.privateTab

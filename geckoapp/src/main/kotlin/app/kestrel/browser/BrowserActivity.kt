@@ -1888,8 +1888,14 @@ open class BrowserActivity : Activity(), DockListener {
         if (g.stoppedPages.size > 12) g.stoppedPages.remove(g.stoppedPages.first())
     }
 
-    /** The tab's page has loaded to its end. */
-    internal fun pageWhole(t: Tab) { if (t.gecko.stoppedPages.isNotEmpty()) t.gecko.stoppedPages.remove(BackScrollRules.keyOf(t.gecko.landedUrl)) }
+    private val WHOLE_WORD_MS = 5_000L
+    /** The tab's page has loaded to its end. (The engine says so of a kept page that Back shows again, too, a moment before the page itself says that it was left in the middle: onBackShown asks [GeckoTab.wholeKey].) */
+    internal fun pageWhole(t: Tab) {
+        val g = t.gecko
+        if (g.stoppedPages.isEmpty()) return
+        val key = BackScrollRules.keyOf(g.landedUrl)
+        if (g.stoppedPages.remove(key)) { g.wholeKey = key; g.wholeAt = SystemClock.uptimeMillis() }
+    }
 
     /** The page says what kind of hole our stop left in it when Home was laid over it: only pictures = it is shown again as it is and asks for them itself. */
     private fun pageCut(page: String, what: Int) {
@@ -2351,7 +2357,7 @@ open class BrowserActivity : Activity(), DockListener {
             val key = BackScrollRules.keyOf(page); c.gecko.stoppedPages.remove(key); if (BackScrollRules.keyOf(c.url) == key) c.gecko.filledAt = SystemClock.uptimeMillis()
         }
         if (kept && cut >= 2) current?.let { c ->      // LV1: it was left in the middle: the rest is loaded now, when the app had stopped it (cut 2) or when only half of its text is there (cut 3: never left standing, whoever stopped it)
-            val key = BackScrollRules.keyOf(page); val here = BackScrollRules.keyOf(c.url) == key; val stopped = here && c.gecko.stoppedPages.remove(key); val go = here && (stopped || cut == 3) && !answersForm(c.url) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE
+            val key = BackScrollRules.keyOf(page); val here = BackScrollRules.keyOf(c.url) == key; val stopped = here && (c.gecko.stoppedPages.remove(key) || c.gecko.wholeKey == key && SystemClock.uptimeMillis() - c.gecko.wholeAt < WHOLE_WORD_MS); c.gecko.wholeKey = ""; val go = here && (stopped || cut == 3) && !answersForm(c.url) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE
             Health.log("tabs", "back-unfinished", "tab=${c.id} cut=$cut here=$here stopped=$stopped again=$go"); if (go) c.session?.reload()
         }
         // the engine's cache restored the page: it is up and at its exact place, and a picture put up for it (the guess "cannot have been kept" was wrong) goes at once. A kept page has no first paint to wait for
