@@ -12,13 +12,22 @@ back    does everything still work: Back from Home, Back from the new page (the 
 speed   Home to a new page: the request, the first content, the first frame; Back from Home (medians)
 Printed between ==LV1 markers. x86 emulator: only the differences inside one run count. Standard library only.
 """
-import argparse, base64, hashlib, http.server, importlib.util, json, os, re, socketserver, statistics, struct, subprocess, sys, threading, time, urllib.parse
+import argparse, base64, hashlib, http.server, json, os, random, re, socketserver, statistics, struct, subprocess, sys, threading, time, urllib.parse, zlib
 
 PORT = 8088
 HOST = "http://localhost:%d" % PORT
 EV, REQ, BYTES = [], [], []             # (host time, dict) from the pages; (host time, page id, kind, path) of every request; (host time, page id, kind, n) of every piece of a body that was written or read
 LOCK = threading.Lock()
-PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def png(w, h, rgb, level=6):
+    """A real PNG of w x h from raw RGB bytes."""
+    def part(k, d):
+        return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(b"\0" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h)), level)) + part(b"IEND", b"")
+
+
+NOISE = png(320, 256, random.Random(1).randbytes(320 * 256 * 3))   # 240 KB that no decoder can finish early (the engine ends a small picture with padding after its first bytes)
 
 # ------------------------------------------------------------------ the pages
 HEAD = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>%(n)s</title>
@@ -68,6 +77,8 @@ var d=document.createElement('p');d.textContent='step '+n;document.getElementByI
 fetch(U('/up'),{method:'POST',body:b}).then(function(r){return r.text()}).then(function(t){W.up=t;L('up',{r:t})},function(e){W.up='FAILED';L('up',{r:'FAILED '+e})});
 fetch(U('/answer'),{method:'POST',body:'q'}).then(async function(r){var rd=r.body.getReader(),n=0;for(;;){var x=await rd.read();if(x.done)break;n+=x.value.length;W.ans=n}W.ans='whole '+n;L('answer',{r:W.ans})}).catch(function(e){W.ans='FAILED';L('answer',{r:'FAILED '+e})})});</script>""",
     # asks for something whenever it becomes visible again
+    # a form that the person sends; the answer comes slowly
+    "form": "<form method=post action='/old?id=0&k=doc&d=1'><input type=hidden name=a value=1><button style='width:300px;height:120px'>send</button></form><script>document.forms[0].action='/old?id='+ID+'&k=doc&d=1&bt=1'</script>",
     "vis": "<script>document.addEventListener('visibilitychange',function(){if(!document.hidden)fetch(U('/tick?k=visible')).catch(function(){})});</script>",
 }
 COLORS = {"old": ("#ff00ff", "#300030"), "older": ("#0000ff", "#c0c0ff"), "new": ("#00e000", "#003000"), "newer": ("#00e000", "#003000")}
@@ -111,6 +122,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     self._b(q, "up", len(d)); time.sleep(0.08)
                 return self._send(b"whole", "text/plain")
             raw = self.rfile.read(n)
+            if u.path == "/old":                                                     # the page that answers a form
+                self._note(q, "form"); q["p"] = q.get("id", "0") + "-old"; time.sleep(float(q.get("d", "0"))); return self._page("old", q)
             if u.path == "/answer":
                 self._note(q, "answer")
 
@@ -135,7 +148,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 self._note(q, q.get("k", "tick")); time.sleep(float(q.get("ms", "0")) / 1000.0); return self._send(b"{}", "application/json", more=[("Access-Control-Allow-Origin", "*")])
             if p == "/slow":                                                         # a file that comes at about 60 KB/s
                 self._note(q, q.get("k")); kb = int(q.get("kb", "60")); js = q.get("k") == "js"
-                body = (b"window.late();/*" + b"x" * (kb * 1024 - 18) + b"*/") if js else (PNG + b"\0" * (kb * 1024 - len(PNG))) if q.get("k") == "pic" else b"y" * (kb * 1024)
+                body = (b"window.late();/*" + b"x" * (kb * 1024 - 18) + b"*/") if js else NOISE if q.get("k") == "pic" else b"y" * (kb * 1024)
                 self.send_response(200); self.send_header("Content-Type", "text/javascript" if js else "image/png" if q.get("k") == "pic" else "text/plain"); self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "max-age=600"); self.end_headers()
                 for o in range(0, len(body), 6144):
                     self.wfile.write(body[o:o + 6144]); self.wfile.flush(); self._b(q, q.get("k"), len(body[o:o + 6144])); time.sleep(0.1)
@@ -299,6 +312,21 @@ class Lab:
             time.sleep(step)
         return None
 
+    def grab(self, W=60, H=102):
+        """The screen now, W x H, as raw RGB."""
+        raw = adb("exec-out", "screencap", raw=True, t=30)
+        if len(raw) < 16:
+            return b"\0" * (W * H * 3)
+        w, h = struct.unpack("<II", raw[:8]); o = len(raw) - w * h * 4; b = bytearray()
+        for y in range(H):
+            for x in range(W):
+                s = o + ((y * h // H) * w + x * w // W) * 4; b += raw[s:s + 3]
+        return bytes(b)
+
+    def peek(self, name):
+        """Prints a small picture of the screen into the log (artifacts cannot be read from everywhere)."""
+        print("==PIC %s %s" % (name.replace(" ", "_"), base64.b64encode(png(150, 256, self.grab(150, 256), 9)).decode()), flush=True)
+
     def ev(self, m, k=None, p=None, i=None):
         with LOCK:
             return [(t, e) for t, e in EV[m:] if (k is None or e.get("k") == k) and (p is None or e.get("p") == p) and (i is None or e.get("id") == i)]
@@ -394,9 +422,15 @@ class Lab:
                 if c.get("kill"):
                     pid = [v for k, v in self.pids().items() if "tab" in k]; self.sh("kill -9 %s" % " ".join(map(str, pid))); time.sleep(2.5)
                 act = (lambda: self.cmd("back")) if c["go"] is None else (lambda: self.cmd("submit", HOST + c["go"].replace("ID", i)))
+                if not rep:
+                    self.peek("%s-%s-before" % (self.build, name[:24]))
                 t, fr = self.film(7, act); sp = self.spans(fr)
+                if not rep:
+                    self.peek("%s-%s-after" % (self.build, name[:24]))
                 self.rows.append(dict(build=self.build, case=name, spans=sp)); old = sum(ms for w, ms in sp[0 if c.get("nohome") else 1:] if w.startswith("OLD")) if c["go"] else 0
-                cur = [x[3] for x in self.health() if x[1] == "tabs" and x[2].startswith("curtain")]
+                h = self.health(); cur = [x[3] for x in h if x[1] == "tabs" and x[2].startswith("curtain") and x[0] > t - 0.2]
+                if not rep:
+                    self.say("%s   log around the press: %s" % (self.build, "; ".join("%d %s %s" % ((x[0] - t) * 1000, x[2], x[3][:36]) for x in h if -0.1 < x[0] - t < 5 and x[1] in ("gecko", "tabs", "nav", "page") and x[2] != "state")[:1400]))
                 self.say("%s %-50s old page seen %4d ms | %s | %s" % (self.build, name, old, " > ".join("%s %d" % s for s in sp), "; ".join(cur)[-150:]))
 
     # ---------------------------------------------------------- leave
@@ -515,14 +549,7 @@ class Lab:
 
         def shot():
             """The colour word of the screen now."""
-            raw = adb("exec-out", "screencap", raw=True, t=30)
-            if len(raw) < 16:
-                return "?"
-            w, h = struct.unpack("<II", raw[:8]); o = len(raw) - w * h * 4; b = bytearray(60 * 102 * 3)
-            for y in range(102):
-                for x in range(60):
-                    s = o + ((y * h // 102) * w + x * w // 60) * 4; b[(y * 60 + x) * 3:(y * 60 + x) * 3 + 3] = raw[s:s + 3]
-            return self.word(bytes(b))
+            return self.word(self.grab())
 
         def live(p, i, tok, m2, t0):
             """After the press at t0: is the same document there, does it go on (its clock), what does it say?"""
@@ -555,14 +582,18 @@ class Lab:
                 m2 = len(EV); t0 = self.cmd("back"); return live("old", i, tok, m2, t0) + (" | " + self.state() if early is not None else "")
             return f
 
-        def cut(url, need, settle, rest=2.0, away=None):
-            """A page that is still loading is left by Home (or by Home and a new page), then the person comes back: is it whole in the end?"""
+        def cut(url, need, settle, rest=2.0, away=None, home=True, typed=None):
+            """A page that is still loading is left by Home (or by Home and a new page, or by a new page), then the person comes back: is it whole in the end?"""
             def f():
-                i, m = self.fresh(url, need=need, settle=settle); tok = self.tok(m, "old", i); self.cmd("home"); time.sleep(rest)
+                i, m = self.fresh(url, need=need, settle=settle); tok = self.tok(m, "old", i)
+                if typed:
+                    self.sh("input tap 200 304"); time.sleep(1.2); self.sh("input text %s" % typed); time.sleep(1.0); self.sh("input keyevent 111"); time.sleep(0.8)
+                if home:
+                    self.cmd("home"); time.sleep(rest)
                 if away:
                     self.cmd("submit", HOST + "/new?id=%s&d=0.5" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.5)
                 m2 = len(EV); t0 = self.cmd("back"); r = self.wait(lambda: [x for x in self.ev(m2, "beat", "old", i) if self.whole(x[1])], 45, 0.2); v = self.ev(m2, "beat", "old", i)
-                return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w")}) if v else "no word", shot())
+                return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
             return f
 
         def nowhere(go, what):
@@ -578,6 +609,20 @@ class Lab:
             """A link was tapped, the next page has not answered yet, Home, then Back: does the page that was asked for come?"""
             i, m = self.fresh("/older?id=ID&nx=d%%3D4".replace("%%", "%"), "older"); self.sh("input tap 200 160"); time.sleep(1.0); self.cmd("home"); time.sleep(2.0); self.cmd("back"); r = self.wait(lambda: self.ev(m, "show", "old", i), 15); time.sleep(1); return "%s, screen %s, %s" % ("the page came" if r else "THE PAGE NEVER CAME", shot(), self.state())
 
+        def form():
+            """A form was sent and its answer is still coming: Home, Back. Sent once, and is the answer whole?"""
+            i, m = self.fresh("/older?id=ID&k=form", "older"); self.sh("input tap 200 420"); r = self.wait(lambda: self.ev(m, "start", "old", i), 12)
+            if not r:
+                return "the form was not sent; " + self.state()
+            time.sleep(1.0); self.cmd("home"); time.sleep(3.0); self.cmd("back"); w = self.wait(lambda: [x for x in self.ev(m, "beat", "old", i) if self.whole(x[1])], 30, 0.2); time.sleep(0.5)
+            with LOCK:
+                n = len([x for x in REQ if x[1] == i + "-old" and x[2] == "form"]) or len([x for x in REQ if x[2] == "form" and "id=%s&" % i in x[3]])
+            self.peek(self.build + "-form"); return "the form was sent %d time(s), the answer is %s" % (n, "whole" if w else "NOT WHOLE")
+
+        def again():
+            """The address of the page behind Home is typed again with a place in it (#): no new page loads."""
+            i, m = self.fresh("/old?id=ID"); tok = self.tok(m, "old", i); self.cmd("home"); time.sleep(1.5); self.cmd("submit", HOST + "/old?id=%s&bt=1#x" % i); time.sleep(3); b = self.ev(m, "beat", "old", i); return "%s, %s, screen %s, %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "its script runs" if b and time.time() - b[-1][0] < 1.5 else "ITS SCRIPT IS SILENT", shot(), self.state()[:110])
+
         def visible():
             i, m = self.fresh("/old?id=ID&k=vis"); self.cmd("home"); time.sleep(3); r0 = len(REQ); self.cmd("submit", HOST + "/new?id=%s&d=1.5" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1)
             with LOCK:
@@ -585,11 +630,13 @@ class Lab:
             return "requests of the old page after the new address: %d" % len(k)
 
         case("Back from Home, finished page", from_home("/old?id=ID")); case("Back from Home, typed text", from_home("/old?id=ID", typed="hello")); case("Back from Home after 14 s, typed text", from_home("/old?id=ID", typed="hello", rest=14)); case("Back from Home, busy page", from_home("/old?id=ID&k=busy", settle=2.5))
-        case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", settle=2.5, typed="hello"))
+        case("Back from Home, private tab", from_home("/old?id=ID", private=True)); case("Back from Home, only an advert is missing", from_home("/old?id=ID&k=ad", need="dcl", settle=2.5, typed="hello"))
         case("Home, new page, Back: finished page", via_new("/old?id=ID")); case("Home, new page, Back: typed text", via_new("/old?id=ID", typed="hello")); case("Home, new page, Back: timers", via_new("/old?id=ID&k=timers")); case("Home, new page, Back: asks when visible", via_new("/old?id=ID&k=vis")); case("Home, new page, Back: private tab", via_new("/old?id=ID", private=True))
-        case("Home, new page, Back: an advert is missing", via_new("/old?id=ID&k=ad", settle=2.5)); case("no Home, new page, Back: finished page", via_new("/old?id=ID", home=False)); case("Home, new page (3 s), Back after 1 s", via_new("/old?id=ID", go="/new?id=ID&d=3", early=1.0)); case("asks when visible: Home, new page", visible)
+        case("Home, new page, Back: an advert is missing", via_new("/old?id=ID&k=ad", need="dcl", settle=2.5)); case("no Home, new page, Back: finished page", via_new("/old?id=ID", home=False)); case("Home, new page (3 s), Back after 1 s", via_new("/old?id=ID", go="/new?id=ID&d=3", early=1.0)); case("asks when visible: Home, new page", visible)
         case("cut: pictures missing, Home, Back", cut("/old?id=ID&k=pics", "dcl", 1.0)); case("cut: html half there, Home, Back", cut("/old?id=ID&k=doc", "start", 1.2)); case("cut: app page fetching, Home, Back", cut("/old?id=ID&k=app", "load", 0.5))
         case("cut: pictures missing, Home, new page, Back", cut("/old?id=ID&k=pics", "dcl", 1.0, away=True)); case("cut: html half there, Home, new page, Back", cut("/old?id=ID&k=doc", "start", 1.2, away=True)); case("cut: app page fetching, Home, new page, Back", cut("/old?id=ID&k=app", "load", 0.5, away=True))
+        case("cut: html half there, new page, Back", cut("/old?id=ID&k=doc", "start", 1.2, away=True, home=False)); case("cut: app page fetching, new page, Back", cut("/old?id=ID&k=app", "load", 0.5, away=True, home=False)); case("cut: pictures missing, new page, Back", cut("/old?id=ID&k=pics", "dcl", 1.0, away=True, home=False))
+        case("cut: typed while the pictures come, Home, Back", cut("/old?id=ID&k=pics", "dcl", 0.5, typed="hello")); case("a form's answer is coming, Home, Back", form); case("Home, the same address with a place in it", again)
         case("link tapped, no answer yet, Home, Back", uncommitted); case("upload and answer behind Home", work)
         case("Home, a download, Back", nowhere("/file?id=ID", "question")); case("Home, an empty answer, Back", nowhere("/empty?id=ID", "")); case("Home, an address that does not answer, Back", nowhere("http://localhost:9/x", ""))
 
