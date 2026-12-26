@@ -31,7 +31,7 @@ object StreamTracks {
                 override fun audio(es: ByteArray, len: Int, pts: Long) {}
             })
             try { d.feed(h, 0, len) } catch (e: RuntimeException) { return null }
-            return if (!d.programKnown) null else Tracks(d.videoType != 0, d.audioType != 0, if (d.audioType == 0) "" else if (d.audioType == SoundEs.AAC) "AAC" else TsToMp4.audioName(d.audioType))
+            return if (!d.programKnown) null else Tracks(d.videoType != 0, d.audioType != 0, when (d.audioType) { 0 -> ""; SoundEs.AAC -> "AAC"; SoundEs.AC3 -> fourccName("ac-3"); SoundEs.EAC3 -> fourccName("ec-3"); else -> TsToMp4.audioName(d.audioType) })
         }
         if (h[0] == 'I'.code.toByte() && h[1] == 'D'.code.toByte() && h[2] == '3'.code.toByte()) return Tracks(false, true)
         if (Adts.frames(h, 0, len).size >= 2) return Tracks(false, true, "AAC")

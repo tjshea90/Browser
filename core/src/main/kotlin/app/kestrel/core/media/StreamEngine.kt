@@ -343,7 +343,9 @@ class StreamEngine(
     }
 
     fun resume(id: Long) = control.execute {
-        for (job in get(id)?.let { family(it) } ?: return@execute) {
+        val all = get(id)?.let { family(it) } ?: return@execute
+        // a sound that failed goes first: its picture, started before it, could still see the failure and stop again
+        for (job in if (synchronized(lock) { all.last().rec.state == DlState.FAILED }) all.asReversed() else all) {
             val st = synchronized(lock) { job.rec.state }
             if (st == DlState.PAUSED_USER || st == DlState.PAUSED_SYSTEM || st == DlState.WAITING_NETWORK || st == DlState.FAILED || (st.active && job.stop)) requeue(job, wipe = false)
         }
