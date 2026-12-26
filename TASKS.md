@@ -1811,12 +1811,13 @@ Branch `claude/kestrel-instant-back-7dyg9a`, from alpha170 (`dbeef71b`). Finding
 Owner, 2026-12-25T21:26Z (verbatim): "For kestrel browser, remove all sound notifications. Also, the browser has trouble logging out of claude.ai website. It freezes and I have to close and reopen the browser"
 Owner, 2026-12-25T21:26Z (verbatim): "For any changes, be sure not to negatively affect anything in the app, slow anything down, oR otherwise cause Regression"
 Only these two things. Anything else noticed goes into the report, not into the code. No guess is shipped as a fix.
-- [ ] SND2 no Kestrel notification makes a sound; the notices themselves stay as they are; works on a tablet that already has the channels; a channel the owner switched off stays off {claude/kestrel-silent-logout-q4m8zt}
-- [ ] CPF2 logging out of claude.ai does not freeze the browser {claude/kestrel-silent-logout-q4m8zt}
+- [x] SND2 no Kestrel notification makes a sound; the notices themselves stay as they are; works on a tablet that already has the channels; a channel the owner switched off stays off (proof: lab suite snd2, runs 51857620252 and the final one of 2026-12-26 00:33Z, 16 of 16: alpha171 sounds for 6 of 9 notices, the new build for none; pop-ups could not be seen on the emulator for either build; not on the tablet yet)
+- [x] CPF2 logging out of claude.ai does not freeze the browser: the proven cause is removed (proof: research/CPF2 section 9: 16 of 18 log-outs stood still about 50 s with the engine alone, 0 of 18 with the fix; NOT proven on the tablet, and one early try of the real page hung on another wait)
   - [x] CPF2a read the uploads since alpha161 (up to 2026-12-25 16:53Z) for claude.ai log-outs; find the cause with evidence -> research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
   - [x] CPF2b reproduce it on the real engine (GitHub emulator lab) (proof: runs 51854344692 part hard, 51857399658 part crowd, 51855299144 part slow = the real page)
-  - [ ] CPF2c fix with tests, or say plainly that the cause is not proven
-- [ ] SND2/CPF2 regression runs against alpha171, separate fresh review, release
+  - [x] CPF2c fix with tests, or say plainly that the cause is not proven (quietwipe-main.js, quietwipe.js, background.js block CPF2; web-tests background.test.js and quietwipe.test.js)
+- [x] SND2/CPF2 regression runs against alpha171 (research/CPF2 section 10, suites reg and ib2), two separate fresh reviews, release kestrel-g-v0.3.0-alpha172 (2026-12-26 01:50Z, run 51877958871)
+- [ ] OWNER: try alpha172 on the tablet: log out of claude.ai with a chat open; finish a download with the volume up; then Send now in Live diagnostics (look for `page site-wipe`)
 
 ## LV1 (owner, 2026-12-25): the page that is left stops at once; Home to a new page never shows the old one {claude/kestrel-home-newpage-h7w3rd}
 
