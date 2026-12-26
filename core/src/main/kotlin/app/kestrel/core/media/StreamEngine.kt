@@ -239,7 +239,11 @@ class StreamEngine(
         var restartAfterStop = false
         var wipeAfterStop = false
         var base = 0L                   // bytes already on the tablet when this run started (output + staged segments)
-        var mux: TsToMp4? = null        // the MP4 being written while the segments arrive ([MUX_MP4] jobs only)
+        var mux: StreamMux? = null      // the MP4 being written while the segments arrive ([MUX_MP4] jobs only)
+        /** VDL1: this picture's own MP4 takes the sound of its hidden job in while both are downloaded (no merge at the end). */
+        @Volatile var side = false
+        var sideBytes = 0L              // bytes of the output that are that sound (counted when it was downloaded)
+        var curMap = -1                 // which initialization section ([Hls.Media.inits]) the output was given last
         @Volatile var muxDirty = false  // the muxer was in the middle of a segment when something failed: its state may not be checkpointed
         var lastMuxCkpt = 0L
         @Volatile var forceRaw = false  // the MP4 writer failed once for this job: do it the old way
@@ -278,7 +282,10 @@ class StreamEngine(
             }
             // a sound job whose picture job is gone is an ordinary download; a picture job whose sound job is gone has no companion
             for (j in jobs.values) {
-                if (j.rec.parentId != 0L && !jobs.containsKey(j.rec.parentId)) { j.rec.parentId = 0L; persist(j.rec) }
+                if (j.rec.parentId != 0L && !jobs.containsKey(j.rec.parentId)) {
+                    j.rec.parentId = 0L; persist(j.rec)
+                    if (j.rec.state == DlState.COMPLETED) try { publishSound(j) } catch (e: Exception) { /* the row can still be deleted */ }   // a sound job's file is not published while it has a picture
+                }
                 if (j.rec.companionId != 0L && !jobs.containsKey(j.rec.companionId)) { j.rec.companionId = 0L; persist(j.rec) }
             }
             nextId.set(max + 1)
@@ -336,7 +343,7 @@ class StreamEngine(
     fun resume(id: Long) = control.execute {
         for (job in get(id)?.let { family(it) } ?: return@execute) {
             val st = synchronized(lock) { job.rec.state }
-            if (st == DlState.PAUSED_USER || st == DlState.PAUSED_SYSTEM || st == DlState.WAITING_NETWORK || st == DlState.FAILED) requeue(job, wipe = false)
+            if (st == DlState.PAUSED_USER || st == DlState.PAUSED_SYSTEM || st == DlState.WAITING_NETWORK || st == DlState.FAILED || (st.active && job.stop)) requeue(job, wipe = false)
         }
     }
 
@@ -447,7 +454,16 @@ class StreamEngine(
 
     fun remove(id: Long, deleteFile: Boolean) = control.execute {
         val first = get(id) ?: return@execute
-        for (job in family(first).reversed()) removeOne(job, deleteFile)
+        val st = synchronized(lock) { first.rec.state }
+        if (!st.terminal && st != DlState.PAUSED_USER && st != DlState.PAUSED_SYSTEM) return@execute
+        dropSound(first.rec)
+        removeOne(first, deleteFile)
+    }
+
+    /** The hidden sound job of a picture that goes for good goes with it. */
+    private fun dropSound(rec: StreamRec) {
+        val comp = synchronized(lock) { if (rec.companionId != 0L) jobs[rec.companionId] else null } ?: return
+        if (synchronized(lock) { comp.running }) requestStop(comp, DlState.CANCELED) else finishCancel(comp)
     }
 
     private fun removeOne(job: Job, deleteFile: Boolean) {
@@ -467,6 +483,7 @@ class StreamEngine(
         for (j in snapshotJobs()) {
             val st = synchronized(lock) { j.rec.state }
             if (j.rec.parentId == 0L && (st == DlState.COMPLETED || st == DlState.FAILED || st == DlState.CANCELED)) {
+                dropSound(j.rec)
                 if (st != DlState.COMPLETED) dropLeftover(j.rec)
                 wipeStaging(j); dropJob(j.rec.id); if (!j.rec.priv) store.delete(j.rec.id); changed(j.rec.id)
             }
@@ -568,7 +585,7 @@ class StreamEngine(
         try { job.sink?.discard() } catch (e: Exception) { /* ignore */ }
         if (job.sink == null) r.destUri?.let { try { sinks.delete(it) } catch (e: Exception) { /* ignore */ } }
         job.sink = null; job.media = null; job.staged.clear(); job.claimed.clear(); job.stagedBytes = 0; job.stagedCount = 0; job.inflight.set(0); job.written = 0; job.keys.clear()
-        job.mux = null; job.muxDirty = false
+        job.mux = null; job.muxDirty = false; job.side = false; job.sideBytes = 0; job.curMap = -1
         r.destUri = null; r.appended = 0; r.next = 0; r.breaks = ""; r.initDone = false; r.total = -1; r.mux = MUX_UNDECIDED; r.note = null
     }
 
@@ -671,10 +688,11 @@ class StreamEngine(
         if (outcome != DlState.COMPLETED) job.mux = null                    // a new muxer is rebuilt from the journal when the job runs again
         control.execute {
             synchronized(lock) { job.running = false; job.stop = false; job.stopState = null; job.failure = null }
-            if ((outcome == DlState.FAILED || outcome == DlState.CANCELED) && rec.companionId != 0L) {
-                val comp = synchronized(lock) { jobs[rec.companionId] }
-                if (comp != null) { if (synchronized(lock) { comp.running }) requestStop(comp, DlState.CANCELED) else finishCancel(comp) }
-                synchronized(lock) { rec.companionId = 0L }
+            if (outcome == DlState.CANCELED || (outcome == DlState.FAILED && !keepApartOnMergeFailure)) { dropSound(rec); synchronized(lock) { rec.companionId = 0L } }
+            // VDL1: a picture that failed (a link that ran out, no room, a long outage) can be tried again, and its sound has to be there then: it stops and waits. It used to be thrown away, and "Retry" saved a silent video.
+            else if (outcome == DlState.FAILED && rec.companionId != 0L) synchronized(lock) { jobs[rec.companionId] }?.let { comp ->
+                if (synchronized(lock) { comp.running }) requestStop(comp, DlState.PAUSED_SYSTEM)
+                else if (synchronized(lock) { comp.rec.state == DlState.QUEUED || comp.rec.state == DlState.WAITING_NETWORK }) { synchronized(lock) { comp.rec.state = DlState.PAUSED_SYSTEM }; persist(comp.rec) }
             }
             when (outcome) {
                 DlState.CANCELED -> { finishCancel(job); startQueued(); return@execute }
@@ -738,8 +756,10 @@ class StreamEngine(
         }
         val media = synchronized(lock) { job.media!! }
         val dir = store.dir(rec.id)
-        if (media.container == "ts" && rec.ext == null) decideMux(job, media, fetcher, dir)
-        applyName(rec, media)
+        if (media.container == "ts" && rec.ext == null || media.container == "mp4" || media.container == "m4a") decideMux(job, media, fetcher, dir)
+        // a pair begun by an older version ("... (picture).mp4") is finished the way it was begun
+        job.side = synchronized(lock) { rec.mux == MUX_MP4 && rec.companionId != 0L && jobs.containsKey(rec.companionId) && !(rec.destUri != null && rec.name.contains(PICTURE_HALF)) }
+        applyName(job, media)
         // the output
         var sink: Sink? = null
         val uri = synchronized(lock) { rec.destUri }
@@ -754,21 +774,33 @@ class StreamEngine(
         scanStaged(job, media, dir) // what an earlier run left in the staging folder
         synchronized(lock) { job.sink = sink }
         persist(rec)
-        // fragmented MP4: the init section comes first
-        val init = media.init
-        if (init != null && !synchronized(lock) { rec.initDone }) {
-            if (!net.online) throw Stopped().also { synchronized(lock) { job.stopState = DlState.WAITING_NETWORK } }
-            val f = File(dir, "init.seg")
-            fetchTo(job, fetcher, init.url, init.from, if (init.len >= 0) init.from + init.len - 1 else -1, f, count = false)
-            if (init.key >= 0 && init.key < media.keys.size) decryptInit(job, media, init, f)   // RVW2 V11
-            FileInputStream(f).use { input ->
-                val buf = ByteArray(64 * 1024)
-                while (true) { val r = input.read(buf); if (r < 0) break; sink.pwrite(synchronized(lock) { job.written }, buf, 0, r); synchronized(lock) { job.written += r } }
+        // fragmented MP4 that is joined as it comes: the init section comes first (the MP4 writer is given it with the first segment that needs it)
+        if (synchronized(lock) { rec.mux } != MUX_MP4 && media.inits.isNotEmpty()) {
+            val first = synchronized(lock) { if (rec.next > 0) rec.next - 1 else job.skipped.nextClearBit(0) }.coerceAtMost(media.segments.size - 1)
+            job.curMap = media.segments[first].map
+            if (!synchronized(lock) { rec.initDone }) {
+                val b = initBytes(job, media, job.curMap, dir)
+                sink.pwrite(synchronized(lock) { job.written }, b, 0, b.size)
+                synchronized(lock) { job.written += b.size; rec.initDone = true; rec.appended = job.written }
             }
-            f.delete()
-            synchronized(lock) { rec.initDone = true; rec.appended = job.written }
         }
-        synchronized(lock) { job.base = job.written + job.stagedBytes; job.inflight.set(0) }
+        synchronized(lock) { job.base = job.written - job.sideBytes + job.stagedBytes; job.inflight.set(0) }
+    }
+
+    /** An initialization section (EXT-X-MAP), decrypted; fetched once and kept with the staged segments until the download is over (a playlist may come back to it, and a restarted download needs it again). */
+    private fun initBytes(job: Job, media: Hls.Media, k: Int, dir: File): ByteArray {
+        val init = media.inits[k.coerceIn(0, media.inits.size - 1)]
+        val f = File(dir, "init-$k.seg")
+        if (!f.isFile) {
+            if (!net.online) throw Stopped().also { synchronized(lock) { job.stopState = DlState.WAITING_NETWORK } }
+            val fetcher = fetchers(job.rec.fetcher) ?: fetchers(0) ?: throw Failed(Reason.NETWORK)
+            val raw = File(dir, "init-$k.raw")
+            fetchTo(job, fetcher, init.url, init.from, if (init.len >= 0) init.from + init.len - 1 else -1, raw, count = false)
+            if (raw.length() > MAX_INIT) throw Failed(Reason.UNSUPPORTED)
+            if (init.key >= 0 && init.key < media.keys.size) decryptInit(job, media, init, raw)   // RVW2 V11
+            if (!raw.renameTo(f)) throw SinkException(Reason.STORAGE, "could not keep the init section")
+        }
+        return try { f.readBytes() } catch (e: IOException) { throw SinkException(Reason.STORAGE, "could not read the init section", e) }
     }
 
     /**
@@ -787,49 +819,66 @@ class StreamEngine(
         f.writeBytes(plain)
     }
 
-    private fun applyName(rec: StreamRec, media: Hls.Media) {
+    private fun applyName(job: Job, media: Hls.Media) {
+        val rec = job.rec
         synchronized(lock) {
             val ext = rec.ext ?: (if (rec.mux == MUX_MP4 && media.container == "ts") "mp4" else media.container)
-            rec.name = FileNames.sanitize((if (rec.companionId != 0L) rec.nameStem + " (picture)" else rec.nameStem) + "." + ext) // the picture half of a pair is a stepping stone: the merged file gets the clean name
+            rec.name = FileNames.sanitize((if (rec.companionId != 0L && !job.side) rec.nameStem + " (picture)" else rec.nameStem) + "." + ext) // the picture half of a pair that is merged at the end is a stepping stone: the merged file gets the clean name
             rec.mime = when (ext) { "mp4" -> "video/mp4"; "webm" -> "video/webm"; "aac" -> "audio/aac"; "mp3" -> "audio/mpeg"; "m4a" -> "audio/mp4"; else -> "video/mp2t" }
         }
     }
 
     /**
-     * A transport-stream video is written straight into an MP4 while it downloads when its first segment holds H.264 (and AAC sound or none): no .ts file, no second copy, no wait at the end.
-     * Anything else (or a download that already began the old way) keeps the joined-.ts path and says why in the row's note.
+     * A video is written straight into a plain MP4 while it downloads: a transport stream when its first segment holds H.264 or H.265 (and sound an MP4 can hold, or none), fragmented MP4 whatever its codecs. No joined file, no
+     * second copy, no wait at the end. Anything else (or a download that already began the old way) keeps the joined path; for a transport stream the row's note says why.
      */
     private fun decideMux(job: Job, media: Hls.Media, fetcher: Fetcher, dir: File) {
         val rec = job.rec
+        val ts = media.container == "ts"
+        if (synchronized(lock) { rec.parentId != 0L }) { synchronized(lock) { if (rec.mux == MUX_UNDECIDED) rec.mux = MUX_RAW }; return }   // a hidden sound job: the picture's writer reads it as it comes ([SideTrack])
         if (synchronized(lock) { rec.mux != MUX_UNDECIDED || job.forceRaw }) {
-            if (job.forceRaw) synchronized(lock) { rec.mux = MUX_RAW; rec.note = "Kept as a .ts file because the MP4 writer could not handle this stream." }
+            if (job.forceRaw) synchronized(lock) { rec.mux = MUX_RAW; if (ts) rec.note = "Kept as a .ts file because the MP4 writer could not handle this stream." }
             return
         }
-        if (!cfg.directMp4 || synchronized(lock) { rec.next > 0 || rec.destUri != null }) { synchronized(lock) { rec.mux = MUX_RAW }; return }   // a download from an older version, or the switch is off
-        val seg = media.segments[0]
-        val f = File(dir, "0.seg")
-        if (!f.isFile) {
-            if (!net.online) throw Stopped().also { synchronized(lock) { job.stopState = DlState.WAITING_NETWORK } }
-            fetchTo(job, fetcher, seg.url, seg.from, if (seg.len >= 0) seg.from + seg.len - 1 else -1, f, count = true)
+        if ((ts && !cfg.directMp4) || synchronized(lock) { rec.next > 0 || rec.destUri != null }) { synchronized(lock) { rec.mux = MUX_RAW }; return }   // a download from an older version, or the switch is off
+        val idx = synchronized(lock) { job.skipped.nextClearBit(0) }.let { if (it < media.segments.size) it else 0 }
+        val seg = media.segments[idx]
+        val why: String? = if (ts) {
+            try { headOf(job, media, idx, fetcher, dir).let { TsToMp4.probe(it, 0, it.size) } } catch (e: IOException) { "the first part of the stream could not be read back" }
+        } else {
+            val head = try { if (media.inits.isNotEmpty()) initBytes(job, media, seg.map, dir) else headOf(job, media, idx, fetcher, dir) } catch (e: IOException) { ByteArray(0) }
+            val p = FragToMp4.probe(head, 0, head.size)
+            if (p.init?.drm == true) throw Failed(Reason.DRM)                      // the site's player gets its keys elsewhere: a file of it could never be played, so nothing is saved
+            p.problem
         }
-        val why: String? = try {
-            val n = minOf(f.length(), 384L * 1024).toInt()
-            val buf = ByteArray(n)
-            FileInputStream(f).use { input -> var p = 0; while (p < n) { val r = input.read(buf, p, n - p); if (r < 0) break; p += r } }
-            val skip = if (seg.key >= 0) SegmentPrefix.imageLength(buf, n, ts = false) else SegmentPrefix.length(buf, n, ts = true) // a picture header in front of the part (a part named ".jpg"): not media
-            val plain = if (seg.key >= 0) {
-                val c = Cipher.getInstance("AES/CBC/NoPadding")
-                try { c.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes(job, media, seg.key), "AES"), IvParameterSpec(media.keys[seg.key].iv ?: Hls.sequenceIv(seg.seq))) } catch (e: Exception) { throw Failed(Reason.UNSUPPORTED) }
-                c.update(buf, skip, (n - skip) and 15.inv())
-            } else buf.copyOfRange(skip, n)
-            TsToMp4.probe(plain, 0, plain.size)
-        } catch (e: IOException) { "the first part of the stream could not be read back" }
         synchronized(lock) {
             if (why == null) { rec.mux = MUX_MP4; rec.note = null }
-            else { rec.mux = MUX_RAW; rec.note = "Kept as a .ts file because $why." }
+            else { rec.mux = MUX_RAW; if (ts) rec.note = "Kept as a .ts file because $why." }
         }
-        if (why != null) log("stream ${rec.id}: raw .ts: $why", null)
+        if (why != null) log("stream ${rec.id}: joined as it comes: $why", null)
         persist(rec)
+    }
+
+    /** The first bytes of segment [idx], decrypted: of its staged file (fetched now if need be), or, when the whole video is ONE segment, of a small request of its own (the segment itself is then fetched with its progress shown). */
+    private fun headOf(job: Job, media: Hls.Media, idx: Int, fetcher: Fetcher, dir: File): ByteArray {
+        val seg = media.segments[idx]
+        val ts = media.container == "ts"
+        var f = File(dir, "$idx.seg")
+        val whole = !ts && media.segments.size == 1 && seg.key < 0 && !f.isFile
+        if (whole) f = File(dir, "head.seg")
+        if (!f.isFile) {
+            if (!net.online) throw Stopped().also { synchronized(lock) { job.stopState = DlState.WAITING_NETWORK } }
+            if (whole) { val from = maxOf(0L, seg.from); fetchTo(job, fetcher, seg.url, from, from + PROBE_BYTES - 1, f, count = false) }
+            else fetchTo(job, fetcher, seg.url, seg.from, if (seg.len >= 0) seg.from + seg.len - 1 else -1, f, count = true)
+        }
+        val n = minOf(f.length(), PROBE_BYTES).toInt()
+        val buf = ByteArray(n)
+        FileInputStream(f).use { input -> var p = 0; while (p < n) { val r = input.read(buf, p, n - p); if (r < 0) break; p += r } }
+        val skip = if (seg.key >= 0) SegmentPrefix.imageLength(buf, n, ts = false) else SegmentPrefix.length(buf, n, ts = ts) // a picture header in front of the part (a part named ".jpg"): not media
+        if (seg.key < 0) return buf.copyOfRange(skip, n)
+        val c = Cipher.getInstance("AES/CBC/NoPadding")
+        try { c.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes(job, media, seg.key), "AES"), IvParameterSpec(media.keys[seg.key].iv ?: Hls.sequenceIv(seg.seq))) } catch (e: Exception) { if (e is Failed || e is Stopped) throw e; throw Failed(Reason.UNSUPPORTED) }
+        return c.update(buf, skip, (n - skip) and 15.inv()) ?: ByteArray(0)
     }
 
     /** MP4 mode: the muxer over the output, its journal next to the staged segments; a restarted job is brought back to its last checkpoint. */
@@ -839,11 +888,46 @@ class StreamEngine(
             override fun write(pos: Long, b: ByteArray, off: Int, len: Int) = sink.pwrite(pos, b, off, len)
             override fun truncate(len: Long) = sink.truncate(len)
         }
-        val m = TsToMp4(out, FileMuxJournal(File(dir, "mux.jnl")), { sink.sync() }, media.durationMs)
+        val side = if (job.side) synchronized(lock) { jobs[rec.companionId] }?.let { CompanionSound(it) } else null
+        val journal = FileMuxJournal(File(dir, "mux.jnl"))
+        fun writer(): StreamMux = if (media.container == "ts") TsToMp4(out, journal, { sink.sync() }, media.durationMs, side = side, pictureRuns = runsOf(job, media))
+                                  else FragToMp4(out, journal, { sink.sync() }, media.durationMs, side = side, pictureRuns = runsOf(job, media))
+        var m = writer()
         val next = if (reopened) m.recover() else null
-        if (next == null) { m.startFresh(); synchronized(lock) { rec.next = 0; rec.appended = m.position; job.written = m.position; rec.breaks = "" } }
+        if (next == null) { if (reopened) m = writer(); m.startFresh(); synchronized(lock) { rec.next = 0; rec.appended = m.position; job.written = m.position; rec.breaks = "" } }
         else synchronized(lock) { rec.next = next; rec.appended = m.position; job.written = m.position }  // the journal knows better than the saved record: it is written first
-        job.mux = m; job.muxDirty = false; job.lastMuxCkpt = clock.now()
+        job.mux = m; job.muxDirty = false; job.lastMuxCkpt = clock.now(); job.curMap = -1
+        synchronized(lock) { job.sideBytes = m.sideBytes }
+    }
+
+    /** How many runs (separated by #EXT-X-DISCONTINUITY) of a playlist are downloaded. */
+    private fun runsOf(job: Job, media: Hls.Media): Int = synchronized(lock) {
+        var n = 0; var first = true
+        for (i in media.segments.indices) { if (job.skipped.get(i)) continue; if (first || media.segments[i].discontinuity) n++; first = false }
+        n
+    }
+
+    /** The bytes a picture's hidden sound job has written so far ([SideSource]). Its file is not published while it has a picture, so it stays open here; after a restart it is opened again. */
+    private inner class CompanionSound(private val comp: Job) : SideSource {
+        private var seenBreaks = ""; private var offsets = LongArray(0)
+        private fun done() = comp.rec.state == DlState.COMPLETED
+        override val epoch: Any? get() = synchronized(lock) { comp.rec.destUri }
+        override val length: Long get() = synchronized(lock) { if (done()) comp.rec.appended else if (comp.sink != null) comp.written else 0L }
+        override val runs: Int get() = synchronized(lock) { val m = comp.media; if (m != null) runsOf(comp, m) else if (done()) comp.rec.breaks.count { it == ';' } + 1 else -1 }
+        override fun breaks(): LongArray {
+            val b = synchronized(lock) { comp.rec.breaks }
+            if (b !== seenBreaks) { seenBreaks = b; offsets = b.split(';').mapNotNull { it.substringAfter(':', "").toLongOrNull() }.toLongArray() }
+            return offsets
+        }
+        override fun read(pos: Long, b: ByteArray, off: Int, len: Int): Int {
+            var s = synchronized(lock) { comp.sink }
+            if (s == null) {
+                val uri = synchronized(lock) { if (done()) comp.rec.destUri else null } ?: return -1
+                s = try { sinks.reopen(uri, -1) } catch (e: Exception) { null } ?: return -1
+                synchronized(lock) { if (comp.sink == null) comp.sink = s }
+            }
+            return try { s.pread(pos, b, off, len) } catch (e: RuntimeException) { -1 }
+        }
     }
 
     private fun scanStaged(job: Job, media: Hls.Media, dir: File) = synchronized(lock) {
@@ -906,38 +990,50 @@ class StreamEngine(
         val sink = job.sink ?: throw SinkException(Reason.STORAGE, "no file")
         if (synchronized(lock) { rec.next != job.media!!.segments.size }) throw SinkException(Reason.STORAGE, "stream incomplete")
         val mux = job.mux
+        val comp: Job? = synchronized(lock) { if (rec.companionId != 0L) jobs[rec.companionId] else null }
+        val side = mux != null && comp != null && job.side                       // the sound goes into this file: the rest of it is laid in before the index is written
+        if (side) waitForSound(job, comp!!)
         if (mux != null) {                                                      // the MP4 is already in the file: only its index (the moov) is left to write
             try { val fin = mux.finish(); synchronized(lock) { job.written = fin.length; rec.note = fin.warning } }
             catch (e: MuxException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.message) }
-            catch (e: RuntimeException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.toString()) }
+            catch (e: RuntimeException) { if (e is SinkException) throw e; job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.toString()) }
             job.mux = null
         }
+        val sounds = side && mux!!.soundFrames > 0 && mux.sideComplete
         sink.sync()
+        if (rec.parentId != 0L && synchronized(lock) { jobs.containsKey(rec.parentId) }) return hiddenDone(job)
         // a picture whose sound is a job of its own waits for it before anything is published
-        val comp: Job? = synchronized(lock) { if (rec.companionId != 0L) jobs[rec.companionId] else null }
-        if (comp != null) {
-            synchronized(lock) { job.waitingForSound = true }
-            control.execute { startQueued() }                                   // the slot this picture held goes to its sound (or whatever waits)
-            try { awaitCompanion(job, comp) } finally { synchronized(lock) { job.waitingForSound = false } }
-        }
+        if (comp != null && !side) waitForSound(job, comp)
+        val media = synchronized(lock) { job.media!! }
+        val fragmented = media.container == "mp4" || media.container == "m4a"
+        if (mux == null && fragmented) addIndex(job, sink)
         val uri = sink.publish()
         synchronized(lock) { rec.destUri = uri ?: rec.destUri; job.sink = null }
-        if (mux != null && comp == null && finisher != null && uri != null) {                // the MP4 was written by our own code: ask Android's parser whether it opens it (recorded in Diagnostics; the row says so when it does not)
+        if (mux != null && (comp == null || sounds) && finisher != null && uri != null) {     // the MP4 was written by our own code: ask Android's parser whether it opens it (recorded in Diagnostics; the row says so when it does not)
             val problem = try { finisher.verify(uri) } catch (e: Throwable) { null }
             if (problem != null) synchronized(lock) { rec.note = listOfNotNull(rec.note, "Android's own video reader could not open the finished file ($problem); other players may still play it.").joinToString(" ") }
         }
-        val media = synchronized(lock) { job.media!! }
         var converted: StreamFinisher.Converted? = null
-        if (comp != null && finisher != null && uri != null) {
+        if (sounds) {
+            val s = synchronized(lock) { val x = comp!!.sink; comp.sink = null; x }
+            try { if (s != null) s.discard() else synchronized(lock) { comp!!.rec.destUri }?.let { sinks.delete(it) } } catch (e: Exception) { /* a leftover sound file: harmless */ }
+            dropCompanion(comp!!)
+        } else if (comp != null) {
             // picture + sound -> one MP4 (if the muxer says no, both files stay as they are: the sound is shown as a download of its own)
-            val audioUri = synchronized(lock) { comp.rec.destUri }
-            if (audioUri != null) {
+            val audioUri = publishSound(comp)
+            if (finisher != null && uri != null && audioUri != null)
                 converted = try { finisher.merge(StreamFinisher.Merge(uri, audioUri, rec.nameStem, job.written + synchronized(lock) { comp.written }, rec.priv, rec.destKind)) } catch (e: Throwable) { log("merge failed", e); null }
-                if (converted != null) {
-                    try { sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
-                    try { sinks.delete(audioUri) } catch (e: Exception) { /* ignore */ }
-                    dropCompanion(comp)
-                } else if (keepApartOnMergeFailure) synchronized(lock) { comp.rec.parentId = 0L; comp.rec.updated = clock.now() }.also { persist(comp.rec); changed(comp.rec.id) }
+            if (converted != null) {
+                try { sinks.delete(uri!!) } catch (e: Exception) { /* ignore */ }
+                try { sinks.delete(audioUri!!) } catch (e: Exception) { /* ignore */ }
+                dropCompanion(comp)
+            } else if (keepApartOnMergeFailure) {
+                synchronized(lock) {
+                    comp.rec.parentId = 0L; comp.rec.updated = clock.now()
+                    val why = mux?.sideProblem?.let { " (it is $it)" } ?: ""
+                    rec.note = listOfNotNull(rec.note, "This video has no sound of its own: the sound could not be put into it$why and is saved next to it as \"${comp.rec.name}\".").joinToString(" ")
+                }
+                persist(comp.rec); changed(comp.rec.id)
             }
         } else if (finisher != null && uri != null && media.container == "ts" && !job.stop && mux == null && synchronized(lock) { rec.mux } != MUX_MP4) {
             // MPEG-TS plays badly in most apps: make an MP4 of it (the .ts stays if anything goes wrong). Runs between discontinuities are handed over as parts; a stream that has
@@ -950,7 +1046,7 @@ class StreamEngine(
             } else synchronized(lock) { rec.note = "Kept as a .ts file: this download began before the MP4 writer existed and its parts were not recorded." }
             if (converted != null) try { sinks.delete(uri) } catch (e: Exception) { /* the .ts stays next to the .mp4: harmless */ }
         }
-        if (comp != null && converted == null && !keepApartOnMergeFailure) {
+        if (comp != null && !sounds && converted == null && !keepApartOnMergeFailure) {
             if (uri != null) try { sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
             synchronized(lock) { rec.destUri = null }
             throw Failed(Reason.UNSUPPORTED, why = "picture and sound could not be made one file")           // the sound job goes with it (settle)
@@ -963,10 +1059,106 @@ class StreamEngine(
             rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0; rec.finished = clock.now(); rec.updated = rec.finished
             rec.headers = emptyMap(); rec.playlistText = null
             rec.headerSets = emptyList(); rec.masterUrl = null; rec.frame = null; rec.fp = null // a finished download keeps no address of its source and no header of the site it came from
-            if (converted == null && comp != null) rec.companionId = 0L // the sound stays a download of its own
+            rec.companionId = 0L // the sound is in the file, or stays a download of its own
+            if (fragmented) rec.mux = MUX_MP4 // it has its length and index (or nothing can give it any): [Action.FIX_VIDEO] is for files of older versions
         }
         wipeStaging(job)
         return DlState.COMPLETED
+    }
+
+    /** The picture's bytes are all in: it gives up its place in the queue and waits until its sound is there too. */
+    private fun waitForSound(job: Job, comp: Job) {
+        synchronized(lock) { job.waitingForSound = true }
+        control.execute { startQueued() }                                       // the slot this picture held goes to its sound (or whatever waits)
+        try { awaitCompanion(job, comp) } finally { synchronized(lock) { job.waitingForSound = false } }
+    }
+
+    /** A hidden sound job is done: its file is not shown to anybody (the picture's writer reads it, or [publishSound] turns it into a download of its own), so it stays unpublished and open. */
+    private fun hiddenDone(job: Job): DlState {
+        val rec = job.rec
+        synchronized(lock) {
+            rec.total = job.written; rec.appended = job.written
+            rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0; rec.finished = clock.now(); rec.updated = rec.finished
+            rec.headers = emptyMap(); rec.playlistText = null
+            rec.headerSets = emptyList(); rec.masterUrl = null; rec.frame = null; rec.fp = null
+        }
+        wipeStaging(job)
+        return DlState.COMPLETED
+    }
+
+    /** The finished file of a sound job becomes an ordinary file (it could not be laid into its picture): it gets its length and index and is published. Returns its address. */
+    private fun publishSound(comp: Job): String? {
+        val rec = comp.rec
+        val uri = synchronized(lock) { rec.destUri }
+        val s = synchronized(lock) { val x = comp.sink; comp.sink = null; x } ?: (if (uri != null) try { sinks.reopen(uri, -1) } catch (e: Exception) { null } else null) ?: return uri
+        if (rec.name.endsWith(".mp4", true) || rec.name.endsWith(".m4a", true)) addIndex(comp, s)
+        val out = try { s.publish() } catch (e: SinkException) { log("the sound could not be published", e); null } ?: uri
+        synchronized(lock) { rec.destUri = out; rec.total = maxOf(rec.total, comp.written); rec.mux = MUX_MP4 }
+        persist(rec)
+        return out
+    }
+
+    /** VDL1: fragmented MP4 that was joined as it came (begun by an older version, or something the MP4 writer could not take) gets its length and index in place. */
+    private fun addIndex(job: Job, sink: Sink) {
+        if (!sink.readable) return
+        val r = try { Mp4Repair.repair(fileOf(sink)) } catch (e: SinkException) { log("the index could not be added", e); return } catch (e: RuntimeException) { log("the index could not be added", e); return }
+        when (r.outcome) {
+            Mp4Repair.Outcome.REPAIRED -> synchronized(lock) { job.written = r.length }
+            Mp4Repair.Outcome.PROTECTED -> throw Failed(Reason.DRM)
+            Mp4Repair.Outcome.FAILED -> synchronized(lock) { job.rec.note = "This video is made of pieces and could not be given an index: a player may not show its length." }
+            Mp4Repair.Outcome.NOT_NEEDED -> {}
+        }
+    }
+
+    private fun fileOf(sink: Sink) = object : MediaFile {
+        override val length: Long get() = sink.length()
+        override fun read(pos: Long, b: ByteArray, off: Int, len: Int): Int = sink.pread(pos, b, off, len)
+        override fun write(pos: Long, b: ByteArray, off: Int, len: Int) = sink.pwrite(pos, b, off, len)
+        override fun sync() = sink.sync()
+        override fun truncate(len: Long) = sink.truncate(len)
+    }
+
+    /**
+     * VDL1, "Fix length" on a finished video: one that an older version saved in pieces shows 0:00 in a player and cannot be sought. Its index is written behind it, in place: no second copy, nothing is fetched, a few seconds. The
+     * row shows "Finishing" meanwhile; the stored record stays COMPLETED, and a kill in the middle leaves the file as it was ([Mp4Repair]).
+     */
+    fun fixVideo(id: Long) = control.execute {
+        val job = get(id) ?: return@execute
+        val rec = job.rec
+        if (!synchronized(lock) { rec.state == DlState.COMPLETED && !job.converting && fixable(rec) }) return@execute
+        synchronized(lock) { job.converting = true }
+        changed(id)
+        try { spawner.spawn("fix-$id") { fixFinished(job) } }
+        catch (e: Throwable) { synchronized(lock) { job.converting = false }; changed(id) }
+    }
+
+    private fun fixable(r: StreamRec): Boolean = r.mux != MUX_MP4 && r.destUri != null && r.parentId == 0L && (r.name.endsWith(".mp4", true) || r.name.endsWith(".m4a", true))
+
+    private fun fixFinished(job: Job) {
+        val rec = job.rec
+        var note: String?
+        var s: Sink? = null
+        try {
+            s = synchronized(lock) { rec.destUri }?.let { sinks.reopen(it, -1) }
+            if (s == null || !s.readable) note = "Could not fix this video: the file is not there any more."
+            else {
+                val r = Mp4Repair.repair(fileOf(s))
+                note = when (r.outcome) {
+                    Mp4Repair.Outcome.REPAIRED -> "Fixed: this video now has its length and can be sought."
+                    Mp4Repair.Outcome.NOT_NEEDED -> "Nothing to fix: this video has its length already."
+                    Mp4Repair.Outcome.PROTECTED -> "Could not fix this video: it is copy-protected."
+                    Mp4Repair.Outcome.FAILED -> "Could not fix this video: its pieces could not be read."
+                }
+                synchronized(lock) { rec.mux = MUX_MP4; if (r.length > 0) { rec.total = r.length; rec.appended = r.length } }
+            }
+        } catch (e: SinkException) { note = if (e.reason == Reason.NO_SPACE) "Could not fix this video: there is not enough free room on the tablet." else "Could not fix this video: it could not be written."; log("fix video failed", e)
+        } catch (e: Throwable) { note = "Could not fix this video."; log("fix video failed", e)
+        } finally {
+            try { s?.close() } catch (e: Exception) { /* ignore */ }
+        }
+        synchronized(lock) { job.converting = false; rec.note = note; rec.updated = clock.now() }
+        persist(rec)
+        changed(rec.id)
     }
 
     /** Wait (in the supervisor's own thread) until the sound job has finished; its failure is this job's failure. */
@@ -978,6 +1170,7 @@ class StreamEngine(
                 DlState.COMPLETED -> return
                 DlState.FAILED -> throw Failed(synchronized(lock) { comp.rec.reason }, synchronized(lock) { comp.rec.detail })
                 DlState.CANCELED -> throw Failed(Reason.STORAGE)
+                DlState.PAUSED_SYSTEM -> control.execute { if (!job.stop && synchronized(lock) { comp.rec.state } == DlState.PAUSED_SYSTEM) requeue(comp, wipe = false) }   // left behind when this picture failed and was tried again
                 else -> {}
             }
             if (synchronized(lock) { !jobs.containsKey(comp.rec.id) }) throw Failed(Reason.STORAGE)
@@ -1088,10 +1281,12 @@ class StreamEngine(
         val size = f.length()
         var written = synchronized(lock) { job.written }
         val startedAt = written
+        val initB = if (media.inits.isNotEmpty() && seg.map != job.curMap) initBytes(job, media, seg.map, store.dir(rec.id)) else null   // (asked for before the writer is touched: it may fail or be stopped)
         // where the (decrypted) bytes go: into the output as they are, or through the MP4 writer
         val emit: (ByteArray, Int, Int) -> Unit = if (mux != null) { b, o, n -> mux.feed(b, o, n) } else { b, o, n -> sink.pwrite(written, b, o, n); written += n }
         try {
             mux?.beginSegment(idx, seg.discontinuity, runMs(media, idx))
+            if (initB != null) { if (mux != null) mux.initSection(initB) else emit(initB, 0, initB.size); job.curMap = seg.map }
             FileInputStream(f).use { input ->
                 val buf = ByteArray(64 * 1024)
                 var skip = prefixSkip(f, seg.key >= 0, media.container).toLong()
@@ -1120,6 +1315,7 @@ class StreamEngine(
         catch (e: RuntimeException) { if (mux != null) { job.muxDirty = true; throw MuxBroken("the MP4 writer failed in segment $idx", e) }; throw e }
         synchronized(lock) {
             job.written = written; rec.next = idx + 1; rec.appended = written; rec.crashes = 0
+            if (mux != null) job.sideBytes = mux.sideBytes
             if (mux == null && seg.discontinuity && idx > 0) rec.breaks += "$idx:$startedAt;"
             job.stagedBytes -= size; job.stagedCount--; job.staged.clear(idx)
         }
@@ -1419,7 +1615,7 @@ class StreamEngine(
         val fetched = when {
             r.state == DlState.COMPLETED -> r.total
             r.state.active -> job.base + job.inflight.get().coerceAtLeast(0)
-            else -> job.written + job.stagedBytes
+            else -> job.written - job.sideBytes + job.stagedBytes
         }
         var total: Long
         var estimated = false
@@ -1429,7 +1625,7 @@ class StreamEngine(
             media != null && media.exactBytes >= 0 -> total = media.exactBytes
             // what the segments that are COMPLETE (appended or staged) weigh per second of video, times the whole length (bytes of half-fetched segments would make the guess jump up and down), blended
             // with the figure shown at the start until a share of the video is in (AO2: by length, not by count: the last segment is short; and the first guess is only a playlist's declared rate)
-            media != null && n > 0 && have >= 2 -> { total = SizeEstimate.running(r.estimate, job.written + job.stagedBytes, doneMs(job, media), media.durationMs); estimated = true }
+            media != null && n > 0 && have >= 2 -> { total = SizeEstimate.running(r.estimate, job.written - job.sideBytes + job.stagedBytes, doneMs(job, media), media.durationMs); estimated = true }
             r.estimate > 0 -> { total = r.estimate; estimated = true }
             else -> total = -1
         }
@@ -1444,7 +1640,8 @@ class StreamEngine(
             DlState.NEEDS_DECISION -> listOf(Action.RESTART, Action.CANCEL)
             DlState.VERIFYING -> emptyList()
             DlState.FAILED -> listOf(Action.RETRY, Action.DELETE)
-            DlState.COMPLETED -> if (r.mux != MUX_MP4 && r.name.endsWith(".ts", true) && r.destUri != null && r.companionId == 0L && r.parentId == 0L) listOf(Action.OPEN, Action.SHARE, Action.MAKE_MP4, Action.DELETE) else listOf(Action.OPEN, Action.SHARE, Action.DELETE)
+            DlState.COMPLETED -> if (r.mux != MUX_MP4 && r.name.endsWith(".ts", true) && r.destUri != null && r.companionId == 0L && r.parentId == 0L) listOf(Action.OPEN, Action.SHARE, Action.MAKE_MP4, Action.DELETE)
+                                 else if (fixable(r)) listOf(Action.OPEN, Action.SHARE, Action.FIX_VIDEO, Action.DELETE) else listOf(Action.OPEN, Action.SHARE, Action.DELETE)
             DlState.CANCELED -> emptyList()
         }
         val host = try { java.net.URI(r.url).host } catch (e: Exception) { null }
@@ -1462,6 +1659,9 @@ class StreamEngine(
         private const val MAX_TRIES = 6
         private const val READ_AHEAD = 16     // RVW1 V13
         private const val RESUME_MIN = 1L shl 20   // RVW2 V4: a part of this size or more is continued, not restarted
+        private const val PROBE_BYTES = 384L * 1024
+        private const val MAX_INIT = 4L * 1024 * 1024
+        private const val PICTURE_HALF = " (picture)."
         private const val WAIT = -2            // RVW1 V13: [claim] says "nothing to take right now"
 
         /**

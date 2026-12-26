@@ -40,6 +40,8 @@ class TsToMp4(
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
     override val sideProblem: String? get() = sound?.problem
+    override val sideComplete: Boolean get() = sound?.complete ?: false
+    override val sideBytes: Long get() = sound?.bytes ?: 0L
 
     // ---- state of the whole stream (saved in every journal block)
     private var mainKey: String? = null

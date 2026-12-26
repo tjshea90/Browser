@@ -16,6 +16,10 @@ interface StreamMux {
     val soundFrames: Int
     /** Why nothing could be made of the sound the stream keeps in a playlist of its own ([SideSource]), or null. */
     val sideProblem: String? get() = null
+    /** All of that sound was read and laid into the file (asked after [finish]). */
+    val sideComplete: Boolean get() = false
+    /** How many bytes of the output are that sound (they were counted when it was downloaded). */
+    val sideBytes: Long get() = 0L
     fun startFresh()
     fun recover(): Int?
     /** The stream's initialization section (EXT-X-MAP) that applies from here on; only fragmented MP4 has one. */
@@ -57,6 +61,8 @@ class FragToMp4(
     override val position: Long get() = mux.pos
     override val soundFrames: Int get() = mux.audioCount
     override val sideProblem: String? get() = sound?.problem
+    override val sideComplete: Boolean get() = sound?.complete ?: false
+    override val sideBytes: Long get() = sound?.bytes ?: 0L
 
     // ---- state of the whole stream (saved in every journal block)
     private var mainKey: String? = null

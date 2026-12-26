@@ -133,7 +133,7 @@ const val FETCHER_HANDED = 4
 const val FETCHER_ONE_SHOT = 5
 
 /** Buttons a row can show, first = primary. */
-enum class Action { PAUSE, RESUME, CANCEL, RETRY, RESTART, OPEN, SHARE, DELETE, /** A finished stream kept as a .ts: write an MP4 from it now. */ MAKE_MP4, /** A download waiting for the phone: do it on the tablet itself instead. */ DOWNLOAD_HERE,
+enum class Action { PAUSE, RESUME, CANCEL, RETRY, RESTART, OPEN, SHARE, DELETE, /** A finished stream kept as a .ts: write an MP4 from it now. */ MAKE_MP4, /** VDL1: a finished stream saved in pieces by an older version (players show 0:00 and cannot seek): give it its length and index, in place. */ FIX_VIDEO, /** A download waiting for the phone: do it on the tablet itself instead. */ DOWNLOAD_HERE,
     /** A queued or paused download the owner wants running now, ahead of the queue and even when the limit of simultaneous downloads is reached. */ START_NOW, /** One place earlier / later in the waiting line. */ MOVE_UP, MOVE_DOWN }
 
 /** Immutable snapshot for the UI and the notification (research/DOWNLOADS.md section 5 table). */

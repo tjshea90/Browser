@@ -54,7 +54,8 @@ object Hls {
     /** [key]: the index into [Media.keys] of the EXT-X-KEY that applies to this EXT-X-MAP (RVW2 V11: RFC 8216 4.3.2.5 encrypts the initialization section with it), -1 = clear. */
     class Init(val url: String, val from: Long, val len: Long, val key: Int = -1)
     /** [ad]: the playlist's own markers (CUE-OUT .. CUE-IN, SCTE-35, DATERANGE) put this segment inside an advertising break (RX3-V5, [AdMarkers]); false when it says nothing. */
-    class Seg(val url: String, val durationMs: Long, val from: Long, val len: Long, val key: Int, val seq: Long, val discontinuity: Boolean, val ad: Boolean = false)
+    /** [map]: the index into [Media.inits] of the EXT-X-MAP that applies to this segment (VDL1: a playlist that changes it, for an advertisement or another encoder run, used to be refused). */
+    class Seg(val url: String, val durationMs: Long, val from: Long, val len: Long, val key: Int, val seq: Long, val discontinuity: Boolean, val ad: Boolean = false, val map: Int = 0)
     /** An AES-128 key: its address and the IV the playlist names (null = derive it from the segment's sequence number). */
     class Key(val url: String, val iv: ByteArray?)
 
@@ -70,6 +71,8 @@ object Hls {
         val problem: Problem?,
         /** What the parts add up to when the plan did not come from an HLS playlist ("mp4" / "webm" for DASH); null = work it out from the parts. */
         val format: String? = null,
+        /** Every initialization section the playlist names, in order; [init] is the first. */
+        val inits: List<Init> = listOfNotNull(init),
     ) {
         val durationMs: Long = segments.sumOf { it.durationMs }
         val discontinuities: Int = segments.count { it.discontinuity }
@@ -87,6 +90,7 @@ object Hls {
     /** RVW1 S4: the most lines a playlist may have and the most distinct key tags it may name; beyond that it is refused, not parsed. */
     const val MAX_LINES = 150_000
     const val MAX_KEYS = 4096
+    private const val MAX_MAPS = 1024
 
     sealed class Playlist
     class MasterPlaylist(val master: Master) : Playlist()
@@ -130,7 +134,8 @@ object Hls {
 
     private fun parseMedia(lines: List<String>, base: String): Media {
         val segs = ArrayList<Seg>(); val keys = ArrayList<Key>()
-        var init: Init? = null
+        val inits = ArrayList<Init>()
+        var curMap = 0
         var target = 0L; var mediaSeq = 0L
         var endList = false; var vod = false
         var problem: Problem? = null
@@ -182,7 +187,10 @@ object Hls {
                     if (uri != null) {
                         val (len, off) = parseRange(a["BYTERANGE"], null, 0)
                         val m = Init(resolve(base, uri), if (len >= 0) off else -1, len, curKey)
-                        if (init == null) init = m else if (init.url != m.url || init.from != m.from) problem = problem ?: Problem.UNSUPPORTED
+                        val known = inits.indexOfFirst { it.url == m.url && it.from == m.from }
+                        if (known >= 0) curMap = known
+                        else if (inits.size >= MAX_MAPS) problem = problem ?: Problem.UNSUPPORTED
+                        else { inits.add(m); curMap = inits.size - 1 }
                     }
                 }
                 l.startsWith("#EXTINF:") -> dur = ((l.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0) * 1000).toLong()
@@ -191,7 +199,7 @@ object Hls {
                 else -> {
                     val url = resolve(base, l)
                     if (gap) { gap = false; dur = 0; pendingFrom = -1; pendingLen = -1; seq++; continue } // a hole the server marked: nothing to fetch
-                    segs.add(Seg(url, dur, pendingFrom, pendingLen, curKey, seq, disc, inBreak))
+                    segs.add(Seg(url, dur, pendingFrom, pendingLen, curKey, seq, disc, inBreak, curMap))
                     if (inBreak) {   // the break ends with its duration (a segment may overshoot it by a second), or after three minutes when it never said
                         breakSoFar += dur
                         if (breakLeft >= 0) { breakLeft -= dur; if (breakLeft < 1000) inBreak = false } else if (breakSoFar >= 180_000) inBreak = false
@@ -204,7 +212,7 @@ object Hls {
         if (!seqSet) mediaSeq = 0
         if (problem == null && !endList && !vod) problem = Problem.LIVE
         if (problem == null && segs.isEmpty()) problem = Problem.EMPTY
-        return Media(segs, keys, init, endList || vod, target, mediaSeq, problem)
+        return Media(segs, keys, inits.firstOrNull(), endList || vod, target, mediaSeq, problem, inits = inits)
     }
 
     /** "n@o" or "n" -> (length, offset); a missing offset continues after the previous range of the same resource ([prevEnd]); (-1, -1) when unusable. */

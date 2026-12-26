@@ -73,8 +73,8 @@ object AdRuns {
         if (r.ranges.isEmpty()) return media
         val after = r.ranges.map { it.last + 1 }.filter { it < media.segments.size }.toSet()
         if (after.isEmpty()) return media
-        val segs = media.segments.mapIndexed { i, s -> if (i in after && !s.discontinuity) Hls.Seg(s.url, s.durationMs, s.from, s.len, s.key, s.seq, true, s.ad) else s }
-        return Hls.Media(segs, media.keys, media.init, media.endList, media.targetMs, media.mediaSequence, media.problem, media.format)
+        val segs = media.segments.mapIndexed { i, s -> if (i in after && !s.discontinuity) Hls.Seg(s.url, s.durationMs, s.from, s.len, s.key, s.seq, true, s.ad, s.map) else s }
+        return Hls.Media(segs, media.keys, media.init, media.endList, media.targetMs, media.mediaSequence, media.problem, media.format, media.inits)
     }
 
     private class Run(val from: Int, val to: Int, val ms: Long, val source: String)

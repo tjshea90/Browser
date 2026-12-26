@@ -63,6 +63,12 @@ internal class SideTrack(
     private var qn = 0; private var qi = 0
     private var qOff = IntArray(256); private var qSize = IntArray(256); private var qDur = IntArray(256); private var qTime = LongArray(256)
 
+    /** Every byte of the sound's file has been read, and something of it is in the picture's file. */
+    val complete: Boolean get() = pos >= src.length && mux.audioCount > 0
+    /** Bytes of sound laid into the file. */
+    var bytes = 0L
+        private set
+
     private var trouble: String? = null
     /** Why nothing could be made of the sound ("DTS sound"), or null. */
     val problem: String? get() = if (seen == 0L) trouble else null
@@ -78,19 +84,19 @@ internal class SideTrack(
     /** The current run, from [shown] on, is not in the file. */
     fun leftOut(shown: Long) { places.add(Place(pRun, shown, 0L, false)) }
     /** Everything before the current run has just been taken out of the file again. */
-    fun startOver() { for (i in places.indices) if (places[i].run <= pRun) places[i] = Place(places[i].run, places[i].shown, 0L, false); shiftRun = -1 }
+    fun startOver() { for (i in places.indices) if (places[i].run <= pRun) places[i] = Place(places[i].run, places[i].shown, 0L, false); shiftRun = -1; bytes = 0 }
 
     // ================================================================================================ journal
 
     fun write(b: Bytes) {
-        b.varint(taken); b.varint((pRun + 1).toLong()); b.varint((shiftRun + 1).toLong()); b.zigzag(shift); b.zigzag(shiftPlace); b.varint(lostMs)
+        b.varint(taken); b.varint((pRun + 1).toLong()); b.varint((shiftRun + 1).toLong()); b.zigzag(shift); b.zigzag(shiftPlace); b.varint(lostMs); b.varint(bytes)
         val k = cfgKey?.toByteArray(Charsets.UTF_8); b.varint(if (k == null) 0L else k.size + 1L); if (k != null) b.put(k)
         b.varint(places.size.toLong())
         for (p in places) { b.varint(p.run.toLong()); b.zigzag(p.shown); b.zigzag(p.at); b.u8(if (p.kept) 1 else 0) }
     }
 
     fun read(r: Reader) {
-        taken = r.varint(); pRun = r.varint().toInt() - 1; shiftRun = r.varint().toInt() - 1; shift = r.zigzag(); shiftPlace = r.zigzag(); lostMs = r.varint()
+        taken = r.varint(); pRun = r.varint().toInt() - 1; shiftRun = r.varint().toInt() - 1; shift = r.zigzag(); shiftPlace = r.zigzag(); lostMs = r.varint(); bytes = r.varint()
         val kl = r.varint().toInt(); cfgKey = if (kl == 0) null else String(r.bytes(kl - 1), Charsets.UTF_8)
         places.clear()
         for (i in 0 until r.varint().toInt()) { val run = r.varint().toInt(); val s = r.zigzag(); val a = r.zigzag(); places.add(Place(run, s, a, r.u8() == 1)) }
@@ -145,7 +151,7 @@ internal class SideTrack(
         val shownFrom = FragToMp4.round(place.at, mux.videoScale, a)
         val stop = if (all) Long.MAX_VALUE else FragToMp4.round(limit, mux.videoScale, a)
         val next = nextPlace(run, place)
-        var from = -1; var bytes = 0; var start = 0L; var end = if (mux.audioCount > 0) mux.audioEndTick else NONE
+        var from = -1; var sum = 0; var start = 0L; var end = if (mux.audioCount > 0) mux.audioEndTick else NONE
         var i = qi
         var more = true
         while (i < qn) {
@@ -153,28 +159,29 @@ internal class SideTrack(
             if (t >= stop) { more = false; break }
             if (next != null && i > qi && toMain(qTime[i], p.scale) >= next.shown) break      // the next stretch of the picture has its own place
             val d = if (p.scale == a) qDur[i].toLong() else maxOf(1L, scaled(qDur[i].toLong(), p.scale, a))
-            if (t + d <= shownFrom || end != NONE && t + d / 2 < end) { flush(from, i, bytes, start); from = -1; i++; continue }     // over before the picture begins, or there already
-            if (from >= 0 && t - end > a / 100) { flush(from, i, bytes, start); from = -1 }                                          // a gap
-            if (from < 0) { from = i; bytes = 0; start = t }
-            bytes += qSize[i]; end = (if (from == i) t else end) + d; i++
+            if (t + d <= shownFrom || end != NONE && t + d / 2 < end) { flush(from, i, sum, start); from = -1; i++; continue }     // over before the picture begins, or there already
+            if (from >= 0 && t - end > a / 100) { flush(from, i, sum, start); from = -1 }                                          // a gap
+            if (from < 0) { from = i; sum = 0; start = t }
+            sum += qSize[i]; end = (if (from == i) t else end) + d; i++
         }
-        flush(from, i, bytes, start)
+        flush(from, i, sum, start)
         val used = i - qi
         qi = i; taken += used; seen += used
         while (places.size > 1 && places[0].run < run) places.removeAt(0)
         return more
     }
 
-    private fun flush(from: Int, to: Int, bytes: Int, start: Long) {
+    private fun flush(from: Int, to: Int, total: Int, start: Long) {
         if (from < 0 || to <= from) return
+        bytes += total
         val n = to - from
         val sizes = qSize.copyOfRange(from, to)
         val p = parser!!
         if (p.timed) {
             val durs = qDur.copyOfRange(from, to)
             if (p.scale != mux.audioScale) for (k in 0 until n) durs[k] = maxOf(1L, scaled(durs[k].toLong(), p.scale, mux.audioScale)).toInt()
-            mux.addAudioTimed(qb, qOff[from], bytes, sizes, durs, n, start)
-        } else mux.addAudio(qb, qOff[from], bytes, sizes, n, start)
+            mux.addAudioTimed(qb, qOff[from], total, sizes, durs, n, start)
+        } else mux.addAudio(qb, qOff[from], total, sizes, n, start)
     }
 
     private fun drop(n: Int) { qi += n; taken += n; seen += n }

@@ -1,27 +1,28 @@
-# CHECKPOINT 7267 — read me first, then TASKS.md
+# CHECKPOINT 7271 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T22:33:59Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `ba0620ae` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T22:44:07Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `425b1cea` (this checkpoint is the commit after it)
 
 ## Just done
-VDL1d: SideTrack (separate sound laid into the picture's MP4 while both download; sync equals ffmpeg's), Mp4Repair (in-place repair), all lab layouts pass
+VDL1d: StreamEngine writes fragmented streams and separate sound straight into one MP4, hidden sound job unpublished, Retry keeps the sound, Fix length for old files; core media tests green (1 timing test under check)
 
 ## Do this next
-wire FragToMp4 / SideTrack / Mp4Repair into StreamEngine (decideMux for mp4, init sections, companion unpublished, finish), then unit tests
+unit tests for the new classes, VideoFlow / Downloads screen / Remuxer changes, silent-loss fixes (audioFor, TsDemux descriptors, convertWhole)
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M core/src/main/kotlin/app/kestrel/core/media/Fmp4Demux.kt
+     M core/src/main/kotlin/app/kestrel/core/download/Model.kt
+     M core/src/main/kotlin/app/kestrel/core/media/AdRuns.kt
      M core/src/main/kotlin/app/kestrel/core/media/FragToMp4.kt
+     M core/src/main/kotlin/app/kestrel/core/media/Hls.kt
+     M core/src/main/kotlin/app/kestrel/core/media/SideTrack.kt
+     M core/src/main/kotlin/app/kestrel/core/media/StreamEngine.kt
      M core/src/main/kotlin/app/kestrel/core/media/TsToMp4.kt
-     M core/src/test/kotlin/app/kestrel/core/media/FragLabTmp.kt
-    ?? core/src/main/kotlin/app/kestrel/core/media/Mp4Repair.kt
-    ?? core/src/main/kotlin/app/kestrel/core/media/SideTrack.kt
-    ?? core/src/main/kotlin/app/kestrel/core/media/SoundEs.kt
 
 ## Last ten checkpoints
 ```
+  45c6e59b ckpt 7267: VDL1d: SideTrack (separate sound laid into the picture's MP4 while both down
   ba0620ae ckpt 7266: VDL1d: Fmp4Demux + FragToMp4 write fragmented streams as plain MP4 (13 layou
   1e9cc399 ckpt 7265: VDL1d: Mp4Mux can carry tracks taken over from another MP4 (RawTrack, own cl
   1d3b8516 ckpt 7264: VDL1a/b reproduced with VLC (research section 1.4), VDL1c other downloaders 
@@ -31,5 +32,4 @@ wire FragToMp4 / SideTrack / Mp4Repair into StreamEngine (decideMux for mp4, ini
   05f2cd84 ckpt 7257: lab: lv1lab part rest = heavy pages, leave the app, return, screen off, agai
   e45dca83 ckpt 7256: RELEASED kestrel-g-v0.3.0-alpha173 (code 274, run 51930774864), recorded; HA
   0381c46a ckpt 7255: gated kestrel-g-v0.3.0-alpha173 (code 274): version set, whole test set and 
-  97df168a ckpt 7254: lab daily: when the typed address does not load it prints what the app wrote
 ```
