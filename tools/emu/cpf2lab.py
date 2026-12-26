@@ -314,6 +314,10 @@ class Lab:
     def sample(self, t):
         """One line: where the main thread of every page process stands, and how much processor time it used since the last sample."""
         for pid, name in self.l.pids():
+            if ":gpu" in name:       # who draws: its processor time and where its canvas and drawing threads stand
+                st = self.sh("cat /proc/%d/stat" % pid, 20); cpu = sum(int(x) for x in st[st.rfind(")") + 1:].split()[11:13]) * 10 if ")" in st else -1; used = cpu - getattr(self, "cpu", {}).get(pid, cpu); self.cpu[pid] = cpu
+                th = [(m.group(1), re.findall(r"#\d+ pc ([0-9a-f]+)\s+(\S+)", b)[:5]) for b in re.split(r"\n(?=\")", self.sh("debuggerd -b %d" % pid, 60)) for m in [re.match(r'"([^"]+)" sysTid=(\d+)', b.strip())] if m and re.search("Canvas|Render|Composit|SwComp", m.group(1))]
+                print("      %5.1f s: drawing process used %d ms; %s" % (t, used, "; ".join("%s at %s" % (n, " < ".join(("libc:" + self.libc(int(pc, 16)) if "libc.so" in f else os.path.basename(f).replace("libxul.so", "xul") + "+" + pc.lstrip("0")) for pc, f in fr)) for n, fr in th[:6])), flush=True)
             if "tab" not in name:
                 continue
             st = self.sh("cat /proc/%d/task/%d/stat" % (pid, pid), 20); cpu = sum(int(x) for x in st[st.rfind(")") + 1:].split()[11:13]) * 10 if ")" in st else -1; self.cpu = getattr(self, "cpu", {}); used = cpu - self.cpu.get(pid, cpu); self.cpu[pid] = cpu
@@ -467,6 +471,10 @@ def main():
                 for q in ("noqw", "") if r % 2 == 0 else ("", "noqw"):
                     lab.slow(70); time.sleep(2); lab.realflow(70, ("at once" if part == "slowab" else "2 tabs") + (" OFF" if q else " ON"), q)
                 lab.slow(0); continue
+            if part == "slowon":                    # CPF2c, the hang of run 51859619525 again: 60 % of a core, the fix on, /logout one second after the page has loaded; a pause, because the site answers a quick second log-out without a wipe
+                if r:
+                    time.sleep(150)
+                lab.slow(60); time.sleep(2); lab.realflow(60, "at once ON", ""); lab.slow(0); continue
             if part == "slow":      # the real site on a slowed-down tablet, six log-outs at most
                 if r == 0:
                     lab.real()
