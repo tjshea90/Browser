@@ -364,13 +364,30 @@ class Lab:
             self.say("  page never came:", url, self.state())
         time.sleep(settle); return i, m
 
+    def reboot(self):
+        """Starts Android's own part of the emulated phone again (not the machine) and sets up what is lost with it."""
+        self.sh("setprop sys.boot_completed 0; stop; sleep 3; start"); self.wait(lambda: self.sh("getprop sys.boot_completed").strip() == "1", 240, 2); time.sleep(12); self.ready()
+
+    def ready(self):
+        [adb("reverse", "tcp:%d" % n, "tcp:%d" % n) for n in (PORT, LOGPORT)]
+        for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            self.sh("settings put global %s 0" % s)
+        self.sh("svc power stayon true"); self.sh("input keyevent KEYCODE_WAKEUP"); self.sh("wm dismiss-keyguard"); self.sh("logcat -G 4M")
+
     def install(self, name):
         apk = {"old": self.a.old, "new": self.a.new}[name]; out = adb("install", "-r", "-d", "-t", apk, t=300); assert "Success" in out, out[-300:]
-        self.build = name; m = len(EV); self.view(HOST + "/new?id=first"); assert self.wait(lambda: self.ev(m, "load", "new", "first"), 90), "the app did not start"; time.sleep(9); self.clock()      # (the Back helper starts 3 s after the first page)
+        self.build = name
+        for k in range(4):                                                             # some boots of the emulated phone give every app a 16 MB memory limit (the app then dies again and again, whatever it does): Android's own part is started again until the limit is right
+            m = len(EV); self.view(HOST + "/new?id=first"); lim = self.wait(lambda: [int(v) for x in self.health() if x[1] == "start" and x[2] == "heap" for v in re.findall(r"limit (\d+) MB", x[3])], 60) or [0]; self.say("memory limit of the app: %d MB" % lim[-1])
+            if lim[-1] >= 64 or k == 3:
+                break
+            self.reboot()
+        assert self.wait(lambda: self.ev(m, "load", "new", "first"), 90), "the app did not start"; time.sleep(9); self.clock()      # (the Back helper starts 3 s after the first page)
         for k in range(3):                                                             # the first start of a fresh install has once ended on the launcher: say why, and bring the app back
             top = self.sh("dumpsys activity activities | grep mResumedActivity"); self.say("in front:", top.strip()[:120])
             if self.pkg in top:
                 break
+            self.say("  crash:", " | ".join(x.strip()[-200:] for x in adb("logcat", "-d", "-b", "crash").splitlines()[:16])[:1800])
             self.say("  why:", " | ".join(x.strip()[-160:] for x in adb("logcat", "-d", "-b", "events,main,system").splitlines() if re.search(r"am_(kill|proc_died|crash|finish|stop_act|task_to)|Process .*died|Force finishing|FATAL", x) and self.pkg.split(".gecko")[0] in x)[-900:])
             self.front(); time.sleep(6)
         if self.a.part in ("frames", "back"):                                          # drawn by the graphics chip the page area stays black in this emulator's screen capture (part eyes): the processor draws here, for both builds
@@ -768,10 +785,7 @@ def main():
     if a.patch:
         patch(os.path.abspath(a.repo_root)); return 0
     a.out = a.out or "."; os.makedirs(a.out, exist_ok=True); [threading.Thread(target=S(("0.0.0.0", n), H).serve_forever, daemon=True).start() for n in (PORT, LOGPORT)]
-    adb("root"); time.sleep(3); adb("wait-for-device"); [adb("reverse", "tcp:%d" % n, "tcp:%d" % n) for n in (PORT, LOGPORT)]; lab = Lab(a)
-    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-        lab.sh("settings put global %s 0" % s)
-    lab.sh("setprop debug.kestrel.nosecure 1"); lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard"); lab.sh("logcat -G 4M")
+    adb("root"); time.sleep(3); adb("wait-for-device"); lab = Lab(a); lab.ready(); lab.sh("setprop debug.kestrel.nosecure 1")
     if a.part.endswith("+log"):
         a.part = a.part[:-4]; lab.sh("setprop debug.kestrel.moz_log 'SHIPBFCache:5,PageCache:5'")
     adb("uninstall", a.pkg)
