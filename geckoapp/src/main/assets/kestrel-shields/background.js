@@ -1346,7 +1346,9 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
 // Only the requests of this one address reach the listener. The end of the request is heard in the listeners that were here before (onCompleted, onErrorOccurred, onBeforeRedirect: one comparison each): a first
 // onResponseStarted listener would make the engine do extra work for EVERY request of every page (WebRequest.sys.mjs getWrapper).
 var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/logout*'];
-var QW_FRONT = 20000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;               // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
+// The hold is short on purpose: the answer also takes the sign-in cookies away, and that must not wait for a page that is busy for many seconds. A busy page still switches in time: this message stands in its queue
+// before anything the engine asks of it later (lab part `cap`: a page busy for 9 s, held 3 s).
+var QW_FRONT = 3000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;                // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
 var qwOpen = new Map();                                                              // requestId -> { tabs, pv, out: the answer was let go, at }: wipes that are running
 function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }

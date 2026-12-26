@@ -2928,7 +2928,7 @@ test('CPF2: only that address, and only an answer that wipes storage: no message
   assert.ok(isPromise(logout(h, { responseHeaders: [{ name: 'Clear-Site-Data', value: '"*"' }] })), 'everything includes storage');
 });
 
-test('CPF2: the other claude.ai tabs are told too, other sites are not; a tab that never answers holds the log-out for a moment only, and the page that logged out for 20 s at most', async () => {
+test('CPF2: the other claude.ai tabs are told too, other sites are not; a tab that never answers holds the log-out for a moment only, and the page that logged out for 3 s at most', async () => {
   const h = harness(standardApp(), { tabReply: (t, m) => (m.k === 'qw' && m.on === 1 && t !== 1 ? new Promise(() => {}) : Promise.resolve(m.k === 'qw' ? 1 : undefined)) });
   h.mainFrame('https://claude.ai/logout');
   h.mainFrame('https://claude.ai/chat/1', { tabId: 2 });
