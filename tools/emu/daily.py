@@ -316,6 +316,9 @@ class DailyMixin:
         if kind == "loaded" and kv.get("host", "").endswith("wikipedia.org"):
             self.d_check("typed-address-without-scheme-loads", "pass", "%s -> %s (HTTPS-first)" % (addr, kv.get("host")), area="feature")
         elif found:
+            for e in [e for e in health_events(self.log.since(mark)) if e["layer"] in ("nav", "page", "tabs", "ui", "input", "omni", "life", "jank")][:40]:      # what the app wrote down since the tap: did the text reach the address field, was the address asked for?
+                print("  typed-address trail: %.1f %s %s %s" % (e["t"], e["layer"], e["ev"], e["rest"][:140]), flush=True)
+            n = self.d_address_node(self.d_nodes()); print("  typed-address trail: the address field now says %r" % (n["text"][:120] if n else None), flush=True)
             self.d_check("typed-address-without-scheme-loads", "fail", "typed %s, the page event was %s host=%s" % (addr, kind, kv.get("host")), sev="medium", area="feature")
         time.sleep(2)
         self.shot("daily-article-top")
