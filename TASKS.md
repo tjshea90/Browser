@@ -24,7 +24,7 @@ Owner's words (verbatim text with the site and the two titles is in the PRIVATE 
 Owner's standing rules of 2026-12-26 for every build (short form; they add to the older rules, they replace none): (1) use any tool, skill or plugin that helps; (2) save progress to GitHub often, a fresh account must be able to carry on from the repo alone; (3) before a release make sure nothing regressed, nothing got slower, no more battery / CPU / RAM than needed (look for battery leaks and races); updates must be positive only.
 Limits for this job: do not open the owner's site or download the two titles (test with self-made or freely licensed streams, keep the fix general); no way around DRM: a protected video fails with a clear message.
 Findings and test logs: research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md
-- [ ] VDL1a find the real cause of the missing length / seeking in the code, reproduced on self-made streams
+- [~] VDL1a find the real cause of the missing length / seeking in the code, reproduced on self-made streams {claude/kestrel-video-downloads-v1d7m4 2026-12-26T22:00Z}
 - [ ] VDL1b find the real cause of the missing sound in the code, reproduced on self-made streams
 - [ ] VDL1c read how other downloaders (yt-dlp, ffmpeg, NewPipe, Seal ...) handle each kind of source; note licences
 - [ ] VDL1d fix, each with a test; finished files checked with real tools (ffprobe, VLC) for length, seeking and sound
