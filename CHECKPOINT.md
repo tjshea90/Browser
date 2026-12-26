@@ -1,25 +1,22 @@
-# CHECKPOINT 7252 — read me first, then TASKS.md
+# CHECKPOINT 7253 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T09:17:21Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `2c776599` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T09:28:52Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-home-newpage-00vi8l` · **builds on:** `b776463d` (this checkpoint is the commit after it)
 
 ## Just done
-LV1: a page with a missing style or script is loaded again on Back also when the engine says 'loaded to its end' before the page itself has spoken (GeckoTab.wholeKey; found by the lab, 1 of 3); lab: a real font file, six tries with a missing script
+lab lv1: every page has its own web font address (it came from the cache); app code as in 7252
 
 ## Do this next
-read the new rows (a script missing 1 to 6, web font), tests; then ib2 matrix + daily on this commit; clean = release alpha173 / code 274
+read the web font rows, ib2 matrix, daily on this commit; clean = release alpha173 / code 274
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M core/src/test/kotlin/app/kestrel/core/OwnerRulesTest.kt
-     M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
-     M geckoapp/src/main/kotlin/app/kestrel/browser/web/GeckoTab.kt
-     M research/LV1_LEAVE_STOPS_2026-12-25.md
      M tools/emu/lv1lab.py
 
 ## Last ten checkpoints
 ```
+  b776463d ckpt 7252: LV1: a page with a missing style or script is loaded again on Back also when
   2c776599 ckpt 7251: LV1: a web font that a stop cut counts as missing (lab: it stayed in error f
   c90ee037 ckpt 7250: LV1 third review: pictures with srcset, photos over placeholders and a scrip
   eeae7677 ckpt 7249: LV1: Kestrel closed completely stops every page at once (stopAllLoads), it u
@@ -29,5 +26,4 @@ read the new rows (a script missing 1 to 6, web font), tests; then ib2 matrix + 
   3747d3b0 ckpt 7245: LV1 taken over from the cut-off session (branch h7w3rd, tip 7b0397c6, all it
   7b0397c6 ckpt 7244: LV1: the page behind Home rests until the next page has answered (parent2/ch
   8c102dbf ckpt 7243: LV1: with the new order Back is live in 8 of 8 tries with typed text and in 
-  a8b2d806 ckpt 7242: LV1: the page behind Home is woken by the Back helper inside the engine's ow
 ```
