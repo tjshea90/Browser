@@ -1720,7 +1720,7 @@ onMsg(function (m, sender) {
 // RX3-BK1: what kind of show a Back / Forward was (content.js, top frame): kept by the engine or loaded again, what the page's file cost, where the page was. Numbers and the address; nothing else.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'bf' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'bf', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, nt: String(m.nt || '').slice(0, 20), ts: Math.max(0, m.ts | 0), y: Math.max(0, Math.round(m.y) || 0), c: m.c === 1 || m.c === 2 ? m.c : 0 }).catch(function () {});
+  send({ k: 'bf', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, nt: String(m.nt || '').slice(0, 20), ts: Math.max(0, m.ts | 0), y: Math.max(0, Math.round(m.y) || 0), c: m.c === 1 || m.c === 2 || m.c === 3 ? m.c : 0 }).catch(function () {});
   // SPD2 review (2026-12-22), a gap since CPF1 F1 (alpha161): Back from a Shields-off site to a page the engine had kept makes no main_frame request, so the tab stayed "Shields-off": what the restored page loaded from
   // then on (ads that refresh, more of an endless list) was not judged until its next real load. The restored page says so itself, here: its tab gets its listener back at once and the app is asked about its site.
   if (m.ps && offTabs.has(sender.tab.id)) {

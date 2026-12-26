@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """LV1 (owner 2026-12-25): "it begins to load the last page I went to before the home page ... It should immediately load the new page" and "Any time I press back, go to a new page or the home page ... it should immediately
-stop loading the prior page. No cpu or internet"; an app switch lets the page in front finish, closing stops everything. The release before (alpha171) and this code, one after the other on one emulator, real engine.
+stop loading the prior page. No cpu or internet"; an app switch lets the page in front finish, closing stops everything. The release before (alpha171, from 02:00Z on 2026-12-26 alpha172) and this code, one after the other on one emulator, real engine.
 
   python3 -I tools/emu/lv1lab.py --patch --repo-root DIR           on the runner, before each debug APK is built: a debug-only broadcast presses Home / opens an address / Back the way the buttons do (never committed)
   python3 -u -I tools/emu/lv1lab.py --old A.apk --new B.apk --pkg app.kestrel.browser.gecko.debug --part frames|leave|away|back|speed|eyes --out DIR [--only text]
@@ -236,7 +236,11 @@ CMD = '''
 def patch(root):
     b = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt"); t = open(b).read(); k = "        debugTouch = app.kestrel.browser.web.DebugTouch.attach(this)"
     assert t.count(k) == 1, "the debug touch line moved"
-    e = t.index("\n", t.index(k)); open(b, "w").write(t[:e] + CMD + t[e:]); print("LV1 lab patch applied in " + root)
+    e = t.index("\n", t.index(k)); open(b, "w").write(t[:e] + CMD + t[e:])
+    g = os.path.join(root, "geckoapp/src/main/kotlin/app/kestrel/browser/GeckoPrefs.kt"); t = open(g).read()
+    old = '"env:\\n  MOZ_LOG: \\"$it\\"\\n  MOZ_LOG_FILE: \\"" + File(ctx.filesDir, "gecko-moz.log").path + "\\"\\n"'                                                # (as in ib2lab: the engine's log goes to logcat, part back+log reads it there)
+    assert t.count(old) == 1, "the MOZ_LOG line moved"
+    open(g, "w").write(t.replace(old, '"env:\\n  MOZ_LOG: \\"$it\\"\\n"')); print("LV1 lab patch applied in " + root)
 
 
 # ------------------------------------------------------------------ the driver
@@ -587,7 +591,7 @@ class Lab:
             time.sleep(2.6); now = self.tok(0, p, i)
             if now != tok:                                                            # why was it not kept? what the page said when it was left, and what the app wrote down about memory and Back
                 hid = self.ev(0, "hide", p, i); self.say("    not live: kept when left: %s | %s" % (hid[0][1]["ps"] if hid else "?", " | ".join("%.1f %s %s %s" % (x[0] - t0, x[1], x[2], x[3][:110]) for x in self.health() if x[1] in ("mem", "back") or "kill" in x[2] or "trim" in x[2])[-1400:]))
-                for ln in self.sh("cat /data/data/%s/files/gecko-moz.log* 2>/dev/null | grep -a 'SHIPBFCache\\|PageCache' | sort | tail -34" % self.pkg).splitlines():      # (only with part back+log: the engine writes to that file)
+                for ln in [l for l in adb("logcat", "-d", "-v", "epoch").splitlines() if "SHIPBFCache" in l or "PageCache" in l][-40:]:      # (only with part back+log)
                     self.say("      engine:", re.sub(r"\s+", " ", ln)[:230])
             a = self.ev(m2, None, p, i); b = [e for t, e in a if e["k"] == "beat"]; sh = [(t, e) for t, e in a if e["k"] == "show"]
             return "%s%s, %s%s, screen %s" % ("LIVE" if now == tok else "LOADED AGAIN", " (from the kept pages, %d ms)" % round((sh[0][0] - t0) * 1000) if sh and sh[0][1]["ps"] else "", "its script runs" if len(b) > 1 and b[-1]["ticks"] > b[0]["ticks"] else "ITS SCRIPT IS SILENT",
@@ -629,6 +633,11 @@ class Lab:
                 if away:
                     self.cmd("submit", HOST + "/new?id=%s&d=0.5" % i); self.wait(lambda: self.ev(m, "load", "new", i), 20); time.sleep(1.5)
                 m2 = len(EV); t0 = self.cmd("back"); r = self.wait(lambda: [x for x in self.ev(m2, "beat", "old", i) if self.whole(x[1])], 45, 0.2); v = self.ev(m2, "beat", "old", i)
+                if not r or "html half" in url or "k=doc" in url:                     # what the page saw, what the app wrote down, what was asked for
+                    with LOCK:
+                        q = ["%.1f %s" % (x[0] - t0, x[2]) for x in REQ if x[1] == i + "-old" and x[0] > t0 - 12]
+                    self.say("    page: %s | asked: %s" % (" ; ".join("%.1f %s %s" % (x[0] - t0, x[1]["k"], " ".join(str(x[1].get(k)) for k in ("ps", "rs") if k in x[1])) for x in self.ev(m, None, "old", i) if x[1]["k"] != "beat" and x[0] > t0 - 12)[:700], ", ".join(q)[:200]))
+                    self.say("    app: " + " | ".join("%.1f %s %s %s" % (x[0] - t0, x[1], x[2], x[3][:80]) for x in self.health() if x[0] > t0 - 9 and x[1] in ("tabs", "page", "back", "nav", "load", "lab") and x[0] < t0 + 6)[-1900:])
                 return "%s, %s after Back; %s, screen %s" % ("the same page" if self.tok(0, "old", i) == tok else "loaded again", "whole %.1f s" % (r[0][0] - t0) if r else "NEVER WHOLE", json.dumps({k: v[-1][1].get(k) for k in ("im", "w", "text") if v[-1][1].get(k)}) if v else "no word", shot())
             return f
 
@@ -739,7 +748,7 @@ def main():
     adb("uninstall", a.pkg)
     try:
         for b in a.builds.split(","):
-            lab.say("---- %s: %s" % (a.part, {"old": "alpha171", "new": "this code"}[b])); lab.install(b); lab.say("clock:", "%.3f s apart (asked in %.0f ms)" % (lab.skew, (lab.clock() or (0, 0))[0] * 1000)); getattr(lab, a.part)()
+            lab.say("---- %s: %s" % (a.part, {"old": "alpha172", "new": "this code"}[b])); lab.install(b); lab.say("clock:", "%.3f s apart (asked in %.0f ms)" % (lab.skew, (lab.clock() or (0, 0))[0] * 1000)); getattr(lab, a.part)()
     finally:
         json.dump(lab.rows, open(os.path.join(a.out, "lv1-%s.json" % a.part), "w"), indent=1)
         c = [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if a.pkg in l or "FATAL" in l]; lab.say("crashes in the log: %d %s" % (len(c), " | ".join(c[:3])[:300]))

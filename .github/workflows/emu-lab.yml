@@ -120,10 +120,10 @@ jobs:
             cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/new.apk"
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = lv1 ]; then
-            # LV1: the release before (alpha171) and this code, both with the lab-only command that presses Home, Back and opens an address; "@old" or "@new" in lab_minutes builds and runs only that one
+            # LV1: the release before (alpha172) and this code, both with the lab-only command that presses Home, Back and opens an address; "@old" or "@new" in lab_minutes builds and runs only that one
             mkdir -p "$RUNNER_TEMP/apks"
             case "$MINUTES" in *@new*) ;; *)
-              git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha171; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+              git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha172; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
               python3 -I tools/emu/lv1lab.py --patch --repo-root "$RUNNER_TEMP/base"
               [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
               (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk");;
@@ -135,9 +135,9 @@ jobs:
             esac
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = reg ]; then
-            # REG: alpha171 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
+            # REG: alpha172 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
             mkdir -p "$RUNNER_TEMP/apks"
-            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha171; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha172; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
             [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
             (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
             ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain

@@ -199,11 +199,11 @@ test('LV1: what never loads by itself is no hole: an old browser\'s script, a da
   await c.context.close();
 });
 
-test('LV1: a page that was left in the middle of its own text loads again when the person comes back to it, whoever stopped it; a whole page does not', async () => {
+test('LV1: a page that was left in the middle of its own text is told from every other when the person comes back to it (the app loads it again, whoever stopped it); a whole page is no such page', async () => {
   const half = '<script>if (!sessionStorage.getItem("cut")) { sessionStorage.setItem("cut", "1"); window.__stopped(); document.addEventListener("DOMContentLoaded", function () { setTimeout(window.__back, 0); }); }</script>';
   const c = await cutPage('', half);
   await c.page.waitForTimeout(400);
-  assert.equal(c.count('/page'), 2);
+  assert.deepEqual((await c.sent('bf')).map((m) => m.c), [3]); assert.equal(c.count('/page'), 1, 'the app does it');
   const w = await cutPage('');
   await w.page.evaluate(() => { window.dispatchEvent(new Event('load')); window.__rs = 'complete'; window.__back(); });
   await w.page.waitForTimeout(200);

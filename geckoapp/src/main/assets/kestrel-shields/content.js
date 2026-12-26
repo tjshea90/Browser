@@ -589,13 +589,12 @@
     }, true);
     window.addEventListener('pageshow', function (e) {
       try {
-        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (lacks() ? 2 : 1) : 0;
-        if (cut === 2 && halfText() && navigator.onLine !== false) { location.reload(); return; }   // half a text is never left standing, whoever stopped it
+        var kept = !!(e && e.persisted), nt = '', ts = 0, cut = kept && stopped() ? (halfText() ? 3 : (lacks() ? 2 : 1)) : 0;
         if (cut === 1) { cutLeft = false; setTimeout(fill, 0); }                                 // (after the Back helper, which asks for the pictures it cancelled itself)
         if (kept) didStop = false;                                                             // IB2: the page is back and may be left again
         try { var nav = performance.getEntriesByType('navigation')[0]; if (nav) { nt = String(nav.type || ''); ts = Math.round(nav.transferSize || 0); } } catch (x) { /* an older engine */ }
         if (!kept && nt !== 'back_forward') { drop(); return; } // a normal visit: nothing to report, nothing to ask
-        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it)
+        browser.runtime.sendMessage({ k: 'bf', p: location.href, ps: kept ? 1 : 0, nt: nt, ts: kept ? 0 : ts, y: place(), c: cut }).catch(function () {});           // (c = 2: the app loads the page again when it was the app that stopped it; c = 3, half a text: whoever stopped it)
         if (kept) drop(); else pull();
       } catch (x) { /* never break the page */ }
     }, false);

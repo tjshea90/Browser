@@ -2289,7 +2289,10 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** The content script of the page in front reported a Back / Forward show (UI thread). */
     private fun onBackShown(page: String, kept: Boolean, navType: String, transfer: Long, y: Int, cut: Int) {
-        if (kept && cut == 2) current?.let { c -> if (BackScrollRules.keyOf(c.url) == BackScrollRules.keyOf(page) && c.gecko.stoppedPages.remove(BackScrollRules.keyOf(page)) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE) c.session?.reload() }      // LV1: the app had stopped it in the middle: the rest is loaded now
+        if (kept && cut >= 2) current?.let { c ->      // LV1: it was left in the middle: the rest is loaded now, when the app had stopped it (cut 2) or when only half of its text is there (cut 3: never left standing, whoever stopped it)
+            val key = BackScrollRules.keyOf(page); val here = BackScrollRules.keyOf(c.url) == key; val stopped = here && c.gecko.stoppedPages.remove(key); val go = here && (stopped || cut == 3) && NetworkMonitor.state != NetworkMonitor.State.OFFLINE
+            Health.log("tabs", "back-unfinished", "tab=${c.id} cut=$cut here=$here stopped=$stopped again=$go"); if (go) c.session?.reload()
+        }
         // the engine's cache restored the page: it is up and at its exact place, and a picture put up for it (the guess "cannot have been kept" was wrong) goes at once. A kept page has no first paint to wait for
         if (kept) current?.let { c -> if (c.gecko.leftHome?.cover?.landed == true && BackScrollRules.keyOf(c.url) == BackScrollRules.keyOf(page)) newPageShown(c, "kept") }      // LV1: Forward from Home to a page the engine kept: it has no first paint
         if (kept) backCover?.let { c -> if (BackScrollRules.keyOf(c.tab.url) == BackScrollRules.keyOf(page)) hideRestoring("back-kept") }
