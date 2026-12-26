@@ -1,22 +1,22 @@
-# CHECKPOINT 7218 — read me first, then TASKS.md
+# CHECKPOINT 7219 — read me first, then TASKS.md
 
-**Written:** 2026-12-26T00:47:21Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-silent-logout-q4m8zt` · **builds on:** `e29c3ef0` (this checkpoint is the commit after it)
+**Written:** 2026-12-26T00:50:30Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-silent-logout-q4m8zt` · **builds on:** `cdcd8785` (this checkpoint is the commit after it)
 
 ## Just done
-OPEN before release: in reg (8 rounds) ONE start of the new build never showed its page and nothing loaded afterwards (4 processes instead of 5); lab part reg startsN counts such starts for both builds and describes each
+research CPF2 sections 9 and 10: final numbers
 
 ## Do this next
-read the starts runs; only release when the stuck start is explained or alpha171 does it as often
+read the starts runs (reg starts12a..f); only release when the stuck start is explained or alpha171 does it as often
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M .github/workflows/emu-lab.yml
-     M tools/emu/reglab.py
+     M research/CPF2_CLAUDE_LOGOUT_FREEZE_2026-12-25.md
 
 ## Last ten checkpoints
 ```
+  cdcd8785 ckpt 7218: OPEN before release: in reg (8 rounds) ONE start of the new build never show
   e29c3ef0 ckpt 7217: version alpha172 / code 273 set, HANDOFF entry for SND2 + CPF2 written
   530c7205 ckpt 7216: second review: ship. Its small findings corrected: the end line always comes
   98338e53 ckpt 7215: tool tests ignore KESTREL_SYNC (119 passed)
@@ -26,5 +26,4 @@ read the starts runs; only release when the stuck start is explained or alpha171
   35389641 ckpt 7209: lab cpf2: says when and why the browser process went away (seen 3 times in r
   326be527 ckpt 7207: LV1 opened: owner's four messages in TASKS, engine facts in research/LV1_LEA
   26b99a1e ckpt 7208: research CPF2 and snd2lab: claims corrected after the review
-  17d312f2 ckpt 7207: lab: cpf2 parts cap (3 s or 20 s hold) and canvas, and samples over time of 
 ```
