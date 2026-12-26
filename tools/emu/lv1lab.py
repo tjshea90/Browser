@@ -16,6 +16,7 @@ import argparse, base64, hashlib, http.server, json, os, random, re, socketserve
 
 PORT = 8088
 HOST = "http://localhost:%d" % PORT
+LOGPORT = 8089                          # the pages report here: a browser opens six connections to one address at most, and a page whose pictures use all six could not speak until they are done
 EV, REQ, BYTES = [], [], []             # (host time, dict) from the pages; (host time, page id, kind, path) of every request; (host time, page id, kind, n) of every piece of a body that was written or read
 LOCK = threading.Lock()
 
@@ -35,7 +36,7 @@ HEAD = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport con
 <a href="%(next)s">%(n)s link</a><input id=i><div id=x></div>
 <script>
 var P=%(pj)s,ID=%(ij)s,TOK=Math.random().toString(36).slice(2,9),ticks=0,W={};
-function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.t=Date.now();o.v=document.visibilityState;try{navigator.sendBeacon('/log',JSON.stringify(o))}catch(e){}}
+function L(k,o){o=o||{};o.k=k;o.p=P;o.id=ID;o.tok=TOK;o.t=Date.now();o.v=document.visibilityState;try{navigator.sendBeacon('http://localhost:8089/log',JSON.stringify(o))}catch(e){}}
 function U(p){return p+(p.indexOf('?')<0?'?':'&')+'p='+ID+'-'+P+'&r='+Math.random().toString(36).slice(2)}
 addEventListener('pageshow',function(e){var a=ticks;L('show',{ps:e.persisted?1:0});setTimeout(function(){L('alive',{d:ticks-a,ps:e.persisted?1:0,text:document.getElementById('i').value,im:imgs(),w:JSON.stringify(W)})},900)});
 addEventListener('pagehide',function(e){L('hide',{ps:e.persisted?1:0})});
@@ -354,6 +355,13 @@ class Lab:
     def install(self, name):
         apk = {"old": self.a.old, "new": self.a.new}[name]; out = adb("install", "-r", "-d", "-t", apk, t=300); assert "Success" in out, out[-300:]
         self.build = name; m = len(EV); self.view(HOST + "/new?id=first"); assert self.wait(lambda: self.ev(m, "load", "new", "first"), 90), "the app did not start"; time.sleep(9); self.clock()      # (the Back helper starts 3 s after the first page)
+        for k in range(3):                                                             # the first start of a fresh install has once ended on the launcher: say why, and bring the app back
+            top = self.sh("dumpsys activity activities | grep mResumedActivity"); self.say("in front:", top.strip()[:120])
+            if self.pkg in top:
+                break
+            self.say("  why:", " | ".join(x.strip()[-160:] for x in adb("logcat", "-d", "-b", "events,main,system").splitlines() if re.search(r"am_(kill|proc_died|crash|finish|stop_act|task_to)|Process .*died|Force finishing|FATAL", x) and self.pkg.split(".gecko")[0] in x)[-900:])
+            self.front(); time.sleep(6)
+        self.peek(name + "-started")
 
     # ---------------------------------------------------------- frames
     def film(self, secs, act):
@@ -667,8 +675,8 @@ def main():
     p.add_argument("--patch", action="store_true"); p.add_argument("--repo-root", default="."); p.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); p.add_argument("--part", default="frames"); p.add_argument("--builds", default="old,new"); a = p.parse_args()
     if a.patch:
         patch(os.path.abspath(a.repo_root)); return 0
-    a.out = a.out or "."; os.makedirs(a.out, exist_ok=True); threading.Thread(target=S(("0.0.0.0", PORT), H).serve_forever, daemon=True).start()
-    adb("root"); time.sleep(3); adb("wait-for-device"); adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT); lab = Lab(a)
+    a.out = a.out or "."; os.makedirs(a.out, exist_ok=True); [threading.Thread(target=S(("0.0.0.0", n), H).serve_forever, daemon=True).start() for n in (PORT, LOGPORT)]
+    adb("root"); time.sleep(3); adb("wait-for-device"); [adb("reverse", "tcp:%d" % n, "tcp:%d" % n) for n in (PORT, LOGPORT)]; lab = Lab(a)
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         lab.sh("settings put global %s 0" % s)
     lab.sh("setprop debug.kestrel.nosecure 1"); lab.sh("svc power stayon true"); lab.sh("input keyevent KEYCODE_WAKEUP"); lab.sh("wm dismiss-keyguard"); lab.sh("logcat -G 4M")
