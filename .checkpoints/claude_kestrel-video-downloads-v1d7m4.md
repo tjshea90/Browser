@@ -1,22 +1,23 @@
-# CHECKPOINT 7282 — read me first, then TASKS.md
+# CHECKPOINT 7283 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T01:08:34Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `2125920a` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T01:11:58Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `9aa2abca` (this checkpoint is the commit after it)
 
 ## Just done
-VDL1 written up (causes, design, reviews, tests, limits)
+version alpha174 (code 275)
 
 ## Do this next
-read tests, vdl, reg, dm on GitHub, then release alpha174
+labs green -> ship.sh gecko, ONE dispatch app=gecko full_build=true, record-release
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
-     M research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md
+     M geckoapp/build.gradle.kts
+     M geckoapp/src/main/assets/kestrel-shields/manifest.json
 
 ## Last ten checkpoints
 ```
+  9aa2abca ckpt 7282: VDL1 written up (causes, design, reviews, tests, limits)
   2125920a ckpt 7281: stream-lab script in the repo; ffprobe, ffmpeg and VLC judge 11 stream kinds
   b8935cdb ckpt 7280: lab: the speed comparison runs against alpha173
   74796113 ckpt 7279: VDL1e: permanent tests for the review findings (odd streams, kill, cancel), 
@@ -26,5 +27,4 @@ read tests, vdl, reg, dm on GitHub, then release alpha174
   9c0dec91 ckpt 7275: VDL1d: end-to-end tests of whole downloads (11), playlists and stream looks 
   ef502d23 ckpt 7274: VDL1d: tests for separate sound (SideTrack, 10)
   29c48341 ckpt 7273: VDL1d: tests for the fragmented MP4 writer and the in-place repair (21)
-  f7ab196b ckpt 7272: VDL1d: video sheet pairs a silent picture list with the page's sound, DASH a
 ```
