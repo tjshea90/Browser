@@ -51,3 +51,31 @@ Common to all: never leave joined fragments behind, and put the sound in whateve
 - **Existing fragmented files** are repaired IN PLACE: a new `moov` is appended and the old one's header becomes one big `mdat` header (16 bytes): no copy, seconds.
 - Copy-protected fragments (`encv` / `enca`) fail with the DRM message instead of leaving a file that cannot play.
 - Every other way sound got lost (1.3) gets its own fix and test; what cannot be saved with sound says so before and after.
+
+## 3. What was built (released with alpha174)
+- `core/media/Fmp4Demux.kt` (reader of fragmented MP4), `FragToMp4.kt` (writes the plain MP4 while the parts arrive; same journal and run rules as `TsToMp4`), `Mp4Mux.kt` (verbatim sample entries, any clock, `lastLength`),
+  `SoundEs.kt` + `SideTrack.kt` (separate sound of any kind an MP4 can hold is laid into the picture's file while both arrive), `StreamTracks.kt` (what a list carries: picture, sound, both), `Mp4Repair.kt` (length and index put into
+  an existing file in place; the old bytes stay untouched, nothing is copied).
+- `StreamEngine.kt`: the hidden sound job stays unpublished until its film is done; Retry after a failure keeps the sound (cause (h), found later: the sound was thrown away with the failed picture, so Retry saved a silent film);
+  `Action.FIX_VIDEO` ("Fix length" in Downloads) for finished files of older versions; a plain fragmented file is indexed when it is done (`Engine.addIndex`).
+- `VideoFlow.kt`: lists are looked into before they are offered (a bare picture list is paired with the sound list of the same length); a quick tap waits up to 6 s for that look; silent lists say so.
+- Android's own MediaMuxer stays as the fallback for what the writer cannot take.
+
+## 4. Two independent reviews (2026-12-26), all findings fixed with a test
+Writer: sound-only files in pieces of 10 s lost half their sound; a still picture at a border stretched the film; an untagged clock restart lost or shifted separate sound; short runs of bare AAC; one damaged sound part ended the
+sound; an untagged second `EXT-X-MAP` cost the rest of the film; a 60-byte hostile `trun` blocked the app for a minute; private-data sound listed before AAC took its place (transport streams).
+Engine: the app ended in the last second fetched the whole film again over the finished file; Cancel in the last second left a film without its last sound (found by the new test); a paused and resumed pair could hang in
+"Finishing" for ever, holding the CPU and Wi-Fi locks (older fault, a battery leak); the hidden sound of a FAILED film downloaded by itself; a sound file Android had cleared away was not fetched again.
+Tests: `OddStreamsTest`, `StreamEngineKillTest` (+ `KillKit.kt`: the app is ended, or Cancel pressed, at every touch of the disk), additions in `StreamEngineVideoTest`, `TsDemuxTest`.
+
+## 5. What was tested
+- JVM: `FragToMp4Test`, `SideTrackTest`, `StreamTracksTest`, `StreamEngineVideoTest`, `OddStreamsTest`, `StreamEngineKillTest` and the whole old set (GitHub `lab_suite=tests`).
+- Real tools: 11 kinds of self-made streams through the engine (`tools/stream-lab.sh`), judged by ffprobe, a full ffmpeg decode and VLC 3.0.20: length right, seeks to the middle, one sound track, no error.
+- The real app on an Android 10 emulator: `lab_suite=vdl` (`tools/sitelab/vdlkinds.py`): 9 kinds of pages, the file pulled off the device and judged by ffprobe / ffmpeg: 9 of 9 whole. `vs`: 9 of 9 scenes.
+- Ordinary transport streams: byte-identical to alpha173's output for 17 kinds; 2,000 random mixes differ only where a stream was damaged or its sound came late (each time more is saved).
+- Cost: a 3 hour film (259,200 pictures, 507,600 sound frames): 0.1 to 0.25 s of processor time in all on this machine, 17 MB of memory for its tables. No second copy of the film on the tablet, no wait at the end.
+- NOT tested: the owner's tablet itself, and the two videos of the report (they were not opened).
+
+## 6. Known limits
+Copy-protected video (refused with a message), live streams, DASH in several periods, WebM sound with an MP4 picture (kept as two files, the row says so), DTS / AC-4 / Opus inside a transport stream (kept as `.ts`, plays in VLC),
+advertising that only the sound's list carries, "Fix length" keeps the first language of a file with two. A video saved WITHOUT sound by an older version has no sound to restore: it has to be downloaded again.
