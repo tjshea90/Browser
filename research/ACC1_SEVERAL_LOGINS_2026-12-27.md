@@ -145,3 +145,18 @@ Cost: memory of all processes with 1, 2 and 3 accounts awake, then tab closed (b
 Downloads through AccountJar: whole, range and redirect right for all four; 20 at once all right; the mark never reached the site; an account that never signed in got 403; the helper started in 20 ms.
 A log-out with Clear-Site-Data in one account and clearDataForSessionContext on one account left the others alone. A private tab knows no account. The extension sees "firefox-container-<our id>" as cookieStoreId (needs the "cookies" permission; no prompt for the built-in extension).
 5 checks failed, and all five are the lab's or a missing piece of the app, not the engine's: (1) this build did not save a tab's account yet, so after the kill the saved tab "sign in as green" was loaded again with the ordinary login and signed that in as green (4 of the 5; ACC1c is the fix, the check is run again then); (2) green's localStorage was gone because the app was killed 3 s after the sign-in: the engine writes localStorage to disk with a delay, for every tab. The lab waits longer from now on.
+
+### 11.2 What the emulator lab showed (tools/emu/acclab.py, suite `acc`, runs of 2026-12-27, before the review fixes)
+proof 42/42 (a closed account's page process is gone about 28 s after its last page), switch 38/38 (150 random switches, none loaded a page again; 30 in 1.4 s; asleep; every page process killed; app killed; device started again), control: without contextId
+the lab sees the logins mix (as it must), clear 39/39, update 16/16 (alpha174 with a login, then this version, then the next one), cost: three added accounts that are not open = the memory of no accounts (345 MB against 341 to 350 MB).
+Found and fixed on the way: a site on its own port opened without the port; the Add button of the name dialog could close it without adding; another website typed in an account's tab now opens in a tab of its own.
+
+### 11.3 The separate review (two fresh reviewers, 2026-12-27), every point checked in the code, all real, all fixed
+1. BLOCKER: a webRequest event never names the account (`cookieStoreId` there knows Firefox's own containers only, WebRequest.sys.mjs), so the claude.ai log-out fix told the FIRST account's pages when an added account logged out. The account is now
+   taken from the tab (`sender.tab.cookieStoreId`). The web tests had put the container into the requests, which the engine never does: corrected.
+2. Blocked-request counts went to the first account's page: same cause, same cure.
+3. The "page was blocked" icon opened the page with the ordinary login. 4. A switch back to an account whose page stood on another site (a sign-in there) loaded the start page over it. 5. Back from an account's error page emptied its message.
+6. A page under the Home screen stayed under it when its account was chosen. 7. A private tab in front when the app ended: the wrong account came to the front of the last tab. 8. An empty tab kept its account after a restart.
+9. A video that a site's worker fetched was not offered in an account's tab (now: offered when only one page of the site is awake). 10. The video finder shared what it knew about an address between accounts. 11. Downloads of a removed account say so.
+12. TalkBack text of the first account's button. Not settled by reading, now covered: on a slow line the cover went after 15 s and could show the page of the account that was left (it stays up to a minute now; part `extra` looks at the screen).
+Known and left: a sign-in link from a mail opens with the first account (paste it into the account's tab instead); a tab emptied with Back closes the pages of its other accounts (their logins stay).

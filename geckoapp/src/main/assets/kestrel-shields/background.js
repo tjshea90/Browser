@@ -7,8 +7,12 @@ var NATIVE = 'kestrel';
 var E = KestrelEngine;
 // ACC1: a tab that is signed in with an ADDED account of a site has its own cookie store in the engine ("firefox-container-" + the account's id, 12 characters). A message about such a tab's page says which account
 // it is (`ac`): two accounts can show the same address, and the app must not take one for the other. Empty (and one comparison per message) while no account was added; the ordinary login and private tabs have none.
+// The id is learned from the TAB (sender.tab.cookieStoreId, from the first message of its first page on). The engine never names it in a webRequest event: there `cookieStoreId` knows Firefox's own containers only and says
+// "firefox-default" for every account (WebRequest.sys.mjs, getCookieStoreIdForOriginAttributes; found by the review of 2026-12-27).
 var tabAcc = new Map();  // tabId -> the account's id
 function accOf(store) { return (typeof store === 'string' && store.length === 30 && store.slice(0, 18) === 'firefox-container-') ? store.slice(18) : ''; }
+// A request of a site's worker has no tab (-1): while accounts are in use the app has to find out itself whose page it is for (1), and take none when that is not clear. undefined = nothing is added to the message.
+function whose(tabId) { return tabId < 0 && tabAcc.size !== 0 ? 1 : undefined; }
 function send(o, tabId) {
   if (tabId !== undefined && tabAcc.size !== 0) { var a = tabAcc.get(tabId); if (a !== undefined) o.ac = a; }
   return browser.runtime.sendNativeMessage(NATIVE, JSON.stringify(o));
@@ -143,11 +147,11 @@ function wantImage2(gen, id) {
 }
 
 // ---------------------------------------------------------------- counters (blocked requests are added up and sent twice a second)
-var pendingCounts = new Map(); // (private ? '1' : '0') + the tab's account ('' = none) + ' ' + page URL -> [ads, trackers, malware, annoyance]
+var pendingCounts = new Map(); // (private ? '1' : '0') + the tab's id + ' ' + page URL -> [ads, trackers, malware, annoyance]
 var countTimer = 0;
 // AUD9 A1 (stage 2, cheap slice): a count says whether its tab was private, so the app never adds a late private count to a normal tab of the same site (or the other way round)
-function countBlock(page, cat, priv, store) {
-  var key = (priv ? '1' : '0') + accOf(store) + ' ' + page;
+function countBlock(page, cat, priv, tabId) {   // (by tab: the account is looked up when the count leaves, half a second later)
+  var key = (priv ? '1' : '0') + tabId + ' ' + page;
   var a = pendingCounts.get(key);
   if (!a) { a = [0, 0, 0, 0]; pendingCounts.set(key, a); }
   a[cat & 3]++;
@@ -155,7 +159,7 @@ function countBlock(page, cat, priv, store) {
 }
 function flushCounts() {
   countTimer = 0;
-  pendingCounts.forEach(function (a, k) { var i = k.indexOf(' '), o = { k: 'cnt', p: k.slice(i + 1), c: a, pv: k.charAt(0) === '1' ? 1 : 0 }; if (i > 1) o.ac = k.slice(1, i); send(o).catch(function () {}); });
+  pendingCounts.forEach(function (a, k) { var i = k.indexOf(' '); send({ k: 'cnt', p: k.slice(i + 1), c: a, pv: k.charAt(0) === '1' ? 1 : 0 }, +k.slice(1, i)).catch(function () {}); });
   pendingCounts.clear();
 }
 
@@ -321,12 +325,12 @@ var verdicts = new Map();
 var VERDICT_MAX = 4000;
 var legacyHits = new Map();
 var legacyTimer = 0;
-function legacyCountLater(page, store) {
-  var key = accOf(store) + ' ' + page;
+function legacyCountLater(page, tabId) {
+  var key = tabId + ' ' + page;
   legacyHits.set(key, (legacyHits.get(key) || 0) + 1);
   if (!legacyTimer) legacyTimer = setTimeout(function () {
     legacyTimer = 0;
-    legacyHits.forEach(function (n, k) { var i = k.indexOf(' '), o = { k: 'cnt', p: k.slice(i + 1), n: n }; if (i > 0) o.ac = k.slice(0, i); send(o).catch(function () {}); });
+    legacyHits.forEach(function (n, k) { var i = k.indexOf(' '); send({ k: 'cnt', p: k.slice(i + 1), n: n }, +k.slice(0, i)).catch(function () {}); });
     legacyHits.clear();
   }, 500);
 }
@@ -335,7 +339,7 @@ function legacy(d, page) {
   var key = d.type + '|' + d.url + '|' + page;
   var hit = verdicts.get(key);
   if (hit !== undefined) {
-    if (hit) { legacyCountLater(page, d.cookieStoreId); logBlocked(d); return { cancel: true }; }
+    if (hit) { legacyCountLater(page, d.tabId); logBlocked(d); return { cancel: true }; }
     return {};
   }
   // Plain strings both ways (JSON text in, "1"/"0" out): the engine's object marshalling rejected structured replies ("Invalid event data for callback").
@@ -676,7 +680,7 @@ function embedGate(d, page, host) {
   var key = d.tabId + '|' + url.replace(/#.*$/, '');
   var until = embedAllowed.get(key);
   if (until !== undefined && until > Date.now()) return null; // the owner tapped it a moment ago
-  countBlock(page, 3, d.incognito, d.cookieStoreId);
+  countBlock(page, 3, d.incognito, d.tabId);
   return { redirectUrl: browser.runtime.getURL('embed.html') + '#' + encodeURIComponent(url) };
 }
 onMsg(function (m, sender) {
@@ -716,7 +720,7 @@ function decide(d, page, host, mode) {
       stats.hist[us < 50 ? 0 : us < 100 ? 1 : us < 250 ? 2 : us < 500 ? 3 : us < 1000 ? 4 : us < 2000 ? 5 : 6]++;   // AUD9 A2: how the check times spread (under 50 / 100 / 250 / 500 / 1000 / 2000 us, and over), for the cache decision
       markStats();
       if ((v & 1) !== 0) {
-        countBlock(page, (v >>> 2) & 3, d.incognito, d.cookieStoreId); logBlocked(d);
+        countBlock(page, (v >>> 2) & 3, d.incognito, d.tabId); logBlocked(d);
         var stand = standIn(v, d, host); // AW1c: a rule that names a harmless stand-in (an empty script, a 1x1 picture ...) gets it answered instead of a bare cancel, so players and pages that wait for the file go on
         return stand !== null ? stand : { cancel: true };
       }
@@ -766,7 +770,7 @@ function onRequest(d) {
   return jcFrame(d, host, mode, decide(d, page, host, mode));
 }
 var onReq = lstTimed(LST.req, function (d) {
-  if (d.tabId !== undefined) noteTab(d.tabId, d.cookieStoreId);
+  if (d.tabId !== undefined) noteTab(d.tabId);
   var r = onRequest(d);
   return d.type === 'sub_frame' ? slFrame(d, r) : r; // AW1b+: a frame's own site gets its scriptlet calls registered before the frame's document starts
 });
@@ -1199,7 +1203,7 @@ function maybeMedia(d, url, ct, size, ref, org, authed) {
   q.n++;
   noteFrame(d.tabId, d.frameId, d.parentFrameId, d.documentUrl);
   var page = tabTop.get(d.tabId) || ((d.frameAncestors && d.frameAncestors.length) ? d.frameAncestors[d.frameAncestors.length - 1].url : (d.documentUrl || d.originUrl || ''));
-  send({ k: 'maybe', u: url, c: ct, l: size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), rf: ref, og: org, ty: d.type, mt: String(d.method || '').replace(/[^A-Za-z]/g, '').slice(0, 8) }, d.tabId).catch(function () {});
+  send({ k: 'maybe', u: url, c: ct, l: size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), rf: ref, og: org, ty: d.type, mt: String(d.method || '').replace(/[^A-Za-z]/g, '').slice(0, 8), au: whose(d.tabId) }, d.tabId).catch(function () {});
 }
 
 browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) {
@@ -1243,7 +1247,7 @@ browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) 
   var page = tabTop.get(d.tabId) || ((d.frameAncestors && d.frameAncestors.length) ? d.frameAncestors[d.frameAncestors.length - 1].url : (d.documentUrl || d.originUrl || ''));
   var ru = redirFrom.get(d.tabId + ' ' + url);                 // RVW2 F16 (AUD8 A1: per tab)
   var whole = pieceFree(url);                                  // RVW1 F4: a piece's range is not the file: report the file, and its length only when the server said the TOTAL (Content-Range)
-  var mmsg = { k: 'media', u: whole || url, c: ct, l: (whole && total < 0) ? -1 : size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), n: cd, rf: ref, og: org };
+  var mmsg = { k: 'media', u: whole || url, c: ct, l: (whole && total < 0) ? -1 : size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), n: cd, rf: ref, og: org, au: whose(d.tabId) };
   if (ru && ru !== url) mmsg.ru = ru.slice(0, 1000);
   send(mmsg, d.tabId).catch(function () {});
 }), { urls: ['http://*/*', 'https://*/*'], types: MEDIA_TYPES }, ['responseHeaders']);
@@ -1386,8 +1390,12 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     var h = d.responseHeaders || [], v = '', i;
     for (i = 0; i < h.length; i++) if (h[i].name.length === 15 && h[i].name.toLowerCase() === 'clear-site-data') v += ',' + h[i].value;
     if (!/"(?:storage|\*)"/.test(v)) return {};
-    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId, up = 0, acc = accOf(d.cookieStoreId);
-    tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u) && (tabAcc.get(t) || '') === acc) tabs.push(t); });      // ACC1: only the pages of the account that logs out: the engine wipes no other account, and their pages keep their own storage
+    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId, up = 0, acc = tabAcc.get(d.tabId) || '', site = [];
+    tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u)) site.push(t); });
+    // ACC1: only the pages of the account that logs out: the engine wipes no other account, and their pages keep their own storage. A worker's request (tabId -1) does not say whose it is: only when all open pages of the
+    // site belong to one account is there no doubt, otherwise no page is told.
+    if (d.tabId < 0 && site.length > 0) { acc = tabAcc.get(site[0]) || ''; if (site.some(function (t) { return (tabAcc.get(t) || '') !== acc; })) site = []; }
+    site.forEach(function (t) { if ((tabAcc.get(t) || '') === acc) tabs.push(t); });
     var told = tabs.map(function (t) { return qwTell(t, 1, pv).then(function (r) { if (r === 1) up++; }); }), first = d.tabId >= 0 ? told[0] : undefined;
     qwOpen.set(id, { tabs: tabs, pv: pv, acc: acc, out: false, at: t0 });                      // from here on: a request that is cancelled while it is held must wake the pages too
     setTimeout(function () { qwOver(id); }, QW_MAX);

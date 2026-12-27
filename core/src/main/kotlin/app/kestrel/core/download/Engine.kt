@@ -754,6 +754,7 @@ class Engine(
             FetchException.Kind.LOCAL_NET -> { fail(job, Reason.LOCAL_NET, 0); throw Exit() }
             FetchException.Kind.BAD_URL -> { fail(job, Reason.BAD_URL, 0); throw Exit() }
             FetchException.Kind.HANDED_GONE -> { fail(job, Reason.PAGE_FILE, 0); throw Exit() }
+            FetchException.Kind.ACCOUNT_GONE -> { fail(job, Reason.ACCOUNT_GONE, 0); throw Exit() }
             else -> {}
         }
     }

@@ -193,6 +193,7 @@ object Format {
         Reason.BAD_PLAYLIST -> "The stream's list of parts could not be read"
         Reason.BAD_CONTENT -> "The site sent a web page instead of the file. The link may have expired, or the site wants you signed in."
         Reason.PAGE_FILE -> "The page made this file itself and its stream stopped, so it cannot be continued. Go back to the page and download it again."
+        Reason.ACCOUNT_GONE -> "The account this download was started with was removed from this tablet. Open the page again with an account that may see the file."
         else -> "Failed"
     }
 }

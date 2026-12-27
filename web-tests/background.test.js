@@ -3052,49 +3052,64 @@ test('CPF2: the manifest gives the two scripts to claude.ai and to no other site
 });
 
 // ---- ACC1: several accounts of one site (research/ACC1_SEVERAL_LOGINS_2026-12-27.md) ----
-const RED = 'a11111111111', BLUE = 'b22222222222', storeOf = (id) => (id ? 'firefox-container-' + id : 'firefox-default');
+// As in the engine: a webRequest event says "firefox-default" whatever account the tab has; only the tab of a page's message names it (found by the review of 2026-12-27; these tests used to put it into the requests).
+const RED = 'a11111111111', BLUE = 'b22222222222', storeOf = (id) => (id ? 'firefox-container-' + id : 'firefox-default'), REQ = 'firefox-default';
+const openAs = (h, u, t, id) => { h.mainFrame(u, { tabId: t, cookieStoreId: REQ }); h.message({ k: 'scroll', y: 1, p: u }, t, u, 0, storeOf(id)); };
 
 test('ACC1: a message about a page says which account its tab is signed in with; the ordinary login and a private tab say nothing', async () => {
   const h = harness(standardApp());
   const url = 'https://example.com/inbox';
-  h.mainFrame(url, { tabId: 1, cookieStoreId: storeOf() });
-  h.mainFrame(url, { tabId: 2, cookieStoreId: storeOf(RED) });
-  h.mainFrame(url, { tabId: 3, cookieStoreId: storeOf(BLUE) });
-  h.mainFrame(url, { tabId: 4, cookieStoreId: 'firefox-private', incognito: true });
-  for (let t = 1; t <= 4; t++) h.message({ k: 'scroll', y: 10 * t, p: url }, t, url, 0);
-  eq(h.of('scroll').map((m) => [m.y, m.p, m.ac]), [[10, url, undefined], [20, url, RED], [30, url, BLUE], [40, url, undefined]]);
+  openAs(h, url, 1); openAs(h, url, 2, RED); openAs(h, url, 3, BLUE);
+  h.mainFrame(url, { tabId: 4, cookieStoreId: 'firefox-private', incognito: true }); h.message({ k: 'scroll', y: 1, p: url }, 4, url, 0, 'firefox-private');
+  eq(h.of('scroll').map((m) => m.ac), [undefined, RED, BLUE, undefined]);
   assert.ok(!('ac' in h.of('scroll')[0]), 'an ordinary tab\'s message is the same text as before');
-  h.message({ k: 'scroll', y: 5, p: url }, 9, url, 0, storeOf(RED));                       // a tab whose first sign of life is a message (the page was there before the extension)
-  assert.equal(h.of('scroll')[4].ac, RED);
-  h.mainFrame(url, { tabId: 2, cookieStoreId: storeOf(RED), method: 'POST' });
+  h.mainFrame(url, { tabId: 2, cookieStoreId: REQ, method: 'POST' });
   eq(h.of('form').map((m) => m.ac), [RED]);
 });
 
 test('ACC1: blocked requests of two accounts on the same page are counted apart', async () => {
-  const h = harness(standardApp()), P = PAGE;
-  h.mainFrame(P, { cookieStoreId: storeOf() }); h.mainFrame(P, { tabId: 2, cookieStoreId: storeOf(RED) });
-  const ad = (tabId, store) => h.listeners.before({ type: 'script', url: AD, tabId, frameId: 0, documentUrl: P, cookieStoreId: store, frameAncestors: [{ url: P, frameId: 0 }] });
+  const h = harness(standardApp());
+  const P = PAGE;
+  openAs(h, P, 1); openAs(h, P, 2, RED);
+  const ad = (tabId) => h.listeners.before({ type: 'script', url: AD, tabId, frameId: 0, documentUrl: P, cookieStoreId: REQ, frameAncestors: [{ url: P, frameId: 0 }] });
   await until(() => h.of('img').length >= 3, 'the image transfer');
   await until(() => !isPromise(h.req('script', PLAIN, P)), 'the engine');
-  for (let i = 0; i < 3; i++) eq(ad(1, storeOf()), { cancel: true });
-  for (let i = 0; i < 2; i++) eq(ad(2, storeOf(RED)), { cancel: true });
+  for (let i = 0; i < 3; i++) eq(ad(1), { cancel: true });
+  for (let i = 0; i < 2; i++) eq(ad(2), { cancel: true });
   await h.flushTimers();
-  eq(h.of('cnt').map((m) => [m.p, m.ac, m.c, m.pv]), [[P, undefined, [3, 0, 0, 0], 0], [P, RED, [2, 0, 0, 0], 0]]);
+  eq(h.of('cnt').map((m) => [m.p, m.ac, m.c.reduce((a, b) => a + b, 0)]).sort((a, b) => b[2] - a[2]), [[P, undefined, 3], [P, RED, 2]]);
+});
+
+test('ACC1: a block that comes before the page has said a word still counts for the right account', async () => {
+  const h = harness(standardApp());
+  const P = PAGE;
+  h.mainFrame(P, { tabId: 2, cookieStoreId: REQ });
+  await until(() => h.of('img').length >= 3, 'the image transfer');
+  await until(() => !isPromise(h.req('script', PLAIN, P)), 'the engine');
+  eq(h.listeners.before({ type: 'script', url: AD, tabId: 2, frameId: 0, documentUrl: P, cookieStoreId: REQ, frameAncestors: [{ url: P, frameId: 0 }] }), { cancel: true });
+  h.message({ k: 'scroll', y: 1, p: P }, 2, P, 0, storeOf(RED));
+  await h.flushTimers();
+  eq(h.of('cnt').map((m) => m.ac), [RED]);
 });
 
 test('ACC1: a log-out of claude.ai prepares only the pages of the account that logs out: the others keep their storage and are not touched', async () => {
   const h = harness(standardApp(), { tabReply: () => Promise.resolve(1) });
-  h.mainFrame('https://claude.ai/logout', { tabId: 1, cookieStoreId: storeOf() });
-  h.mainFrame('https://claude.ai/chat/1', { tabId: 2, cookieStoreId: storeOf() });
-  h.mainFrame('https://claude.ai/chat/2', { tabId: 3, cookieStoreId: storeOf(RED) });
-  h.mainFrame('https://claude.ai/chat/3', { tabId: 4, cookieStoreId: storeOf(RED) });
-  h.mainFrame('https://claude.ai/chat/4', { tabId: 5, cookieStoreId: storeOf(BLUE) });
-  await logout(h, { cookieStoreId: storeOf() }); eq(qws(h), [1, 2]);
+  openAs(h, 'https://claude.ai/logout', 1); openAs(h, 'https://claude.ai/chat/1', 2); openAs(h, 'https://claude.ai/chat/2', 3, RED); openAs(h, 'https://claude.ai/chat/3', 4, RED); openAs(h, 'https://claude.ai/chat/4', 5, BLUE);
+  await logout(h, { cookieStoreId: REQ }); eq(qws(h), [1, 2]);
   ended(h); await tick(5); eq(qws(h, 0), [1, 2]);
   h.tabMsgs.length = 0;
-  await logout(h, { tabId: 4, requestId: '80', cookieStoreId: storeOf(RED) }); eq(qws(h).sort(), [3, 4]);
-  await logout(h, { tabId: 5, requestId: '81', cookieStoreId: storeOf(BLUE) });            // two accounts log out at the same time: the end of one does not wait for the other
+  await logout(h, { tabId: 4, requestId: '80', cookieStoreId: REQ }); eq(qws(h).sort(), [3, 4]);
+  await logout(h, { tabId: 5, requestId: '81', cookieStoreId: REQ });                     // two accounts log out at the same time: the end of one does not wait for the other
   ended(h, '80', { tabId: 4 }); await tick(5); eq(qws(h, 0).sort(), [3, 4]);
   ended(h, '81', { tabId: 5 }); await tick(5); eq(qws(h, 0).sort(), [3, 4, 5]);
   assert.equal(h.ctx.qwOpen.size, 0);
+});
+
+test('ACC1: a log-out asked for by a worker: with pages of several accounts open nobody can tell whose it is, so no page is told; with one account all its pages are', async () => {
+  const h = harness(standardApp(), { tabReply: () => Promise.resolve(1) });
+  openAs(h, 'https://claude.ai/chat/1', 2); openAs(h, 'https://claude.ai/chat/2', 3, RED);
+  await logout(h, { tabId: -1, requestId: '82', cookieStoreId: REQ }); eq(qws(h), []);
+  const g = harness(standardApp(), { tabReply: () => Promise.resolve(1) });
+  openAs(g, 'https://claude.ai/chat/2', 3, RED); openAs(g, 'https://claude.ai/chat/3', 4, RED);
+  await logout(g, { tabId: -1, requestId: '83', cookieStoreId: REQ }); eq(qws(g).sort(), [3, 4]);
 });

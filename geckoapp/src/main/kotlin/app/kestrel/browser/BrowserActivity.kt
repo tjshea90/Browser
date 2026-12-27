@@ -1518,8 +1518,9 @@ open class BrowserActivity : Activity(), DockListener {
             for (r in session.tabs) {
                 if (r.account != null && !Accounts.known(this, r.account!!, siteOf(r.url))) continue            // ACC1: a page of an account that was removed: its login is gone, and the ordinary login must not open it instead
                 val t = Tab(r.id)
-                t.account = r.account; t.group = r.group; t.behind = r.behind
                 t.url = if (r.url == "about:blank") "" else r.url
+                t.account = if (t.url.isEmpty()) null else r.account                         // (an empty tab is a new tab: the ordinary login)
+                t.group = r.group; t.behind = r.behind
                 t.title = r.title
                 t.parentId = r.parentId
                 t.desktop = r.desktopSite
@@ -1563,6 +1564,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** The tabs the person sees: pages of the same tab that belong to other accounts are behind the one in front (core AccountPages). */
     private fun frontTabs(): List<Tab> = AccountPages.front(tabs)
+    internal fun tabsNow(): List<Tab> = tabs
 
     /** "claude.ai" for any page of claude.ai; null for Home and everything that is not a website. */
     private fun siteOf(url: String): String? = app.kestrel.core.clear.KeepSites.siteOf(app.kestrel.core.filter.Psl.default, url)
@@ -1585,12 +1587,19 @@ open class BrowserActivity : Activity(), DockListener {
     /** A tap on an account in the list: this tab shows the site as [account] (null = the first one). A page that is already there comes back as it was left. */
     internal fun switchAccount(account: String?) {
         val from = current ?: return
-        if (from.isPrivateTab || from.account == account) return
+        if (from.isPrivateTab) return
+        if (from.account == account) { if (from.showHome && !from.isNewTab) showPageAgain(from); return }      // chosen on the Home screen that lies over it: its page
         if (account != null && Accounts.get(this).byId(account) == null) { toast("This account isn't there any more"); return }
         val shown = siteOf(from.url); val there = AccountPages.pageOf(tabs, from, account)
         val home = Accounts.get(this).byId(account ?: from.account)?.site                // the site the accounts belong to, when a sign-in page of another site is showing
         val onSite = shown != null && (home == null || shown in SignInFamily.of(home))
-        if (there != null && !there.isNewTab && siteOf(there.url).let { it != null && it in SignInFamily.of(if (onSite) shown!! else home ?: shown ?: "") }) { bringPage(from, there); return }
+        // An added account's page always comes back as it was left, also in the middle of a sign-in on another site: its name is on the button wherever it stands. The first account has no name on other sites: a page of it
+        // that wandered off to another website is not what "Account 1 of this site" means, so it opens the site.
+        if (there != null && !there.isNewTab && (account != null || siteOf(there.url).let { it != null && it in SignInFamily.of(if (onSite) shown!! else home ?: shown ?: "") })) {
+            bringPage(from, there)
+            if (there.showHome) showPageAgain(there)
+            return
+        }
         // the site's start page, not this address: a page inside one account means nothing to the other
         val start = (if (onSite) UrlParts.parse(from.url)?.startPage else home?.let { "https://$it/" }) ?: return
         val to = there ?: newPageIn(from, account)
@@ -2579,7 +2588,7 @@ open class BrowserActivity : Activity(), DockListener {
         Io.exec { TabStateStore.delete(appCtx, tid); LastLook.delete(appCtx, tid) }
         tab.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* ignore */ } }
         tab.session = null
-        tab.account = null
+        if (tab.account != null) { video.clearTab(tab); tab.account = null }     // ACC1: (what was found on the account's page goes with it)
         tab.gecko.state = null
         tab.url = ""; tab.title = ""; tab.error = null; tab.pendingLoad = null; tab.loading = false; tab.progress = 0; tab.showHome = false
         if (current === tab) { attachContent(tab); updateUi() }
@@ -3827,7 +3836,7 @@ open class BrowserActivity : Activity(), DockListener {
         val keep = tabs.filter { !it.isPrivateTab } // private tabs are never written anywhere
         if (!sessionRestored) return
         if (keep.isEmpty()) { val f0 = sessionFile(); Io.fast { f0.delete() }; return }   // only private tabs are left: the file must not keep listing regular tabs that were closed
-        val sel = current?.takeIf { !it.isPrivateTab }?.id ?: keep.last().id
+        val sel = current?.takeIf { !it.isPrivateTab }?.id ?: AccountPages.frontOf(keep, keep.last()).id
         val records = keep.map { TabRecord(it.id, withoutUserinfo(it.url).ifEmpty { "about:blank" }, it.title, it.lastActive, it.parentId, it.desktop, it.homeOverPage, it.account, it.group, it.behind) }
         val text = SessionCodec.encode(Session(records, sel))
         val f = sessionFile()
@@ -4126,7 +4135,7 @@ open class BrowserActivity : Activity(), DockListener {
         // AR1: one very small icon at the bottom middle for one second (a second block keeps it and the newest address wins); a press opens the blocked address in a NEW tab, nothing asked.
         // A forced redirect is opened the same way: the page the owner is on stays where it is.
         Health.log("guard", "chip-show", "$kind ${if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(url) ?: url.take(40))}")   // RVW3 SC7: a private tab's host stays out of the Diagnostics that get pasted
-        blockedChip.show(pal, url) { link -> Health.log("guard", "chip-open", if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(link) ?: link.take(40))); val t = newTabInternal(tab, tab.isPrivateTab); show(t); navigate(t, link) }
+        blockedChip.show(pal, url) { link -> Health.log("guard", "chip-open", if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(link) ?: link.take(40))); val t = newTabInternal(tab, tab.isPrivateTab); show(t); navigateTo(t, link) }      // (a link of the page: it stays in the page's account)
     }
 
     /**
@@ -4328,9 +4337,12 @@ open class BrowserActivity : Activity(), DockListener {
     private lateinit var curtain: View
     private var curtainTab: Tab? = null
     private var curtainWhy: CurtainRule.Why? = null
+    private var curtainWaits = 0
     private val curtainTimeout: Runnable = Runnable {
         val t = curtainTab; val left = t?.gecko?.leftHome
         when {
+            // ACC1: a page of another account that is still on its way over a slow line: without the cover the view would show the page of the account that was left, under this account's name (one minute at most)
+            t != null && left == null && t.group != 0L && t.loading && !t.gecko.painted && curtainWhy == CurtainRule.Why.UNPAINTED && ++curtainWaits <= 3 -> curtainWait()
             t == null || left == null -> curtainDown("timeout")
             left.cover.landed -> newPageShown(t, "timeout")
             t.loading -> curtainWait()      // LV1: a slow address: the page behind Home stays covered for as long as the new one is on its way
@@ -4341,7 +4353,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun curtainUp(tab: Tab, why: CurtainRule.Why) {
         if (!::curtain.isInitialized) return
         curtain.setBackgroundColor(pal.windowBg)
-        curtainTab = tab; curtainWhy = why
+        curtainTab = tab; curtainWhy = why; curtainWaits = 0
         curtain.isClickable = why == CurtainRule.Why.HOME      // LV1: a tap on the empty page must not press something on the page that is still under it
         curtain.visibility = View.VISIBLE
         Io.main.removeCallbacks(curtainTimeout); Io.main.postDelayed(curtainTimeout, CurtainRule.timeoutMs(why))
@@ -4549,8 +4561,9 @@ open class BrowserActivity : Activity(), DockListener {
         if (t.showHome && !t.isNewTab) { showPageAgain(t); return true } // Home laid over a page: Back returns to the page
         t.gecko.leftHome?.let { if (!it.cover.landed && !it.again && t.error == null) { backToHome(t, it); return true } }      // LV1: the page opened from Home is still on its way: Back is back to Home (the page behind it stays)
         if (t.error != null) {
+            if (!(t.canGoBack && t.session != null) && backToAccountPage(t)) return true      // ACC1: the page that failed keeps its message and its Try again button for the next time it is chosen
             t.error = null
-            if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else if (backToAccountPage(t)) { /* ACC1 */ } else if (t.parentId != 0L && tabs.any { it.id == t.parentId }) doCloseTab(t) else showNewTabPage(t)
+            if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else if (t.parentId != 0L && tabs.any { it.id == t.parentId }) doCloseTab(t) else showNewTabPage(t)
             return true
         }
         if (t.canGoBack && t.session != null) { goBack(t); return true }
@@ -4578,6 +4591,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
         override fun backToSafety() {
             val t = current ?: return
+            if (!(t.canGoBack && t.session != null) && backToAccountPage(t)) return            // ACC1
             t.error = null
             if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else showNewTabPage(t)
         }

@@ -24,7 +24,9 @@ enum class Reason(val code: Int) {
     /** The site sent a web page where the file should be (an expired link, a sign-in wall, a portal page). */
     BAD_CONTENT(19),
     /** PDL1: the file came straight out of the page (a service worker stream, a blob: file) and the stream ended or is gone: it cannot be asked for again, only made again by the page. */
-    PAGE_FILE(20);
+    PAGE_FILE(20),
+    /** ACC1: the website account this download belongs to was removed from the tablet. */
+    ACCOUNT_GONE(21);
 
     companion object { fun of(code: Int): Reason = values().firstOrNull { it.code == code } ?: NONE }
 }
@@ -211,7 +213,7 @@ interface FetchResponse : Closeable {
 }
 
 class FetchException(val kind: Kind, message: String?, cause: Throwable? = null) : Exception(message, cause) {
-    enum class Kind { TIMEOUT, RESET, OFFLINE, DNS, TLS, LOCAL_NET, PROTOCOL, INSECURE_REDIRECT, BAD_URL, /** PDL1: the engine's own stream of this file is no longer there (it was read, closed, expired, or the app restarted). */ HANDED_GONE }
+    enum class Kind { TIMEOUT, RESET, OFFLINE, DNS, TLS, LOCAL_NET, PROTOCOL, INSECURE_REDIRECT, BAD_URL, /** PDL1: the engine's own stream of this file is no longer there (it was read, closed, expired, or the app restarted). */ HANDED_GONE, /** ACC1: the request belongs to a website account that is not on the list any more. */ ACCOUNT_GONE }
 }
 
 /** Blocking; called on worker threads. Follows redirects itself (<= 10, never https -> http) and reports the final URL. */

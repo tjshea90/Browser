@@ -126,7 +126,7 @@ class HandedFetcher(private val real: Fetcher, private val handed: HandedStreams
         if (!(req.url.startsWith("http://", true) || req.url.startsWith("https://", true))) return claim(req)
         val resp = try { real.open(req) } catch (e: FetchException) {
             when (e.kind) {
-                FetchException.Kind.TLS, FetchException.Kind.INSECURE_REDIRECT, FetchException.Kind.LOCAL_NET, FetchException.Kind.BAD_URL -> { handed.drop(req.url, req.account); throw e }
+                FetchException.Kind.TLS, FetchException.Kind.INSECURE_REDIRECT, FetchException.Kind.LOCAL_NET, FetchException.Kind.BAD_URL, FetchException.Kind.ACCOUNT_GONE -> { handed.drop(req.url, req.account); throw e }
                 else -> return claim(req)
             }
         }

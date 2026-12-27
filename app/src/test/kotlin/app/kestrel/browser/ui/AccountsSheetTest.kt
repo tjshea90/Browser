@@ -118,7 +118,7 @@ class AccountsSheetTest {
         byDesc("Red, Opens where you left off").performClick()
         assertEquals(listOf<String?>(red), host.switched); assertFalse(sheet.isShowing)
         open(blue); byDesc("Mine, Ready").performClick(); assertEquals(listOf(red, null), host.switched)
-        open(blue); byDesc("Blue, Using now").performClick(); assertEquals("the one in front: nothing happens", 2, host.switched.size); assertFalse(sheet.isShowing)
+        open(blue); byDesc("Blue, Using now").performClick(); assertEquals("the one in use: the list closes, and the app brings its page back when the Home screen lies over it", listOf(red, null, blue), host.switched); assertFalse(sheet.isShowing)
         assertTrue("a switch changes nothing in the list", host.gone.isEmpty() && host.changes == 0 && Accounts.get(a).added.size == 2 && Accounts.get(a).wiping.isEmpty())
     }
 
@@ -140,7 +140,7 @@ class AccountsSheetTest {
 
     @Test fun renamingKeepsTheLoginAndRemovingAsksFirst() {
         three(); open()
-        byDesc("Rename or remove Mine").performClick(); assertEquals("the first account has a name only", "Mine", fields().single().text.toString())
+        byDesc("Rename Mine").performClick(); assertEquals("the first account has a name only", "Mine", fields().single().text.toString())
         fields().single().setText("Private"); press(AlertDialog.BUTTON_POSITIVE)
         assertEquals("Private", Accounts.get(a).firstName(site)); assertTrue(host.gone.isEmpty())
         open(); byDesc("Rename or remove Red").performClick()
@@ -156,7 +156,7 @@ class AccountsSheetTest {
         var l = SiteAccounts.NONE
         for (i in 1 until SiteAccounts.MAX_PER_SITE) l = l.add("a" + "%011d".format(i), site, "Account number $i", "Mine").list
         Accounts.set(a, l); open()
-        assertEquals(SiteAccounts.MAX_PER_SITE, all().count { it.contentDescription?.startsWith("Rename or remove") == true })
+        assertEquals(SiteAccounts.MAX_PER_SITE, all().count { it.contentDescription?.startsWith("Rename") == true }); assertEquals("the first account can't be removed", SiteAccounts.MAX_PER_SITE - 1, all().count { it.contentDescription?.startsWith("Rename or remove") == true })
         byDesc("Add account").performClick(); fields().last().setText("One more"); press(AlertDialog.BUTTON_POSITIVE)
         assertEquals("This site already has 20 accounts. Remove one first.", ShadowToast.getTextOfLatestToast())
     }

@@ -446,7 +446,9 @@ class ShieldsBridge(
 
     companion object {
         /** ACC1: the added account of the tab a message is about (background.js `send`), null = the ordinary login or a private tab. */
-        internal fun account(m: JSONObject): String? = m.optString("ac").ifEmpty { null }
+        internal fun account(m: JSONObject): String? = if (m.optInt("au") == 1) UNKNOWN else m.optString("ac").ifEmpty { null }
+        /** A file that a site's worker fetched: the engine does not say for which account (only `media` and `maybe` messages, only while accounts are in use). Never an account's id: an id has 12 characters. */
+        const val UNKNOWN = "?"
         /**
          * ACC1: these are about the page IN FRONT and are matched by its address alone: a long press on open space, Back's bookkeeping, the full-screen film, the hint to open a connection. The same address in another
          * account's page (left a moment ago, in the same tab) is another page: not for them.

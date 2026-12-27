@@ -120,9 +120,9 @@ class AccountsSheet(private val ctx: Context, private val pal: Pal, private val 
         if (current) main.addView(ImageView(ctx).apply { setImageResource(R.drawable.ic_check); setColorFilter(pal.accent) }, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)))
         main.isSelected = current
         main.contentDescription = l.name + (if (sub.isNotEmpty()) ", $sub" else "")
-        main.setOnClickListener { sheet.dismiss(); if (!current) host.switchTo(l.id) }
+        main.setOnClickListener { sheet.dismiss(); host.switchTo(l.id) }              // (the one in use too: on the Home screen it brings its page back, anywhere else nothing happens)
         r.addView(main, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        if (!single) r.addView(iconButton(ctx, R.drawable.ic_more, "Rename or remove ${l.name}", pal.muted, 48) { more(site, l) }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { marginEnd = ctx.dp(8) })
+        if (!single) r.addView(iconButton(ctx, R.drawable.ic_more, (if (l.id == null) "Rename " else "Rename or remove ") + l.name, pal.muted, 48) { more(site, l) }, LinearLayout.LayoutParams(ctx.dp(48), ctx.dp(48)).apply { marginEnd = ctx.dp(8) })
         return r
     }
 

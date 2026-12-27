@@ -998,6 +998,7 @@ class StreamEngine(
                     FetchException.Kind.LOCAL_NET -> throw Failed(Reason.LOCAL_NET)
                     FetchException.Kind.INSECURE_REDIRECT -> throw Failed(Reason.INSECURE_REDIRECT)
                     FetchException.Kind.BAD_URL -> throw Failed(Reason.BAD_URL)
+                    FetchException.Kind.ACCOUNT_GONE -> throw Failed(Reason.ACCOUNT_GONE)
                     else -> {}
                 }
                 if (++tries >= MAX_TRIES) throw Failed(Reason.NETWORK)
@@ -1447,6 +1448,7 @@ class StreamEngine(
                     FetchException.Kind.LOCAL_NET -> throw Failed(Reason.LOCAL_NET)
                     FetchException.Kind.INSECURE_REDIRECT -> throw Failed(Reason.INSECURE_REDIRECT)
                     FetchException.Kind.BAD_URL -> throw Failed(Reason.BAD_URL)
+                    FetchException.Kind.ACCOUNT_GONE -> throw Failed(Reason.ACCOUNT_GONE)
                     else -> {}
                 }
                 if (++tries >= MAX_TRIES) { exhausted(job); tries = 0 }
