@@ -1,10 +1,10 @@
-# CHECKPOINT 7293 — read me first, then TASKS.md
+# CHECKPOINT 7294 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T02:11:49Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `ddb2c02b` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T02:13:22Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `e7daa1a0` (this checkpoint is the commit after it)
 
 ## Just done
-ACC1 started: the owner's order in TASKS.md, plan in research/ACC1_SEVERAL_LOGINS_2026-12-27.md, no app code yet
+ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL_LOGINS_2026-12-27.md, no app code yet
 
 ## Do this next
 ACC1a: engine proof lab (tools/emu/acclab.py + a debug-only hook in BrowserActivity) on GitHub, before any feature code
@@ -16,6 +16,7 @@ ACC1a: engine proof lab (tools/emu/acclab.py + a debug-only hook in BrowserActiv
 
 ## Last ten checkpoints
 ```
+  e7daa1a0 ckpt 7293: ACC1 started: the owner's order in TASKS.md, plan in research/ACC1_SEVERAL_L
   ddb2c02b ckpt 7292: RELEASED Kestrel G alpha174 (code 275), run 52039378124, recorded in BUILDLO
   4efe12b6 ckpt 7290: random film + sound pairs as a permanent test (40 per run)
   7a5c5f8a ckpt 7289: 176 random film + sound pairs with advertising, other formats and kills thro
@@ -25,5 +26,4 @@ ACC1a: engine proof lab (tools/emu/acclab.py + a debug-only hook in BrowserActiv
   a7234172 ckpt 7285: HANDOFF, ARCHITECTURE and MP4_MUX describe VDL1
   535c2e43 ckpt 7284: test kit: an ended app's threads are kept away from the next one's staging f
   c300fe8d ckpt 7283: version alpha174 (code 275)
-  9aa2abca ckpt 7282: VDL1 written up (causes, design, reviews, tests, limits)
 ```
