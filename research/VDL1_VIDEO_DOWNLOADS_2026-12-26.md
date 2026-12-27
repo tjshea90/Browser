@@ -66,6 +66,9 @@ Writer: sound-only files in pieces of 10 s lost half their sound; a still pictur
 sound; an untagged second `EXT-X-MAP` cost the rest of the film; a 60-byte hostile `trun` blocked the app for a minute; private-data sound listed before AAC took its place (transport streams).
 Engine: the app ended in the last second fetched the whole film again over the finished file; Cancel in the last second left a film without its last sound (found by the new test); a paused and resumed pair could hang in
 "Finishing" for ever, holding the CPU and Wi-Fi locks (older fault, a battery leak); the hidden sound of a FAILED film downloaded by itself; a sound file Android had cleared away was not fetched again.
+Together: the two sets of fixes, each right by itself, lost ALL separate sound when advertising in FRONT of the film was left out by both lists (the first border of the sound's file was counted as a second stretch). Found by running every
+probe of both reviews again on the final code, after the first release run had started; that run was cancelled in its tests. Lesson: rerun the reviewers' probes after merging their fixes. `StreamEnginePairsTest` puts films together at random
+(540 tried before the release, all right).
 Tests: `OddStreamsTest`, `StreamEngineKillTest` (+ `KillKit.kt`: the app is ended, or Cancel pressed, at every touch of the disk), additions in `StreamEngineVideoTest`, `TsDemuxTest`.
 
 ## 5. What was tested
