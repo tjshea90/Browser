@@ -1,30 +1,30 @@
-# CHECKPOINT 7278 — read me first, then TASKS.md
+# CHECKPOINT 7279 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T00:49:58Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `f2ac635a` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T01:01:46Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `2be63fc1` (this checkpoint is the commit after it)
 
 ## Just done
-VDL1e: fixes from two independent reviews (long sound pieces, uneven pictures, clock restarts, short and damaged sound parts, untagged splices, hostile tables, kill after the last part, lost hidden sound, quick tap in the sheet); 786 media and download tests green
+VDL1e: permanent tests for the review findings (odd streams, kill, cancel), a cancel during the last second really cancels, the last picture's own length; simulated tablet: 9 of 9 kinds saved whole with length and sound
 
 ## Do this next
-permanent tests for each finding; read the vdl, vs and tests runs on GitHub; speed comparison; release alpha174
+final labs on GitHub (tests, vdl, reg, dm), then release alpha174
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M core/src/main/kotlin/app/kestrel/core/media/Fmp4Demux.kt
      M core/src/main/kotlin/app/kestrel/core/media/FragToMp4.kt
-     M core/src/main/kotlin/app/kestrel/core/media/Mp4Repair.kt
-     M core/src/main/kotlin/app/kestrel/core/media/SideTrack.kt
+     M core/src/main/kotlin/app/kestrel/core/media/Mp4Mux.kt
      M core/src/main/kotlin/app/kestrel/core/media/StreamEngine.kt
-     M core/src/main/kotlin/app/kestrel/core/media/TsDemux.kt
-     M core/src/main/kotlin/app/kestrel/core/media/TsToMp4.kt
-     M geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt
-     M tools/emu/soak.py
-    ?? core/src/main/kotlin/app/kestrel/core/media/FragToMp4.kt.orig
+     M core/src/test/kotlin/app/kestrel/core/media/StreamEngineVideoTest.kt
+     M core/src/test/kotlin/app/kestrel/core/media/TsDemuxTest.kt
+     M tools/sitelab/vdlkinds.py
+    ?? core/src/test/kotlin/app/kestrel/core/media/KillKit.kt
+    ?? core/src/test/kotlin/app/kestrel/core/media/OddStreamsTest.kt
+    ?? core/src/test/kotlin/app/kestrel/core/media/StreamEngineKillTest.kt
 
 ## Last ten checkpoints
 ```
+  2be63fc1 ckpt 7278: VDL1e: fixes from two independent reviews (long sound pieces, uneven picture
   f2ac635a ckpt 7277: VDL1e: a full tablet never loses the video while its index is added; courier
   34d5ecb1 ckpt 7276: VDL1e: emulator lab for every kind of web video (lab_suite vdl)
   9c0dec91 ckpt 7275: VDL1d: end-to-end tests of whole downloads (11), playlists and stream looks 
@@ -34,5 +34,4 @@ permanent tests for each finding; read the vdl, vs and tests runs on GitHub; spe
   afb64ad3 ckpt 7271: VDL1d: StreamEngine writes fragmented streams and separate sound straight in
   45c6e59b ckpt 7267: VDL1d: SideTrack (separate sound laid into the picture's MP4 while both down
   ba0620ae ckpt 7266: VDL1d: Fmp4Demux + FragToMp4 write fragmented streams as plain MP4 (13 layou
-  1e9cc399 ckpt 7265: VDL1d: Mp4Mux can carry tracks taken over from another MP4 (RawTrack, own cl
 ```

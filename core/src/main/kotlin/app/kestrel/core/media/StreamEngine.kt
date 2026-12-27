@@ -1036,6 +1036,7 @@ class StreamEngine(
         val fragmented = media.container == "mp4" || media.container == "m4a"
         val tsSound = if (mux == null && media.container == "ts" && finisher != null && sink.readable) ByteArray(minOf(PROBE_BYTES, maxOf(0L, job.written)).toInt()).let { h -> TsToMp4.soundOf(h, 0, readFully(sink, 0, h)) } else null
         if (mux == null && fragmented) addIndex(job, sink)
+        if (synchronized(lock) { job.stopState == DlState.CANCELED }) throw Stopped()     // cancelled while the index was written: its sound is gone already, so what is here may lack the end of it
         val uri = sink.publish()
         synchronized(lock) { rec.destUri = uri ?: rec.destUri; job.sink = null }
         if (mux != null && mux.pictures > 0) {                                                 // what the file is like when that matters to the owner

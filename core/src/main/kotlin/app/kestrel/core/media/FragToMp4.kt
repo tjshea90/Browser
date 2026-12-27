@@ -167,6 +167,7 @@ class FragToMp4(
     override fun finish(): MuxResult {
         if (mux.videoCount > 0) sound?.pump(0L, all = true)
         if (mux.videoCount == 0 && (hasVideo || mux.audioCount == 0)) throw MuxException("nothing playable could be read from the stream")
+        if (mux.videoCount > 0) mux.lastLength = vEnd - mux.lastVideoDts
         val total = mux.finish()                                                  // (the journal stays: a kill before the finished row is saved goes on from it)
         val warn = when {
             droppedRuns > 0 -> "$droppedRuns part${if (droppedRuns > 1) "s" else ""} of the stream (about ${(droppedMs + 500) / 1000} s) use a different picture or sound format and were left out."

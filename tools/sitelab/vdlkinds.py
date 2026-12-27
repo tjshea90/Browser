@@ -104,7 +104,7 @@ def server(port, d):
 
 def look(path):
     """What a player sees in a saved file: (seconds, picture codec, sound codec, keyframes, first problem of a full decode)."""
-    p = lambda *a: subprocess.run(["ffprobe", "-v", "error"] + list(a) + [path], capture_output=True, text=True, timeout=120).stdout.split()
+    p = lambda *a: subprocess.run(["ffprobe", "-v", "error"] + list(a) + [path], capture_output=True, text=True, timeout=120).stdout.replace(",", " ").split()
     dur = p("-show_entries", "format=duration", "-of", "csv=p=0")
     v = p("-select_streams", "v", "-show_entries", "stream=codec_name", "-of", "csv=p=0"); a = p("-select_streams", "a", "-show_entries", "stream=codec_name", "-of", "csv=p=0")
     k = p("-select_streams", "v", "-show_entries", "packet=flags", "-of", "csv=p=0")

@@ -152,7 +152,7 @@ class TsDemuxTest {
     }
 
     /** The same stream with its sound listed as private data (stream type 6) and [desc] as the only thing that says what it is, as DVB broadcasts and ffmpeg do. */
-    private fun asPrivate(b: ByteArray, desc: ByteArray): ByteArray {
+    private fun asPrivate(b: ByteArray, desc: ByteArray, inFront: Boolean = false): ByteArray {
         val c = b.copyOf(); var hits = 0
         fun u(o: Int) = c[o].toInt() and 0xFF
         for (p in 0 until c.size - 187 step 188) {
@@ -162,8 +162,9 @@ class TsDemuxTest {
             if (q + 12 > p + 188 || u(q) != 2) continue
             val end = q + 3 + (((u(q + 1) and 15) shl 8) or u(q + 2)) - 4
             var e = q + 12 + (((u(q + 10) and 15) shl 8) or u(q + 11)); val head = c.copyOfRange(q, e); val es = java.io.ByteArrayOutputStream()
+            if (inFront) { es.write(byteArrayOf(6, 0xE3.toByte(), 0x33, 0xF0.toByte(), desc.size.toByte())); es.write(desc) }           // a second sound, listed before the ordinary one
             while (e + 5 <= end) { val il = ((u(e + 3) and 15) shl 8) or u(e + 4)
-                if (u(e) in intArrayOf(0x0F, 0x81, 0x87)) { es.write(byteArrayOf(6, c[e + 1], c[e + 2], 0xF0.toByte(), desc.size.toByte())); es.write(desc) } else es.write(c, e, 5 + il); e += 5 + il }
+                if (!inFront && u(e) in intArrayOf(0x0F, 0x81, 0x87)) { es.write(byteArrayOf(6, c[e + 1], c[e + 2], 0xF0.toByte(), desc.size.toByte())); es.write(desc) } else es.write(c, e, 5 + il); e += 5 + il }
             val body = es.toByteArray(); val len = head.size - 3 + body.size + 4
             head[1] = ((head[1].toInt() and 0xF0) or (len shr 8)).toByte(); head[2] = len.toByte()
             val sec = head + body; var crc = -1; for (x in sec) { crc = crc xor (x.toInt() shl 24); for (k in 0 until 8) crc = if (crc < 0) (crc shl 1) xor 0x04C11DB7 else crc shl 1 }
@@ -186,5 +187,12 @@ class TsDemuxTest {
             assertTrue("$word: not saved silent, the reason names it: ${TsToMp4.probe(b, 0, b.size)}", TsToMp4.probe(b, 0, b.size)!!.contains(word)); assertTrue(TsToMp4.soundOf(b, 0, b.size)!!.contains(word))
         }
         assertEquals("subtitles are no sound", 0, run(asPrivate(Fixtures.bytes("a_0.ts"), byteArrayOf(0x59, 1, 0)), 188).second.audioType)
+    }
+
+    @Test fun anOrdinarySoundIsTakenBeforeAPrivateOneWhateverTheirOrder() {
+        for (desc in listOf(byteArrayOf(0x7A, 1, 0), byteArrayOf(5, 4) + "Opus".toByteArray(), byteArrayOf(0x7B, 1, 0))) {
+            val b = asPrivate(Fixtures.bytes("a_0.ts"), desc, inFront = true)
+            assertEquals(desc.joinToString(), 0x0F, run(b, 188).second.audioType); assertNull(TsToMp4.probe(b, 0, b.size))
+        }
     }
 }

@@ -125,6 +125,8 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     /** The decode time of the last picture (90 kHz) and the nominal length of a picture; the glue uses them to place the next run. */
     val lastVideoDts: Long get() = if (videoCount > 0) vDts[videoCount - 1] else 0L
     val videoDuration: Int get() = lastVideoDuration()
+    /** How long the very last picture is shown, where the stream says it (0 = as long as the one before it). */
+    var lastLength = 0L
     /** End of the sound track in 90 kHz ticks (0 without sound). */
     val audioEnd90k: Long get() = if (sampleRate > 0 && audioCount > 0) aEndTick * 90000L / sampleRate else 0L
     val hasAudioConfig: Boolean get() = (asc != null && sampleRate > 0) || aRaw != null
@@ -325,6 +327,7 @@ class Mp4Mux(private val out: MuxOut, private val nowMs: () -> Long = { System.c
     }
 
     private fun lastVideoDuration(): Int = when {
+        lastLength in 1..Int.MAX_VALUE -> lastLength.toInt()
         videoCount >= 2 -> (vDts[videoCount - 1] - vDts[videoCount - 2]).coerceIn(1L, minOf(5 * videoScale, Int.MAX_VALUE.toLong())).toInt()
         else -> maxOf(1L, videoScale / 30).toInt()
     }

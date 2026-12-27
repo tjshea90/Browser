@@ -256,4 +256,19 @@ class StreamEngineVideoTest {
         assertEquals("both halves have their index, which the merge reads", Fmp4Builder.bytesOf(vs), Fmp4Builder.contents(pic, "vide")); assertEquals(Fmp4Builder.bytesOf(au), Fmp4Builder.contents(snd, "soun"))
         assertEquals(listOf("Film - 1080p.mp4"), h.left())
     }
+
+    /** A second (or first) format with its own EXT-X-MAP and no EXT-X-DISCONTINUITY, as some servers splice advertisements in: the film before and after it is saved. */
+    @Test(timeout = 60_000) fun aSpliceWithoutADiscontinuityTagKeepsTheFilm() {
+        val b = "https://cdn.test/s/"; val adV = T(1, true, 24000, Fmp4Builder.picture(w = 640, h = 360, conf = "other"), 640, 360); val pics = Fmp4Builder.samples(60 * 24, 1001, 100, 1, gop = 24)
+        for (ad in listOf(0..2, 5..7)) for (tagged in listOf(true, false)) {
+            val h = H(); h.cdn.files["${b}film.mp4"] = Fmp4Builder.init(V); h.cdn.files["${b}ad.mp4"] = Fmp4Builder.init(adV)
+            val sb = StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n")
+            for (k in 0 until 60) {
+                if (k == 0 || k == ad.first || k == ad.last + 1) { if (tagged && k > 0) sb.append("#EXT-X-DISCONTINUITY\n"); sb.append("#EXT-X-MAP:URI=\"${if (k in ad) "ad" else "film"}.mp4\"\n") }
+                h.cdn.files["$b$k.m4s"] = Fmp4Builder.fragment(Traf(if (k in ad) adV else V, k * 24L * 1001, pics.subList(k * 24, k * 24 + 24))); sb.append("#EXTINF:1.001,\n$k.m4s\n")
+            }
+            val d = h.completed(h.engine.enqueue(StreamSource("${b}x.m3u8", sb.append("#EXT-X-ENDLIST\n").toString(), null, "Film")))
+            assertEquals("ad $ad, tagged=$tagged", 57 * 24, Mp4Reader(h.out(d)).track("vide")!!.samples.size)
+        }
+    }
 }
