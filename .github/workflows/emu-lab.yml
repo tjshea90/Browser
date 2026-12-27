@@ -135,9 +135,9 @@ jobs:
             esac
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = reg ]; then
-            # REG: alpha172 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
+            # REG: alpha173 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
             mkdir -p "$RUNNER_TEMP/apks"
-            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha172; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha173; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
             [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
             (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
             ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
