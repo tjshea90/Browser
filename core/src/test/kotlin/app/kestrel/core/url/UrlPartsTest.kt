@@ -165,4 +165,12 @@ class UrlPartsTest {
         assertEquals("no scheme@here", UrlParts.withoutUserinfo("no scheme@here"))
         assertEquals("https://example.com/", UrlParts.withoutUserinfo("https://example.com/"))
     }
+
+    /** ACC1: a new account begins on the site's first page; found by the lab's control run: the port was lost, so a site on its own port could not be opened. */
+    @Test fun theStartPageKeepsSchemeHostAndPortAndNothingElse() {
+        fun at(u: String) = UrlParts.parse(u)!!.startPage
+        assertEquals("http://localhost:8090/", at("http://localhost:8090/login?as=a#x"))
+        assertEquals("https://shop.example/", at("https://user:secret@shop.example/cart?id=7"))
+        assertEquals("https://[::1]:8443/", at("https://[::1]:8443/a"))
+    }
 }

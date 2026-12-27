@@ -1592,7 +1592,7 @@ open class BrowserActivity : Activity(), DockListener {
         val onSite = shown != null && (home == null || shown in SignInFamily.of(home))
         if (there != null && !there.isNewTab && siteOf(there.url).let { it != null && it in SignInFamily.of(if (onSite) shown!! else home ?: shown ?: "") }) { bringPage(from, there); return }
         // the site's start page, not this address: a page inside one account means nothing to the other
-        val start = (if (onSite) UrlParts.parse(from.url)?.let { "${it.scheme}://${it.hostForAuthority}/" } else home?.let { "https://$it/" }) ?: return
+        val start = (if (onSite) UrlParts.parse(from.url)?.startPage else home?.let { "https://$it/" }) ?: return
         val to = there ?: newPageIn(from, account)
         bringPage(from, to)
         navigateTo(to, start)
@@ -1630,7 +1630,7 @@ open class BrowserActivity : Activity(), DockListener {
         val mine = tabs.filter { it.account == id }
         for (t in mine.sortedBy { it === current }) {
             val own = t.group == 0L
-            if (own) { val site = siteOf(t.url); if (t === current && site != null) { val url = UrlParts.parse(t.url)?.let { "${it.scheme}://${it.hostForAuthority}/" }; val to = newPageIn(t, null); bringPage(t, to); if (url != null) navigateTo(to, url) } }   // the tab in front stays: with the first account
+            if (own) { val site = siteOf(t.url); if (t === current && site != null) { val url = UrlParts.parse(t.url)?.startPage; val to = newPageIn(t, null); bringPage(t, to); if (url != null) navigateTo(to, url) } }   // the tab in front stays: with the first account
             closePage(t)
         }
         saveSessionNow()

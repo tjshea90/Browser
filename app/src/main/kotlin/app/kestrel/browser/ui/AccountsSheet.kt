@@ -172,15 +172,16 @@ class AccountsSheet(private val ctx: Context, private val pal: Pal, private val 
     private fun ask(title: String, body: View, yes: String, act: () -> SiteAccounts.Problem?) {
         val d = AlertDialog.Builder(ctx).setTitle(title).setView(body).setPositiveButton(yes, null).setNegativeButton("Cancel", null).create()
         d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        d.setOnShowListener { d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {              // (set right after show(): there is no moment in which the button only closes the dialog)
             when (act()) {
                 null -> d.dismiss()
                 SiteAccounts.Problem.EMPTY -> say("Type a name first.")
                 SiteAccounts.Problem.TAKEN -> say("You already use that name on this site.")
                 SiteAccounts.Problem.FULL -> say("This site already has ${SiteAccounts.MAX_PER_SITE} accounts. Remove one first.")
                 SiteAccounts.Problem.UNKNOWN -> { say("This account isn't there any more."); d.dismiss() }
-            } } }
-        d.show()
+            }
+        }
     }
 
     private fun say(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()

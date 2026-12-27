@@ -24,6 +24,9 @@ class UrlParts private constructor(
     /** Host as written in an authority (IPv6 re-bracketed). */
     val hostForAuthority: String get() = if (host.indexOf(':') >= 0) "[$host]" else host
 
+    /** The site's own first page, the port kept (ACC1: where a new account of this site begins). */
+    val startPage: String get() = "$scheme://$hostForAuthority" + (if (port >= 0) ":$port" else "") + "/"
+
     /** Rebuild a URL string from the (normalised) parts. */
     fun toUrl(): String {
         val sb = StringBuilder(64 + path.length + (query?.length ?: 0))
