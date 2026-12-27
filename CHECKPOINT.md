@@ -1,24 +1,22 @@
-# CHECKPOINT 7303 — read me first, then TASKS.md
+# CHECKPOINT 7304 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T03:06:01Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `2a37feaf` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T03:20:41Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `a70e041c` (this checkpoint is the commit after it)
 
 ## Just done
-ACC1: a new account of a site on its own port opened the wrong address (found by the control run; fixed, UrlParts.startPage + test); the name dialog's button works from the first moment; proof part green 41/41
+ACC1h: parts update (16/16) and control green; StreamEngineKillTest no longer fails by chance (it now skips the unnoted-file moment for the sound file too, as it always did for the picture; 25 rounds green)
 
 ## Do this next
-read the runs of suite acc (all other parts) and tests
+read the acc parts switch, links, clear, ui, cost of run 52048364685, fix, rerun
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M app/src/main/kotlin/app/kestrel/browser/ui/AccountsSheet.kt
-     M core/src/main/kotlin/app/kestrel/core/url/UrlParts.kt
-     M core/src/test/kotlin/app/kestrel/core/url/UrlPartsTest.kt
-     M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
+     M core/src/test/kotlin/app/kestrel/core/media/StreamEngineKillTest.kt
 
 ## Last ten checkpoints
 ```
+  a70e041c ckpt 7303: ACC1: a new account of a site on its own port opened the wrong address (foun
   2a37feaf ckpt 7302: ACC1h: the emulator lab has all its parts (switch, control, links, clear, ui
   f549a0fb ckpt 7301: ACC1g: backup carries accounts by name and each tab's account, clear-data li
   a45d133d ckpt 7300: ACC1f: page messages say which account their tab has (background.js ac, Shie
@@ -28,5 +26,4 @@ read the runs of suite acc (all other parts) and tests
   1376a429 ckpt 7296: ACC1a: account id, tab hook (contextId only for an added account), AccountJa
   12a62e8f ckpt 7295: ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL
   f4603ca1 ckpt 7294: ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL
-  e7daa1a0 ckpt 7293: ACC1 started: the owner's order in TASKS.md, plan in research/ACC1_SEVERAL_L
 ```

@@ -32,7 +32,9 @@ class StreamEngineKillTest {
             Thread.sleep(3); h.exec.shutdownNow()
             // (ended before the picture and its sound had both been written down: a download that had not begun)
             val began = h.disk.rows[id]?.let { r -> r.companionId == 0L && r.state == DlState.COMPLETED || h.disk.rows.size == 2 } ?: false
-            if (!began || h.disk.rows[id]!!.let { it.destUri == null && it.state != DlState.COMPLETED && h.disk.files.isNotEmpty() }) continue   // (or in the moment between the making of an empty file and the note of it)
+            // (or in the moment between the making of a file and the note of it: the picture's, or its sound's, which begins at the same time on another thread; Android clears such an unpublished file away)
+            val unnoted = h.disk.files.values.any { f -> !f.deleted && h.disk.rows.values.none { it.destUri == f.uri } }
+            if (!began || unnoted && h.disk.rows.values.any { it.destUri == null && it.state != DlState.COMPLETED }) continue
             val allIn = h.disk.rows.values.all { it.next == 10 }                                              // every part is written down as being in the file: from here on nothing may be asked for again
             val before = h.cdn.requests.size; val at = h.proc.trace.firstOrNull(); if (allIn) late++
             val h2 = app(h.disk, h.cdn, active = active).start()
