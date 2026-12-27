@@ -3515,6 +3515,7 @@ open class BrowserActivity : Activity(), DockListener {
         out.add(if (deferDisk) DISK_SCRIPTLETS else app.kestrel.browser.shield.ScriptletSummary.read(applicationContext).ifEmpty { "Scriptlets in the lists: no compile report yet (the bundled lists are used until the first update)" })
         Engine.peek()?.let { fs -> out.add("YouTube scriptlet calls loaded: www.youtube.com " + fs.scriptletsFor("www.youtube.com").size + ", m.youtube.com " + fs.scriptletsFor("m.youtube.com").size) }
         out.add("Engine: GeckoView $ver; live sessions ${tabs.count { it.session != null && !it.isPrivateTab }} of ${tabs.count { !it.isPrivateTab }} tabs (private tabs are not counted or named here; the memory budget keeps up to ${liveBudget()} ready, MemAvailable ${Health.memAvailableMb()} MB, setting ${listOf("automatic", "few", "many")[prefs.tabsKept]}); current ${if (current?.isPrivateTab == true) "a private tab" else (current?.url?.take(60) ?: "-")}")   // PV1: this line goes into the live diagnostics too
+        Accounts.get(applicationContext).let { l -> if (!l.isEmpty || l.wiping.isNotEmpty()) out.add("Website accounts (ACC1, numbers only): ${l.added.size} added on ${l.added.map { it.site }.distinct().size} sites; pages of them open ${tabs.count { it.account != null }}, awake ${tabs.count { it.account != null && it.session != null }}, kept behind another account's page ${tabs.count { it.behind }}; removals to finish ${l.wiping.size}; downloads helper: ${app.kestrel.browser.net.AccountJar.statusLine()}") }
         out.add("Network: ${GeckoEngine.networkProfile} (VPN active: ${NetworkMonitor.vpn}, LinkMeter tunnel recognised: ${NetworkMonitor.fastTunnel}, downloads yield to a loading page at ${DownloadController.pageYieldKBps} KB/s)")
         out.add(app.kestrel.browser.download.DownloadService.wifiLockLine() + ". " + app.kestrel.browser.net.WifiBoost.line())
         out.add(DownloadController.windowGapLine())
@@ -3640,14 +3641,18 @@ open class BrowserActivity : Activity(), DockListener {
     private val backupHost = object : app.kestrel.browser.ui.BackupFlow.Host {
         override fun database() = db
         override fun isPrivateWindow() = isPrivate
-        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = frontTabs().filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(it.url, it.title) }
+        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = frontTabs().filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(it.url, it.title, it.account ?: "") }
         override fun openTabs(refs: List<app.kestrel.core.backup.TabRef>): Int {
             // restored tabs wait like the tabs of a closed session: nothing loads until one is opened (no burst of pages over the hotspot)
-            val open = tabs.filter { !it.isPrivateTab }.map { it.url.substringBefore('#') }.toHashSet()
+            val accounts = Accounts.get(this@BrowserActivity)                          // ACC1: the backup's accounts are in the list by now; a tab of one that isn't there opens with the ordinary login
+            fun key(url: String, account: String?) = (account ?: "") + " " + url.substringBefore('#')
+            val open = tabs.filter { !it.isPrivateTab }.map { key(it.url, it.account) }.toHashSet()
             var n = 0
             for (r in refs) {
-                if (!open.add(r.url.substringBefore('#'))) continue
+                val account = r.account.takeIf { accounts.byId(it) != null }
+                if (!open.add(key(r.url, account))) continue
                 val t = Tab(nextTabId++)
+                t.account = account
                 t.url = r.url; t.title = r.title; t.pendingLoad = r.url
                 tabs.add(t); n++
             }

@@ -87,6 +87,23 @@ class BackupManagerTest {
         assertEquals(SiteShields(ShieldFlag.ADS, 0), Shields.overrideFor("site.example"))
     }
 
+    /** ACC1: the website accounts are in the file by name; they are ADDED to the ones that are here, and ids of removed accounts mean something on this tablet only. */
+    @Test fun websiteAccountsAreAddedByARestoreNeverReplaced() {
+        val red = "a11111111111"; val blue = "b22222222222"; val site = "shop.example"
+        val here = app.kestrel.core.account.SiteAccounts.NONE.add(red, site, "Red", "Mine").list.add(blue, site, "Blue").list
+        app.kestrel.browser.data.Accounts.reload(); app.kestrel.browser.data.Accounts.set(ctx, here.remove(blue))
+        val file = BackupCodec.encode(BackupManager.build(db, prefs, listOf(TabRef("https://shop.example/", "T"), TabRef("https://shop.example/", "T", red)), "x"))
+        assertFalse(file.contains(blue)); val d = BackupCodec.decode(file); assertEquals(listOf("", red), d.tabs.map { it.account })
+        sp().edit().clear().commit(); app.kestrel.browser.data.Accounts.reload()
+        val green = "c33333333333"; app.kestrel.browser.data.Accounts.set(ctx, app.kestrel.core.account.SiteAccounts.NONE.add(green, site, "Green", "Me").list)
+        prefs.restoreBackup(d.settings); prefs.restoreBackup(d.settings)
+        assertEquals(listOf("Me", "Green", "Red"), app.kestrel.browser.data.Accounts.get(ctx).linesFor(site).map { it.name })
+        prefs.restoreBackup(mapOf("site_accounts" to "A\tnot an id\tx\ty\nrubbish")); assertEquals(2, app.kestrel.browser.data.Accounts.get(ctx).added.size)
+        prefs.restoreBackup(mapOf("site_accounts" to 5L)); assertEquals(2, app.kestrel.browser.data.Accounts.get(ctx).added.size)
+        sp().edit().clear().commit(); app.kestrel.browser.data.Accounts.reload()
+        assertFalse("nobody without accounts gets a new line in the file", BackupCodec.encode(BackupManager.build(db, prefs, emptyList(), "x")).contains("site_accounts"))
+    }
+
     @Test fun restoringTwiceDoesNotDuplicateAndKeepsTheLargerVisitCount() {
         choose()
         val d = BackupCodec.decode(BackupCodec.encode(BackupManager.build(db, prefs, emptyList(), "x")))

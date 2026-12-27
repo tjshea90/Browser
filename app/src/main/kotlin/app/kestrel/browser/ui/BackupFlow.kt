@@ -103,10 +103,12 @@ class BackupFlow(private val a: Activity, private val host: Host) {
     }
 
     private fun confirm(d: BackupData) {
+        val accounts = (d.settings[app.kestrel.browser.data.Accounts.KEY] as? String)?.let { app.kestrel.core.account.SiteAccounts.decode(it).added.size } ?: 0        // ACC1
+        val signIn = if (accounts == 0) "" else "\n\nYour website accounts come back by name. A backup holds no logins, so sign in to each of them again."
         val left = if (d.skipped > 0) " (${d.skipped} duplicate or unusable entries are left out)" else ""
         host.ask(
             "Restore this backup?",
-            "It holds " + BackupManager.describe(d) + left + ".\n\nBookmarks, history and open tabs are added to yours. Your settings and per-site Shields choices are replaced by the backup's.",
+            "It holds " + BackupManager.describe(d) + left + ".\n\nBookmarks, history and open tabs are added to yours. Your settings and per-site Shields choices are replaced by the backup's.$signIn",
             "Restore", "Cancel",
         ) { ok -> if (ok) apply(d) }
     }

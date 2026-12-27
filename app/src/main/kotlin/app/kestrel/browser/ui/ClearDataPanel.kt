@@ -98,7 +98,8 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
     private fun showSites(list: List<KeepSites.Choice>) {
         sites.removeAllViews(); rows.clear(); offered = LinkedHashSet()
         if (list.isEmpty()) sites.addView(label(context, "No sites with saved data yet. Add one below to keep it next time.", 14f, pal.muted).apply { includeFontPadding = true; setPadding(context.dp(8), context.dp(8), 0, context.dp(8)) })
-        for (c in list) { addSite(c.site, c.note, c.ticked); offered.add(c.site) }
+        val accounts = app.kestrel.browser.data.Accounts.get(context)                          // ACC1: a kept site keeps every account of it
+        for (c in list) { val n = accounts.addedFor(c.site).size; addSite(c.site, if (n == 0) c.note else "${c.note} · ${n + 1} accounts", c.ticked); offered.add(c.site) }
         refreshKeepBlock()
     }
 

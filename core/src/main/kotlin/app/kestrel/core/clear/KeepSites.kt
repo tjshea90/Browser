@@ -71,8 +71,6 @@ object KeepSites {
      * Sites that belong together for signing in: a login to one is held in the cookies of the others. Keeping one of a group keeps the group, otherwise "I kept Google and was still logged out of Gmail".
      * Small on purpose: only groups whose sign-in really spans domains.
      */
-    fun family(site: String): Set<String> = GROUPS.firstOrNull { site in it } ?: setOf(site)
-
     private val GROUPS: List<Set<String>> = listOf(
         setOf("google.com", "youtube.com", "gstatic.com", "googleusercontent.com", "googleapis.com"),
         setOf("microsoft.com", "live.com", "office.com", "outlook.com", "microsoftonline.com", "office365.com", "sharepoint.com", "bing.com", "msn.com"),

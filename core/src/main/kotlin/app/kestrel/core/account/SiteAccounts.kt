@@ -156,5 +156,5 @@ class SiteAccounts private constructor(
 
 /** Sites that share one sign-in (google.com and youtube.com ...): the groups the "keep these sites" list of Clear data already uses. */
 object SignInFamily {
-    fun of(site: String): Set<String> = app.kestrel.core.clear.KeepSites.family(site)
+    fun of(site: String): Set<String> = app.kestrel.core.clear.KeepSites.related(site)
 }

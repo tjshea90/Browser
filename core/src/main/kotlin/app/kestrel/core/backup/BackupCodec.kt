@@ -8,7 +8,8 @@ class BackupException(message: String) : Exception(message)
 
 class Mark(val url: String, val title: String, val added: Long)
 class Visit(val url: String, val title: String, val visits: Int, val last: Long)
-class TabRef(val url: String, val title: String)
+/** [account]: ACC1, the added website account (its id in the settings' list) the tab was signed in with; "" = the ordinary login. */
+class TabRef(val url: String, val title: String, val account: String = "")
 
 /**
  * Everything a backup file carries (owner request U1 / AA3-7: "so an uninstall-first loses nothing"): the bookmarks, the history, the choices made in Settings, the per-site Shields choices
@@ -50,11 +51,14 @@ object BackupCodec {
     const val MAX_PINS_TEXT = 11_000
     /** The kept-signed-in site lists (core/clear/KeepSites: comma-separated host names under 120 characters each; up to 300 names = about 36,000 characters). AUD10 F11: was 16,000, so a long list was dropped on restore. */
     const val MAX_SITE_LIST_TEXT = 40_000
+    /** ACC1: the list of website accounts (core/account/SiteAccounts: at most 100 of them, each an id, a site and a name of 24 characters). */
+    const val MAX_ACCOUNTS_TEXT = 60_000
 
     /** The longest text a setting may carry: a few list-valued settings need more room than a plain choice; every other key keeps [MAX_SETTING_TEXT]. */
     fun settingTextLimit(key: String): Int = when (key) {
         "home_pins" -> MAX_PINS_TEXT
         "keep_sites", "keep_sites_off" -> MAX_SITE_LIST_TEXT
+        "site_accounts" -> MAX_ACCOUNTS_TEXT
         else -> MAX_SETTING_TEXT
     }
 
@@ -68,7 +72,7 @@ object BackupCodec {
         if (d.siteShields.isNotEmpty()) o["siteShields"] = d.siteShields
         o["bookmarks"] = d.bookmarks.map { mapOf("u" to it.url, "t" to it.title, "a" to it.added) }
         o["history"] = d.history.map { mapOf("u" to it.url, "t" to it.title, "n" to it.visits.toLong(), "l" to it.last) }
-        o["tabs"] = d.tabs.map { mapOf("u" to it.url, "t" to it.title) }
+        o["tabs"] = d.tabs.map { if (it.account.isEmpty()) mapOf("u" to it.url, "t" to it.title) else mapOf("u" to it.url, "t" to it.title, "c" to it.account) }
         return Json.write(o)
     }
 
@@ -117,8 +121,9 @@ object BackupCodec {
         for (e in list(root["tabs"])) {
             if (tabs.size >= MAX_TABS) { skipped++; continue }
             val m = e as? Map<*, *>; val u = (m?.get("u") as? String)?.trim()
-            if (m == null || u == null || !okUrl(u) || !seenTabs.add(u)) { skipped++; continue }
-            tabs.add(TabRef(u, title(m["t"])))
+            val c = (m?.get("c") as? String)?.takeIf { app.kestrel.core.account.AccountId.valid(it) } ?: ""
+            if (m == null || u == null || !okUrl(u) || !seenTabs.add("$c $u")) { skipped++; continue }
+            tabs.add(TabRef(u, title(m["t"]), c))
         }
         val created = (root["createdAt"] as? Number)?.toLong() ?: 0L
         val app = (root["app"] as? String)?.take(80) ?: ""
