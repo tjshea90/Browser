@@ -276,7 +276,7 @@ class OptimizerRunner(private val act: Activity, private val view: GeckoView, pr
 
     /** The first page of a process also installs the extension and warms the engine: it is loaded, waited for, and not measured (its time is the start time of this process). */
     private fun warmUpThenLoop() {
-        val bridge = app.kestrel.browser.web.ShieldsBridge(prefs = { prefs }, tabForPage = { null }, blockedOnTab = { })
+        val bridge = app.kestrel.browser.web.ShieldsBridge(prefs = { prefs }, tabForPage = { _, _ -> null }, blockedOnTab = { })
         try { app.kestrel.browser.web.ShieldsBridge.install(ctx, bridge) } catch (e: Exception) { Health.log("opt", "shields-install-failed", e.toString().take(100)) }
         if (startMs < 0) {
             firstPaintAt = 0L; currentPage = "text"; seq++

@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """ACC1 (owner 2026-12-27): several accounts of one website signed in at the same time, with a switcher; "Switching accounts should not log out of any account". Real engine, made-up site, made-up accounts.
 
-  python3 -I tools/emu/acclab.py --patch --repo-root DIR           on the runner, before the debug APK is built: a debug-only broadcast opens pages in an account, fetches a file the way a download does ... (never committed)
-  python3 -u -I tools/emu/acclab.py --new B.apk --pkg app.kestrel.browser.gecko.debug --part proof --out DIR
+  python3 -I tools/emu/acclab.py --patch --repo-root DIR           on the runner, before the debug APK is built: a debug-only broadcast that presses the app's own functions (never in a release)
+  python3 -u -I tools/emu/acclab.py --new B.apk [--old A.apk --newer C.apk] --pkg app.kestrel.browser.gecko.debug --part PART --out DIR
 
-proof   the engine facts everything else stands on: separate logins (lasting cookie, session cookie, localStorage, sessionStorage, IndexedDB, Cache + service worker), a page process of its own that ends with the account's
-        last tab, a download that carries the account's login (whole, range, redirect, wrong mark), a log-out (Clear-Site-Data) and a wiped account that touch nobody else, everything still there after the app is killed
-Every page is told by its address who it should be and says who it is; the server writes down the login of every request. Printed between ==ACC markers. x86 emulator. Standard library only.
+proof    the engine facts everything else stands on: separate logins (lasting cookie, session cookie, localStorage, sessionStorage, IndexedDB, Cache + service worker), a page process of its own that ends with its
+         last tab, a download that carries the account's login (whole, range, redirect, wrong mark), a log-out (Clear-Site-Data) and a wiped account that touch nobody else, everything still there after a kill
+switch   the firm rule: 150 switches in random order and 30 as fast as they go between four accounts in ONE tab: nobody is signed out, the page comes back as it was left; sleeping pages, a killed page
+         process, the app killed, the device started again
+control  the same first steps in a build without the separation: the lab MUST see the logins mix, or it proves nothing
+links    a new tab, a popup, a sign-in popup that closes itself, a form, another website, a private tab, files and a video saved from an account's page (also with the app killed half way)
+clear    one account signs out by itself; clear data keeping the site, clear data without it; removing an account; room for cookies; backup of names
+ui       the real screens, by finger: add, switch, rename, remove, with pictures for 1, 2, 3 and 20 accounts
+update   the release before with a login -> this version (the login is the first account) -> two more accounts -> the next version
+cost     memory and processes: no accounts, three accounts closed (must be the same), three open
+Every page says who it is; the server writes down the login of every request. Printed between ==ACC markers. x86 emulator. Standard library only.
 """
-import argparse, http.server, json, os, re, socketserver, subprocess, sys, threading, time, urllib.parse
+import argparse, http.server, json, os, random, re, socketserver, subprocess, sys, threading, time, urllib.parse
 
 PORT = 8090
 HOST = "http://localhost:%d" % PORT
 EV, REQ, LOCK = [], [], threading.Lock()          # what the pages said; (time, path, who the address says, login of the request, session login)
 IDS = {"first": "-", "red": "a11111111111", "green": "b22222222222", "blue": "c33333333333"}
 
-PAGE = r"""<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>%(as)s page</title><style>body{font:700 34px sans-serif;background:%(c)s}</style></head><body><p>%(as)s %(what)s</p><script>
+PAGE = r"""<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>%(as)s page</title><style>body{font:700 34px sans-serif;background:%(c)s}</style></head><body><p>%(as)s %(what)s</p><input id=t style="font-size:24px;width:80%%"><script>
 var AS=%(asj)s,N=%(nj)s,WHAT=%(whatj)s;
 function rep(o){o.as=AS;o.n=N;o.what=WHAT;return fetch('/report?as='+AS,{method:'POST',body:JSON.stringify(o)})}
 function idb(put){return new Promise(function(ok){var r=indexedDB.open('acc',1);r.onupgradeneeded=function(){r.result.createObjectStore('s')};r.onerror=function(){ok('ERR')};r.onsuccess=function(){var t=r.result.transaction('s',put?'readwrite':'readonly'),q=put?t.objectStore('s').put(put,'me'):t.objectStore('s').get('me');t.oncomplete=function(){r.result.close();ok(put||q.result||'')};t.onerror=function(){ok('ERR')}}})}
@@ -30,8 +38,12 @@ return o}
 if(WHAT==='login'){localStorage.setItem('me',AS);sessionStorage.setItem('me',AS);await idb(AS);var c=await caches.open('acc');await c.put('/marker',new Response(AS));await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;}
 if(WHAT==='logout'){await fetch('/api/logout?as='+AS,{method:'POST'});}
 rep(await who())})().catch(function(e){rep({err:''+e})});
+var PID=Math.random().toString(36).slice(2,10);
+async function brief(ev){try{var c=await (await fetch('/me?as='+AS,{cache:'no-store'})).json();var o={ev:ev,pid:PID,cookie:c,ls:localStorage.getItem('me')||'',ss:sessionStorage.getItem('me')||'',path:location.pathname,typed:document.getElementById('t').value,op:!!window.opener};o.as=AS;o.n=N;o.what='seen';await fetch('/report?as='+AS,{method:'POST',body:JSON.stringify(o)})}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')brief('back')});brief('new');
 </script></body></html>"""
 SW = "addEventListener('install',function(e){skipWaiting()});addEventListener('activate',function(e){e.waitUntil(clients.claim())});addEventListener('fetch',function(e){if(new URL(e.request.url).pathname==='/swme')e.respondWith(caches.match('/marker').then(function(m){return m||new Response('')}))});"
+FILM = "/tmp/accfilm"; os.makedirs(FILM, exist_ok=True)
 COLORS = {"first": "#ddd", "red": "#f88", "green": "#8f8", "blue": "#88f"}
 FILE = bytes(range(256)) * 512                      # 128 KB
 
@@ -65,6 +77,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 with LOCK:
                     EV.append((time.time(), json.loads(raw.decode("utf-8", "replace"))))
                 return self._send(b"", "text/plain")
+            if u.path == "/posted":
+                return self.do_GET()
             if u.path == "/api/logout":
                 return self._send(b"{}", "application/json", more=[("Clear-Site-Data", '"cookies", "storage"')])
             self._send(b"no", "text/plain", 404)
@@ -74,10 +88,41 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query)); p = u.path; c = self.note(q); me = c.get("tok", "").split(".")[0]
         try:
-            if p in ("/login", "/who", "/logout"):
-                a = q.get("as", "?"); f = {"as": a, "asj": json.dumps(a), "nj": json.dumps(q.get("n", "")), "whatj": json.dumps(p[1:]), "what": p[1:], "c": COLORS.get(a, "#fff")}
+            if p in ("/", "/login", "/who", "/logout", "/posted"):
+                a = q.get("as") or me or "nobody"; f = {"as": a, "asj": json.dumps(a), "nj": json.dumps(q.get("n", "")), "whatj": json.dumps(p[1:] or "start"), "what": p[1:] or "start", "c": COLORS.get(a, "#fff")}
                 more = [("Set-Cookie", "tok=%s.%d; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax" % (a, int(time.time() * 1000))), ("Set-Cookie", "ses=%s; Path=/; HttpOnly" % a)] if p == "/login" else []
                 return self._send((PAGE % f).encode(), more=more)
+            if p == "/act":                                                         # the whole page is one button: a tap anywhere does it
+                a = q.get("as", "?"); n = q.get("n", ""); w = "/who?as=%s&n=%s" % (a, n); do = q.get("do")
+                body = {"blank": "<a target=_blank href='%s'>x</a>" % w, "open": "<a href='javascript:void 0' onclick=\"window.open('%s')\">x</a>" % w,
+                        "popup": "<a href='javascript:void 0' onclick=\"window.open('/pop?as=%s&n=%s','p','width=300,height=300')\">x</a>" % (a, n),
+                        "form": "<form method=post action='/posted?as=%s&n=%s'><button>x</button></form>" % (a, n), "away": "<a href='http://127.0.0.1:%d/who?as=%s&n=%s'>x</a>" % (PORT, a, n),
+                        "file": "<a href='/file?as=%s&t=tap%s&name=%s'>x</a>" % (a, n, a), "big": "<a href='/big?as=%s&t=big%s'>x</a>" % (a, n),
+                        "film": "<a href='#'>x</a><script>fetch('/v/index.m3u8?as=%s').then(function(r){return r.text()})</script>" % a}[do]
+                return self._send(("<!doctype html><html><head><meta name=viewport content='width=device-width'><title>act %s</title><style>a,button{position:fixed;inset:0;font-size:90px;background:%s;border:0;width:100%%;height:100%%}</style></head><body>%s<script>fetch('/report?as=%s',{method:'POST',body:JSON.stringify({what:'act',n:'%s'})});window.addEventListener('message',function(e){fetch('/report?as=%s',{method:'POST',body:JSON.stringify({what:'told',n:'%s',d:e.data})})})</script></body></html>" % (do, COLORS.get(a, "#fff"), body, a, n, a, n)).encode())
+            if p == "/pop":                                                         # a sign-in popup: signs in, tells the page that opened it, closes itself
+                a = q.get("as", "?")
+                return self._send(("<!doctype html><script>opener.postMessage('popup sees %s','*');setTimeout(function(){window.close()},700)</script>" % (me or "nobody")).encode())
+            if p == "/v/index.m3u8" or p.startswith("/v/s") or p == "/v/key":       # a film for signed-in people only; every part says whose request it was
+                if not me:
+                    return self._send(b"sign in first", "text/plain", 403)
+                f = os.path.join(FILM, os.path.basename(p))
+                return self._send(open(f, "rb").read() if os.path.isfile(f) else b"no", "application/vnd.apple.mpegurl" if p.endswith("m3u8") else "video/mp2t", 200 if os.path.isfile(f) else 404)
+            if p == "/big":                                                         # 6 MB for signed-in people, slowly: the app is killed in the middle
+                if not me:
+                    return self._send(b"sign in first", "text/plain", 403)
+                d = ("[%s]" % me).ljust(16).encode() * (6 * 65536); m = re.match(r"bytes=(\d+)-(\d*)$", self.headers.get("Range") or ""); a = int(m.group(1)) if m else 0; b = min(int(m.group(2) or len(d) - 1), len(d) - 1) if m else len(d) - 1
+                self.send_response(206 if m else 200); self.send_header("Content-Type", "application/octet-stream"); self.send_header("Content-Length", str(b - a + 1)); self.send_header("Accept-Ranges", "bytes"); self.send_header("ETag", '"big"'); self.send_header("Content-Disposition", 'attachment; filename="big-%s.bin"' % q.get("as", "x"))
+                if m:
+                    self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, len(d)))
+                self.end_headers()
+                while a <= b:
+                    self.wfile.write(d[a:min(a + 32768, b + 1)]); a += 32768; time.sleep(0.06)
+                return None
+            if p == "/jar":                                                         # fifty hosts' worth of cookies
+                return self._send(("<!doctype html><title>jar</title>" + "".join("<img src='http://h%d.localhost:%d/set?n=%d'>" % (i, PORT, i) for i in range(30))).encode())
+            if p == "/set":
+                return self._send(b"", "image/gif", more=[("Set-Cookie", "c%d=1; Max-Age=31536000; Path=/" % i) for i in range(150)])
             if p == "/me":
                 return self._send(json.dumps({"tok": me, "ses": c.get("ses", "")}).encode(), "application/json")
             if p == "/sw.js":
@@ -121,6 +166,16 @@ CMD = '''
                         "acct" -> { val p = newTabInternal(null, privateTab = false); p.account = acc; show(p); navigateTo(p, a[1]) }
                         "priv" -> { val p = newTabInternal(null, privateTab = true); show(p); navigateTo(p, a[1]) }
                         "go" -> current?.let { navigateTo(it, a[1]) }
+                        "names" -> { var l = app.kestrel.core.account.SiteAccounts.NONE; for (x in i.getStringExtra("arg")!!.split(";")) l = l.add(x.substringBefore("="), "localhost", x.substringAfter("="), "First").list; Accounts.set(this@BrowserActivity, l); AccountEngine.cookieRoom(applicationContext); updateUi() }
+                        "switch" -> switchAccount(acc)
+                        "fast" -> a.forEachIndexed { n, x -> Io.main.postDelayed({ switchAccount(x.takeIf { it != "-" }) }, n * 45L) }
+                        "typed" -> { val t = current!!; navigate(t, a[0]) }
+                        "back2" -> { current?.let { if (it.isPrivateTab) doCloseTab(it) } }
+                        "sleep" -> for (x in tabs) if (x !== current && x.session != null) hibernate(x)
+                        "state" -> { val c = current; Health.log("lab", "state", "tag=${a[0]} tabs=${frontTabs().size} pages=${tabs.size} live=${tabs.count { it.session != null }} behind=${tabs.count { it.behind }} cur=${c?.account ?: "-"} new=${c?.isNewTab} added=${Accounts.get(this@BrowserActivity).added.size} wiping=${Accounts.get(this@BrowserActivity).wiping.size} shown=${c?.let { Accounts.shownName(this@BrowserActivity, it.url, it.account) }} path=${c?.url?.substringAfter(":8090")?.replace(' ', '_')}") }
+                        "remove" -> { Accounts.set(this@BrowserActivity, Accounts.get(this@BrowserActivity).remove(acc!!)); accountRemoved(acc) }
+                        "clear" -> { clearFlow.perform(app.kestrel.core.clear.KeepSites.Request(false, true, true, true, a[0].split(",").filter { it.length > 1 }.toCollection(LinkedHashSet()), LinkedHashSet())) { m -> Health.log("lab", "cleared", m) } }
+                        "prefval" -> org.mozilla.geckoview.GeckoPreferenceController.getGeckoPref(a[0]).accept({ v -> Health.log("lab", "prefval", "${a[0]}=${v?.value}") }, { e -> Health.log("lab", "prefval", "${a[0]}=ERR $e") })
                         "closeacct" -> { for (x in tabs.toList()) if (x.account == acc) doCloseTab(x) }
                         "close" -> { for (x in tabs.toList()) doCloseTab(x) }
                         "wipe" -> GeckoEngine.runtime(this@BrowserActivity).storageController.clearDataForSessionContext(acc!!)
@@ -147,6 +202,7 @@ def patch(root):
     m = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields/manifest.json"); t = open(m).read()
     if '"cookies"' not in t:
         assert t.count('    "webRequest",\n') == 1; open(m, "w").write(t.replace('    "webRequest",\n', '    "cookies",\n    "webRequest",\n'))
+    k = ".apply { tab.account?.let { contextId(it) } }"; t = open(b).read(); assert t.count(k) == 1; open(b, "w").write(t.replace(k, '.apply { if (!java.io.File(filesDir, "acc-control").exists()) tab.account?.let { contextId(it) } }'))
     g = os.path.join(root, "geckoapp/src/main/assets/kestrel-shields/background.js"); open(g, "a").write(
         "\nbrowser.tabs.onUpdated.addListener(function (id, ch, tab) { if (/^http:\\/\\/localhost:8090\\/(?:login|who)/.test(tab.url || '') && ch.status === 'complete') fetch('http://localhost:8090/store?s=' + encodeURIComponent(tab.cookieStoreId || 'none') + '&u=' + encodeURIComponent(tab.url)).catch(function () {}); });\n")
     print("ACC1 lab patch applied in " + root)
@@ -207,8 +263,8 @@ class Lab:
 
     def page(self, what, who, how="acct", acc=None, secs=40):
         """Opens /login, /who or /logout in the account and returns what the page says about itself."""
-        self.n += 1; n = str(self.n); m = len(EV); self.cmd(how, "%s|%s/%s?as=%s&n=%s" % (acc or IDS[who], HOST, what, who, n))
-        r = self.wait(lambda: self.ev(m, n=n), secs); return r[0] if r else {"none": self.sh("dumpsys activity activities | grep mResumedActivity").strip()[:100]}
+        self.n += 1; n = str(self.n); m = len(EV); self.cmd(how, "%s|%s/%s?as=%s&n=%s" % (acc or IDS.get(who, "-"), HOST, what, who, n))
+        r = self.wait(lambda: self.ev(m, n=n, what=what), secs); return r[0] if r else {"none": self.sh("dumpsys activity activities | grep mResumedActivity").strip()[:100]}
 
     def is_all(self, r, who, ss=True, ses=True, sw=True):
         c = r.get("cookie") or {}
@@ -296,11 +352,248 @@ class Lab:
         with LOCK:
             wrong = [(x[1], x[3].split(".")[0]) for x in REQ if x[2] in order and x[3] and x[3].split(".")[0] != x[2] and not x[1].startswith("/login")]
         self.check("no request of any kind carried another account's login", not wrong, [len(REQ), wrong[:6]])
-        self.say("crashes", [l[-160:] for l in adb("logcat", "-d", "-b", "crash").splitlines()[:8]])
+        self.crashes()
+
+    # ---------------------------------------------------------- one tab, four accounts
+    def crashes(self):
+        c = [l[-160:] for l in adb("logcat", "-d", "-b", "crash").splitlines() if "KILLED_BY_LAB" not in l and not l.startswith("---")][:8]; self.check("no crash of the app", not [l for l in c if "FATAL" in l or "Fatal" in l], c)
+
+    def state(self):
+        self.n += 1; t = "s%d" % self.n; self.cmd("state", t); r = self.wait(lambda: [x[3] for x in self.health() if x[2] == "state" and "tag=%s " % t in x[3]], 8)
+        return dict(x.split("=", 1) for x in r[0].split(" ") if "=" in x) if r else {}
+
+    def seen(self, m, secs=25):
+        """What the page in front said when the person saw it (again): {ev, pid, cookie, ls, ss, path, typed}."""
+        r = self.wait(lambda: self.ev(m, what="seen"), secs); return r[-1] if r else {}
+
+    def to(self, who, secs=25):
+        m = len(EV); self.cmd("switch", IDS[who]); r = self.seen(m, secs); return r
+
+    def me(self, r, who):
+        return isinstance(r.get("cookie"), dict) and r["cookie"].get("tok") == who and r.get("ls") == who
+
+    def setup(self, names=("red", "green", "blue")):
+        """Signs in as "first" in one tab, then once in each added account, always by switching in that same tab."""
+        r = self.page("login", "first", how="go"); self.check("sign in as first", self.is_all(r, "first", sw=False), json.dumps(r))
+        self.cmd("names", ";".join("%s=%s" % (IDS[w], w.capitalize()) for w in names))
+        for w in names:
+            m = len(EV); self.cmd("switch", IDS[w]); r = self.wait(lambda: self.ev(m, what="start"), 40)
+            self.check("a new account starts signed out on the site's own start page: " + w, bool(r) and self.is_none(r[0]), json.dumps(r[:1] if r else r))
+            r = self.page("login", w, how="go"); self.check("sign in as " + w, self.is_all(r, w, sw=False), json.dumps(r))
+        st = self.state(); self.check("one tab with four pages", st.get("tabs") == "1" and st.get("pages") == str(len(names) + 1), st); return ["first"] + list(names)
+
+    def everybody(self, why, order, ses=True):
+        """Every account in turn, by switching: nobody was signed out."""
+        for w in order:
+            m = len(EV); self.cmd("switch", IDS[w]); time.sleep(0.4); st = self.state()
+            if st.get("cur") != IDS[w]:
+                self.check("%s: %s comes to the front" % (why, w), False, st); continue
+            r = self.page("who", w, how="go"); self.check("%s: %s is signed in" % (why, w), self.is_all(r, w, ss=False, ses=ses), json.dumps(r))
+
+    def switch(self, count=150):
+        self.install(self.a.new); self.start(); order = self.setup(); rnd = random.Random(20261227); cur = order[-1]; bad, fresh, slow, pids, times = [], 0, [], {}, []
+        t0 = self.tabs(); self.say("page processes with four accounts", t0); mem0 = sum(v[1] for v in self.procs().values())
+        for w in order:                                                               # something half written in every page
+            self.to(w)
+        for i in range(count):
+            w = rnd.choice([x for x in order if x != cur]); t = time.time(); r = self.to(w); took = time.time() - t; times.append(took)
+            if not self.me(r, w) or r.get("ss") != w:
+                bad.append((i, cur, w, json.dumps(r)[:200]))
+            if r.get("ev") == "new":
+                fresh += 1
+            if took > 8:
+                slow.append((i, round(took, 1)))
+            cur = w
+        self.check("%d switches in random order: always the right login" % count, not bad, [len(bad), bad[:4]])
+        times.sort(); self.say("time to see the other page (with the lab's own delay)", "median %.2f s, worst %.2f s, loaded again %d of %d, slow %s" % (times[len(times) // 2], times[-1], fresh, count, slow[:5]))
+        with LOCK:
+            n = len([x for x in REQ if x[1].startswith(("/logout", "/api/logout"))]); wrong = [(x[1], x[3].split(".")[0]) for x in REQ if x[2] in order and x[3] and x[3].split(".")[0] != x[2] and not x[1].startswith("/login")]
+        self.check("nobody asked the site to sign anyone out", n == 0, n); self.check("no request carried another account's login", not wrong, wrong[:5])
+        st = self.state(); self.check("still one tab with four pages", st.get("tabs") == "1" and st.get("pages") == "4", st)
+        self.say("memory after the switches", sum(v[1] for v in self.procs().values()), "before", mem0, self.tabs())
+        # as fast as it goes
+        seq = [IDS[rnd.choice(order)] for _ in range(29)] + [IDS["green"]]; self.cmd("fast", "|".join(seq)); time.sleep(6)
+        st = self.state(); self.check("30 switches in 1.4 s: the last one counts", st.get("cur") == IDS["green"] and st.get("pages") == "4", st); self.everybody("after the fast ones", order)
+        # asleep
+        self.to("first"); self.cmd("sleep"); time.sleep(4); st = self.state(); self.check("the pages behind are asleep", st.get("live") == "1", st)
+        t0 = time.time(); self.wait(lambda: len(self.tabs()) <= 2, 90, 3); self.say("page processes when the others sleep, after %d s" % (time.time() - t0), self.tabs())
+        for w in ("red", "green", "blue"):
+            r = self.to(w, 40); self.check("%s wakes up signed in, on the page that was left" % w, self.me(r, w) and r.get("path") == "/who", json.dumps(r))
+        # the page's process dies
+        adb("root"); time.sleep(3); adb("wait-for-device"); adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
+        for name, (pid, _) in self.tabs().items():
+            self.sh("kill -9 %d" % pid)
+        time.sleep(4); self.everybody("after every page process was killed", order)
+        # the app dies, the device starts again
+        self.to("red"); time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); m = len(EV); self.start(); r = self.seen(m, 40)
+        self.check("after the app was killed the tab comes back as red", self.me(r, "red"), json.dumps(r)); st = self.state(); self.check("... still one tab with four pages", st.get("tabs") == "1" and st.get("pages") == "4" and st.get("cur") == IDS["red"], st)
+        self.everybody("after the app was killed", order, ses=False)
+        self.crashes(); self.to("blue"); time.sleep(9); self.sh("sync"); adb("reboot"); time.sleep(25); adb("wait-for-device", t=300); self.wait(lambda: self.sh("getprop sys.boot_completed").strip() == "1", 300, 3); time.sleep(20); self.ready(); m = len(EV); self.start(); r = self.seen(m, 60)
+        self.check("after the device started again the tab comes back as blue", self.me(r, "blue"), json.dumps(r)); self.everybody("after the device started again", order, ses=False); self.crashes()
+
+    def control(self):
+        self.install(self.a.new); self.start(); self.sh("run-as %s touch files/acc-control" % self.pkg); r = self.page("login", "first", how="go"); self.cmd("names", "%s=Red" % IDS["red"]); m = len(EV); self.cmd("switch", IDS["red"])
+        r = self.wait(lambda: self.ev(m, what="start"), 40); self.check("without the separation the lab sees the first login in the second account", bool(r) and (r[0].get("cookie") or {}).get("tok") == "first", json.dumps(r[:1] if r else r))
+        self.page("login", "red", how="go"); r = self.to("first"); self.check("... and the first account's login overwritten", bool(r) and (r.get("cookie") or {}).get("tok") == "red", json.dumps(r))
+
+    # ---------------------------------------------------------- what opens from an account's page
+    def tap(self, x=300, y=400):
+        self.sh("input tap %d %d" % (x, y))
+
+    def act(self, do, who):
+        self.n += 1; n = str(self.n); m = len(EV); self.cmd("go", "-|%s/act?do=%s&as=%s&n=%s" % (HOST, do, who, n)); self.wait(lambda: self.ev(m, what="act", n=n), 30); time.sleep(1.2); self.tap(); return m, n
+
+    def answer(self, yes=True):
+        self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug answer --es kestrel_arg %s >/dev/null" % (self.pkg, "yes" if yes else "no")); time.sleep(1)
+
+    def saved(self, name, who, size, secs=90):
+        def ok():
+            o = self.sh("ls -l /sdcard/Download/ | grep '%s'" % name); f = re.findall(r"\s(\d+) \d{4}-\d\d-\d\d \d\d:\d\d (.+)$", o, re.M); g = [x for x in f if int(x[0]) == size or size == 0 and int(x[0]) > 0]
+            return g and self.sh("head -c 16 '/sdcard/Download/%s'" % g[-1][1].strip()).strip()
+        r = self.wait(ok, secs, 1.5); return r == "[%s]" % who, r or self.sh("ls -l /sdcard/Download/")
+
+    def links(self):
+        adb("root"); time.sleep(3); adb("wait-for-device"); self.ready(); self.install(self.a.new); self.start(); order = self.setup()
+        for w in ("red", "first", "blue"):
+            self.cmd("switch", IDS[w]); time.sleep(1)
+            for do, what in (("blank", "a link that opens a new tab"), ("open", "a window opened by the page")):
+                before = self.state(); m, n = self.act(do, w); r = self.wait(lambda: self.ev(m, what="who", n=n), 30); st = self.state()
+                self.check("%s from %s's page is signed in as %s" % (what, w, w), bool(r) and self.is_all(r[0], w, ss=False) and st.get("cur") == IDS[w] and int(st.get("tabs", 0)) == int(before.get("tabs", 0)) + 1, [json.dumps(r[:1] if r else r), st]); self.sh("input keyevent KEYCODE_BACK"); time.sleep(1.5)
+                self.cmd("switch", IDS[w]); time.sleep(0.5)
+            m, n = self.act("popup", w); r = self.wait(lambda: self.ev(m, what="told", n=n), 30); time.sleep(3); st = self.state()
+            self.check("a sign-in popup of %s's page sees %s, answers and closes; its page is in front again" % (w, w), bool(r) and r[0].get("d") == "popup sees " + w and st.get("cur") == IDS[w] and st.get("path", "").startswith("/act"), [r, st])
+            m, n = self.act("form", w); r = self.wait(lambda: self.ev(m, what="posted", n=n), 30); self.check("a form sent from %s's page" % w, bool(r) and self.is_all(r[0], w, ss=False), json.dumps(r[:1] if r else r))
+            m, n = self.act("file", w); time.sleep(2.5); self.answer(); self.check("a file saved from %s's page is %s's" % (w, w), *self.saved("acc", w, len(FILE) + 16)); self.sh("rm -f /sdcard/Download/*")
+        # a link inside the page to another website stays in the account (that is how signing in with another website works); an address the person types goes to the ordinary login
+        self.cmd("switch", IDS["red"]); time.sleep(1); m, n = self.act("away", "red"); r = self.wait(lambda: self.ev(m, what="who", n=n), 30); st = self.state(); self.check("a link to another website: still red's page, and that site knows nobody", bool(r) and self.is_none(r[0]) and st.get("cur") == IDS["red"], [json.dumps(r[:1] if r else r), st])
+        self.page("who", "red", how="go"); m = len(EV); self.cmd("typed", "http://127.0.0.1:%d/who?as=typed&n=t1" % PORT); r = self.wait(lambda: self.ev(m, what="who", n="t1"), 30); st = self.state()
+        self.check("another website typed into red's tab opens with the ordinary login, in the same tab", bool(r) and st.get("cur") == "-" and st.get("path", "").startswith("/who?as=typed"), [st, json.dumps(r[:1] if r else r)])
+        self.sh("input keyevent KEYCODE_BACK"); time.sleep(2); st = self.state(); self.check("Back returns to red's page", st.get("cur") == IDS["red"], st)
+        m = len(EV); self.cmd("typed", "%s/who?as=red&n=t2" % HOST); r = self.wait(lambda: self.ev(m, what="who", n="t2"), 30); self.check("the site itself typed into red's tab stays red", bool(r) and self.is_all(r[0], "red", ss=False), json.dumps(r[:1] if r else r))
+        r = self.page("who", "private", how="priv", acc="-"); self.check("a private tab knows nobody", self.is_none(r), json.dumps(r)); st = self.state(); self.check("... and has no account button", st.get("shown") == "null" and st.get("cur") == "-", st); self.cmd("back2")
+        # a film for signed-in people only
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=24:d=36", "-f", "lavfi", "-i", "sine=440:d=36", "-c:v", "libx264", "-preset", "ultrafast", "-g", "72", "-c:a", "aac", "-shortest", "-hls_time", "3", "-hls_playlist_type", "vod", "-hls_segment_filename", FILM + "/s%d.ts", FILM + "/index.m3u8"], check=True, timeout=120); parts = len([x for x in os.listdir(FILM) if x.endswith(".ts")])
+        self.cmd("switch", IDS["blue"]); time.sleep(1); m, n = self.act("film", "blue"); time.sleep(4); self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug videodl >/dev/null" % self.pkg)
+        r = self.wait(lambda: [x for x in self.sh("ls -l /sdcard/Download/").splitlines() if ".mp4" in x and "pending" not in x], 90, 2)
+        with LOCK:
+            f = [x for x in REQ if x[1].startswith("/v/")]
+        self.check("a video saved from blue's page: every part asked for with blue's login", bool(r) and len({x[1].split("?")[0] for x in f if "/v/s" in x[1]}) == parts and all(x[3].split(".")[0] == "blue" and not x[5] for x in f), [r, parts, len(f), sorted({x[3].split(".")[0] for x in f}), [x[3] for x in self.health() if x[2].startswith("videodl")]]); self.sh("rm -f /sdcard/Download/*")
+        # the app dies in the middle of a download
+        with LOCK:
+            k = len(REQ)
+        self.cmd("switch", IDS["red"]); time.sleep(1); m, n = self.act("big", "red"); time.sleep(2.5); self.answer(); time.sleep(3.5); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); ok, r = self.saved("big", "red", 16 * 6 * 65536, 120)
+        with LOCK:
+            f = [x for x in REQ[k:] if x[1].startswith("/big")]
+        self.check("a download of red's, the app killed in the middle: it goes on with red's login and the file is whole", ok and len(f) >= 2 and all(x[3].split(".")[0] == "red" and not x[5] for x in f), [r, [(x[1], x[3].split(".")[0]) for x in f][:8]])
+        self.crashes()
+
+    # ---------------------------------------------------------- clearing
+    def clear(self):
+        self.install(self.a.new); self.start(); order = self.setup()
+        self.page("logout", "green", how="go") if self.state().get("cur") == IDS["green"] else (self.to("green"), self.page("logout", "green", how="go"))
+        r = self.page("who", "green", how="go"); self.check("green signed out by the site", self.is_none(r), json.dumps(r)); self.everybody("after green signed out", ["first", "red", "blue"])
+        self.to("green"); self.page("login", "green", how="go"); self.everybody("after green signed in again", order)
+        self.cmd("prefval", "network.cookie.maxNumber"); time.sleep(1.5); v = [x[3] for x in self.health() if x[2] == "prefval"]; self.check("room for the cookies of three more accounts", bool(v) and v[-1].endswith("=6000"), v[-1:])
+        self.to("blue"); self.cmd("go", "-|%s/jar" % HOST); time.sleep(20); self.everybody("after 4500 more cookies in blue", order)
+        # clear data, the site kept
+        self.cmd("clear", "localhost"); self.wait(lambda: [1 for x in self.health() if x[2] == "cleared"], 90, 1); time.sleep(3); self.say("cleared", [x[3] for x in self.health() if x[2] == "cleared"])
+        self.everybody("clear data, this site kept", order)
+        # one account removed
+        self.to("green"); m = len(EV); self.cmd("remove", IDS["green"]); time.sleep(5); st = self.state(); self.check("green is off the list and its page is gone", st.get("added") == "2" and st.get("cur") != IDS["green"] and st.get("tabs") == "1" and st.get("pages") == "3" and st.get("wiping") == "1", st)
+        self.everybody("after green was removed", ["first", "red", "blue"]); r = self.page("who", "green"); self.check("nothing of green is left in the engine", self.is_none(r), json.dumps(r)); self.cmd("closeacct", IDS["green"])
+        self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); time.sleep(32); st = self.state(); self.check("the next start finishes the removal", st.get("wiping") == "0", st); self.everybody("after the next start", ["first", "red", "blue"], ses=False)
+        # clear data without keeping it
+        self.cmd("clear", ""); time.sleep(8)
+        for w in ("first", "red", "blue"):
+            r = self.page("who", w); self.check("clear data, nothing kept: %s is signed out" % w, self.is_none(r), json.dumps(r))
+        st = self.state(); self.check("the names are still there", st.get("added") == "2", st); self.crashes()
+
+    # ---------------------------------------------------------- the screens, by finger
+    def dump(self):
+        for _ in range(4):
+            self.sh("uiautomator dump /sdcard/u.xml", 40); x = self.sh("cat /sdcard/u.xml", 20)
+            if "<node" in x:
+                return x
+            time.sleep(1)
+        return ""
+
+    def find(self, text, exact=True):
+        for n in re.findall(r"<node [^>]*>", self.dump()):
+            for a in ("content-desc", "text"):
+                v = re.search(a + r'="([^"]*)"', n); v = v.group(1).replace("&apos;", "'").replace("&amp;", "&") if v else ""
+                if v and (v == text if exact else text in v):
+                    b = [int(z) for z in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()]; return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, b)
+        return None
+
+    def press(self, text, exact=True, wait=1.2):
+        p = self.find(text, exact)
+        if not p:
+            self.check("on the screen: " + text, False, re.findall(r'(?:content-desc|text)="([^"]+)"', self.dump())[:60]); return None
+        self.tap(p[0], p[1]); time.sleep(wait); return p
+
+    def shot(self, name):
+        open(os.path.join(self.a.out, name + ".png"), "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+
+    def write(self, text):
+        self.sh("input keyevent KEYCODE_MOVE_END"); self.sh("input keyevent " + " ".join(["67"] * 26)); self.sh("input text " + text.replace(" ", "%s")); time.sleep(0.6)
+
+    def ui(self):
+        self.install(self.a.new); self.start(); r = self.page("login", "first", how="go"); self.shot("1-one-account"); st = self.state(); self.check("one account: no button", st.get("shown") == "null" and not self.find("Switch account", False), st)
+        self.press("Menu"); self.shot("2-menu"); self.press("Accounts on this site"); self.shot("3-list-one"); self.press("Add account"); time.sleep(1); self.shot("4-add"); 
+        p = self.find("Account 2"); self.check("the new name is filled in", bool(p), p)
+        if p:
+            self.tap(p[0], p[1]); self.write("Work")
+        self.shot("5-add-typed"); m = len(EV); self.press("Add") or self.press("ADD"); r = self.wait(lambda: self.ev(m, what="start"), 40); self.check("the site's start page, signed out", bool(r) and self.is_none(r[0]), json.dumps(r[:1] if r else r)); time.sleep(1); self.shot("6-new-account")
+        st = self.state(); self.check("the bar says Work", st.get("shown") == "Work" and bool(self.find("Account Work on localhost. Switch account")), st)
+        m = len(EV); self.cmd("go", "-|%s/login?as=work&n=w1" % HOST); self.wait(lambda: self.ev(m, what="login", n="w1"), 30); time.sleep(4); self.shot("7-work-signed-in")
+        m = len(EV); self.press("Account Work on localhost. Switch account"); self.shot("8-list-two"); self.press("Account 1", False); r = self.seen(m); self.check("two taps: the first account's page is back, signed in", self.me(r, "first"), json.dumps(r)); time.sleep(1); self.shot("9-back-to-first")
+        m = len(EV); self.press("Account Account 1 on localhost. Switch account"); self.press("Work", False); r = self.seen(m); self.check("two taps back: Work's page as it was left", self.me(r, "work") and r.get("ev") == "back", json.dumps(r))
+        # rename
+        self.press("Account Work on localhost. Switch account"); self.press("Rename or remove Work"); self.shot("10-more"); self.press("Rename"); self.write("Office"); self.shot("11-rename"); self.press("Save") or self.press("SAVE"); time.sleep(1); st = self.state(); self.check("renamed", st.get("shown") == "Office", st); r = self.page("who", "work", how="go"); self.check("renaming signs nobody out", self.is_all(r, "work", ss=False), json.dumps(r))
+        # tab list
+        self.press("Tabs", False); time.sleep(1.5); self.shot("12-tab-list"); self.check("the tab's card names the account", bool(self.find("Office")), None); self.sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+        # remove
+        self.press("Account Office on localhost. Switch account"); self.press("Rename or remove Office"); self.press("Remove account"); self.shot("13-remove"); m = len(EV); self.press("Remove") or self.press("REMOVE"); time.sleep(4); st = self.state()
+        self.check("removed: the tab is back with the first account and the button is gone", st.get("added") == "0" and st.get("cur") == "-" and st.get("shown") == "null" and st.get("tabs") == "1", st); r = self.page("who", "first", how="go"); self.check("the first account is still signed in", self.is_all(r, "first", ss=False), json.dumps(r))
+        # three and twenty
+        self.cmd("names", "%s=Work;%s=A rather long name here" % (IDS["red"], IDS["green"])); self.cmd("switch", IDS["green"]); time.sleep(4); self.shot("14-long-name"); self.press("Switch account", False); self.shot("15-list-three"); self.sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+        self.cmd("names", ";".join("%s=Account number %d" % ("a%011d" % i, i) for i in range(2, 21))); self.cmd("switch", "a00000000015"); time.sleep(4); self.press("Switch account", False); time.sleep(1); self.shot("16-list-twenty"); self.check("a long list opens where the account in use is", bool(self.find("Account number 15", False)), None); self.sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+        self.sh("settings put system accelerometer_rotation 0"); self.sh("settings put system user_rotation 1"); time.sleep(4); self.shot("17-wide"); self.press("Switch account", False); self.shot("18-wide-list"); self.sh("settings put system user_rotation 0"); time.sleep(2); self.crashes()
+
+    # ---------------------------------------------------------- app updates
+    def update(self):
+        self.install(self.a.old); self.start(); self.n += 1; m = len(EV); self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug normtab --es kestrel_arg '%s/login?as=first&n=u1' >/dev/null" % (self.pkg, HOST)); r = self.wait(lambda: self.ev(m, what="login", n="u1"), 40)
+        self.check("the release before: signed in", bool(r) and self.is_all(r[0], "first", sw=False), json.dumps(r[:1] if r else r)); time.sleep(10); self.say("old version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip())
+        self.sh("am force-stop %s" % self.pkg); self.install(self.a.new); m = len(EV); self.start(); self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); r = self.seen(m, 40); self.check("after the update the saved tab is signed in as before", self.me(r, "first"), json.dumps(r))
+        r = self.page("who", "first"); self.check("the old login is the first account", self.is_all(r, "first", ss=False, ses=False), json.dumps(r)); st = self.state(); self.check("... and nothing new is on the screen", st.get("shown") == "null" and st.get("added") == "0", st)
+        self.cmd("close"); time.sleep(1); order = self.setup(("red", "green")); self.to("green"); time.sleep(10)
+        self.install(self.a.newer); m = len(EV); self.start(); self.say("the next version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); r = self.seen(m, 40); self.check("the next update: the tab comes back as green", self.me(r, "green"), json.dumps(r)); st = self.state(); self.check("... with all accounts", st.get("added") == "2" and st.get("shown") == "Green" and st.get("pages") == "3", st)
+        self.everybody("after two updates", order, ses=False); self.crashes()
+
+    # ---------------------------------------------------------- what it costs
+    def cost(self):
+        self.install(self.a.new); self.start(); r = self.page("login", "first", how="go"); res = {}
+
+        def settle(name):
+            v = []
+            for _ in range(4):
+                time.sleep(6); v.append(sum(x[1] for x in self.procs().values()))
+            res[name] = min(v); self.say(name, "%d MB" % min(v), self.procs()); return self.tabs()
+
+        def again():
+            time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); time.sleep(8)
+        again(); base = settle("no added account"); again(); settle("no added account, once more")
+        order = self.setup(); settle("four accounts awake in one tab"); self.to("first"); self.cmd("sleep"); time.sleep(3); settle("the other three asleep")
+        for w in ("red", "green", "blue"):
+            self.cmd("closeacct", IDS[w])
+        time.sleep(2); again(); t = settle("three added accounts, none open")
+        self.check("accounts that aren't open have no process", len(t) == len(base), [t, base]); a = min(res["no added account"], res["no added account, once more"]); self.check("... and use no memory", res["three added accounts, none open"] <= a + 12, res)
+        j = {k: self.sh("cat /proc/%d/stat" % v[0]).split()[13:15] for k, v in self.procs().items()}; time.sleep(60); k = {n: self.sh("cat /proc/%d/stat" % v[0]).split()[13:15] for n, v in self.procs().items()}
+        self.say("processor time in 60 s at rest (1/100 s: user, system)", {n: [int(x) - int(y) for x, y in zip(k[n], j[n])] for n in k if n in j}); self.crashes()
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument("--patch", action="store_true"); p.add_argument("--repo-root", default="."); p.add_argument("--old", default=""); p.add_argument("--new", default="")
+    p = argparse.ArgumentParser(); p.add_argument("--patch", action="store_true"); p.add_argument("--repo-root", default="."); p.add_argument("--old", default=""); p.add_argument("--new", default=""); p.add_argument("--newer", default="")
     p.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); p.add_argument("--part", default="proof"); p.add_argument("--out", default="."); a = p.parse_args()
     if a.patch:
         return patch(a.repo_root)

@@ -80,7 +80,7 @@ jobs:
           echo "cores: $(nproc), memory: $(free -m | awk '/Mem:/ {print $2}') MB, free disk: $(df -h / | awk 'NR==2 {print $4}')"
 
       - name: ffmpeg (the lab makes its own video clips)
-        if: inputs.suite != 'spd2' && inputs.suite != 'cpf2' && inputs.suite != 'acc' && inputs.suite != 'snd2' && inputs.suite != 'reg' && (inputs.suite != 'ib2' || contains(matrix.part, 'clip')) && (inputs.suite != 'lv1' || contains(matrix.part, 'frames')) # no clips there, and this step can take 12 minutes and more on a slow mirror
+        if: inputs.suite != 'spd2' && inputs.suite != 'cpf2' && (inputs.suite != 'acc' || matrix.part == 'links') && inputs.suite != 'snd2' && inputs.suite != 'reg' && (inputs.suite != 'ib2' || contains(matrix.part, 'clip')) && (inputs.suite != 'lv1' || contains(matrix.part, 'frames')) # no clips there, and this step can take 12 minutes and more on a slow mirror
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - name: Choose the device profile (LAB3a)
@@ -135,15 +135,28 @@ jobs:
             esac
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = acc ]; then
-            # ACC1: several accounts of one site; this code with the lab-only commands
+            # ACC1: several accounts of one site; this code with the lab-only commands. Part "update" also builds the release before (alpha174, as it is) and this code with the next version number
             mkdir -p "$RUNNER_TEMP/apks"
+            if [ "$MINUTES" = update ]; then
+              git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha174; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+              [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
+              (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
+            fi
             python3 -I tools/emu/acclab.py --patch --repo-root "$PWD"
+            VC="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' geckoapp/build.gradle.kts | head -1)"
+            if [ "$MINUTES" = update ]; then sed -i "s/^\( *versionCode = \)$VC/\1$((VC+1))/" geckoapp/build.gradle.kts; bash tools/sync-ext-version.sh; fi
             ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
             cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/new.apk"
+            if [ "$MINUTES" = update ]; then
+              sed -i "s/^\( *versionCode = \)$((VC+1))/\1$((VC+2))/" geckoapp/build.gradle.kts; bash tools/sync-ext-version.sh
+              ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
+              cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/newer.apk"
+            fi
+            ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = reg ]; then
-            # REG: alpha173 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
+            # REG: alpha174 (the release before this change), this code, and this code with claude.ai's two scripts on the lab's pages too
             mkdir -p "$RUNNER_TEMP/apks"
-            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha173; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
+            git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha174; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
             [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
             (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
             ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
@@ -329,7 +342,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/lab-out"
           set -o pipefail
           PART="${MINUTES%%:*}"; case "$PART" in *[a-z]*) ;; *) PART=proof;; esac # lab_minutes = the part, or a JSON list of parts (one emulator each)
-          python3 -u -I tools/emu/acclab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" --pkg "$PKG" --part "$PART" --out "$RUNNER_TEMP/lab-out" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
+          python3 -u -I tools/emu/acclab.py --old "$RUNNER_TEMP/apks/old.apk" --new "$RUNNER_TEMP/apks/new.apk" --newer "$RUNNER_TEMP/apks/newer.apk" --pkg "$PKG" --part "$PART" --out "$RUNNER_TEMP/lab-out" 2>&1 | tee "$RUNNER_TEMP/lab-out/console.txt"
 
       - name: Run the comparison with the release before (REG)
         if: inputs.suite == 'reg'
