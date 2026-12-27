@@ -74,6 +74,10 @@ Tests: `OddStreamsTest`, `StreamEngineKillTest` (+ `KillKit.kt`: the app is ende
 - The real app on an Android 10 emulator: `lab_suite=vdl` (`tools/sitelab/vdlkinds.py`): 9 kinds of pages, the file pulled off the device and judged by ffprobe / ffmpeg: 9 of 9 whole. `vs`: 9 of 9 scenes.
 - Ordinary transport streams: byte-identical to alpha173's output for 17 kinds; 2,000 random mixes differ only where a stream was damaged or its sound came late (each time more is saved).
 - Cost: a 3 hour film (259,200 pictures, 507,600 sound frames): 0.1 to 0.25 s of processor time in all on this machine, 17 MB of memory for its tables. No second copy of the film on the tablet, no wait at the end.
+- The browser itself against alpha173 (`lab_suite=reg`, run 52035359030, three rounds, medians): cold start 1601 / 1599 ms, page of 300 scripts 1028 / 1036 ms, tab switch 47 / 48 ms, processor time per page 1390 + 505 / 1428 + 510 ms (new / old).
+  Memory 576 / 568 MB with 26 MB between two runs of the SAME code (nothing of this change runs before a video is found). `dm` (download list at start): 5 of 5.
+- The app ended at every touch of the disk, paused, cancelled, network off, disk full (reviewer's sweeps, about 1,500 runs on the final code): always the whole film or nothing. Left: ended within the first milliseconds of a new download, an empty
+  pending file can stay until Android clears it (older behaviour).
 - NOT tested: the owner's tablet itself, and the two videos of the report (they were not opened).
 
 ## 6. Known limits

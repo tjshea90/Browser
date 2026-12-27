@@ -1,23 +1,22 @@
-# CHECKPOINT 7285 — read me first, then TASKS.md
+# CHECKPOINT 7286 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T01:23:07Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `535c2e43` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T01:27:44Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-video-downloads-v1d7m4` · **builds on:** `a7234172` (this checkpoint is the commit after it)
 
 ## Just done
-HANDOFF, ARCHITECTURE and MP4_MUX describe VDL1
+speed and memory comparison with alpha173 written down: same
 
 ## Do this next
-reg lab + tests green -> ship.sh gecko, ONE dispatch, record-release, tick VDL1e/f
+tests run 52037264056 green -> ship.sh gecko, ONE dispatch, record-release
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M HANDOFF.md
-     M docs/ARCHITECTURE.md
-     M research/MP4_MUX.md
+     M research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md
 
 ## Last ten checkpoints
 ```
+  a7234172 ckpt 7285: HANDOFF, ARCHITECTURE and MP4_MUX describe VDL1
   535c2e43 ckpt 7284: test kit: an ended app's threads are kept away from the next one's staging f
   c300fe8d ckpt 7283: version alpha174 (code 275)
   9aa2abca ckpt 7282: VDL1 written up (causes, design, reviews, tests, limits)
@@ -27,5 +26,4 @@ reg lab + tests green -> ship.sh gecko, ONE dispatch, record-release, tick VDL1e
   2be63fc1 ckpt 7278: VDL1e: fixes from two independent reviews (long sound pieces, uneven picture
   f2ac635a ckpt 7277: VDL1e: a full tablet never loses the video while its index is added; courier
   34d5ecb1 ckpt 7276: VDL1e: emulator lab for every kind of web video (lab_suite vdl)
-  9c0dec91 ckpt 7275: VDL1d: end-to-end tests of whole downloads (11), playlists and stream looks 
 ```
