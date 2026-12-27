@@ -1,5 +1,7 @@
 package app.kestrel.core.session
 
+import app.kestrel.core.account.AccountId
+
 /** One persisted tab. The page itself is NOT stored here (WebView state goes elsewhere); this is just enough to list and reload it. */
 data class TabRecord(
     val id: Long,
@@ -13,6 +15,11 @@ data class TabRecord(
      * (AQ1, owner 2026-11-13: "I pressed home ... closed and opened it again and it loaded doraby.com. it should have opened the home page").
      */
     val homeOverPage: Boolean = false,
+    /** ACC1: the added account ([app.kestrel.core.account.AccountId]) this page is signed in with; null = the ordinary login. */
+    val account: String? = null,
+    /** ACC1: pages with the same number are one tab on the screen, one page per account; 0 = a tab with one page. [behind]: another page of that tab is in front of this one. */
+    val group: Long = 0L,
+    val behind: Boolean = false,
 )
 
 data class Session(val tabs: List<TabRecord>, val selectedId: Long)
@@ -27,6 +34,8 @@ data class Session(val tabs: List<TabRecord>, val selectedId: Long)
  *
  * <flags> is "0" or "1" (desktop site), followed by "H" when the Home screen was laid over the page (AQ1). One field, so the line keeps its six fields: an older app that reads a newer file still
  * finds every tab (it reads "1H" as "not desktop"), and a newer app reads older files ("0" / "1") as "not on Home".
+ * ACC1: then "g<number>" (pages of one tab), "b" (behind another page of it) and, always last, "@<account id>". Only small letters and digits, so an older app reads the first two signs as before. A tab without any of it is written
+ * exactly as before.
  */
 object SessionCodec {
     const val MAX_TABS = 100
@@ -36,7 +45,7 @@ object SessionCodec {
         append(HEADER).append(" 1 ").append(session.selectedId).append('\n')
         for (t in session.tabs.take(MAX_TABS)) {
             append(t.id).append('\t').append(t.lastActiveMillis).append('\t').append(t.parentId).append('\t')
-                .append(if (t.desktopSite) '1' else '0').append(if (t.homeOverPage) "H" else "").append('\t').append(esc(t.url)).append('\t').append(esc(t.title)).append('\n')
+                .append(if (t.desktopSite) '1' else '0').append(if (t.homeOverPage) "H" else "").append(accountPart(t)).append('\t').append(esc(t.url)).append('\t').append(esc(t.title)).append('\n')
         }
     }
 
@@ -57,10 +66,14 @@ object SessionCodec {
             val parent = f[2].toLongOrNull() ?: continue
             val url = unesc(f[4]) ?: continue
             if (!acceptableUrl(url) || !seen.add(id)) continue
-            tabs.add(TabRecord(id, url, (unesc(f[5]) ?: "").take(200), last, parent, f[3].startsWith("1"), homeOverPage = f[3].contains('H') && url != "about:blank"))
+            tabs.add(TabRecord(id, url, (unesc(f[5]) ?: "").take(200), last, parent, f[3].startsWith("1"), homeOverPage = f[3].contains('H') && url != "about:blank",
+                account = f[3].substringAfter('@', "").takeIf { AccountId.valid(it) }, group = GROUP.find(f[3].substringBefore('@'))?.groupValues?.get(1)?.toLongOrNull() ?: 0L, behind = f[3].substringBefore('@').endsWith("b")))
         }
         return Session(tabs, if (tabs.any { it.id == selected }) selected else (tabs.lastOrNull()?.id ?: 0L))
     }
+
+    private val GROUP = Regex("g(\\d{1,18})")
+    private fun accountPart(t: TabRecord): String = (if (t.group > 0L) "g${t.group}" + (if (t.behind) "b" else "") else "") + (if (t.account != null) "@${t.account}" else "")
 
     /** Only things we would ever navigate to; never restore javascript:/file:/data: from a damaged or tampered file. */
     private fun acceptableUrl(u: String): Boolean =
