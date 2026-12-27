@@ -298,6 +298,9 @@ class Lab:
 
     def start(self):
         self.sh("am start -n %s/app.kestrel.browser.MainActivity >/dev/null" % self.pkg); time.sleep(8)
+        if "target footprint 16777216" in adb("logcat", "-d", "-b", "crash"):          # now and then the emulated tablet's Java starts before it is told its memory size and gives every app 16 MB (also seen in other suites): start its system again
+            self.say("the emulated tablet gave the app 16 MB only: its system is started again"); adb("root"); time.sleep(3); adb("wait-for-device"); self.sh("stop; sleep 2; start"); time.sleep(20); self.wait(lambda: self.sh("getprop init.svc.bootanim").strip() == "stopped", 120, 2); time.sleep(15); self.ready(); self.sh("logcat -b all -c")
+            self.sh("pm clear %s" % self.pkg); self.sh("am start -n %s/app.kestrel.browser.MainActivity >/dev/null" % self.pkg); time.sleep(10)
 
     def install(self, apk):
         out = adb("install", "-r", "-d", "-t", apk, t=300); assert "Success" in out, out[-300:]
@@ -466,14 +469,14 @@ class Lab:
             m, n = self.act("file", w); time.sleep(2.5); self.answer(); self.check("a file saved from %s's page is %s's" % (w, w), *self.saved("acc", w, len(FILE) + 16)); self.sh("rm -f /sdcard/Download/*")
         # a link inside the page to another website stays in the account (that is how signing in with another website works); an address the person types goes to the ordinary login
         self.cmd("switch", IDS["red"]); time.sleep(1); m, n = self.act("away", "red"); r = self.wait(lambda: self.ev(m, what="who", n=n), 30); st = self.state(); self.check("a link to another website: still red's page, and that site knows nobody", bool(r) and self.is_none(r[0]) and st.get("cur") == IDS["red"], [json.dumps(r[:1] if r else r), st])
-        self.page("who", "red", how="go"); m = len(EV); self.cmd("typed", "http://127.0.0.1:%d/who?as=typed&n=t1" % PORT); r = self.wait(lambda: self.ev(m, what="who", n="t1"), 30); st = self.state()
-        self.check("another website typed into red's tab opens with the ordinary login, in the same tab", bool(r) and st.get("cur") == "-" and st.get("path", "").startswith("/who?as=typed"), [st, json.dumps(r[:1] if r else r)])
-        self.sh("input keyevent KEYCODE_BACK"); time.sleep(2); st = self.state(); self.check("Back returns to red's page", st.get("cur") == IDS["red"], st)
+        self.page("who", "red", how="go"); before = self.state(); m = len(EV); self.cmd("typed", "http://127.0.0.1:%d/who?as=typed&n=t1" % PORT); r = self.wait(lambda: self.ev(m, what="who", n="t1"), 30); st = self.state()
+        self.check("another website typed into red's tab opens with the ordinary login, in a tab of its own", bool(r) and st.get("cur") == "-" and st.get("path", "").startswith("/who?as=typed") and int(st.get("tabs", 0)) == int(before.get("tabs", 0)) + 1, [st, json.dumps(r[:1] if r else r)])
+        self.sh("input keyevent KEYCODE_BACK"); time.sleep(2); st = self.state(); self.check("Back closes it and returns to red's page as it was", st.get("cur") == IDS["red"] and st.get("path") == before.get("path") and st.get("tabs") == before.get("tabs"), st)
         m = len(EV); self.cmd("typed", "%s/who?as=red&n=t2" % HOST); r = self.wait(lambda: self.ev(m, what="who", n="t2"), 30); self.check("the site itself typed into red's tab stays red", bool(r) and self.is_all(r[0], "red", ss=False), json.dumps(r[:1] if r else r))
-        r = self.page("who", "private", how="priv", acc="-"); self.check("a private tab knows nobody", self.is_none(r), json.dumps(r)); st = self.state(); self.check("... and has no account button", st.get("shown") == "null" and st.get("cur") == "-", st); self.cmd("back2")
+        r = self.page("who", "private", how="priv", acc="-"); self.check("a private tab knows nobody", self.is_none(r), json.dumps(r)); self.check("... and has no account button", not self.find("Switch account", False), self.state()); self.cmd("back2"); time.sleep(1); self.check("... red's page has it", bool(self.find("Account Red on localhost. Switch account")), self.state())
         # a film for signed-in people only
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:r=24:d=36", "-f", "lavfi", "-i", "sine=440:d=36", "-c:v", "libx264", "-preset", "ultrafast", "-g", "72", "-c:a", "aac", "-shortest", "-hls_time", "3", "-hls_playlist_type", "vod", "-hls_segment_filename", FILM + "/s%d.ts", FILM + "/index.m3u8"], check=True, timeout=120); parts = len([x for x in os.listdir(FILM) if x.endswith(".ts")])
-        self.cmd("switch", IDS["blue"]); time.sleep(1); m, n = self.act("film", "blue"); time.sleep(4); self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug videodl >/dev/null" % self.pkg)
+        self.cmd("switch", IDS["blue"]); time.sleep(1); m, n = self.act("film", "blue"); time.sleep(4); self.sh("am start -n %s/app.kestrel.browser.MainActivity --es kestrel_debug videodl >/dev/null" % self.pkg); self.wait(lambda: [1 for x in self.health() if x[1] == "dialog"], 40, 1); time.sleep(1); self.answer()
         r = self.wait(lambda: [x for x in self.sh("ls -l /sdcard/Download/").splitlines() if ".mp4" in x and "pending" not in x], 90, 2)
         with LOCK:
             f = [x for x in REQ if x[1].startswith("/v/")]
@@ -582,14 +585,16 @@ class Lab:
 
         def again():
             time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); time.sleep(8)
-        again(); base = settle("no added account"); again(); settle("no added account, once more")
+        def rest(name):
+            time.sleep(25); f = lambda: {k: [int(x) for x in self.sh("cat /proc/%d/stat" % v[0]).split()[13:15]] for k, v in self.procs().items()}
+            a = f(); time.sleep(60); b = f(); self.say("processor time in 60 s at rest, " + name + " (1/100 s: user, system)", {n: [x - y for x, y in zip(b[n], a[n])] for n in b if n in a}); return sum(b.get("main", [0])) - sum(a.get("main", [0]))
+        again(); base = settle("no added account"); r0 = rest("no added account"); again(); settle("no added account, once more"); r1 = rest("no added account, once more")
         order = self.setup(); settle("four accounts awake in one tab"); self.to("first"); self.cmd("sleep"); time.sleep(3); settle("the other three asleep")
         for w in ("red", "green", "blue"):
             self.cmd("closeacct", IDS[w])
         time.sleep(2); again(); t = settle("three added accounts, none open")
         self.check("accounts that aren't open have no process", len(t) == len(base), [t, base]); a = min(res["no added account"], res["no added account, once more"]); self.check("... and use no memory", res["three added accounts, none open"] <= a + 12, res)
-        j = {k: self.sh("cat /proc/%d/stat" % v[0]).split()[13:15] for k, v in self.procs().items()}; time.sleep(60); k = {n: self.sh("cat /proc/%d/stat" % v[0]).split()[13:15] for n, v in self.procs().items()}
-        self.say("processor time in 60 s at rest (1/100 s: user, system)", {n: [int(x) - int(y) for x, y in zip(k[n], j[n])] for n in k if n in j}); self.crashes()
+        r2 = rest("three added accounts, none open"); self.check("... and no processor time", r2 <= max(r0, r1) * 1.25 + 30, [r0, r1, r2]); self.crashes()
 
 
 def main():

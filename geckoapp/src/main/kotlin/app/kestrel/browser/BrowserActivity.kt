@@ -1598,12 +1598,16 @@ open class BrowserActivity : Activity(), DockListener {
         navigateTo(to, start)
     }
 
-    /** An address the person asked for (typed, a bookmark, a pin, the history) in a tab of an added account: another website opens with the ordinary login, in the same tab, and Back returns to the account's page. */
+    /**
+     * An address the person asked for (typed, a bookmark, a pin, the history) in a tab of an added account. The site itself stays in the account. Another website opens with the ordinary login, or it would look signed out: in a
+     * tab of its own, so that the account's page stays as it is (it may be in the middle of something), and Back closes that tab and returns to the page.
+     */
     private fun pageForAddress(tab: Tab, url: String): Tab {
         val a = tab.account ?: return tab
         if (AccountRules.forAddress(a, Accounts.get(this).byId(a)?.site, siteOf(tab.url), siteOf(url)) == a) return tab
-        val to = AccountPages.pageOf(tabs, tab, null) ?: newPageIn(tab, null)
-        if (tab === current) bringPage(tab, to)
+        val to = newTabInternal(tab, privateTab = false)
+        to.account = null
+        if (tab === current) show(to)
         return to
     }
 
