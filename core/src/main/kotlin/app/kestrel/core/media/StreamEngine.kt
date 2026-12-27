@@ -1356,7 +1356,7 @@ class StreamEngine(
         synchronized(lock) {
             job.written = written; rec.next = idx + 1; rec.appended = written; rec.crashes = 0
             if (mux != null) job.sideBytes = mux.sideBytes
-            if (mux == null && seg.discontinuity && idx > 0) rec.breaks += "$idx:$startedAt;"
+            if (mux == null && seg.discontinuity && job.skipped.nextClearBit(0) < idx) rec.breaks += "$idx:$startedAt;"      // (what comes first in the file begins no second run: advertising in front of it was never fetched)
             job.stagedBytes -= size; job.stagedCount--; job.staged.clear(idx)
         }
         f.delete()

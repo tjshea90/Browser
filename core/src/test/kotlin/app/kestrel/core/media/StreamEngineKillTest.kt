@@ -108,4 +108,18 @@ class StreamEngineKillTest {
         val h = app(); val id = h.engine.enqueue(Pairs.pair(h.cdn, priv = true)); val d = h.done(id); h.idle()
         assertEquals(film, Pairs.film(h.bytes(d))); assertTrue(h.disk.rows.isEmpty()); assertEquals(one, h.disk.left()); assertEquals(emptyList<String>(), h.proc.open())
     }
+
+    /** Advertising that both lists name (here in front of the film and once inside it) is not fetched; the sound stays with its picture, also when the app was ended on the way. */
+    @Test(timeout = 60_000) fun advertisingInFrontAndSeparateSound() {
+        val names = HashMap<List<Byte>, Int>(); Fmp4Builder.bytesOf(Pairs.au).forEachIndexed { i, x -> names[x] = i }
+        for (ads in listOf(setOf(0, 1), setOf(0, 1, 5), setOf(5), setOf(0, 1, 2, 8))) for (ended in listOf(false, true)) for (sound in listOf(Pairs.opus, Pairs.aac)) {
+            val tag = { k: Int -> (if (k in ads && k - 1 !in ads) "#EXT-X-CUE-OUT:${generateSequence(k) { it + 1 }.takeWhile { it in ads }.count()}.0\n" else if (k !in ads && k - 1 in ads) "#EXT-X-CUE-IN\n" else "") }
+            val h = app(); h.cdn.stall = { ended && it.contains("/v/") && (Pairs.num(it) ?: 0) >= 6 }; val id = h.engine.enqueue(Pairs.pair(h.cdn, sound = sound, tag = tag)); var g = h
+            if (ended) { h.until("the sound is in") { h.disk.rows[id + 1]?.state == DlState.COMPLETED }; h.kill(); h.exec.shutdownNow(); val c = Cdn2(); c.files.putAll(h.cdn.files); g = app(h.disk, c).start() }
+            val f = g.bytes(g.done(id)); g.idle(); val r = Mp4Reader(f); val say = "advertising $ads, ended=$ended, ${if (sound === Pairs.aac) "AAC" else "Opus"}"
+            assertEquals(say, (10 - ads.size) * 24, r.track("vide")!!.samples.size); val a = r.track("soun"); assertTrue("$say: there is sound", a != null)
+            val got = Fmp4Builder.contents(f, "soun").map { names[it]!! }; assertTrue("$say: ${got.size} frames", got.size in (10 - ads.size) * 47 - 6..(10 - ads.size) * 47); assertEquals(one, g.disk.left())
+            for ((k, i) in got.withIndex()) { val part = i / 47; assertTrue("$say: sound of an advertisement", part !in ads); val want = i * 1024L - ads.count { it < part } * 48048L; assertTrue("$say: frame $i at ${a!!.samples[k].dts}, not $want", Math.abs(a.samples[k].dts - want) < 48 * 60) }
+        }
+    }
 }
