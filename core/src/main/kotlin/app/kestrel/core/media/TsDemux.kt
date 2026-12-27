@@ -145,7 +145,7 @@ class TsDemux(private val out: Out) {
         val progInfo = ((s.buf[10].toInt() and 0xF) shl 8) or (s.buf[11].toInt() and 0xFF)
         var i = 12 + progInfo
         val end = s.need - 4
-        var vt = 0; var vp = -1; var at = 0; var ap = -1
+        var vt = 0; var vp = -1; var at = 0; var ap = -1; var pt = 0; var pp = -1
         while (i + 5 <= end) {
             val type = s.buf[i].toInt() and 0xFF
             val pid = ((s.buf[i + 1].toInt() and 0x1F) shl 8) or (s.buf[i + 2].toInt() and 0xFF)
@@ -153,10 +153,11 @@ class TsDemux(private val out: Out) {
             when {
                 vp < 0 && isVideo(type) -> { vt = type; vp = pid }
                 ap < 0 && isAudio(type) -> { at = type; ap = pid }
-                ap < 0 && type == 0x06 -> { val t = privateSound(s.buf, i + 5, minOf(i + 5 + infoLen, end)); if (t != 0) { at = t; ap = pid } }
+                ap < 0 && type == 0x06 -> { val t = privateSound(s.buf, i + 5, minOf(i + 5 + infoLen, end)); if (t == 0x81) { at = t; ap = pid } else if (t != 0 && pp < 0) { pt = t; pp = pid } }   // (an ordinary sound track after it goes first)
             }
             i += 5 + infoLen
         }
+        if (ap < 0) { at = pt; ap = pp }
         if (vp != videoPid) { flush(vid); vid.reset() }
         if (ap != audioPid) { flush(aud); aud.reset() }
         videoPid = vp; audioPid = ap; videoType = vt; audioType = at

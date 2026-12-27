@@ -282,6 +282,8 @@ class StreamEngine(
                 if (unclean) r.crashes++
                 jobs[r.id] = Job(r).also { it.autoResume = wanted && r.crashes <= 2 }
             }
+            // a sound that its picture does not name any more is in the finished file already: the app was closed between saving that row and clearing the sound away
+            for (j in jobs.values.toList()) if (j.rec.parentId != 0L && jobs[j.rec.parentId]?.let { it.rec.companionId != j.rec.id } == true) { dropLeftover(j.rec); store.delete(j.rec.id); jobs.remove(j.rec.id) }
             // a sound job whose picture job is gone is an ordinary download; a picture job whose sound job is gone has no companion
             for (j in jobs.values) {
                 if (j.rec.parentId != 0L && !jobs.containsKey(j.rec.parentId)) {
@@ -296,10 +298,10 @@ class StreamEngine(
 
     /** After [restore]: stream downloads the last run was in the middle of carry on by themselves; paused ones stay paused; a download whose restarts keep ending the process before a segment is written is left for a tap. */
     fun resumeInterrupted() = control.execute {
-        val ids = synchronized(lock) { jobs.values.filter { it.autoResume && it.rec.state == DlState.PAUSED_SYSTEM }.map { it.rec.id } }
+        val ids = synchronized(lock) { jobs.values.filter { it.autoResume && it.rec.parentId == 0L && it.rec.state == DlState.PAUSED_SYSTEM }.map { it.rec.id } }
         for (id in ids) {
             synchronized(lock) { jobs[id]?.autoResume = false }
-            for (job in get(id)?.let { family(it) } ?: continue) if (synchronized(lock) { job.rec.state } == DlState.PAUSED_SYSTEM) requeue(job, wipe = false)
+            for (job in get(id)?.let { family(it) } ?: continue) if (synchronized(lock) { job.rec.state.let { it == DlState.PAUSED_SYSTEM || it == DlState.PAUSED_USER } }) requeue(job, wipe = false)
         }
     }
 
@@ -334,11 +336,7 @@ class StreamEngine(
 
     fun pause(id: Long) = control.execute {
         for (job in get(id)?.let { family(it) } ?: return@execute) {
-            val st = synchronized(lock) { job.rec.state }
-            when {
-                st == DlState.QUEUED -> { synchronized(lock) { job.rec.state = DlState.PAUSED_USER }; persist(job.rec); changed(job.rec.id) }
-                st.active || st == DlState.WAITING_NETWORK -> requestStop(job, DlState.PAUSED_USER)
-            }
+            pauseOne(job)
         }
     }
 
@@ -468,7 +466,7 @@ class StreamEngine(
     /** The hidden sound job of a picture that goes for good goes with it. */
     private fun dropSound(rec: StreamRec) {
         val comp = synchronized(lock) { if (rec.companionId != 0L) jobs[rec.companionId] else null } ?: return
-        if (synchronized(lock) { comp.running }) requestStop(comp, DlState.CANCELED) else finishCancel(comp)
+        if (synchronized(lock) { comp.running && !comp.rec.state.terminal }) requestStop(comp, DlState.CANCELED) else finishCancel(comp)   // (a sound that has just ended is over although its thread still runs)
     }
 
     private fun removeOne(job: Job, deleteFile: Boolean) {
@@ -502,8 +500,12 @@ class StreamEngine(
         try { val d = store.dir(rec.id); d.listFiles()?.forEach { it.delete() }; d.delete() } catch (e: Exception) { /* ignore */ }
     }
 
-    fun pauseAll() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { j.rec.state.active }) requestStop(j, DlState.PAUSED_USER) }
-    fun resumeAll() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { j.rec.state.let { it == DlState.PAUSED_USER || it == DlState.PAUSED_SYSTEM || it == DlState.WAITING_NETWORK } }) requeue(j, wipe = false) }
+    fun pauseAll() = control.execute { for (j in snapshotJobs()) pauseOne(j) }
+    private fun pauseOne(job: Job) {
+        val waits = synchronized(lock) { (job.rec.state == DlState.QUEUED || (job.rec.state == DlState.WAITING_NETWORK && !job.running)).also { if (it) { job.rec.state = DlState.PAUSED_USER; job.resumeAt = 0L; if (job.restartAfterStop) { job.restartAfterStop = false; job.stopState = DlState.PAUSED_USER } } } }
+        if (waits) { persist(job.rec); changed(job.rec.id) } else if (synchronized(lock) { job.rec.state.let { it.active || it == DlState.WAITING_NETWORK } }) requestStop(job, DlState.PAUSED_USER)
+    }
+    fun resumeAll() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { jobs[j.rec.parentId]?.rec?.state != DlState.FAILED && j.rec.state.let { it == DlState.PAUSED_USER || it == DlState.PAUSED_SYSTEM || it == DlState.WAITING_NETWORK } }) requeue(j, wipe = false) }
     fun pauseAllSystem() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { j.rec.state.active }) requestStop(j, DlState.PAUSED_SYSTEM) }
 
     /** RX3-D1: called about once a second by the download service: an outage that has lasted long enough looks again, one that lasted half an hour ends as STALLED (the staged parts stay, Retry continues). */
@@ -682,8 +684,9 @@ class StreamEngine(
     }
 
     /** The job's supervisor is done: record where it ended, free what is not needed, and look at the queue. */
-    private fun settle(job: Job, outcome: DlState) {
+    private fun settle(job: Job, ended: DlState) {
         val rec = job.rec
+        var outcome = ended
         // a stopped job keeps its progress: flush the output so the checkpoint is true (and, for an MP4 being written, the journal too, unless the muxer was cut off in the middle of a segment: then the last checkpoint stands)
         if (outcome != DlState.COMPLETED && outcome != DlState.CANCELED) {
             val m = job.mux
@@ -692,7 +695,14 @@ class StreamEngine(
         }
         if (outcome != DlState.COMPLETED) job.mux = null                    // a new muxer is rebuilt from the journal when the job runs again
         control.execute {
-            synchronized(lock) { job.running = false; job.stop = false; job.stopState = null; job.failure = null }
+            synchronized(lock) {
+                // what was asked for while the job was stopping (its last sync can take a second) counts too
+                if (outcome == DlState.COMPLETED) { if (rec.parentId != 0L && !jobs.containsKey(rec.parentId)) outcome = DlState.CANCELED }     // a hidden sound that was done just when its picture was cancelled
+                else if (job.stopState == DlState.CANCELED) outcome = DlState.CANCELED
+                else if (job.restartAfterStop && outcome != DlState.CANCELED) { outcome = DlState.QUEUED; rec.reason = Reason.NONE; rec.detail = 0 }
+                else if (outcome == DlState.WAITING_NETWORK && !job.outage && net.online) outcome = DlState.QUEUED      // the network came back while it was stopping
+                job.running = false; job.stop = false; job.stopState = null; job.failure = null; job.restartAfterStop = false
+            }
             if (outcome == DlState.CANCELED || (outcome == DlState.FAILED && !keepApartOnMergeFailure)) { dropSound(rec); synchronized(lock) { rec.companionId = 0L } }
             // VDL1: a picture that failed (a link that ran out, no room, a long outage) can be tried again, and its sound has to be there then: it stops and waits. It used to be thrown away, and "Retry" saved a silent video.
             else if (outcome == DlState.FAILED && rec.companionId != 0L) synchronized(lock) { jobs[rec.companionId] }?.let { comp ->
@@ -703,7 +713,7 @@ class StreamEngine(
                 DlState.CANCELED -> { finishCancel(job); startQueued(); return@execute }
                 DlState.COMPLETED -> {}
                 DlState.QUEUED -> {
-                    val wipe = synchronized(lock) { val w = job.wipeAfterStop; job.restartAfterStop = false; job.wipeAfterStop = false; rec.state = DlState.QUEUED; w }
+                    val wipe = synchronized(lock) { val w = job.wipeAfterStop; job.wipeAfterStop = false; rec.state = DlState.QUEUED; w }
                     if (wipe) { synchronized(lock) { resetProgress(job) }; wipeStaging(job) }
                 }
                 else -> synchronized(lock) {
@@ -764,6 +774,7 @@ class StreamEngine(
         if (media.container == "ts" && rec.ext == null || media.container == "mp4" || media.container == "m4a") decideMux(job, media, fetcher, dir)
         // a pair begun by an older version ("... (picture).mp4") is finished the way it was begun
         job.side = synchronized(lock) { rec.mux == MUX_MP4 && rec.companionId != 0L && jobs.containsKey(rec.companionId) && !(rec.destUri != null && rec.name.contains(PICTURE_HALF)) }
+        if (job.side) soundThere(synchronized(lock) { jobs[rec.companionId] })
         applyName(job, media)
         // the output
         var sink: Sink? = null
@@ -824,6 +835,14 @@ class StreamEngine(
         f.writeBytes(plain)
     }
 
+    /** The file of a finished hidden sound is not published: Android clears such files away after about a week, and a file manager can delete it. Then the sound is fetched again. */
+    private fun soundThere(c: Job?) {
+        if (c == null || !synchronized(lock) { c.rec.state == DlState.COMPLETED && c.sink == null && !c.running }) return
+        val s = synchronized(lock) { c.rec.destUri }?.let { try { sinks.reopen(it, -1) } catch (e: Exception) { null } }
+        synchronized(lock) { if (s != null) c.sink = s else { resetProgress(c); c.rec.state = DlState.QUEUED } }
+        if (s == null) { persist(c.rec); control.execute { startQueued() } }
+    }
+
     private fun applyName(job: Job, media: Hls.Media) {
         val rec = job.rec
         synchronized(lock) {
@@ -840,7 +859,10 @@ class StreamEngine(
     private fun decideMux(job: Job, media: Hls.Media, fetcher: Fetcher, dir: File) {
         val rec = job.rec
         val ts = media.container == "ts"
-        if (synchronized(lock) { rec.parentId != 0L }) { synchronized(lock) { if (rec.mux == MUX_UNDECIDED) rec.mux = MUX_RAW }; return }   // a hidden sound job: the picture's writer reads it as it comes ([SideTrack])
+        if (synchronized(lock) { rec.parentId != 0L }) {
+            if (media.inits.isNotEmpty() && synchronized(lock) { rec.mux == MUX_UNDECIDED }) { val h = initBytes(job, media, media.segments[synchronized(lock) { job.skipped.nextClearBit(0) }.coerceAtMost(media.segments.size - 1)].map, dir); if (FragToMp4.probe(h, 0, h.size).init?.drm == true) throw Failed(Reason.DRM) }
+            synchronized(lock) { if (rec.mux == MUX_UNDECIDED) rec.mux = MUX_RAW }; return
+        }   // a hidden sound job: the picture's writer reads it as it comes ([SideTrack])
         if (synchronized(lock) { rec.mux != MUX_UNDECIDED || job.forceRaw }) {
             if (job.forceRaw) synchronized(lock) { rec.mux = MUX_RAW; if (ts) rec.note = "Kept as a .ts file because the MP4 writer could not handle this stream." }
             return
@@ -999,6 +1021,7 @@ class StreamEngine(
         val side = mux != null && comp != null && job.side                       // the sound goes into this file: the rest of it is laid in before the index is written
         if (side) waitForSound(job, comp!!)
         if (mux != null) {                                                      // the MP4 is already in the file: only its index (the moov) is left to write
+            try { mux.checkpoint(synchronized(lock) { rec.next }) } catch (e: IOException) { /* the last checkpoint still stands */ }   // a kill from here on costs no second download
             try { val fin = mux.finish(); synchronized(lock) { job.written = fin.length; rec.note = fin.warning } }
             catch (e: MuxException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.message) }
             catch (e: RuntimeException) { job.muxDirty = true; throw Failed(Reason.UNSUPPORTED, 0, restartRaw = true, why = e.toString()) }
@@ -1006,7 +1029,7 @@ class StreamEngine(
         }
         val sounds = side && mux!!.soundFrames > 0 && mux.sideComplete
         sink.sync()
-        if (rec.parentId != 0L && synchronized(lock) { jobs.containsKey(rec.parentId) }) return hiddenDone(job)
+        if (rec.parentId != 0L) { if (synchronized(lock) { jobs.containsKey(rec.parentId) }) return hiddenDone(job); synchronized(lock) { job.stopState = DlState.CANCELED }; throw Stopped() }   // its picture was cancelled meanwhile
         // a picture whose sound is a job of its own waits for it before anything is published
         if (comp != null && !side) waitForSound(job, comp)
         val media = synchronized(lock) { job.media!! }
@@ -1028,11 +1051,7 @@ class StreamEngine(
             if (problem != null) synchronized(lock) { rec.note = listOfNotNull(rec.note, "Android's own video reader could not open the finished file ($problem); other players may still play it.").joinToString(" ") }
         }
         var converted: StreamFinisher.Converted? = null
-        if (sounds) {
-            val s = synchronized(lock) { val x = comp!!.sink; comp.sink = null; x }
-            try { if (s != null) s.discard() else synchronized(lock) { comp!!.rec.destUri }?.let { sinks.delete(it) } } catch (e: Exception) { /* a leftover sound file: harmless */ }
-            dropCompanion(comp!!)
-        } else if (comp != null) {
+        if (!sounds && comp != null) {
             // picture + sound -> one MP4 (if the muxer says no, both files stay as they are: the sound is shown as a download of its own)
             val audioUri = publishSound(comp)
             if (finisher != null && uri != null && audioUri != null)
@@ -1045,11 +1064,11 @@ class StreamEngine(
                 synchronized(lock) {
                     comp.rec.parentId = 0L; comp.rec.updated = clock.now()
                     val why = mux?.sideProblem?.let { " (it is $it)" } ?: ""
-                    rec.note = listOfNotNull(rec.note, "This video has no sound of its own: the sound could not be put into it$why and is saved next to it as \"${comp.rec.name}\".").joinToString(" ")
+                    rec.note = listOfNotNull(rec.note, (if (mux != null && mux.soundFrames > 0) "Part of the sound is missing in this video: the sound could not all be put into it; it is saved whole next to it as" else "This video has no sound of its own: the sound could not be put into it$why and is saved next to it as") + " \"${comp.rec.name}\".").joinToString(" ")
                 }
                 persist(comp.rec); changed(comp.rec.id)
             }
-        } else if (finisher != null && uri != null && media.container == "ts" && !job.stop && mux == null && synchronized(lock) { rec.mux } != MUX_MP4) {
+        } else if (comp == null && finisher != null && uri != null && media.container == "ts" && !job.stop && mux == null && synchronized(lock) { rec.mux } != MUX_MP4) {
             // MPEG-TS plays badly in most apps: make an MP4 of it (the .ts stays if anything goes wrong). Runs between discontinuities are handed over as parts; a stream that has
             // discontinuities but whose runs were not recorded (a download started by an older version) is left as it is, because its times cannot be laid end to end.
             val parts = partsOf(rec.breaks, media.segments, job.written)
@@ -1059,7 +1078,7 @@ class StreamEngine(
                 converted = try { finisher.convert(j) } catch (e: Throwable) { log("convert failed", e); j.declined = "the conversion failed"; null }
                 if (converted == null) synchronized(lock) { if (rec.note == null) rec.note = "Kept as a .ts file: ${j.declined ?: "it could not be converted to MP4"}." }   // the MP4 writer's own reason (set when it looked at the first segment) says more than the platform's
             } else synchronized(lock) { rec.note = "Kept as a .ts file: this download began before the MP4 writer existed and its parts were not recorded." }
-            if (converted != null) try { sinks.delete(uri) } catch (e: Exception) { /* the .ts stays next to the .mp4: harmless */ }
+            if (converted != null) { synchronized(lock) { rec.note = null }; try { sinks.delete(uri) } catch (e: Exception) { /* the .ts stays next to the .mp4: harmless */ } }
         }
         if (comp != null && !sounds && converted == null && !keepApartOnMergeFailure) {
             if (uri != null) try { sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
@@ -1075,7 +1094,13 @@ class StreamEngine(
             rec.headers = emptyMap(); rec.playlistText = null
             rec.headerSets = emptyList(); rec.masterUrl = null; rec.frame = null; rec.fp = null // a finished download keeps no address of its source and no header of the site it came from
             rec.companionId = 0L // the sound is in the file, or stays a download of its own
-            if (fragmented) rec.mux = MUX_MP4 // it has its length and index (or nothing can give it any): [Action.FIX_VIDEO] is for files of older versions
+            if (fragmented || converted != null) rec.mux = MUX_MP4 // it has its length and index (or nothing can give it any): [Action.FIX_VIDEO] is for files of older versions
+        }
+        persist(rec)                                                            // first of all: from here on the film is a finished download, whatever happens to the rest
+        if (sounds) {
+            val s = synchronized(lock) { val x = comp!!.sink; comp.sink = null; x }
+            try { if (s != null) s.discard() else synchronized(lock) { comp!!.rec.destUri }?.let { sinks.delete(it) } } catch (e: Exception) { /* a leftover sound file: harmless */ }
+            dropCompanion(comp!!)
         }
         wipeStaging(job)
         return DlState.COMPLETED
@@ -1093,9 +1118,7 @@ class StreamEngine(
         val rec = job.rec
         synchronized(lock) {
             rec.total = job.written; rec.appended = job.written
-            rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0; rec.finished = clock.now(); rec.updated = rec.finished
-            rec.headers = emptyMap(); rec.playlistText = null
-            rec.headerSets = emptyList(); rec.masterUrl = null; rec.frame = null; rec.fp = null
+            rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0; rec.finished = clock.now(); rec.updated = rec.finished   // (its address and headers stay until the film is done: [soundThere])
         }
         wipeStaging(job)
         return DlState.COMPLETED
@@ -1108,7 +1131,7 @@ class StreamEngine(
         val s = synchronized(lock) { val x = comp.sink; comp.sink = null; x } ?: (if (uri != null) try { sinks.reopen(uri, -1) } catch (e: Exception) { null } else null) ?: return uri
         if (rec.name.endsWith(".mp4", true) || rec.name.endsWith(".m4a", true)) addIndex(comp, s)
         val out = try { s.publish() } catch (e: SinkException) { log("the sound could not be published", e); null } ?: uri
-        synchronized(lock) { rec.destUri = out; rec.total = maxOf(rec.total, comp.written); rec.mux = MUX_MP4 }
+        synchronized(lock) { rec.destUri = out; rec.total = maxOf(rec.total, comp.written); rec.mux = MUX_MP4; rec.headers = emptyMap(); rec.playlistText = null; rec.headerSets = emptyList(); rec.masterUrl = null; rec.frame = null; rec.fp = null }
         persist(rec)
         return out
     }
@@ -1186,7 +1209,7 @@ class StreamEngine(
                 DlState.COMPLETED -> return
                 DlState.FAILED -> throw Failed(synchronized(lock) { comp.rec.reason }, synchronized(lock) { comp.rec.detail })
                 DlState.CANCELED -> throw Failed(Reason.STORAGE)
-                DlState.PAUSED_SYSTEM -> control.execute { if (!job.stop && synchronized(lock) { comp.rec.state } == DlState.PAUSED_SYSTEM) requeue(comp, wipe = false) }   // left behind when this picture failed and was tried again
+                DlState.PAUSED_SYSTEM, DlState.PAUSED_USER -> control.execute { if (!job.stop && synchronized(lock) { comp.rec.state }.let { it == DlState.PAUSED_SYSTEM || it == DlState.PAUSED_USER }) requeue(comp, wipe = false) }   // left behind when this picture failed and was tried again
                 else -> {}
             }
             if (synchronized(lock) { !jobs.containsKey(comp.rec.id) }) throw Failed(Reason.STORAGE)
@@ -1345,16 +1368,18 @@ class StreamEngine(
      */
     private fun skipRestOfRun(job: Job, media: Hls.Media, idx: Int) = synchronized(lock) {
         var i = idx + 1
-        while (i < media.segments.size && !media.segments[i].discontinuity) { if (!job.staged.get(i) && !job.claimed.get(i)) job.skipped.set(i); i++ }
+        while (i < media.segments.size && !begins(media, i)) { if (!job.staged.get(i) && !job.claimed.get(i)) job.skipped.set(i); i++ }
     }
 
     /** The playing time of the run that segment [idx] begins (it runs up to the next #EXT-X-DISCONTINUITY); 0 for a segment inside a run. */
     private fun runMs(media: Hls.Media, idx: Int): Long {
-        if (idx != 0 && !media.segments[idx].discontinuity) return 0L
+        if (!begins(media, idx)) return 0L
         var t = 0L; var i = idx
-        do { t += media.segments[i].durationMs; i++ } while (i < media.segments.size && !media.segments[i].discontinuity)
+        do { t += media.segments[i].durationMs; i++ } while (i < media.segments.size && !begins(media, i))
         return t
     }
+    /** A stretch begins at a discontinuity, and where the playlist names another init section without one. */
+    private fun begins(media: Hls.Media, i: Int): Boolean = i == 0 || media.segments[i].discontinuity || media.segments[i].map != media.segments[i - 1].map
 
     private fun keyBytes(job: Job, media: Hls.Media, ki: Int): ByteArray {
         synchronized(lock) { job.keys[ki]?.let { return it } }

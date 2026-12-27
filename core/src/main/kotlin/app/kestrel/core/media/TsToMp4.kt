@@ -135,8 +135,7 @@ class TsToMp4(
         if (!resolved && !skipping) resolve()
         if (mux.videoCount == 0) throw MuxException("no picture could be read from the stream")
         sound?.pump(0L, all = true)
-        val total = mux.finish()
-        journal.reset()
+        val total = mux.finish()                                                  // (the journal stays: a kill before the finished row is saved goes on from it)
         val warn = when {
             droppedRuns > 0 -> "$droppedRuns part${if (droppedRuns > 1) "s" else ""} of the stream${if (unitsAreMs) " (about ${(droppedMs + 500) / 1000} s)" else ""} use a different picture or sound format and were left out."
             totalMs > 0 && keptMs * 2 < totalMs -> "Only part of the stream could be saved."
@@ -320,7 +319,7 @@ class TsToMp4(
         if (!deltaValid) { delta = runStart - dts; deltaValid = true; sound?.placed(pts, pts + delta) }
         else if (lastInDts != NONE) {
             val jump = dts - lastInDts
-            if (jump > JUMP_FORWARD || jump < -JUMP_BACK) { delta = endOfTimeline() - dts; sound?.placed(pts, pts + delta) }      // the stream's clock restarted without a tag: a new run on the muxer's timeline
+            if (jump > JUMP_FORWARD || jump < -JUMP_BACK) { delta = endOfTimeline() - dts }      // the stream's clock restarted without a tag: a new run on the muxer's timeline
         }
         lastInDts = dts
         var md = dts + delta
@@ -393,7 +392,7 @@ class TsToMp4(
          */
         fun probe(b: ByteArray, off: Int, len: Int): String? {
             var sps = false
-            var audio: AudioCfg? = null
+            var audio: AudioCfg? = null; var came = false
             var dm: TsDemux? = null
             val d = TsDemux(object : TsDemux.Out {
                 override fun video(es: ByteArray, len: Int, pts: Long, dts: Long) {
@@ -404,6 +403,7 @@ class TsToMp4(
                 override fun audio(es: ByteArray, len: Int, pts: Long) {
                     if (audio != null) return
                     val t = dm?.audioType ?: return
+                    came = true
                     if (SoundEs.frames(t, es, 0, len) != null) audio = SoundEs.config(t, es, 0, len)
                 }
             })
@@ -415,7 +415,7 @@ class TsToMp4(
             if (d.videoType != 0x1B && d.videoType != 0x24) return "the picture is ${videoName(d.videoType)}, not H.264 or H.265"
             if (d.audioType != 0 && d.audioType !in SoundEs.SUPPORTED) return "the sound is ${audioName(d.audioType)}, not AAC, AC-3, E-AC-3 or MP3"
             if (!sps) return "no keyframe with its parameters in the first part of the stream"
-            if (d.audioType != 0 && audio == null) return "the ${audioName(d.audioType)} sound cannot be read"
+            if (d.audioType != 0 && audio == null && came) return "the ${audioName(d.audioType)} sound cannot be read"
             return null
         }
     }

@@ -51,6 +51,7 @@ object Mp4Repair {
             if (fed > 1L shl 20) { fed = 0; w.forgetJournal() }
         }
         val moov = try { w.index() } catch (e: RuntimeException) { null } ?: return Result(Outcome.FAILED)
+        if (w.indexed * 2 < end - old.at - old.size) return Result(Outcome.FAILED)      // most of the media would be hidden for good (damaged, or two different videos joined): better left as it is
         val was = f.length
         try { f.write(end, moov.a, 0, moov.n); f.truncate(end + moov.n); f.sync() }
         catch (e: Exception) { try { f.truncate(was) } catch (x: Exception) { /* what is left behind the last piece does no harm */ }; throw e }      // no room for the index: the file is what it was

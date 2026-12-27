@@ -9,7 +9,7 @@ package app.kestrel.core.media
  * The first picture track and the first sound track are read; others (subtitles, thumbnails) are ignored. Tolerant of what real packagers do: 64-bit boxes, a `moov` in every part, any order of runs in the `mdat`,
  * `tfhd` offsets counted from a file that is not there, missing `tfdt`. Copy protection (`encv` / `enca`) is only recognised ([Init.drm]).
  */
-class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4Repair]): samples that lie before the `moov` count too. */ private val indexing: Boolean = false) {
+class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4Repair]): samples that lie before the `moov` count too. */ private val indexing: Boolean = false, /** Parts joined without their borders: after bytes that are no boxes the next fragment is looked for (else the rest of the part is passed over). */ private val joined: Boolean = indexing) {
     interface Out {
         /** A `moov` has been read. */
         fun init(i: Init)
@@ -21,6 +21,8 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         fun bytes(b: ByteArray, off: Int, len: Int)
         /** Sample [i] is complete (its last bytes may still follow in [bytes] before the current [feed] returns). */
         fun end(f: Frag, i: Int)
+        /** The sample that has begun last will never be complete. */
+        fun cut() {}
     }
 
     /** One track as the `moov` describes it. [shift]: what its edit list adds to a media time to get the time it is shown (ticks of its own clock). */
@@ -81,6 +83,8 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
     private var at = 0L                                // position in this part
     private var boxAt = 0L
 
+    private var low = Long.MAX_VALUE                   // where the first run of the fragments read since the last `mdat` begins (of any track)
+    private var named = false                          // one of them names a base that is not its own `moof`
     private var runB: ByteArray? = null; private var runAt = 0; private var runLen = 0
 
     fun feed(b: ByteArray, off: Int, len: Int) {
@@ -101,8 +105,8 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
                     if (left == 0L) { val t = type; startHead(); if (t == MOOV) moov(bn) else moof(bn); if (body.size > KEEP) body = ByteArray(0) }
                 }
                 SKIP -> { val k = minOf(left, (end - p).toLong()).toInt(); p += k; at += k; left -= k; if (left == 0L) startHead() }
-                DATA -> { val k = minOf(left, (end - p).toLong()).toInt(); media(b, p, k); p += k; left -= k; if (left == 0L) { flush(); startHead() } }
-                else -> { p = end }                                                    // DEAD
+                DATA -> { val k = minOf(left, (end - p).toLong()).toInt(); media(b, p, k); p += k; left -= k; if (left == 0L) { flush(); cut(); startHead() } }
+                else -> p = if (joined) seek(b, p, end) else end                        // DEAD
             }
         }
         flush()
@@ -127,17 +131,38 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
             if (got == f.size[cur]) { got = 0; val i = cur++; if (!f.drop[i]) out.end(f, i) }
         }
         at += k; left -= n
-        if (left == 0L) startHead()
+        if (left == 0L) { cut(); startHead() }
     }
 
+    /** The `mdat` is over in the middle of a sample: that one is lost (it does not go on in the next `mdat`). */
+    private fun cut() { if (got != 0) { got = 0; val i = cur++; if (!f.drop[i]) out.cut() } }
+
     /** A part of the stream is over: a box or sample that was cut off is forgotten, the next part starts with a box. */
-    fun endSegment() { flush(); startHead(); at = 0; f.n = 0; f.from = 0; cur = 0; got = 0; garbage = false }
+    fun endSegment() { flush(); startHead(); at = 0; low = Long.MAX_VALUE; named = false; f.n = 0; f.from = 0; cur = 0; got = 0; garbage = false }
 
     /** The caller carries on after a kill: what the stream's `moov` said then. */
     fun restoreInit(moov: ByteArray) { feed(moov, 0, moov.size); endSegment() }
 
     /** Hands over the bytes that were held back to be written in one piece. */
     fun flush() { val b = runB; val n = runLen; runLen = 0; runB = null; if (n > 0) out.bytes(b!!, runAt, n) }
+
+    /** The last eight bytes passed in [seek]. */
+    private var last8 = 0L
+    /** On to the next box that can begin a fragment (or a new `moov`); returns where to read on. */
+    private fun seek(b: ByteArray, from: Int, end: Int): Int {
+        var p = from
+        while (p < end) {
+            last8 = (last8 shl 8) or (b[p++].toLong() and 0xFF); at++
+            val t = last8.toInt()
+            if ((t == MOOF || t == MOOV) && (last8 ushr 32) in 16L..MAX_TABLE) {
+                for (k in 0 until 8) head[k] = (last8 ushr (56 - 8 * k)).toByte()
+                hn = 8; need = 8; boxAt = at - 8; f.n = 0; f.from = 0; cur = 0; got = 0; low = Long.MAX_VALUE; named = false
+                state = HEAD; header(); return p
+            }
+        }
+        return p
+    }
+    private fun lost() { state = DEAD; garbage = true; last8 = (u32(head, need - 8) shl 32) or u32(head, need - 4) }
 
     private fun startHead() { state = HEAD; hn = 0; need = 8 }
 
@@ -147,11 +172,11 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         type = u32(head, 4).toInt()
         val size = if (need == 16) (u32(head, 8) shl 32) or u32(head, 12) else size32
         val toEnd = size32 == 0L
-        if ((!toEnd && (size < need || size > MAX_BOX)) || !plausible(head)) { state = DEAD; garbage = true; return }
+        if ((!toEnd && (size < need || size > MAX_BOX || joined && size > MAX_TABLE && type != MDAT && type != FREE && type != SKIPB)) || !plausible(head)) { lost(); return }   // (four characters of text read as a size are 150 MB or more)
         left = if (toEnd) Long.MAX_VALUE else size - need
         when (type) {
             MOOV, MOOF -> {
-                if (left > MAX_TABLE) { if (toEnd) { state = SKIP } else { state = DEAD; garbage = true }; return }
+                if (left > MAX_TABLE) { if (toEnd) state = SKIP else lost(); return }
                 bn = 0; if (body.size < minOf(left, KEEP.toLong())) body = ByteArray(minOf(left, KEEP.toLong()).toInt())
                 state = BODY
                 if (left == 0L) startHead()
@@ -163,10 +188,11 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
 
     /** Fragments whose offsets are counted from somewhere else (the packager's own file): their runs lie one after the other in the `mdat` that follows. */
     private fun beginData() {
-        if (cur >= f.n || got != 0) return
+        val lo = low; val odd = named; low = Long.MAX_VALUE; named = false
+        if (cur >= f.n || got != 0 || lo == Long.MAX_VALUE || lo == at) return
         var sum = 0L
         for (i in cur until f.n) sum += f.size[i]
-        if (f.off[cur] < at || (f.off[cur] >= at + left && sum <= left)) { var o = at; for (i in cur until f.n) { f.off[i] = o; o += f.size[i] } }
+        if (odd || lo < at || (lo - at >= left && sum <= left)) for (i in cur until f.n) f.off[i] += at - lo          // everything by the same distance: what lies between the runs (another track) stays between them
     }
 
     private fun media(b: ByteArray, p0: Int, k: Int) {
@@ -254,13 +280,13 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         var cp = cts + 8; var cLeft = 0L; var cOff = 0
         var sp = sss + 8; var nextSync = if (sss >= 0 && sp + 4 <= sse) u32(b, sp) else -1L
         var k = 0; var chunk = 1L; var sc = 0L; var per = 0L
-        while (k < n && chunk <= chunks) {
+        while (k < n && chunk <= chunks && f.n < MAX_SAMPLES) {
             while (sc < scn && scs + 8 + sc * 12 + 12 <= sce && u32(b, scs + 8 + (sc * 12).toInt()) <= chunk) { per = u32(b, scs + 8 + (sc * 12).toInt() + 4); sc++ }
             val at = if (co64) (cos + 8 + (chunk - 1) * 8).toInt() else (cos + 8 + (chunk - 1) * 4).toInt()
             if (at + (if (co64) 8 else 4) > coe || per == 0L) break
             var o = if (co64) (u32(b, at) shl 32) or u32(b, at + 4) else u32(b, at)
             var j = 0L
-            while (j < per && k < n) {
+            while (j < per && k < n && f.n < MAX_SAMPLES) {
                 val size = if (fixed != 0L) fixed else { val p = szs + 12 + k * 4; if (p + 4 > sze) return time; u32(b, p) }
                 if (size > MAX_SAMPLE) return time
                 while (tLeft == 0L && tp + 8 <= tte) { tLeft = u32(b, tp); tDur = u32(b, tp + 4); tp += 8 }
@@ -280,9 +306,9 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         val r = RawTrak()
         boxes(b, from, to) { t, s, e ->
             when (t) {
-                TKHD -> {
+                TKHD -> if (e - s >= 84) {
                     val v1 = b[s].toInt() == 1
-                    if (e - s >= (if (v1) 96 else 84)) {
+                    if (!v1 || e - s >= 96) {
                         r.id = u32(b, s + (if (v1) 20 else 12))
                         r.matrix = b.copyOfRange(e - 44, e - 8); r.w = u32(b, e - 8); r.h = u32(b, e - 4)
                     }
@@ -302,7 +328,7 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
                 }
                 MDIA -> boxes(b, s, e) { t2, s2, e2 ->
                     when (t2) {
-                        MDHD -> { val v1 = b[s2].toInt() == 1; if (e2 - s2 >= (if (v1) 34 else 22)) { r.scale = u32(b, s2 + (if (v1) 20 else 12)); r.lang = u16(b, s2 + (if (v1) 32 else 20)) } }
+                        MDHD -> if (e2 - s2 >= 22) { val v1 = b[s2].toInt() == 1; if (!v1 || e2 - s2 >= 34) { r.scale = u32(b, s2 + (if (v1) 20 else 12)); r.lang = u16(b, s2 + (if (v1) 32 else 20)) } }
                         HDLR -> if (e2 - s2 >= 12) r.handler = u32(b, s2 + 8).toInt()
                         MINF -> boxes(b, s2, e2) { t3, s3, e3 ->
                             if (t3 == STBL) { r.stbl = s3; r.stblEnd = e3; boxes(b, s3, e3) { t4, s4, e4 ->
@@ -332,6 +358,7 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         val b = body
         if (cur >= f.n) { f.n = 0; cur = 0; got = 0 }
         f.from = f.n
+        var room = MAX_SAMPLES                                                    // samples this box may announce, of all tracks together
         var prevEnd = boxAt                                                      // the old rule for a `traf` that names no base: right after the data of the one before it
         boxes(b, 0, n) { t, s, e ->
             if (t == TRAF) {
@@ -344,17 +371,17 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
                         TFHD -> if (e2 - s2 >= 8) {
                             val id = u32(b, s2 + 4)
                             trk = when (id) { i.video?.id -> i.video; i.audio?.id -> { audio = true; i.audio }; else -> null }
-                            trk?.let { tr ->
-                                dur = tr.defDur; size = tr.defSize; flags = tr.defFlags
+                            trk.let { tr ->                                          // (also for a track nobody wants: where its run lies tells where the others do)
+                                if (tr != null) { dur = tr.defDur; size = tr.defSize; flags = tr.defFlags }
                                 var p = s2 + 8
                                 fun has(k: Int) = p + k <= e2
                                 var explicit = -1L
-                                if (fl and 0x1 != 0 && has(8)) { explicit = (u32(b, p) shl 32) or u32(b, p + 4); p += 8 }
+                                if (fl and 0x1 != 0 && has(8)) { explicit = (u32(b, p) shl 32) or u32(b, p + 4); p += 8; if (explicit != boxAt) named = true }
                                 if (fl and 0x2 != 0) p += 4
                                 if (fl and 0x8 != 0 && has(4)) { dur = u32(b, p); p += 4 }
                                 if (fl and 0x10 != 0 && has(4)) { size = u32(b, p); p += 4 }
                                 if (fl and 0x20 != 0 && has(4)) { flags = u32(b, p); p += 4 }
-                                base = if (explicit >= boxAt) explicit else if (fl and 0x20000 != 0 || explicit >= 0) boxAt else prevEnd
+                                base = if (explicit >= 0) explicit else if (fl and 0x20000 != 0) boxAt else prevEnd
                                 o = base
                             }
                         }
@@ -363,20 +390,23 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
                             val tr = trk
                             if (e2 - s2 >= 8) {
                                 if (!seen) { seen = true; if (time < 0) time = if (audio) nextAudio else nextVideo }
-                                val count = u32(b, s2 + 4)
+                                val count = minOf(u32(b, s2 + 4), room.toLong())
                                 var p = s2 + 8
                                 if (fl and 0x1 != 0 && p + 4 <= e2) { o = base + u32(b, p).toInt(); p += 4 }
+                                if (count > 0) low = minOf(low, o)
                                 var first = -1L
                                 if (fl and 0x4 != 0 && p + 4 <= e2) { first = u32(b, p); p += 4 }
                                 val step = (if (fl and 0x100 != 0) 4 else 0) + (if (fl and 0x200 != 0) 4 else 0) + (if (fl and 0x400 != 0) 4 else 0) + (if (fl and 0x800 != 0) 4 else 0)
                                 var k = 0L
-                                while (k < count && p + step <= e2 && f.n < MAX_SAMPLES) {
+                                if (tr == null && fl and 0x200 == 0) { if (size <= MAX_SAMPLE) o += u32(b, s2 + 4) * size }       // samples of one size in a track nobody wants: no need to go through them
+                                else while (k < count && p + step <= e2 && f.n < MAX_SAMPLES) {
+                                    room--
                                     var d = dur; var sz = size; var sf = if (k == 0L && first >= 0) first else flags; var c = 0
                                     if (fl and 0x100 != 0) { d = u32(b, p); p += 4 }
                                     if (fl and 0x200 != 0) { sz = u32(b, p); p += 4 }
                                     if (fl and 0x400 != 0) { sf = u32(b, p); p += 4 }
                                     if (fl and 0x800 != 0) { c = u32(b, p).toInt(); p += 4 }
-                                    if (sz > MAX_SAMPLE) return
+                                    if (sz > MAX_SAMPLE) { f.n = f.from; return }
                                     if (tr != null) f.add(audio, o, sz.toInt(), time, c, d.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), sf and 0x10000L == 0L)
                                     time += d; o += sz; k++
                                 }
@@ -397,11 +427,11 @@ class Fmp4Demux(private val out: Out, /** The media itself is never needed ([Mp4
         private const val MAX_TABLE = 32L shl 20
         private const val MAX_BOX = 1L shl 42
         private const val MAX_SAMPLE = 64L shl 20
-        private const val MAX_SAMPLES = 4_000_000
+        private const val MAX_SAMPLES = 1 shl 20                                 // of one piece of the stream: six hours of sound
         private val STILLS = setOf("jpeg", "png ", "mjpa", "mjpb")
 
         private fun cc(s: String): Int = (s[0].code shl 24) or (s[1].code shl 16) or (s[2].code shl 8) or s[3].code
-        private val MOOV = cc("moov"); private val MOOF = cc("moof"); private val MDAT = cc("mdat"); private val MVHD = cc("mvhd"); private val TRAK = cc("trak"); private val MVEX = cc("mvex"); private val TREX = cc("trex")
+        private val MOOV = cc("moov"); private val MOOF = cc("moof"); private val MDAT = cc("mdat"); private val FREE = cc("free"); private val SKIPB = cc("skip"); private val MVHD = cc("mvhd"); private val TRAK = cc("trak"); private val MVEX = cc("mvex"); private val TREX = cc("trex")
         private val TKHD = cc("tkhd"); private val EDTS = cc("edts"); private val ELST = cc("elst"); private val MDIA = cc("mdia"); private val MDHD = cc("mdhd"); private val HDLR = cc("hdlr"); private val MINF = cc("minf")
         private val STBL = cc("stbl"); private val STSD = cc("stsd"); private val STSZ = cc("stsz"); private val STZ2 = cc("stz2"); private val ENCV = cc("encv"); private val ENCA = cc("enca")
         private val STTS = cc("stts"); private val CTTS = cc("ctts"); private val STSC = cc("stsc"); private val STCO = cc("stco"); private val CO64 = cc("co64"); private val STSS = cc("stss")

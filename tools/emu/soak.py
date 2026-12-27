@@ -1507,10 +1507,10 @@ class Soak:
                     r["status"] = "FAILED: %d files instead of one: %s" % (len(got), sorted(got))
                 else:
                     name = list(got)[0]; local = os.path.join(self.out, "vdl-%s.mp4" % kind)
-                    data = self.ph.a.run("exec-out", "cat", "'/sdcard/Download/%s'" % name, timeout=60, binary=True)
-                    with open(local, "wb") as f: f.write(data or b"")
+                    said_ = self.ph.a.run("pull", "/sdcard/Download/" + name, local, timeout=60).strip()
+                    if not os.path.exists(local) or os.path.getsize(local) != got[name]: r["pull"] = said_[-200:]; open(local, "ab").close()
                     sec, v, a, keys, err = vdlkinds.look(local); os.remove(local)
-                    r["file"] = "%s, %d bytes, %.2f s, %s + %s, %d keyframes%s" % (name, got[name], sec, v, a, keys, (", decode: " + err[:120]) if err else "")
+                    r["file"] = "%s, %d bytes, %.2f s, %s + %s, %d keyframes%s" % (name, got[name], sec, v, a, keys, (", decode: " + err[:120]) if err else "") + ((", pull: " + r["pull"]) if r.get("pull") else "")
                     bad = [w for ok, w in ((name.endswith(".mp4"), "not an .mp4"), (abs(sec - vdlkinds.SECONDS) < 0.4, "length"), (v == "h264", "picture"), (a == want, "sound"), (keys >= vdlkinds.SECONDS / 4, "keyframes"), (not err, "damage")) if not ok]
                     r["status"] = "ok" if not bad else "FAILED: " + ", ".join(bad)
                 say("VDL1 %s: %s | %s" % (kind, r["status"], r.get("file")))
