@@ -181,6 +181,7 @@ CMD = '''
                         "fast" -> a.forEachIndexed { n, x -> Io.main.postDelayed({ switchAccount(x.takeIf { it != "-" }) }, n * 45L) }
                         "typed" -> { val t = current!!; navigate(t, a[0]) }
                         "back2" -> { current?.let { if (it.isPrivateTab) doCloseTab(it) } }
+                        "soft" -> { prefs.labSoft = true; prefs.drawTrial = 0; prefs.drawTrialStart = 0L }
                         "chip" -> { Health.log("lab", "chipped", "showing=${blockedChip.showing}"); blockedChip.performClick() }
                         "sleep" -> for (x in tabs) if (x !== current && x.session != null) hibernate(x)
                         "state" -> { val c = current; Health.log("lab", "state", "tag=${a[0]} tabs=${frontTabs().size} pages=${tabs.size} live=${tabs.count { it.session != null }} behind=${tabs.count { it.behind }} cur=${c?.account ?: "-"} new=${c?.isNewTab} home=${c?.let { homeShown(it) }} err=${c?.error != null} ads=${c?.let { x -> (0..3).sumOf { x.blocked.get(it) } }} added=${Accounts.get(this@BrowserActivity).added.size} wiping=${Accounts.get(this@BrowserActivity).wiping.size} shown=${c?.let { Accounts.shownName(this@BrowserActivity, it.url, it.account) }} path=${c?.url?.substringAfter(":8090")?.replace(' ', '_')}") }
@@ -321,6 +322,10 @@ class Lab:
         """Now and then the emulated tablet's Java starts before it is told its memory size and gives every app 16 MB: its system is started once more, now that the size is known."""
         adb("root"); time.sleep(3); adb("wait-for-device"); self.sh("stop; sleep 2; start"); time.sleep(20)
         self.wait(lambda: "found" in self.sh("service check activity").replace("not found", ""), 120, 2); time.sleep(25); self.ready(); self.sh("logcat -b all -c")
+
+    def drawn(self):
+        """Drawn by the graphics chip the page area stays black in this emulator's screen capture (LV1): from the next start on the processor draws."""
+        self.cmd("soft"); time.sleep(2.5); self.sh("am force-stop %s" % self.pkg); time.sleep(1); self.start()
 
     def install(self, apk):
         out = adb("install", "-r", "-d", "-t", apk, t=300); assert "Success" in out, out[-300:]
@@ -519,7 +524,7 @@ class Lab:
 
     def extra(self):
         back = lambda: (self.sh("input keyevent KEYCODE_BACK"), time.sleep(1.8))
-        self.install(self.a.new); self.start(); r = self.page("login", "first", how="go"); time.sleep(1); grey = self.pixel(); self.cmd("names", ";".join("%s=%s" % (IDS[w], w.capitalize()) for w in ("red", "green", "blue")))
+        self.install(self.a.new); self.start(); self.drawn(); r = self.page("login", "first", how="go"); time.sleep(3); grey = self.pixel(); self.check("the lab sees the page", grey not in ("#000000", self.pixel(300, 990)), grey); self.shot("page"); self.cmd("names", ";".join("%s=%s" % (IDS[w], w.capitalize()) for w in ("red", "green", "blue")))
         # a slow server: the page of the account that was left must not show under the other name
         SLOW[0] = 32; m = len(EV); t0 = time.time(); self.cmd("switch", IDS["red"]); seen = []
         for t in (3, 6, 10, 14, 17, 20, 25, 29):
@@ -607,7 +612,7 @@ class Lab:
         self.sh("input keyevent KEYCODE_MOVE_END"); self.sh("input keyevent " + " ".join(["67"] * 26)); self.sh("input text " + text.replace(" ", "%s")); time.sleep(0.6)
 
     def ui(self):
-        self.install(self.a.new); self.start(); r = self.page("login", "first", how="go"); self.shot("1-one-account"); st = self.state(); self.check("one account: no button", st.get("shown") == "null" and not self.find("Switch account", False), st)
+        self.install(self.a.new); self.start(); self.drawn(); r = self.page("login", "first", how="go"); time.sleep(2); self.shot("1-one-account"); st = self.state(); self.check("one account: no button", st.get("shown") == "null" and not self.find("Switch account", False), st)
         self.press("Menu"); self.shot("2-menu"); self.press("Accounts on this site"); self.shot("3-list-one"); self.press("Add account"); time.sleep(1); self.shot("4-add"); 
         p = self.find("Account 2"); self.check("the new name is filled in", bool(p), p)
         if p:
@@ -641,26 +646,22 @@ class Lab:
 
     # ---------------------------------------------------------- what it costs
     def cost(self):
-        self.install(self.a.new); self.start(); r = self.page("login", "first", how="go"); res = {}
+        """Three starts without an added account and three with three that are not open, on the same page; the middle one of each counts (one start alone differs by 20 MB and by five times in processor time)."""
+        self.install(self.a.new); self.start(); self.page("login", "first", how="go"); mb, cpu = {}, {}
+        stat = lambda: {k: sum(int(x) for x in self.sh("cat /proc/%d/stat" % v[0]).split()[13:15]) for k, v in self.procs().items()}; mid = lambda v: sorted(v)[len(v) // 2]
 
-        def settle(name):
-            v = []
-            for _ in range(4):
-                time.sleep(6); v.append(sum(x[1] for x in self.procs().values()))
-            res[name] = min(v); self.say(name, "%d MB" % min(v), self.procs()); return self.tabs()
-
-        def again():
-            time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); time.sleep(8)
-        def rest(name):
-            time.sleep(25); f = lambda: {k: [int(x) for x in self.sh("cat /proc/%d/stat" % v[0]).split()[13:15]] for k, v in self.procs().items()}
-            a = f(); time.sleep(60); b = f(); self.say("processor time in 60 s at rest, " + name + " (1/100 s: user, system)", {n: [x - y for x, y in zip(b[n], a[n])] for n in b if n in a}); return sum(b.get("main", [0])) - sum(a.get("main", [0]))
-        again(); base = settle("no added account"); r0 = rest("no added account"); again(); settle("no added account, once more"); r1 = rest("no added account, once more")
-        order = self.setup(); settle("four accounts awake in one tab"); self.to("first"); self.cmd("sleep"); time.sleep(3); settle("the other three asleep")
+        def rounds(name):
+            t = []
+            for _ in range(3):
+                time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); time.sleep(70); a = stat(); time.sleep(60); b = stat(); p = self.procs()
+                mb.setdefault(name, []).append(sum(x[1] for x in p.values())); cpu.setdefault(name, []).append(sum(b.values()) - sum(a.get(k, 0) for k in b)); t.append(len(self.tabs())); self.say(name, "%d MB, %d hundredths of a second in a minute at rest" % (mb[name][-1], cpu[name][-1]), p)
+            return t
+        base = rounds("no added account"); self.setup(); time.sleep(6); self.say("four accounts awake in one tab", self.procs()); self.to("first"); self.cmd("sleep"); time.sleep(30); self.say("the other three asleep", self.procs())
         for w in ("red", "green", "blue"):
             self.cmd("closeacct", IDS[w])
-        time.sleep(2); again(); t = settle("three added accounts, none open")
-        self.check("accounts that aren't open have no process", len(t) == len(base), [t, base]); a = min(res["no added account"], res["no added account, once more"]); self.check("... and use no memory", res["three added accounts, none open"] <= a + 12, res)
-        r2 = rest("three added accounts, none open"); self.check("... and no processor time", r2 <= max(r0, r1) * 1.25 + 30, [r0, r1, r2]); self.crashes()
+        time.sleep(2); t = rounds("three added accounts, none open")
+        self.check("accounts that aren't open have no process", max(t) == max(base), [t, base]); x, y = ([mid(v[k]) for k in ("no added account", "three added accounts, none open")] for v in (mb, cpu))
+        self.check("... use no memory (MB)", x[1] <= x[0] + 12, [x, mb]); self.check("... and no processor time", y[1] <= max(y[0] * 1.3, max(cpu["no added account"])) + 20, [y, cpu]); self.crashes()
 
 
 def main():
