@@ -168,6 +168,7 @@ object GeckoEngine {
             applyScrollFeel(prefs.scrollFeel)                             // live apz.* prefs of the "Scroll feel" setting
             applyNetwork(prefs)
             applyLab(prefs)
+            app.kestrel.browser.web.AccountEngine.cookieRoom(ctx)         // ACC1: nothing while there is no added account
             applyVideo(ctx, prefs)
             // AUD9 (K8): the user-branch "Safe Browsing off" overrides of a private tab live in the profile; when the process was killed while one was open, nothing ever cleared them
             // (private tabs are not restored, so the last-private-tab-closed path never runs). A new process has no private tab yet: put the engine's own malware / phishing checks back.

@@ -241,6 +241,8 @@ class Prefs private constructor(ctx: Context) {
     /** FAV1c (owner 2026-12-17 asked for them): Google's search suggestions under the search field while typing words (never an address being typed, never in a private tab). A few hundred bytes per pause in typing. */
     var searchSuggestions: Boolean get() = bool("google_suggest", true); set(v) = put("google_suggest", v)
     /** FAV1a (owner 2026-12-17): the sites pinned under the Home search field, at most 5 (core Pins.encode/decode). */
+    /** ACC1: the owner's website accounts (names and sites: private, never logged or sent); only [Accounts] reads and writes it. */
+    var siteAccounts: String get() = sp.getString("site_accounts", "") ?: ""; set(v) = if (v.isEmpty()) sp.edit().remove("site_accounts").apply() else put("site_accounts", v)
     var homePins: String get() = sp.getString("home_pins", "") ?: ""; set(v) = put("home_pins", v)
     /** CLR1: the sites kept signed in when browsing data is cleared (registrable domains, a comma list; core KeepSites.encode/decode) and the sites the planner ticked that the person un-ticked. */
     var keepSites: String get() = sp.getString("keep_sites", "") ?: ""; set(v) = put("keep_sites", v)

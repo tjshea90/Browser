@@ -106,8 +106,14 @@ import app.kestrel.browser.web.Tab
 import app.kestrel.core.session.Session
 import app.kestrel.core.session.SessionCodec
 import app.kestrel.core.session.TabRecord
+import app.kestrel.core.account.AccountPages
+import app.kestrel.core.account.AccountRules
+import app.kestrel.core.account.SignInFamily
 import app.kestrel.core.tabs.LiveBudget
+import app.kestrel.browser.data.Accounts
 import app.kestrel.browser.data.TabStateStore
+import app.kestrel.browser.ui.AccountsSheet
+import app.kestrel.browser.web.AccountEngine
 import app.kestrel.browser.ui.BackPictures
 import app.kestrel.core.url.Nav
 import app.kestrel.core.url.Omnibox
@@ -223,7 +229,7 @@ open class BrowserActivity : Activity(), DockListener {
         // MT1: the tab tray of the panel: the tabs of the kind in front (regular with regular, private with private), in the tab grid's order
         override fun navTabs(): List<app.kestrel.browser.ui.NavTab> {
             val priv = current?.isPrivateTab == true
-            return tabs.filter { it.isPrivateTab == priv }.map { t -> app.kestrel.browser.ui.NavTab(t.id, t.title, (UrlParts.hostOf(t.url) ?: "").removePrefix("www."), if (t.homeOverPage) null else t.thumb, t === current, t.isPrivateTab) }
+            return frontTabs().filter { it.isPrivateTab == priv }.map { t -> app.kestrel.browser.ui.NavTab(t.id, t.title, (UrlParts.hostOf(t.url) ?: "").removePrefix("www."), if (t.homeOverPage) null else t.thumb, t === current, t.isPrivateTab, if (t.isPrivateTab || t.isNewTab) null else Accounts.shownName(this@BrowserActivity, t.url, t.account)) }
         }
         override fun navSwitchTab(id: Long) { tabs.firstOrNull { it.id == id }?.let { if (it !== current) show(it) } }
         override fun navCloseTab(id: Long) { tabs.firstOrNull { it.id == id }?.let { doCloseTab(it) } }
@@ -756,7 +762,7 @@ open class BrowserActivity : Activity(), DockListener {
         return if (parts.isEmpty()) "none" else parts.joinToString(" ")
     }
 
-    private val tidyRunnable = Runnable { runStorageTidy(false) }
+    private val tidyRunnable = Runnable { runStorageTidy(false); AccountEngine.wipePending(applicationContext) }
 
     /** AO4: the storage tidy. Off the UI thread; [force] = the Settings button (always runs, and answers with what it did). */
     private fun runStorageTidy(force: Boolean) {
@@ -1403,13 +1409,13 @@ open class BrowserActivity : Activity(), DockListener {
             override fun select(tab: Tab) { hideTabGrid(); show(tab) }
             override fun close(tab: Tab) {
                 doCloseTab(tab)
-                tabGrid.rebind(tabs, current)
+                tabGrid.rebind(frontTabs(), current)
             }
             override fun newTab(privateTab: Boolean) { hideTabGrid(); newTabAndShow(privateTab) }
             override fun closeAll(privateTab: Boolean) {
-                val n = tabs.count { it.isPrivateTab == privateTab }
+                val n = frontTabs().count { it.isPrivateTab == privateTab }
                 askYesNo(if (privateTab) "Close all private tabs?" else "Close all tabs?", "$n ${if (n == 1) "tab" else "tabs"} will be closed.", "Close", "Cancel") { yes ->
-                    if (yes) { for (t in tabs.filter { it.isPrivateTab == privateTab }.sortedBy { it === current }) doCloseTab(t); tabGrid.rebind(tabs, current) }   // the tab in front last: closing it earlier would wake (show) a hibernated tab that is closed a moment later
+                    if (yes) { for (t in tabs.filter { it.isPrivateTab == privateTab }.sortedBy { it === current }) doCloseTab(t); tabGrid.rebind(frontTabs(), current) }   // the tab in front last: closing it earlier would wake (show) a hibernated tab that is closed a moment later
                 }
             }
             override fun dismiss() { hideTabGrid() }
@@ -1498,6 +1504,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     private fun restore(session: Session?, saved: Bundle?, launchIntent: String?, states: Map<Long, String> = emptyMap(), selThumb: android.graphics.Bitmap? = null) {
         sessionRestored = true // from now on saving cannot clobber the saved session
+        AccountEngine.started(applicationContext)                                      // ACC1
         // AUD9 (K12): Android re-creates the activity with the intent that FIRST started it (after it ended the process, or a configuration change): with a saved state and saved tabs that
         // link was already opened last time, so it is not opened again over the tabs (the same rule as openDownloadsAsked). A link tapped while the app was gone has no saved state.
         val first = if (saved != null && session != null && session.tabs.isNotEmpty()) null else launchIntent
@@ -1509,7 +1516,9 @@ open class BrowserActivity : Activity(), DockListener {
             tabs.clear()
             current = null // the placeholder tab is gone and nothing "comes back" from it: show() would otherwise clear the Home flag of the tab that was left on Home (AQ1)
             for (r in session.tabs) {
+                if (r.account != null && !Accounts.known(this, r.account!!, siteOf(r.url))) continue            // ACC1: a page of an account that was removed: its login is gone, and the ordinary login must not open it instead
                 val t = Tab(r.id)
+                t.account = r.account; t.group = r.group; t.behind = r.behind
                 t.url = if (r.url == "about:blank") "" else r.url
                 t.title = r.title
                 t.parentId = r.parentId
@@ -1521,7 +1530,9 @@ open class BrowserActivity : Activity(), DockListener {
                 tabs.add(t)
                 nextTabId = maxOf(nextTabId, r.id + 1)
             }
-            val sel = tabs.firstOrNull { it.id == session.selectedId } ?: tabs.last()
+            if (tabs.isEmpty()) tabs.add(Tab(nextTabId++))
+            AccountPages.repair(tabs, session.selectedId)
+            val sel = tabs.firstOrNull { it.id == session.selectedId } ?: AccountPages.frontOf(tabs, tabs.last())
             // Started by a link from another app: the link's page is what the owner wants NOW. Loading the saved page as well would compete with it for the slow link and the one content process
             // (the saved tab stays in the grid and loads when it is opened). The placeholder tab is gone, so nothing may still point at it.
             // PERF17b (owner 2026-11-24, research/LAZY_RESTORE.md): after a break of 4 hours or more (Firefox for Android's rule) the page in front is not loaded: its tab comes back on Home with a Continue line (the AQ1 way)
@@ -1543,8 +1554,89 @@ open class BrowserActivity : Activity(), DockListener {
         t.gecko.privateTab = privateTab
         if (privateTab) PrivateGuard.setOpen(true)                               // PV1: from this moment no site name goes into the event ring, and the live diagnostics hold back
         t.parentId = parent?.id ?: 0L
+        if (!privateTab) t.account = AccountRules.forLink(parent?.account)         // ACC1: a page opened from an account's page is signed in as that account (the engine demands it for a popup)
         tabs.add(t)
         return t
+    }
+
+    // ================================================================== ACC1: several accounts of one website (owner 2026-12-27; research/ACC1_SEVERAL_LOGINS_2026-12-27.md)
+
+    /** The tabs the person sees: pages of the same tab that belong to other accounts are behind the one in front (core AccountPages). */
+    private fun frontTabs(): List<Tab> = AccountPages.front(tabs)
+
+    /** "claude.ai" for any page of claude.ai; null for Home and everything that is not a website. */
+    private fun siteOf(url: String): String? = app.kestrel.core.clear.KeepSites.siteOf(app.kestrel.core.filter.Psl.default, url)
+
+    /** [to] (a page of the same tab) comes to the front instead of [from]. [from] is NOT closed and nothing of it is cleared: switching never signs anybody out. It rests like the page of any background tab. */
+    private fun bringPage(from: Tab, to: Tab) {
+        AccountPages.switched(tabs, from, to)
+        show(to)
+        Health.count("accounts.switch"); Health.log("accounts", "switch", "pages=${AccountPages.pagesOf(tabs, to).size} live=${to.session != null}")   // (numbers only: no site, no name, no id)
+    }
+
+    private fun newPageIn(from: Tab, account: String?): Tab {
+        val t = newTabInternal(null, privateTab = false)
+        tabs.remove(t); tabs.add(tabs.indexOf(from) + 1, t)
+        t.account = account; t.desktop = from.desktop
+        AccountPages.join(from, t)
+        return t
+    }
+
+    /** A tap on an account in the list: this tab shows the site as [account] (null = the first one). A page that is already there comes back as it was left. */
+    internal fun switchAccount(account: String?) {
+        val from = current ?: return
+        if (from.isPrivateTab || from.account == account) return
+        if (account != null && Accounts.get(this).byId(account) == null) { toast("This account isn't there any more"); return }
+        val shown = siteOf(from.url); val there = AccountPages.pageOf(tabs, from, account)
+        val home = Accounts.get(this).byId(account ?: from.account)?.site                // the site the accounts belong to, when a sign-in page of another site is showing
+        val onSite = shown != null && (home == null || shown in SignInFamily.of(home))
+        if (there != null && !there.isNewTab && siteOf(there.url).let { it != null && it in SignInFamily.of(if (onSite) shown!! else home ?: shown ?: "") }) { bringPage(from, there); return }
+        // the site's start page, not this address: a page inside one account means nothing to the other
+        val start = (if (onSite) UrlParts.parse(from.url)?.let { "${it.scheme}://${it.hostForAuthority}/" } else home?.let { "https://$it/" }) ?: return
+        val to = there ?: newPageIn(from, account)
+        bringPage(from, to)
+        navigateTo(to, start)
+    }
+
+    /** An address the person asked for (typed, a bookmark, a pin, the history) in a tab of an added account: another website opens with the ordinary login, in the same tab, and Back returns to the account's page. */
+    private fun pageForAddress(tab: Tab, url: String): Tab {
+        val a = tab.account ?: return tab
+        if (AccountRules.forAddress(a, Accounts.get(this).byId(a)?.site, siteOf(tab.url), siteOf(url)) == a) return tab
+        val to = AccountPages.pageOf(tabs, tab, null) ?: newPageIn(tab, null)
+        if (tab === current) bringPage(tab, to)
+        return to
+    }
+
+    /** The account button of the address bar and the menu line: the accounts of the site in front. */
+    private fun showAccounts() {
+        val t = current ?: return
+        if (t.isPrivateTab) return
+        val shown = siteOf(t.url) ?: return
+        val site = Accounts.get(this).byId(t.account)?.site ?: shown
+        AccountsSheet(this, pal, sheet, object : AccountsSheet.Host {
+            override fun pageState(account: String?): AccountsSheet.PageState {
+                val c = current ?: return AccountsSheet.PageState.NONE
+                val p = AccountPages.pageOf(tabs, c, account)
+                return when { p == null || p.isNewTab -> AccountsSheet.PageState.NONE; p === c -> AccountsSheet.PageState.FRONT; p.session != null -> AccountsSheet.PageState.READY; else -> AccountsSheet.PageState.ASLEEP }
+            }
+            override fun switchTo(account: String?) = switchAccount(account)
+            override fun removed(id: String) = accountRemoved(id)
+            override fun changed() { AccountEngine.cookieRoom(applicationContext); updateUi() }
+        }).show(site, t.account)
+    }
+
+    /** The account is gone from the list: its pages close, then the engine deletes its cookies and storage. The engine gives no answer, so it is told once more at the next start (AccountEngine.wipePending). */
+    private fun accountRemoved(id: String) {
+        val mine = tabs.filter { it.account == id }
+        for (t in mine.sortedBy { it === current }) {
+            val own = t.group == 0L
+            if (own) { val site = siteOf(t.url); if (t === current && site != null) { val url = UrlParts.parse(t.url)?.let { "${it.scheme}://${it.hostForAuthority}/" }; val to = newPageIn(t, null); bringPage(t, to); if (url != null) navigateTo(to, url) } }   // the tab in front stays: with the first account
+            closePage(t)
+        }
+        saveSessionNow()
+        Io.main.postDelayed({ AccountEngine.wipe(applicationContext, id) }, 1_500L)               // after the engine has let the closed sessions go
+        Health.count("accounts.removed"); Health.log("accounts", "removed", "pages=${mine.size}")
+        updateUi()
     }
 
     /** The tab showing a page of this URL's host (the filter-engine bridge only knows page URLs): the selected tab first. */
@@ -1620,6 +1712,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (prev !== tab && ::blockedChip.isInitialized) blockedChip.hide() // AUD3 (Gemini F6a): the icon belongs to the page that was blocked; it does not stay over another tab (page navigation does NOT hide it: a popup is blocked while its page navigates)
         if (prev != null && prev !== tab && !tab.isNewTab) { switchTab = tab; switchAt = SystemClock.uptimeMillis(); switchKind = if (tab.session == null) "revive" else "live" } else if (prev === tab) { /* the same tab again: not a switch */ }
         if (curtainTab != null && curtainTab !== tab) curtainDown("other-tab")
+        AccountPages.toFront(tabs, tab)                                                   // ACC1: of the pages of one tab the shown one is in front
         if (prev != null && prev !== tab) { prev.session?.setActive(false); if (prev.gecko.resting || prev.gecko.wakeAtLanding) prev.session?.setPriorityHint(GeckoSession.PRIORITY_DEFAULT) } // HM1 (owner message 41): a tab that was left on the Home screen comes back as the Home screen (its page stays alive underneath; Back returns to it); only a new address, Back or the Home screen's own search shows the page again
         current = tab
         if (restoringTab != null && restoringTab !== tab) hideRestoring("other-tab") // another tab came to the front: the overlay belonged to the one that died
@@ -1734,7 +1827,7 @@ open class BrowserActivity : Activity(), DockListener {
             .suspendMediaWhenInactive(true)
             .userAgentMode(if (tab.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(if (tab.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
-            .apply { tab.gecko.account?.let { contextId(it) } }  // ACC1: an added account has its own cookies and storage; every other tab is made exactly as before
+            .apply { tab.account?.let { contextId(it) } }  // ACC1: an added account has its own cookies and storage; every other tab is made exactly as before
             .build()
         val s = GeckoSession(settings)
         val d = TabDelegates(this, tab)
@@ -2441,14 +2534,22 @@ open class BrowserActivity : Activity(), DockListener {
         return s
     }
 
-    internal fun closeTab(tab: Tab) { Io.main.post { doCloseTab(tab) } }
+    /** The page itself asked to be closed (window.close). */
+    internal fun closeTab(tab: Tab) { Io.main.post { closePage(tab) } }
 
+    /** Closes the tab, with the pages of every account that was used in it (ACC1): after that none of them has a process any more. */
     private fun doCloseTab(tab: Tab) {
+        if (tab.group != 0L && !tab.behind) for (x in AccountPages.pagesOf(tabs, tab)) if (x !== tab) closePage(x)
+        closePage(tab)
+    }
+
+    private fun closePage(tab: Tab) {
         val idx = tabs.indexOf(tab)
         if (idx < 0) return
         endFullScreenOf(tab, "the tab was closed")
         video.clearTab(tab)                                                      // RVW1 P7: what the video finder learned for this tab (the playlists' text among it, 0.3-3 MB for a tab that opened "Save video") went with the tab only when the process died
         tabs.removeAt(idx)
+        val inTab = AccountPages.closed(tabs, tab)                               // ACC1: another account's page of the same tab takes its place
         app.kestrel.browser.diag.PageTimes.forget(tab)                           // CF2-F2
         syncPrivateAnchor()                                                      // ANS58c: the last private tab is gone: the anchor goes too
         if (tab === restoringTab) hideRestoring("closed")
@@ -2460,7 +2561,7 @@ open class BrowserActivity : Activity(), DockListener {
         tab.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* ignore */ } }
         tab.session = null
         if (current === tab) {
-            val next = tabs.firstOrNull { it.id == tab.parentId } ?: tabs.getOrNull(idx) ?: tabs.getOrNull(idx - 1)
+            val next = inTab ?: tabs.firstOrNull { it.id == tab.parentId } ?: (tabs.getOrNull(idx) ?: tabs.getOrNull(idx - 1))?.let { AccountPages.frontOf(tabs, it) }
             if (next == null) show(newTabInternal()) else show(next)
         } else updateUi()
         scheduleSave()
@@ -2468,11 +2569,13 @@ open class BrowserActivity : Activity(), DockListener {
 
     private fun showNewTabPage(tab: Tab) {
         endFullScreenOf(tab, "the tab went back to the new tab page")
+        if (tab.group != 0L) for (x in AccountPages.pagesOf(tabs, tab)) if (x !== tab) closePage(x)      // ACC1: an emptied tab is a new tab again: one page, the ordinary login
         tab.gecko.stateJson = null; tab.gecko.stateWritten = null; tab.gecko.stateWrittenUrl = null
         val appCtx = applicationContext; val tid = tab.id
         Io.exec { TabStateStore.delete(appCtx, tid); LastLook.delete(appCtx, tid) }
         tab.session?.let { s -> if (geckoView.session === s) geckoView.releaseSession(); try { s.close() } catch (e: Exception) { /* ignore */ } }
         tab.session = null
+        tab.account = null
         tab.gecko.state = null
         tab.url = ""; tab.title = ""; tab.error = null; tab.pendingLoad = null; tab.loading = false; tab.progress = 0; tab.showHome = false
         if (current === tab) { attachContent(tab); updateUi() }
@@ -2483,8 +2586,8 @@ open class BrowserActivity : Activity(), DockListener {
 
     private fun navigate(tab: Tab, input: String) {
         when (val r = Omnibox.resolve(input, prefs.searchTemplate)) {
-            is Nav.Go -> if (r.url == "about:blank") showNewTabPage(tab) else navigateTo(tab, r.url)
-            is Nav.Search -> navigateTo(tab, r.url)
+            is Nav.Go -> if (r.url == "about:blank") showNewTabPage(tab) else navigateTo(pageForAddress(tab, r.url), r.url)
+            is Nav.Search -> navigateTo(pageForAddress(tab, r.url), r.url)
             is Nav.Rejected -> toast(r.reason)
             Nav.Empty -> {}
         }
@@ -2676,12 +2779,12 @@ open class BrowserActivity : Activity(), DockListener {
         if (::inline.isInitialized) inline.stop("the tab list opened")      // ANS55f
         val cur = current
         tabGrid.visibility = View.VISIBLE
-        tabGrid.open(tabs, cur)
+        tabGrid.open(frontTabs(), cur)
         // fresh preview of the page in front (the others keep the one taken when they were last in front); previews of restored tabs come from the cache directory
         if (cur != null) captureThumb(cur)
         if (cur != null && cur.homeOverPage) tabGrid.homePreview(cur, homeSnapshot()) // the tab is on the Home screen: its card shows Home, not the page behind it
         val appCtx = applicationContext
-        val missing = tabs.filter { it.thumb == null && !it.isPrivateTab && !it.isNewTab }
+        val missing = frontTabs().filter { it.thumb == null && !it.isPrivateTab && !it.isNewTab }
         if (missing.isNotEmpty()) Io.fast { for (t in missing) { val shownFor = t.url; val b = ThumbStore.load(appCtx, t.id, shownFor); if (b != null) Io.ui { if (t.thumb == null && t.url == shownFor) { t.thumb = b; t.thumbPage = ThumbRule.pageOf(shownFor); t.thumbAt = SystemClock.uptimeMillis(); tabGrid.thumbChanged(t) } } } }
     }
 
@@ -3023,7 +3126,9 @@ open class BrowserActivity : Activity(), DockListener {
 
     // ---- menu
     private object M { const val REFRESH = 14; const val DIAG = 15; const val NEW = 1; const val PRIVATE = 2; const val FIND = 3; const val SHARE = 4; const val BOOKMARK = 5; const val BOOKMARKS = 6; const val HISTORY = 7
-        const val DOWNLOADS = 8; const val UPDATE = 17; const val VIDEO = 18; const val DESKTOP = 9; const val IMAGES = 10; const val PRINT = 11; const val SETTINGS = 12; const val CLOSE_ALL = 16; const val PHONE = 19; const val RELOAD = 20; const val PAINT = 21 }
+        const val DOWNLOADS = 8; const val UPDATE = 17; const val VIDEO = 18; const val DESKTOP = 9; const val IMAGES = 10; const val PRINT = 11; const val SETTINGS = 12; const val CLOSE_ALL = 16; const val PHONE = 19; const val RELOAD = 20; const val PAINT = 21; const val ACCOUNTS = 22 }
+
+    override fun onAccounts() = showAccounts()
 
     override fun onMenu(anchor: View) {
         val t = current
@@ -3038,6 +3143,7 @@ open class BrowserActivity : Activity(), DockListener {
             items.add(MenuItemSpec(M.SHARE, "Share", null, R.drawable.ic_share))
             if (!isPrivate) items.add(MenuItemSpec(M.BOOKMARK, "Add bookmark", null, R.drawable.ic_star))
             items.add(MenuItemSpec(M.DESKTOP, "Desktop site", t.desktop, R.drawable.ic_desktop))
+            if (!isPrivate && t.url.startsWith("http")) items.add(MenuItemSpec(M.ACCOUNTS, "Accounts on this site", null, R.drawable.ic_person))   // ACC1
         }
         if (!isPrivate) { items.add(MenuItemSpec(M.BOOKMARKS, "Bookmarks", null, R.drawable.ic_bookmarks)); items.add(MenuItemSpec(M.HISTORY, "History", null, R.drawable.ic_history)) }
         val dl = DownloadController.counts()
@@ -3055,7 +3161,7 @@ open class BrowserActivity : Activity(), DockListener {
         items.add(MenuItemSpec(M.SETTINGS, "Settings", null, R.drawable.ic_settings)) // in private windows too (owner 2026-11-13: it must not disappear there); Back up / Restore decline by themselves in a private window
         items.add(MenuItemSpec(M.DIAG, "Diagnostics", null, R.drawable.ic_pulse))
         if (!updateHot) items.add(MenuItemSpec(M.UPDATE, "Updates", null, R.drawable.ic_update))
-        if (tabs.size > 1) items.add(MenuItemSpec(M.CLOSE_ALL, "Close all tabs", null, R.drawable.ic_close))
+        if (frontTabs().size > 1) items.add(MenuItemSpec(M.CLOSE_ALL, "Close all tabs", null, R.drawable.ic_close))
         hideKeyboard()
         val cols = if (resources.displayMetrics.widthPixels >= dp(700)) 3 else 2
         sheet.show(null, menuGrid(this, pal, items, cols) { id -> sheet.dismiss(); onMenuPick(id) })
@@ -3090,6 +3196,7 @@ open class BrowserActivity : Activity(), DockListener {
                 }
             }
             M.SETTINGS -> showSettings()
+            M.ACCOUNTS -> showAccounts()
             M.CLOSE_ALL -> { for (x in tabs.toList().sortedBy { it === current }) doCloseTab(x) }   // the same per-tab clean-up as one close; the tab in front goes last and, with none left, doCloseTab opens the one new tab
         }
     }
@@ -3202,7 +3309,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun showList(bookmarks: Boolean) {
         if (::inline.isInitialized) inline.stop("a screen opened over the page")      // ANS55f: nothing plays under Settings, the lists or Downloads
         val panel = listPanel ?: ListPanel(this, pal, object : ListPanel.Listener {
-            override fun open(url: String) { closeList(); current?.let { navigateTo(it, url) } }
+            override fun open(url: String) { closeList(); current?.let { navigateTo(pageForAddress(it, url), url) } }
             override fun delete(url: String) { val bm = listIsBookmarks; Io.exec { if (bm) db?.removeBookmark(url) else db?.deleteHistory(url); reloadList() } } // AUD9 (K18): the list shown when the row was deleted, read on the UI thread (a busy IO lane ran it after a switch of lists, and deleted the bookmark of a history row)
             override fun clearData() { showClearData() }
             override fun close() { closeList() }
@@ -3532,7 +3639,7 @@ open class BrowserActivity : Activity(), DockListener {
     private val backupHost = object : app.kestrel.browser.ui.BackupFlow.Host {
         override fun database() = db
         override fun isPrivateWindow() = isPrivate
-        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = tabs.filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(it.url, it.title) }
+        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = frontTabs().filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(it.url, it.title) }
         override fun openTabs(refs: List<app.kestrel.core.backup.TabRef>): Int {
             // restored tabs wait like the tabs of a closed session: nothing loads until one is opened (no burst of pages over the hotspot)
             val open = tabs.filter { !it.isPrivateTab }.map { it.url.substringBefore('#') }.toHashSet()
@@ -3552,6 +3659,7 @@ open class BrowserActivity : Activity(), DockListener {
             // AUD9 (K4): the restored choices take effect now, the same way their Settings rows apply them. The pin cache is dropped FIRST, or Home showed the old pins and the next
             // pin edit saved that stale list over the restored one.
             pinList = null
+            AccountEngine.cookieRoom(applicationContext)                                // ACC1: a backup may have brought accounts
             settingsListener.prefsChanged() // Shields of every tab, engine prefs, site fixes, mini panel + glide, Wi-Fi boost, phone proxy, filter-update schedule
             Neon.mode = prefs.neon; Neon.refresh()
             app.kestrel.browser.download.DownloadController.setSpeedLimit(prefs.dlLimitKBps)
@@ -3710,7 +3818,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (!sessionRestored) return
         if (keep.isEmpty()) { val f0 = sessionFile(); Io.fast { f0.delete() }; return }   // only private tabs are left: the file must not keep listing regular tabs that were closed
         val sel = current?.takeIf { !it.isPrivateTab }?.id ?: keep.last().id
-        val records = keep.map { TabRecord(it.id, withoutUserinfo(it.url).ifEmpty { "about:blank" }, it.title, it.lastActive, it.parentId, it.desktop, it.homeOverPage) }
+        val records = keep.map { TabRecord(it.id, withoutUserinfo(it.url).ifEmpty { "about:blank" }, it.title, it.lastActive, it.parentId, it.desktop, it.homeOverPage, it.account, it.group, it.behind) }
         val text = SessionCodec.encode(Session(records, sel))
         val f = sessionFile()
         // The engine's own state of each tab (history + scroll position) goes next to the addresses, so a swipe-away or a process kill restores more than the last address.
@@ -3877,9 +3985,9 @@ open class BrowserActivity : Activity(), DockListener {
         val t = current
         if (t != null && t.lazyStart && !t.showHome) t.lazyStart = false                                    // PERF17b: the page is showing (Continue, Back, a new address): nothing waits any more
         if (::home.isInitialized) home.bindContinue(if (t != null && t.lazyStart && t.showHome) LazyStart.label(t.title, t.url) else null)
-        val canBack = t?.canGoBack == true || (t != null && t.parentId != 0L && tabs.any { it.id == t.parentId })
+        val canBack = t?.canGoBack == true || (t != null && (AccountPages.back(tabs, t) != null || t.parentId != 0L && tabs.any { it.id == t.parentId }))
         val priv = t?.isPrivateTab == true
-        dock.bind(t, tabs.count { it.isPrivateTab == priv }, canBack || (t != null && (!t.isNewTab || t.showHome)), homeShown(t))
+        dock.bind(t, frontTabs().count { it.isPrivateTab == priv }, canBack || (t != null && (!t.isNewTab || t.showHome)), homeShown(t))
         miniNav.sync(canBack || (t != null && (!t.isNewTab || t.showHome)), t?.canGoForward == true, homeShown(t), if (t == null || homeShown(t) || !t.url.startsWith("http")) "" else t.url)
         miniNav.tabsChanged()                                         // MT1: the Tabs button's number and, when the tray is open, its rows
         val p = if (t?.loading == true && !homeShown(t)) t.progress else 0      // LV1: Home has no load of its own
@@ -3974,7 +4082,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (tab === lookTab) lookCheck("tab") // a redirect changes the address: the saved picture then shows another page
         if (tab === current) updateUi()
         // the open tab grid is rebuilt (every card is a handful of views) at most once per turn of the message loop, however many progress / title / address events arrive
-        if (tabGrid.visibility == View.VISIBLE && !gridRebindPending) { gridRebindPending = true; Io.main.post { gridRebindPending = false; if (tabGrid.visibility == View.VISIBLE) tabGrid.rebind(tabs, current) } }
+        if (tabGrid.visibility == View.VISIBLE && !gridRebindPending) { gridRebindPending = true; Io.main.post { gridRebindPending = false; if (tabGrid.visibility == View.VISIBLE) tabGrid.rebind(frontTabs(), current) } }
     }
     private val countPosted = java.util.concurrent.atomic.AtomicBoolean(false)
     /** A request was blocked (may be called from any thread): the chip refreshes at most 4 times a second, however many requests a page blocks. */
@@ -4432,13 +4540,21 @@ open class BrowserActivity : Activity(), DockListener {
         t.gecko.leftHome?.let { if (!it.cover.landed && !it.again && t.error == null) { backToHome(t, it); return true } }      // LV1: the page opened from Home is still on its way: Back is back to Home (the page behind it stays)
         if (t.error != null) {
             t.error = null
-            if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else if (t.parentId != 0L && tabs.any { it.id == t.parentId }) doCloseTab(t) else showNewTabPage(t)
+            if (t.canGoBack && t.session != null) { attachContent(t); goBack(t) } else if (backToAccountPage(t)) { /* ACC1 */ } else if (t.parentId != 0L && tabs.any { it.id == t.parentId }) doCloseTab(t) else showNewTabPage(t)
             return true
         }
         if (t.canGoBack && t.session != null) { goBack(t); return true }
+        if (backToAccountPage(t)) return true
         if (t.parentId != 0L && tabs.any { it.id == t.parentId }) { doCloseTab(t); return true }
         if (!t.isNewTab) { showNewTabPage(t); return true }
         return false
+    }
+
+    /** ACC1: nothing more to go back to in this account's page: the page that was left for it comes back. */
+    private fun backToAccountPage(t: Tab): Boolean {
+        val to = AccountPages.back(tabs, t) ?: return false
+        AccountPages.wentBack(t, to); show(to)
+        return true
     }
 
     // ================================================================== error screen actions
@@ -4949,6 +5065,8 @@ open class BrowserActivity : Activity(), DockListener {
         tab.loading = false; tab.progress = 0
         when {
             tab.prevUrl.isNotEmpty() -> { tab.url = tab.prevUrl; updateUi() }
+            tab.behind -> closePage(tab)                                                             // ACC1: only this account's page, not the tab
+            tab === current && backToAccountPage(tab) -> closePage(tab)
             tab.parentId != 0L && tabs.any { it.id == tab.parentId } -> doCloseTab(tab)
             else -> showNewTabPage(tab)
         }

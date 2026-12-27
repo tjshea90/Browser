@@ -118,10 +118,10 @@ CMD = '''
                     Health.log("lab", what, "id=" + (i.getStringExtra("n") ?: ""))
                     val acc = a[0].takeIf { it != "-" && it.isNotEmpty() }
                     when (what) {
-                        "acct" -> { val p = newTabInternal(null, privateTab = false); p.gecko.account = acc; show(p); navigateTo(p, a[1]) }
+                        "acct" -> { val p = newTabInternal(null, privateTab = false); p.account = acc; show(p); navigateTo(p, a[1]) }
                         "priv" -> { val p = newTabInternal(null, privateTab = true); show(p); navigateTo(p, a[1]) }
                         "go" -> current?.let { navigateTo(it, a[1]) }
-                        "closeacct" -> { for (x in tabs.toList()) if (x.gecko.account == acc) doCloseTab(x) }
+                        "closeacct" -> { for (x in tabs.toList()) if (x.account == acc) doCloseTab(x) }
                         "close" -> { for (x in tabs.toList()) doCloseTab(x) }
                         "wipe" -> GeckoEngine.runtime(this@BrowserActivity).storageController.clearDataForSessionContext(acc!!)
                         "fetch" -> kotlin.concurrent.thread {
@@ -283,7 +283,7 @@ class Lab:
             r = self.page("who", w); self.check("green's log-out left alone " + w, self.is_all(r, w, ss=False), json.dumps(r))
         r = self.page("login", "green"); self.check("green signs in again", self.is_all(r, "green", sw=False), json.dumps(r))
         # the app is killed
-        time.sleep(3); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start()
+        time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start()      # (the engine writes localStorage to disk with a delay, for every tab)
         for w in order:
             r = self.page("who", w); self.check("after the app was killed: " + w, self.is_all(r, w, ss=False, ses=False), json.dumps(r))
         # one account is deleted

@@ -1,5 +1,6 @@
 package app.kestrel.browser.data
 
+import app.kestrel.core.account.SiteAccounts
 import android.content.SharedPreferences
 import app.kestrel.browser.shield.Shields
 import app.kestrel.core.backup.BackupData
@@ -42,7 +43,11 @@ object BackupManager {
         Spec("last_look", T.BOOL), Spec("light_motion", T.BOOL), Spec("mini_nav_toggle", T.BOOL), Spec("glide_typing", T.BOOL), Spec("key_haptics", T.BOOL),
         Spec("fs_turn2", T.INT, 0, app.kestrel.core.media.FullscreenTurn.MODES - 1), Spec("fs_bars", T.INT, 0, 1), Spec("fs_controls", T.INT, 0, 1), Spec("video_controls", T.INT, 0, 2),
         Spec("keep_sites", T.STR, clean = cleanSites), Spec("keep_sites_off", T.STR, clean = cleanSites),
+        Spec(Accounts.KEY, T.STR),                                       // ACC1: names and sites of the owner's accounts (their logins are not in a backup, as before); written and read in its own way below
     )
+
+    /** ACC1: without the ids of removed accounts, which mean something on this tablet only; null = no accounts, nothing to write. */
+    private fun accountsForFile(v: String): String? { val l = SiteAccounts.decode(v); return if (l.isEmpty) null else l.wiped(l.wiping).encode() }
 
     /** Every key a backup may carry (for the test that checks Settings rows are covered). */
     internal val KEYS: Set<String> get() = SPECS.map { it.key }.toSet()
@@ -56,7 +61,7 @@ object BackupManager {
             val ok: Any? = when (s.t) {
                 T.BOOL -> v as? Boolean
                 T.INT -> (v as? Number)?.toLong()?.takeIf { it in s.min..s.max }
-                T.STR -> (v as? String)?.takeIf { s.oneOf == null || it in s.oneOf }
+                T.STR -> (v as? String)?.takeIf { s.oneOf == null || it in s.oneOf }?.let { if (s.key == Accounts.KEY) accountsForFile(it) else it }
             }
             if (ok != null) out[s.key] = ok
         }
@@ -71,10 +76,12 @@ object BackupManager {
             when (s.t) {
                 T.BOOL -> if (v is Boolean) { e.putBoolean(s.key, v); n++ }
                 T.INT -> if (v is Number && v.toLong() in s.min..s.max) { e.putInt(s.key, v.toInt()); n++ }
-                T.STR -> if (v is String && (s.oneOf == null || v in s.oneOf)) { e.putString(s.key, s.clean?.invoke(v) ?: v); n++ }
+                T.STR -> if (v is String && s.key == Accounts.KEY) { e.putString(s.key, SiteAccounts.decode(sp.getString(s.key, "")).merge(SiteAccounts.decode(v)).encode()); n++ }   // added to the accounts that are here, never in their place
+                    else if (v is String && (s.oneOf == null || v in s.oneOf)) { e.putString(s.key, s.clean?.invoke(v) ?: v); n++ }
             }
         }
         e.apply()
+        Accounts.reload()
         return n
     }
 

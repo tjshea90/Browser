@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import app.kestrel.browser.data.Accounts
 import app.kestrel.browser.R
 import app.kestrel.browser.web.ErrorScreen
 import app.kestrel.browser.web.Tab
@@ -32,6 +33,8 @@ interface DockListener : AddressListener {
     fun onHome()
     fun onReloadOrStop()
     fun onShields(anchor: View)
+    /** ACC1: the account button: the list of this site's accounts. */
+    fun onAccounts() {}
     fun onNewTab()
     fun onTabs()
     /** The download icon: open the list of videos the page offers. */
@@ -80,6 +83,8 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     private val lock = ImageView(ctx)
     val urlField = EditText(ctx)
     private val chip: ShieldChip = ShieldChip(ctx, pal) { l.onShields(chip) }
+    /** ACC1: which account the page is signed in with; made when a site first has more than one, so nobody else pays for it. */
+    private var account: AccountChip? = null
     private val reload = ImageButton(ctx).apply {
         setImageResource(R.drawable.ic_refresh); contentDescription = "Reload"; scaleType = ImageView.ScaleType.CENTER
         setOnClickListener { l.onReloadOrStop() }
@@ -114,7 +119,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
                     l.onSubmit(text.toString()); true
                 } else false
             }
-            setOnFocusChangeListener { _, focused -> paintPill(focused); l.onUrlFocus(focused); copyChip.refresh() }
+            setOnFocusChangeListener { _, focused -> paintPill(focused); l.onUrlFocus(focused); copyChip.refresh(); if (focused) account?.visibility = GONE else shown?.let { showAccount(it) } }
             setOnClickListener { copyChip.refresh() }                // a press on the bar that already has focus (the keyboard was put away): the button is there again
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -207,6 +212,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         menu.dotColor = pal.accent
         chip.setPal(pal)
         copyChip.setPal(pal)
+        account?.setPal(pal)
         urlField.setTextColor(pal.fg)
         urlField.setHintTextColor(pal.muted)
         urlField.hint = if (pal.isPrivate) "Private: search or type address" else "Search or type address"
@@ -229,16 +235,19 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     private data class Shown(
         val tabCount: Int, val canGoBack: Boolean, val canGoForward: Boolean, val loading: Boolean, val shieldsUp: Boolean, val blocked: Int,
         val noTab: Boolean, val urlText: String, val urlFocused: Boolean, val errorKind: Int, val secure: Boolean, val home: Boolean, val priv: Boolean,
+        val account: String? = null, val accountPlace: Int = 0, val accountSite: String = "",
     )
     private var shown: Shown? = null
 
     /** [tabCount]: the tabs of the CURRENT mode (regular or private). [homeShown]: the Home screen covers the page. */
     fun bind(tab: Tab?, tabCount: Int, canGoBack: Boolean, homeShown: Boolean) {
+        val accountName = if (tab == null || tab.isNewTab || privateSkin) null else Accounts.shownName(context, tab.url, tab.account)      // ACC1: two field reads while there is no added account
         boundUrl = tab?.url ?: ""
         val now = Shown(
             tabCount, canGoBack, tab?.canGoForward == true, tab?.loading == true, tab?.shields?.shieldsUp ?: true, tab?.blockedTotal() ?: 0,
             tab == null, prettyUrl(tab?.url ?: ""), urlField.hasFocus(),
             when { tab?.error == null -> 0; tab.error is ErrorScreen.Network -> 1; else -> 2 }, tab?.url?.startsWith("https://") == true, homeShown, privateSkin,
+            accountName, if (accountName == null) 0 else Accounts.place(context, tab!!.url, tab.account), if (accountName == null) "" else UrlParts.hostOf(tab!!.url) ?: "",
         )
         if (now == shown) return
         shown = now
@@ -258,6 +267,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         chip.visibility = if (noPage) GONE else VISIBLE
         reload.visibility = if (noPage) GONE else VISIBLE
         mask.visibility = if (privateSkin) VISIBLE else GONE
+        showAccount(now)
         if (!urlField.hasFocus()) urlField.setText(prettyUrl(tab?.url ?: ""))
         val url = tab?.url ?: ""
         when {
@@ -267,6 +277,15 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
             else -> { lock.setImageResource(R.drawable.ic_warning); lock.setColorFilter(pal.danger) }
         }
         lock.contentDescription = if (url.startsWith("https://")) "Secure connection" else "Connection is not secure"
+    }
+
+    private fun showAccount(s: Shown) {
+        val name = s.account
+        if (name == null || s.home || urlField.hasFocus()) { account?.visibility = GONE; return }
+        val a = account ?: AccountChip(context, pal) { l.onAccounts() }.also { account = it; pill.addView(it, pill.indexOfChild(urlField), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = context.dp(6) }) }
+        a.setMaxNameDp(if (wide) 140 else if (resources.configuration.screenWidthDp < 480) 72 else 96)
+        a.bind(name, s.accountPlace, s.accountSite)
+        a.visibility = VISIBLE
     }
 
     fun fullUrlForEditing(tab: Tab?): String = tab?.url ?: ""

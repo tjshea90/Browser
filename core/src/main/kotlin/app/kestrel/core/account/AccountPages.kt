@@ -19,8 +19,16 @@ interface AccountPage {
  * page like any background tab and sleeps by the same rules (LiveBudget). Pure list logic, no Android; the list is the app's own tab list, pages of one tab need not stand next to each other in it.
  */
 object AccountPages {
-    /** What the person sees as tabs: one page for each tab. */
-    fun <T : AccountPage> front(all: List<T>): List<T> = if (all.none { it.behind }) all else all.filter { !it.behind }
+    /** What the person sees as tabs: one page for each tab, a tab keeps its place in the list whichever of its pages is in front. */
+    fun <T : AccountPage> front(all: List<T>): List<T> {
+        if (all.none { it.behind }) return all
+        val out = ArrayList<T>(all.size); val done = HashSet<Long>()
+        for (x in all) if (x.group == 0L) out.add(x) else if (done.add(x.group)) out.add(frontOf(all, x))
+        return out
+    }
+
+    /** The page in front of the tab [p] belongs to. */
+    fun <T : AccountPage> frontOf(all: List<T>, p: T): T = if (!p.behind) p else all.firstOrNull { it.group == p.group && !it.behind } ?: p
 
     /** All pages of the tab [p] belongs to, [p] included. */
     fun <T : AccountPage> pagesOf(all: List<T>, p: T): List<T> = if (p.group == 0L) listOf(p) else all.filter { it.group == p.group }

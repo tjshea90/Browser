@@ -48,7 +48,7 @@ import app.kestrel.core.input.glide.UserWords
 import java.util.concurrent.Executors
 
 /** MT1: one open tab as the panel's tray shows it. [thumb] is the tab grid's preview of THIS tab's page (TP1), or null. */
-class NavTab(val id: Long, val title: String, val host: String, val thumb: Bitmap?, val current: Boolean, val isPrivate: Boolean)
+class NavTab(val id: Long, val title: String, val host: String, val thumb: Bitmap?, val current: Boolean, val isPrivate: Boolean, /** ACC1: the account's name when the site has more than one. */ val account: String? = null)
 
 /**
  * The one-hand mini navigation panel (AR2, owner message 32: "My tablet screen is big, and I sometimes browse with one hand only at the top of the tablet. Make a small quick menu at the top right corner of the screen
@@ -1190,10 +1190,11 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             val room = (w - closeW - tx).coerceAtLeast(1f)
             val title = t.title.ifBlank { t.host.ifBlank { "New tab" } }
             titleP.color = pal.fg
-            val showHost = t.host.isNotEmpty() && !title.equals(t.host, true)
+            val under = if (t.account != null) t.account + " \u00b7 " + t.host else t.host
+            val showHost = under.isNotEmpty() && !title.equals(under, true)
             val ty = if (showHost) box.centerY() - context.dpf(2.5f) else box.centerY() - (titleP.fontMetrics.ascent + titleP.fontMetrics.descent) / 2f
             c.drawText(TextUtils.ellipsize(title, titleP, room, TextUtils.TruncateAt.END).toString(), tx, ty, titleP)
-            if (showHost) { hostP.color = pal.muted; c.drawText(TextUtils.ellipsize(t.host, hostP, room, TextUtils.TruncateAt.END).toString(), tx, box.centerY() + context.dpf(11f), hostP) }
+            if (showHost) { hostP.color = pal.muted; c.drawText(TextUtils.ellipsize(under, hostP, room, TextUtils.TruncateAt.END).toString(), tx, box.centerY() + context.dpf(11f), hostP) }
             // the x at the right edge
             val cx = w - closeW / 2f; val cy = box.centerY(); val a = context.dpf(5f)
             line.strokeWidth = context.dpf(1.8f); line.strokeCap = Paint.Cap.ROUND

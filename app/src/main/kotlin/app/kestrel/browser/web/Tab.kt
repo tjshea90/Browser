@@ -22,7 +22,13 @@ sealed class ErrorScreen {
  * One browser tab. UI-thread state is plain; the few fields read by WebView IO threads inside shouldInterceptRequest
  * ([topHost], [shields], [pageAllowed], counters) are volatile/atomic.
  */
-class Tab(@JvmField val id: Long) {
+class Tab(override val id: Long) : app.kestrel.core.account.AccountPage {
+    // ---- ACC1 (Kestrel G; the WebView build never sets them): which login this page has and which pages are one tab on the screen (core AccountPages)
+    /** The added account this page is signed in with; null = the ordinary login (every tab, until the owner adds an account). Set before the engine session is made, never while there is one. */
+    override var account: String? = null
+    override var group = 0L
+    override var behind = false
+    override var backTo = 0L
     // ---- UI-thread state
     /** "" = new-tab page. TP1: a new PAGE (not just a #fragment) takes the preview of the old one away at once: the grid shows the site's card until a picture of THIS page exists. */
     var url: String = ""

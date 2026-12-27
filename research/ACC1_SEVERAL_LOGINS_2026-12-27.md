@@ -138,3 +138,10 @@ For sessionStorage: must hold in 1, 2, 8, 9 while pages are awake; in 3 to 7 wri
 Control: a lab build with the account id left out on purpose MUST fail part 1; otherwise the test proves nothing.
 Screen checks: 1, 2, 3 and 20 accounts, long names, light and dark, portrait and landscape at the tablet's size, taps counted, button and page never disagree (screenshot at each switch).
 Cost: memory of all processes with 1, 2 and 3 accounts awake, then tab closed (back to the start value, account processes gone); CPU over 5 minutes with three accounts asleep or closed against alpha173; time of an awake switch against a normal tab switch.
+
+## 11. Results
+### 11.1 Engine proof (run 52043535232, part proof, 2026-12-27 02:30Z, x86_64 emulator, Android 10): GO
+36 checks passed. Separate per account: lasting cookie, session cookie, localStorage, sessionStorage, IndexedDB, Cache, service worker. Every account has its own page process (63 to 68 MB PSS for the small lab page); closing an account's tabs ends its process.
+Downloads through AccountJar: whole, range and redirect right for all four; 20 at once all right; the mark never reached the site; an account that never signed in got 403; the helper started in 20 ms.
+A log-out with Clear-Site-Data in one account and clearDataForSessionContext on one account left the others alone. A private tab knows no account. The extension sees "firefox-container-<our id>" as cookieStoreId (needs the "cookies" permission; no prompt for the built-in extension).
+5 checks failed, and all five are the lab's or a missing piece of the app, not the engine's: (1) this build did not save a tab's account yet, so after the kill the saved tab "sign in as green" was loaded again with the ordinary login and signed that in as green (4 of the 5; ACC1c is the fix, the check is run again then); (2) green's localStorage was gone because the app was killed 3 s after the sign-in: the engine writes localStorage to disk with a delay, for every tab. The lab waits longer from now on.

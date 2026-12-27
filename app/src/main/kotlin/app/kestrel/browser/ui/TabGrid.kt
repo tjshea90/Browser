@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.kestrel.browser.data.Accounts
 import app.kestrel.browser.R
 import app.kestrel.browser.web.Tab
 import app.kestrel.core.url.UrlParts
@@ -229,6 +230,7 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
         val ctx = context
         val skin = if (isPrivate(tab)) Pal(ctx, true) else Pal(ctx, false)
         val selected = tab.id == selectedId
+        val accountName = if (tab.isNewTab || tab.homeOverPage || isPrivate(tab)) null else Accounts.shownName(ctx, tab.url, tab.account)      // ACC1
         val outer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             val inset = ctx.dp(if (selected) 3 else 1)
@@ -238,15 +240,16 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
             isClickable = true
             isFocusable = true
             setOnClickListener { l.select(tab) }
-            contentDescription = tab.cardTitle
+            contentDescription = tab.cardTitle + (accountName?.let { ", account $it" } ?: "")
         }
         val host = if (tab.homeOverPage) "" else UrlParts.hostOf(tab.url)?.removePrefix("www.") ?: ""
         val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dp(12), 0, 0, 0) }
         val fav = tab.favicon
         if (fav != null && !tab.isNewTab && !tab.homeOverPage) head.addView(ImageView(ctx).apply { setImageBitmap(fav); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(ctx.dp(18), ctx.dp(18)).apply { marginEnd = ctx.dp(8) })
         else head.addView(LetterAvatar(ctx, host.ifEmpty { if (tab.homeOverPage) "home" else "new" }, skin), LinearLayout.LayoutParams(ctx.dp(18), ctx.dp(18)).apply { marginEnd = ctx.dp(8) })
-        head.addView(label(ctx, tab.cardTitle, 13f, skin.fg, bold = selected).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val title = label(ctx, tab.cardTitle, 13f, skin.fg, bold = selected).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true }
+        val words: View = if (accountName == null) title else LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(label(ctx, accountName, 11f, skin.accent, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true }) }
+        head.addView(words, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(iconButton(ctx, R.drawable.ic_close, "Close tab", skin.muted, 44) { l.close(tab) })
         outer.addView(head, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ctx.dp(44)))
         val thumb = ThumbView(ctx, skin, host, tab.isNewTab, ctx.dpf(CUT_DP - 2f), tab.homeOverPage)
