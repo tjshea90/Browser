@@ -39,8 +39,12 @@ class GeckoFetcher(private val fallback: Fetcher) : Fetcher {
             is Cond.IfUnmodifiedSince -> b.header("If-Unmodified-Since", c.date)
             null -> {}
         }
+        // ACC1: an added account's login: the request goes out marked and without any login, the helper in the engine gives it the account's (AccountJar); never the ordinary login instead
+        val account = req.account
+        if (account != null) b.header(AccountJar.MARK_HEADER, AccountJar.arm(GeckoEngine.appContext() ?: throw FetchException(FetchException.Kind.RESET, "the engine is not running"), account))
+        val flags = when { account != null -> GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS; req.priv -> GeckoWebExecutor.FETCH_FLAGS_PRIVATE; else -> GeckoWebExecutor.FETCH_FLAGS_NONE }
         val resp: WebResponse = try {
-            ex.fetch(b.build(), if (req.priv) GeckoWebExecutor.FETCH_FLAGS_PRIVATE else GeckoWebExecutor.FETCH_FLAGS_NONE).poll((req.connectMs + req.readMs).toLong())
+            ex.fetch(b.build(), flags).poll((req.connectMs + req.readMs).toLong())
                 ?: throw FetchException(FetchException.Kind.TIMEOUT, "no answer")
         } catch (e: FetchException) { throw e }
         catch (e: WebRequestError) { throw map(e) }

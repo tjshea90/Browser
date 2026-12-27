@@ -1,22 +1,32 @@
-# CHECKPOINT 7295 — read me first, then TASKS.md
+# CHECKPOINT 7296 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T02:14:56Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `f4603ca1` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T02:19:31Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `12a62e8f` (this checkpoint is the commit after it)
 
 ## Just done
-ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL_LOGINS_2026-12-27.md, no app code yet
+ACC1a: account id, tab hook (contextId only for an added account), AccountJar + assets/kestrel-jar (login for an account's download), lab tools/emu/acclab.py part proof, lab_suite acc
 
 ## Do this next
-ACC1a: engine proof lab (tools/emu/acclab.py + a lab-only hook) on GitHub, before any feature code
+dispatch android.yml app=lab lab_suite=acc lab_minutes=proof on this branch, read ==ACC lines: GO or NO-GO
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M TASKS.md
-    ?? research/ACC1_SEVERAL_LOGINS_2026-12-27.md
+     M .github/workflows/android.yml
+     M .github/workflows/emu-lab.yml
+     M core/src/main/kotlin/app/kestrel/core/download/Model.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/GeckoEngine.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/net/GeckoFetcher.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/web/GeckoTab.kt
+    ?? core/src/main/kotlin/app/kestrel/core/account/
+    ?? geckoapp/src/main/assets/kestrel-jar/
+    ?? geckoapp/src/main/kotlin/app/kestrel/browser/net/AccountJar.kt
+    ?? tools/emu/acclab.py
 
 ## Last ten checkpoints
 ```
+  12a62e8f ckpt 7295: ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL
   f4603ca1 ckpt 7294: ACC1: the owner's order written into TASKS.md, plan in research/ACC1_SEVERAL
   e7daa1a0 ckpt 7293: ACC1 started: the owner's order in TASKS.md, plan in research/ACC1_SEVERAL_L
   ddb2c02b ckpt 7292: RELEASED Kestrel G alpha174 (code 275), run 52039378124, recorded in BUILDLO
@@ -26,5 +36,4 @@ ACC1a: engine proof lab (tools/emu/acclab.py + a lab-only hook) on GitHub, befor
   cb714441 ckpt 7287: gated kestrel-g-v0.3.0-alpha174 (code 275): handoff self-test 119/119, whole
   69a62af8 ckpt 7286: speed and memory comparison with alpha173 written down: same
   a7234172 ckpt 7285: HANDOFF, ARCHITECTURE and MP4_MUX describe VDL1
-  535c2e43 ckpt 7284: test kit: an ended app's threads are kept away from the next one's staging f
 ```

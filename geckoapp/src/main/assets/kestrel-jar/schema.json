@@ -1,0 +1,1 @@
+[{ "namespace": "kestrelJar", "description": "Nothing for pages or scripts to call; the parent script starts jar1.sys.mjs when the extension starts.", "functions": [] }]

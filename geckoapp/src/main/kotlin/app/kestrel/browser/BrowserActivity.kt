@@ -1734,6 +1734,7 @@ open class BrowserActivity : Activity(), DockListener {
             .suspendMediaWhenInactive(true)
             .userAgentMode(if (tab.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
             .viewportMode(if (tab.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            .apply { tab.gecko.account?.let { contextId(it) } }  // ACC1: an added account has its own cookies and storage; every other tab is made exactly as before
             .build()
         val s = GeckoSession(settings)
         val d = TabDelegates(this, tab)

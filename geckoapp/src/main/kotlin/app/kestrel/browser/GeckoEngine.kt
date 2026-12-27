@@ -72,6 +72,9 @@ object GeckoEngine {
     /** The runtime if the engine has started, else null (never starts it). */
     fun runtimeOrNull(): GeckoRuntime? = rt
 
+    /** The application context the engine was started with (null before that). */
+    fun appContext(): Context? = appCtx
+
     private val configWarmStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /**

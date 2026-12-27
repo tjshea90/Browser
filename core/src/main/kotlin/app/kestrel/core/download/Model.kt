@@ -192,6 +192,8 @@ class FetchRequest(
     val connectMs: Int = 15_000,
     val readMs: Int = 20_000,
     val priv: Boolean = false,
+    /** ACC1: the added account ([app.kestrel.core.account.AccountId]) whose login this request carries; null = the ordinary login, as always. */
+    val account: String? = null,
 )
 
 interface FetchResponse : Closeable {
