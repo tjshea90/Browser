@@ -340,7 +340,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
         root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         Health.count("panel.openSpace")
-        if (!(tabForPage(page)?.isPrivateTab ?: current?.isPrivateTab ?: false)) Health.log("panel", "open-space") // the lab tells a panel from the video menu by this line
+        if (!t.isPrivateTab) Health.log("panel", "open-space") // the lab tells a panel from the video menu by this line
         Health.log("panel", "open-space", "x=${pressX.toInt()} y=${pressY.toInt()} finger=$pressActive")
         miniNav.showAt(pressX, pressY)
     }
@@ -610,7 +610,7 @@ open class BrowserActivity : Activity(), DockListener {
                 val burst2 = SystemClock.uptimeMillis()
                 GeckoEngine.warmUp(this)
                 val burst3 = SystemClock.uptimeMillis()
-                val sb = ShieldsBridge({ prefs }, { tabForPage(it) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, u, w, h, d, l, f, played, el -> video.info(p, u, w, h, d, l, f, played, el) }, { p, kind, u -> Io.main.post { onPopupBlocked(p, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, docs -> video.gone(p, docs) }, pageScrolled = { p, y -> Io.main.post { tabForPage(p)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p -> backPlaceFor(p) }, backShown = { p, kept, nt, ts, y, c -> Io.main.post { onBackShown(p, kept, nt, ts, y, c) } }, pageCut = { p, what -> Io.main.post { pageCut(p, what) } }, pageSeen = { pageSeen(it) }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, formSent = { p -> Io.main.post { formSent(p) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
+                val sb = ShieldsBridge({ prefs }, { p, ac -> tabForPage(p, ac) }, { shieldCountChanged(it) }, { video.seen(it) }, { p, ac, u, w, h, d, l, f, played, el -> video.info(p, ac, u, w, h, d, l, f, played, el) }, { p, ac, kind, u -> Io.main.post { onPopupBlocked(p, ac, kind, u) } }, { o, p, w -> Io.main.post { onWarmLink(o, p, w) } }, { url -> pageIsPrivate(url) }, mediaMaybe = { video.maybe(it) }, mediaGone = { p, ac, docs -> video.gone(p, ac, docs) }, pageScrolled = { p, ac, y -> Io.main.post { tabForPage(p, ac)?.let { lookScrolled(it, y, p) } } }, openSpace = { p -> Io.main.post { onOpenSpace(p) } }, videoBar = { m -> onVideoBar(m) }, labBuild = { labBuild }, labProbe = { m -> onLabProbe(m) }, viewport = { m -> Io.main.post { onPageViewport(m) } }, player = { m -> playerMessage(m) }, backPlace = { p, ac -> backPlaceFor(p, ac) }, frontAccount = { current?.account }, backShown = { p, kept, nt, ts, y, c -> Io.main.post { onBackShown(p, kept, nt, ts, y, c) } }, pageCut = { p, what -> Io.main.post { pageCut(p, what) } }, pageSeen = { pageSeen(it) }, adSkips = { m -> val priv = pageIsPrivate(m.optString("p")); Health.log("ads", "report-in", "w=${m.optString("w")} ads=${m.optInt("a")} ${if (priv) "dropped (private or unknown page)" else "kept"}"); if (!priv) Io.main.post { onAdSkips(m) } }, seekTaps = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onSeekTaps(m) } else Health.count("seekbar.dropped") }, noStore = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStore(p) } }, noStoreRelaxed = { p -> if (!pageIsPrivate(p)) Io.main.post { backLab.noStoreRelaxed(p) } }, leftPending = { p, n -> if (!pageIsPrivate(p)) Io.main.post { backLab.pending(p, n) } }, formSent = { p -> Io.main.post { formSent(p) } }, videoQuality = { m -> if (!pageIsPrivate(m.optString("p"))) Io.main.post { onVideoQuality(m) } }, scrollGaps = { m -> if (prefs.measureScroll && !pageIsPrivate(m.optString("p"))) Io.main.post { onScrollGaps(m) } }, videoPolicy = { app.kestrel.browser.web.VideoFormats.policy(applicationContext, prefs) }, pictureCap = { app.kestrel.browser.web.VideoFormats.cap(applicationContext, prefs) }, handOver = { m -> video.handOver(m) }, nameClues = { m -> video.nameClues(m) }, pageTiming = { m -> onPageTiming(m) }, videoGate = { m -> onVideoSite(m, 'g') }, videoCodec = { m -> onVideoSite(m, 'c') }, videoError = { m -> onVideoSite(m, 'e') }, typingWait = { m -> onTypingWait(m) }, fileCheck = { m -> onFileCheck(m) }, pageLeft = { p, kept, rs, st -> if (!pageIsPrivate(p)) Io.main.post { backLab.pageHide(p, kept, rs, stopped = st == 1, helped = st == 2); Health.count(if (kept) "back.left.kept" else "back.left.refused"); if (st == 1) Health.count("back.left.stopped") } })
                 shieldsBridge = sb   // AUD7 P1-1: onDestroy hands the extension's message port back so the closed screen is not kept alive by it
                 ShieldsBridge.install(this, sb)
                 val burst4 = SystemClock.uptimeMillis()
@@ -633,7 +633,7 @@ open class BrowserActivity : Activity(), DockListener {
             val text = try { sessionFile().takeIf { it.isFile }?.readText() } catch (e: Exception) { null }
             val session = SessionCodec.decode(text)
             if (prefs.preconnect && launch == null && session != null) { // the page that was in front loads at once: warm its origin while the engine starts (EX-2 B)
-                session.tabs.firstOrNull { it.id == session.selectedId && !it.homeOverPage }?.url?.let { u -> GeckoEngine.warmOrigin(u)?.let { GeckoEngine.warmAtStart(it) } } // not when Home was in front: that page does not load
+                session.tabs.firstOrNull { it.id == session.selectedId && !it.homeOverPage && it.account == null }?.url?.let { u -> GeckoEngine.warmOrigin(u)?.let { GeckoEngine.warmAtStart(it) } } // not when Home was in front: that page does not load
             }
             // each regular tab's saved engine state (Back stack + scroll position) is read here, off the UI thread; it is parsed only when the tab is opened
             val states = HashMap<Long, String>()
@@ -1641,14 +1641,14 @@ open class BrowserActivity : Activity(), DockListener {
 
     /** The tab showing a page of this URL's host (the filter-engine bridge only knows page URLs): the selected tab first. */
     /** The tab whose address IS this page (exact, fragment aside); null if none: callers fall back to [tabForPage]. */
-    internal fun tabWithUrl(url: String): Tab? { val u = url.substringBefore('#'); if (u.isEmpty()) return null; return tabs.firstOrNull { it.url.substringBefore('#') == u } }
+    internal fun tabWithUrl(url: String, account: String?): Tab? { val u = url.substringBefore('#'); if (u.isEmpty()) return null; return tabs.firstOrNull { it.url.substringBefore('#') == u && it.account == account } }
 
     /**
      * A real touch (a tap, a long press on a video) can only come from the tab in front. When another tab holds the same address (the same page open twice, or a restored tab plus the same link opened
      * again) [tabWithUrl] would name the FIRST one in the list, and the long press on the page the owner is looking at was dropped as "not the current tab": no Save video sheet at all.
      */
-    private fun tabOfTouch(pageUrl: String, kind: String): Tab? =
-        if (kind == "tap" || kind == "vmenu") current?.takeIf { it.url.substringBefore('#') == pageUrl.substringBefore('#') } else null
+    private fun tabOfTouch(pageUrl: String, account: String?, kind: String): Tab? =
+        if (kind == "tap" || kind == "vmenu") current?.takeIf { it.account == account &&  it.url.substringBefore('#') == pageUrl.substringBefore('#') } else null
 
     /** True when a private tab shows a page of this address's host (Shields worker thread: a snapshot, never the live list). */
     internal fun pageIsPrivate(url: String): Boolean {
@@ -1657,12 +1657,12 @@ open class BrowserActivity : Activity(), DockListener {
         return try { tabs.toTypedArray().any { it != null && it.topHost == h && it.isPrivateTab } } catch (e: Exception) { true }
     }
 
-    internal fun tabForPage(url: String): Tab? {
+    internal fun tabForPage(url: String, account: String?): Tab? {
         val h = UrlParts.hostOf(url) ?: return null
-        current?.takeIf { it.topHost == h }?.let { return it }
+        current?.takeIf { it.topHost == h && it.account == account }?.let { return it }
         // Called from the Shields worker thread: never iterate the live list (the UI thread may be opening/closing a tab); a stale answer only costs one uncounted block.
         @Suppress("UNNECESSARY_SAFE_CALL", "SENSELESS_COMPARISON")
-        return try { tabs.toTypedArray().firstOrNull { it != null && it.topHost == h } } catch (e: Exception) { null }
+        return try { tabs.toTypedArray().firstOrNull { it != null && it.topHost == h && it.account == account } } catch (e: Exception) { null }
     }
 
     /** A new page began in [tab]: what the old page offered to save is no longer on offer (TabDelegates.onPageStart). */
@@ -2435,9 +2435,9 @@ open class BrowserActivity : Activity(), DockListener {
      * A page the engine loaded again for a history move (its content script asks only then) asks where the owner left it (worker thread): the place this tab's memory holds for the page's own address, as text,
      * or "" when it holds none (then the engine's own place stands). It does not depend on the app's copy of the engine's history, which can lag behind a quick Back.
      */
-    private fun backPlaceFor(page: String): String {
+    private fun backPlaceFor(page: String, account: String?): String {
         var y = -1
-        try { for (t in tabs.toTypedArray()) { val p = t.scrollByUrl.get(page) ?: -1; if (p > 0) { y = p; break } } } catch (e: Exception) { /* the list changed under us: no answer, the engine's own place stands */ }
+        try { for (t in tabs.toTypedArray()) { if (t.account != account) continue; val p = t.scrollByUrl.get(page) ?: -1; if (p > 0) { y = p; break } } } catch (e: Exception) { /* the list changed under us: no answer, the engine's own place stands */ }
         if (y > 0) Health.count("back.pull")
         return if (y > 0) y.toString() else ""
     }
@@ -2909,7 +2909,7 @@ open class BrowserActivity : Activity(), DockListener {
             files.add(app.kestrel.core.prompt.FilePickFacts.PageGot(e.optString("t"), e.optLong("kb", -1L), e.optString("mg"), e.optInt("dec"), e.optInt("w"), e.optInt("h"), e.optInt("px"), e.optInt("enc"), e.optLong("ek"), e.optLong("ms")))
         }
         Io.main.post {
-            val tab = tabForPage(page) ?: return@post
+            val tab = tabForPage(page, ShieldsBridge.account(m)) ?: return@post
             val host = tab.topHost ?: return@post
             if (tab.isPrivateTab || PrivateGuard.active()) return@post
             if (files.isEmpty()) { Health.log("filepick", "page-seen", "host=$host n=${m.optInt("n", 0)} (the page received a file; its test is still running)"); return@post }   // the beacon
@@ -2922,7 +2922,7 @@ open class BrowserActivity : Activity(), DockListener {
         val page = m.optString("p")
         if (page.isEmpty() || pageIsPrivate(page) || PrivateGuard.active()) return
         Io.main.post {
-            val tab = tabForPage(page) ?: return@post
+            val tab = tabForPage(page, ShieldsBridge.account(m)) ?: return@post
             if (tab.isPrivateTab) return@post
             Health.log("win", "typing-page", "keys=${m.optInt("n")} avg=${m.optInt("a")}ms worst=${m.optInt("m")}ms over150=${m.optInt("o")} frame=${if (m.optInt("f", 1) == 1) "top" else "sub"} resp=${m.optInt("ra", -1)}ms respworst=${m.optInt("rm")}ms resp150=${m.optInt("ro")}")
         }
@@ -3096,6 +3096,7 @@ open class BrowserActivity : Activity(), DockListener {
     /** The one place that decides whether a connection head start may be asked for (core WarmPolicy, tested): [page] is the address of the page whose script asked, null for the app's own triggers. */
     private fun warmAllowed(kind: app.kestrel.core.net.WarmPolicy.Kind, origin: String?, page: String?): Boolean {
         val front = current
+        if (front?.account != null) return false                       // ACC1: a connection opened ahead belongs to the ordinary login: an account's page can't use it
         return warmPolicy.allow(app.kestrel.core.net.WarmPolicy.Ask(kind, origin, enabled = prefs.preconnect, saver = prefs.dataSaver != app.kestrel.core.shield.DataSaver.OFF,
             viaProxy = GeckoEngine.pagesViaProxy, frontPrivate = front?.isPrivateTab == true, pagePrivate = page != null && tabs.any { it.isPrivateTab && it.url == page },
             pageIsFront = page == null || front?.url == page, now = SystemClock.uptimeMillis()))
@@ -3386,7 +3387,7 @@ open class BrowserActivity : Activity(), DockListener {
         val page = m.optString("p")
         if (page.isEmpty() || pageIsPrivate(page)) return
         Io.main.post {
-            val tab = tabForPage(page) ?: return@post
+            val tab = tabForPage(page, ShieldsBridge.account(m)) ?: return@post
             val host = tab.topHost ?: return@post
             if (tab.isPrivateTab) return@post
             val keys = listOf("nt", "dns", "con", "tls", "fb", "ttfb", "fcp", "lcp", "dcl", "load", "rn", "rc", "kb", "r1", "r3", "rsum", "h2", "h1", "h3", "js", "css", "img", "xhr", "oth", "nodes", "scr", "fr", "rd", "hid", "pt", "at")   // (jm, SPD2, goes separately: only a page that had some says it)
@@ -3417,7 +3418,7 @@ open class BrowserActivity : Activity(), DockListener {
         val page = m.optString("p")
         if (page.isEmpty() || pageIsPrivate(page)) return
         Io.main.post {
-            val tab = tabForPage(page) ?: return@post
+            val tab = tabForPage(page, ShieldsBridge.account(m)) ?: return@post
             val host = tab.topHost ?: return@post
             if (tab.isPrivateTab || app.kestrel.core.livediag.SensitiveSites.isSensitive(host)) return@post
             val sub = if (m.optInt("f", 1) == 1) "top" else "sub"
@@ -4098,9 +4099,9 @@ open class BrowserActivity : Activity(), DockListener {
     /** PERF16 (owner 2026-11-24: "Focus future diagnostics on ... privacy and security"): one `sec` line for a security-relevant decision (the host only, never a path; nothing for a private tab). Rate: a few a day. */
     internal fun sec(tab: Tab?, event: String, detail: String) { if (tab != null && !tab.isPrivateTab) Health.log("sec", event, detail) }
 
-    internal fun onPopupBlocked(pageUrl: String, kind: String, url: String) {
+    internal fun onPopupBlocked(pageUrl: String, account: String?, kind: String, url: String) {
         // attribution by the exact page address first (several tabs can be on the same host), then by host, then the tab in front
-        val tab = (if (pageUrl.isNotEmpty()) tabOfTouch(pageUrl, kind) ?: current?.takeIf { it.url.substringBefore('#') == pageUrl.substringBefore('#') } ?: tabWithUrl(pageUrl) ?: tabForPage(pageUrl) else null) ?: current ?: return // the same address may be open in several tabs: the one in front is the one the owner tapped in
+        val tab = (if (pageUrl.isNotEmpty()) tabOfTouch(pageUrl, account, kind) ?: current?.takeIf { it.account == account && it.url.substringBefore('#') == pageUrl.substringBefore('#') } ?: tabWithUrl(pageUrl, account) ?: tabForPage(pageUrl, account) else null) ?: current?.takeIf { it.account == account } ?: return // the same address may be open in several tabs: the one in front is the one the owner tapped in
         if (kind == "tap") { tab.lastTapAt = SystemClock.uptimeMillis(); tab.lastTapHref = url; return } // a real tap in the page, and the link it was on: the jump guard's evidence
         if (kind == "vmenu") { // a long press on a video or audio element, taken by the page script before the site's own player menu could appear (owner request X14)
             if (!tab.isPrivateTab) Health.log("video", "long-press-menu", if (url.startsWith("http", true)) "with its address" else "no address")

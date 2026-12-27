@@ -71,14 +71,14 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         // (nothing of the page's state is disturbed). The tap report comes through the extension and can arrive a moment after this request: the jump then waits for it, at most JumpGuard.WAIT_MS.
         if (web && request.target == NavigationDelegate.TARGET_WINDOW_NEW) {
             when (a.judgePopup(tab, request.uri)) {
-                app.kestrel.core.guard.PopupGuard.Verdict.STOP -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a new window to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")}"); a.onPopupBlocked(tab.url, "open", request.uri); return GeckoResult.fromValue(deny) }
+                app.kestrel.core.guard.PopupGuard.Verdict.STOP -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a new window to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")}"); a.onPopupBlocked(tab.url, tab.account, "open", request.uri); return GeckoResult.fromValue(deny) }
                 app.kestrel.core.guard.PopupGuard.Verdict.WAIT -> return waitForPopupTap(session, request)
                 app.kestrel.core.guard.PopupGuard.Verdict.ALLOW -> {}
             }
         }
         if (web && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT && !request.isDirectNavigation && !request.isRedirect) {
             when (a.judgeJump(tab, request.uri)) {
-                JumpGuard.Verdict.STOP -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a jump to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")}"); a.onPopupBlocked(tab.url, "redirect", request.uri); return GeckoResult.fromValue(deny) }
+                JumpGuard.Verdict.STOP -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a jump to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")}"); a.onPopupBlocked(tab.url, tab.account, "redirect", request.uri); return GeckoResult.fromValue(deny) }
                 JumpGuard.Verdict.WAIT -> return waitForTap(session, request)
                 JumpGuard.Verdict.ALLOW -> {}
             }
@@ -97,7 +97,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
                 when {
                     v == app.kestrel.core.guard.PopupGuard.Verdict.WAIT && !timedOut -> app.kestrel.browser.Io.main.postDelayed(this, 15)
                     v == app.kestrel.core.guard.PopupGuard.Verdict.ALLOW -> decideLoad(session, request).accept({ r -> result.complete(r) }, { _ -> result.complete(allow) })
-                    else -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a new window to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")} (no tap report in time)"); a.onPopupBlocked(tab.url, "open", request.uri); result.complete(deny) }
+                    else -> { app.kestrel.browser.diag.Health.log("guard", "app-wall", "stopped a new window to ${if (tab.isPrivateTab) "private tab" else (app.kestrel.core.url.UrlParts.hostOf(request.uri) ?: "?")} (no tap report in time)"); a.onPopupBlocked(tab.url, tab.account, "open", request.uri); result.complete(deny) }
                 }
             }
         }
@@ -114,7 +114,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
                 val v = a.judgeJump(tab, request.uri)
                 val timedOut = android.os.SystemClock.uptimeMillis() - started >= JumpGuard.WAIT_MS
                 when {
-                    v == JumpGuard.Verdict.STOP -> { a.onPopupBlocked(tab.url, "redirect", request.uri); result.complete(deny) }
+                    v == JumpGuard.Verdict.STOP -> { a.onPopupBlocked(tab.url, tab.account, "redirect", request.uri); result.complete(deny) }
                     v == JumpGuard.Verdict.WAIT && !timedOut -> app.kestrel.browser.Io.main.postDelayed(this, 15)
                     else -> decideLoad(session, request).accept({ r -> result.complete(r) }, { _ -> result.complete(allow) }) // no evidence either way: the jump goes ahead
                 }
@@ -334,7 +334,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
     }
 
     override fun onPopupPrompt(session: GeckoSession, prompt: PromptDelegate.PopupPrompt): GeckoResult<PromptDelegate.PromptResponse>? {
-        a.onPopupBlocked(tab.url, "open", prompt.targetUri ?: "") // AR1: the small icon, not a toast (and the page is counted with the other blocked pop-ups)
+        a.onPopupBlocked(tab.url, tab.account, "open", prompt.targetUri ?: "") // AR1: the small icon, not a toast (and the page is counted with the other blocked pop-ups)
         return GeckoResult.fromValue(prompt.confirm(deny))
     }
 
@@ -387,11 +387,11 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
             PermissionDelegate.PERMISSION_MEDIA_KEY_SYSTEM_ACCESS -> {
                 // Protected video (Widevine through Android's own MediaDrm): only when the device has it and the owner has not turned it off; asked per request because it identifies the tablet to the site's licence server.
                 if (a.prefs.videoDrm != 0 || !app.kestrel.browser.DeviceVideo.widevineAvailable()) return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_DENY)
-                val drmHost = UrlParts.hostOf(perm.uri) ?: perm.uri
+                val drmHost = UrlParts.hostOf(perm.uri) ?: perm.uri; val drmKey = drmHost + (tab.account?.let { " $it" } ?: "")   // ACC1: each account of the site is asked about once
                 // a site the owner already allowed in a normal tab during this run is not asked again (a player asks once per video); private tabs never remember
-                if (!perm.privateMode && drmAllowed.contains(drmHost)) return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                if (!perm.privateMode && drmAllowed.contains(drmKey)) return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_ALLOW)
                 a.askYesNo("$drmHost wants to play protected video", "Protected (DRM) video needs a code that identifies this tablet to the site's licence server. Only allow this on sites you trust.", "Allow", "Block") { ok ->
-                    if (ok && !perm.privateMode) drmAllowed.add(drmHost)
+                    if (ok && !perm.privateMode) drmAllowed.add(drmKey)
                     r.complete(if (ok) PermissionDelegate.ContentPermission.VALUE_ALLOW else PermissionDelegate.ContentPermission.VALUE_DENY)
                 }
                 return r

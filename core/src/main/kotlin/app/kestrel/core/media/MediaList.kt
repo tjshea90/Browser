@@ -20,6 +20,8 @@ class MediaCandidate(
     var frameChain: List<String> = emptyList()
     /** The file name the SERVER gave it (Content-Disposition), "" when it gave none: the best name to offer when saving it. */
     var sourceName: String = ""
+    /** ACC1: the added website account of the tab that asked for it, null = the ordinary login. */
+    var account: String? = null
     var width = 0
     var height = 0
     var durationMs = 0L

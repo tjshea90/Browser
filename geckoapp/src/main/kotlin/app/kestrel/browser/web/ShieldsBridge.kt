@@ -31,15 +31,16 @@ import org.mozilla.geckoview.WebExtension
  */
 class ShieldsBridge(
     private val prefs: () -> Prefs,
-    private val tabForPage: (String) -> Tab?,
+    /** The tab on this page address that is signed in with this added account (ACC1; null = the ordinary login). */
+    private val tabForPage: (String, String?) -> Tab?,
     private val blockedOnTab: (Tab) -> Unit,
     /** A video / audio file / playlist was loaded by a page (called on the worker thread: the receiver posts to the UI thread). */
     private val mediaSeen: (MediaCandidate) -> Unit = {},
     /** The page's own player told us about a file: page URL, file URL, picture width and height, length in ms, the label next to its <source>. */
-    /** page, address, picture width, height, length in ms, label, and (RX3-V1) what the element is for; the facts are null when the page script sent none (an older one). */
-    private val mediaInfo: (String, String, Int, Int, Long, String?, app.kestrel.core.media.VideoFacts?, Boolean, Int) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
-    /** The pop-up and redirect guard refused something: page address, kind ("open", "click", "overlay", "form", "redirect"), the address it wanted (called on the worker thread). */
-    private val popupBlocked: (String, String, String) -> Unit = { _, _, _ -> },
+    /** page, the tab's account (ACC1), address, picture width, height, length in ms, label, and (RX3-V1) what the element is for; the facts are null when the page script sent none (an older one). */
+    private val mediaInfo: (String, String?, String, Int, Int, Long, String?, app.kestrel.core.media.VideoFacts?, Boolean, Int) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    /** The pop-up and redirect guard refused something: page address, the tab's account (ACC1), kind ("open", "click", "overlay", "form", "redirect"), the address it wanted (called on the worker thread). */
+    private val popupBlocked: (String, String?, String, String) -> Unit = { _, _, _, _ -> },
     /** The page's script named an origin the owner is likely to open next (EX-15): `https://host[:port]/`, the page's address, "touch" (finger on a link) or "result" (a top search result). Worker thread. */
     private val warmLink: (String, String, String) -> Unit = { _, _, _ -> },
     /** True when a PRIVATE tab shows a page of this address's host (its report must never be kept). Defaults to "yes, drop everything" so an unwired bridge keeps nothing. */
@@ -47,9 +48,9 @@ class ShieldsBridge(
     /** A response that says nothing about being media (text/plain, octet-stream, a "picture" a script fetched) but might be a playlist or a video in disguise: the whole message (u, c, l, p, f, rf, og, ty). Worker thread. */
     private val mediaMaybe: (JSONObject) -> Unit = {},
     /** A player frame of the page went to another document (a server switch): the page's address and the documents that are gone (their candidates must be dropped). Worker thread. */
-    private val mediaGone: (String, List<String>) -> Unit = { _, _ -> },
+    private val mediaGone: (String, String?, List<String>) -> Unit = { _, _, _ -> },
     /** The page (top frame) says where it is scrolled: the page's address and the place in CSS pixels (EY-1, the saved view). Worker thread. */
-    private val pageScrolled: (String, Int) -> Unit = { _, _ -> },
+    private val pageScrolled: (String, String?, Int) -> Unit = { _, _, _ -> },
     /** A long press landed on OPEN space of the page (no link, picture, video, field or text under the finger; AY2): the page's address. Worker thread. */
     private val openSpace: (String) -> Unit = {},
     /** RX3-Y2: the YouTube ad skipper reports numbers (ads seen, skipped, ...) and the page of its tab: the whole message (a, s, c, o, d, f, g, r, p). Worker thread. */
@@ -59,7 +60,7 @@ class ShieldsBridge(
     /** VC1: videobar.js reports what Kestrel's own video bar did (e = shown / own / act, a = play, pause, seek, mute, full) and the page of its tab. Worker thread. */
     private val videoBar: (JSONObject) -> Unit = {},
     /** RX3-BK2: a page the engine loaded again for Back / Forward asks where the owner left it (the page's address). The answer is the place in CSS pixels as text, or "" when nothing is armed for that page. Worker thread: reads only immutable values. */
-    private val backPlace: (String) -> String = { "" },
+    private val backPlace: (String, String?) -> String = { _, _ -> "" },
     /** RX3-BK1: a Back / Forward show: the page's address, kept by the engine's cache, the navigation type, the bytes its file cost (0 = from cache), the place at the show, and (LV1) what is missing in a page whose load had been stopped: 0 nothing, 1 pictures, 2 more. Worker thread. */
     private val backShown: (String, Boolean, String, Long, Int, Int) -> Unit = { _, _, _, _, _, _ -> },
     /** LV1: the page the app stopped when Home was laid over it lacks only pictures (1: it asks for them itself when it is shown again) or more (0); 2: those pictures have come. The page's address. Worker thread. */
@@ -106,6 +107,8 @@ class ShieldsBridge(
     private val fileCheck: (JSONObject) -> Unit = {},
     /** PERF13: the engine's own verdict when a page was left (content.js `pagehide`): the page's address, whether the back/forward cache took it, how far it had loaded (0 loading, 1 interactive, 2 complete), whether the page's unfinished loads were stopped by the person's link tap (PERF14). Worker thread. */
     private val pageLeft: (String, Boolean, Int, Int) -> Unit = { _, _, _, _ -> },
+    /** ACC1: the account of the tab in front (null = the ordinary login). Any thread. */
+    private val frontAccount: () -> String? = { null },
 ) : WebExtension.MessageDelegate {
 
     // GeckoView delivers native messages on the Android UI thread and Gecko HOLDS each request until the reply arrives: any work here freezes painting and typing.
@@ -147,8 +150,9 @@ class ShieldsBridge(
             }
             val reply: Any = try {
                 val m = early ?: parse(raw)                                // (one parse per message: this is the lane of every request the blocker judges)
-                if (m == null) "" else when (m.optString("k")) {
-                    "req" -> if (shouldBlock(m.optString("u"), m.optString("t"), m.optString("p"))) "1" else "0"
+                val ac = m?.let { account(it) }                            // ACC1
+                if (m == null) "" else if (m.optString("k") in OF_THE_FRONT && ac != frontAccount()) "" else when (m.optString("k")) {
+                    "req" -> if (shouldBlock(m.optString("u"), m.optString("t"), m.optString("p"), ac)) "1" else "0"
                     "cfg" -> pageConfig(m.optString("h"))
                     "img" -> imageChunk(m.optInt("g"), m.optInt("i", -1))
                     "cnt" -> { counts(m); "" }
@@ -160,9 +164,9 @@ class ShieldsBridge(
                     "proc" -> proceduralRules(m.optString("h"))
                     "media" -> { onMedia(m); "" }
                     "maybe" -> { mediaMaybe(m); "" }
-                    "gone" -> { m.optJSONArray("d")?.let { arr -> mediaGone(m.optString("p"), (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }) }; "" }
+                    "gone" -> { m.optJSONArray("d")?.let { arr -> mediaGone(m.optString("p"), ac, (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }) }; "" }
                     "vid" -> { onVid(m); "" }
-                    "scroll" -> { pageScrolled(m.optString("p"), m.optInt("y")); "" }
+                    "scroll" -> { pageScrolled(m.optString("p"), ac, m.optInt("y")); "" }
                     "warm" -> { warmLink(m.optString("o"), m.optString("p"), m.optString("w")); "" }
                     "os" -> { openSpace(m.optString("p")); "" }
                     "yts" -> { adSkips(m); "" }
@@ -173,7 +177,7 @@ class ShieldsBridge(
                     "probe" -> { if (labBuild()) labProbe(m); "" }
                     "vpt" -> { viewport(m); "" }
                     "vst", "vtap" -> player(m)
-                    "bk" -> backPlace(m.optString("p"))
+                    "bk" -> backPlace(m.optString("p"), ac)
                     "bf" -> { backShown(m.optString("p"), m.optInt("ps") == 1, m.optString("nt"), m.optLong("ts"), m.optInt("y"), m.optInt("c")); "" }
                     "ct" -> { pageCut(m.optString("p"), m.optInt("w")); "" }
                     "cv" -> if (pageSeen(m.optString("p"))) "1" else ""
@@ -218,7 +222,7 @@ class ShieldsBridge(
         val c = d.indexOf('|')
         val kind = if (c > 0) d.substring(0, c) else d
         val url = if (c > 0) d.substring(c + 1) else ""
-        popupBlocked(m.optString("p"), kind, url)
+        popupBlocked(m.optString("p"), account(m), kind, url)
     }
 
     /** A response the extension's sniffer thinks is media: judged again here (the rules live in :core and are tested), then handed on. */
@@ -235,6 +239,7 @@ class ShieldsBridge(
         val len = if (kind == app.kestrel.core.media.MediaKind.FILE) m.optLong("l", -1L) else -1L
         val cand = MediaCandidate(url, kind, MediaSniff.baseType(ct), len, page, m.optString("f").takeIf { it != page } ?: "", System.currentTimeMillis())
         cand.frameChain = app.kestrel.core.media.MediaNames.frameChainOf(m.optString("fa"))   // NM1: the frames around the player that asked (their addresses name the season and episode)
+        cand.account = account(m)                                                              // ACC1: whose tab: the list it belongs to, and whose login a download of it uses
         cand.fromMarkup = m.optString("s") == "dom" // RX3-V2: found in the page's text, never requested: not counted for the badge until it is checked or played
         cand.referer = MediaHeaders.refererOf(m.optString("rf")); cand.origin = MediaHeaders.originOf(m.optString("og")) // what the browser itself sent: the player's own Referer / Origin (origins only)
         cand.alias = m.optString("ru").takeIf { it.length <= 1000 && (it.startsWith("http://", true) || it.startsWith("https://", true)) } ?: ""   // RVW2 F16: the address before a redirect
@@ -248,7 +253,7 @@ class ShieldsBridge(
         if (url.isEmpty()) return
         val facts = if (m.has("f")) app.kestrel.core.media.VideoFacts.fromBits(m.optInt("f"), m.optInt("rw"), m.optInt("rh"), m.optInt("vp")) else null
         // RX3-V3: ev = "played": the element really played this file for 3 s; el = the element's number on its page (0 = not told)
-        mediaInfo(m.optString("p"), url, m.optInt("w"), m.optInt("h"), m.optLong("d"), m.optString("l").takeIf { it.isNotBlank() }, facts, m.optString("ev") == "played", m.optInt("el"))
+        mediaInfo(m.optString("p"), account(m), url, m.optInt("w"), m.optInt("h"), m.optLong("d"), m.optString("l").takeIf { it.isNotBlank() }, facts, m.optString("ev") == "played", m.optInt("el"))
     }
 
     /** The extension sends JSON text; tolerate the engine handing it over already parsed. */
@@ -260,14 +265,14 @@ class ShieldsBridge(
         }
     } catch (e: Exception) { null }
 
-    private fun shouldBlock(url: String, type: String, pageUrl: String): Boolean {
+    private fun shouldBlock(url: String, type: String, pageUrl: String, account: String?): Boolean {
         val fs = Engine.peek() ?: return false // lists still loading at cold start
         val pageHost = UrlParts.hostOf(pageUrl) ?: return false
         val s = Shields.effective(prefs(), pageHost)
         if (!s.shieldsUp || !s.blockAds || fs.isPageAllowed(pageHost)) return false
         val v = fs.check(url, pageHost, requestType(type), Psl.default)
         if (!Verdict.isBlocked(v)) return false
-        countBlocked(pageUrl, Verdict.category(v))
+        countBlocked(pageUrl, account, Verdict.category(v))
         return true
     }
 
@@ -336,12 +341,12 @@ class ShieldsBridge(
         val page = m.optString("p")
         val c = m.optJSONArray("c")
         val pv = m.optInt("pv", -1)   // AUD9 A1: 1 = the count came from a private tab, 0 = a normal one, -1 = not said (older messages)
-        if (c == null) { countBlocked(page, Category.PRIVACY_INDEX, m.optInt("n", 1), pv); return }
-        for (cat in 0 until minOf(4, c.length())) { val n = c.optInt(cat); if (n > 0) countBlocked(page, cat, n, pv) }
+        if (c == null) { countBlocked(page, account(m), Category.PRIVACY_INDEX, m.optInt("n", 1), pv); return }
+        for (cat in 0 until minOf(4, c.length())) { val n = c.optInt(cat); if (n > 0) countBlocked(page, account(m), cat, n, pv) }
     }
 
-    private fun countBlocked(pageUrl: String, category: Int, n: Int = 1, pv: Int = -1) {
-        val t = tabForPage(pageUrl) ?: return
+    private fun countBlocked(pageUrl: String, account: String?, category: Int, n: Int = 1, pv: Int = -1) {
+        val t = tabForPage(pageUrl, account) ?: return
         if (pv >= 0 && t.isPrivateTab != (pv == 1)) return   // AUD9 A1: the tab found by the page's site is not the kind of tab that counted it (a late private count and a normal tab of the same site): dropped
         t.blocked.addAndGet(category, n)
         t.pendingLifetime.addAndGet(n.toLong())
@@ -434,12 +439,20 @@ class ShieldsBridge(
     /** The extension's page report (Diagnostics > Page report): kept only for a page a normal tab shows, never for a private one. */
     private fun onPageReport(m: JSONObject) {
         val page = m.optString("p")
-        if (page.isEmpty() || tabForPage(page) == null || pageIsPrivate(page)) return
+        if (page.isEmpty() || tabForPage(page, account(m)) == null || pageIsPrivate(page)) return
         fun list(k: String): List<String> { val a = m.optJSONArray(k) ?: return emptyList(); val out = ArrayList<String>(a.length()); for (i in 0 until minOf(a.length(), 40)) out.add(a.optString(i).take(200)); return out }
         pageReports.add(app.kestrel.core.diag.PageReport(page.take(200), m.optInt("n"), m.optInt("nb"), list("b"), list("f"), list("e"), System.currentTimeMillis(), list("h")))
     }
 
     companion object {
+        /** ACC1: the added account of the tab a message is about (background.js `send`), null = the ordinary login or a private tab. */
+        internal fun account(m: JSONObject): String? = m.optString("ac").ifEmpty { null }
+        /**
+         * ACC1: these are about the page IN FRONT and are matched by its address alone: a long press on open space, Back's bookkeeping, the full-screen film, the hint to open a connection. The same address in another
+         * account's page (left a moment ago, in the same tab) is another page: not for them.
+         */
+        private val OF_THE_FRONT = hashSetOf("os", "warm", "bf", "ct", "cv", "ns", "ph", "form", "pend", "vst", "vtap", "vpt")
+
         const val EXTENSION_ID = "shields@kestrel.local"
         /** The last pages' reports for Diagnostics (see [app.kestrel.core.diag.PageReports]). */
         val pageReports = app.kestrel.core.diag.PageReports()

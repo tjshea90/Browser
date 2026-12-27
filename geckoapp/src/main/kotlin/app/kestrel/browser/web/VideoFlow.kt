@@ -64,16 +64,17 @@ class VideoFlow(private val a: BrowserActivity) {
      * The tab a sniffed address belongs to (owner 2026-11-13: "only include downloadable videos for the page I am currently viewing"): the selected tab when it is on exactly that page (two tabs on one page:
      * the one being looked at), else the first tab on it, else a tab on that site. NEVER simply "the tab in front": a late answer of a page the tab has already left is not news for the page it is on now.
      */
-    private fun tabOf(page: String): Tab? {
-        if (page.isEmpty()) return a.current
+    private fun tabOf(page: String, account: String?): Tab? {
+        val front = a.current?.takeIf { it.account == account }                              // ACC1: the same address in another account's page is another page
+        if (page.isEmpty()) return front
         val u = page.substringBefore('#')
-        return a.current?.takeIf { it.url.substringBefore('#') == u } ?: a.tabWithUrl(page) ?: a.tabForPage(page)
+        return front?.takeIf { it.url.substringBefore('#') == u } ?: a.tabWithUrl(page, account) ?: a.tabForPage(page, account)
     }
 
     /** What the tab's list held is gone (a new page): the list is emptied and everything learned about its entries is forgotten, so the same address on the next page is read afresh. UI thread. */
     /** NM1: names.js reports what the top page says about the video on (the tab of the page; a private tab keeps it in memory like its media list, nothing is written). Cut and clamped here: the text is a page's. */
     fun nameClues(m: org.json.JSONObject) = Io.ui {
-        val t = tabOf(m.optString("p")) ?: return@ui
+        val t = tabOf(m.optString("p"), ShieldsBridge.account(m)) ?: return@ui
         val c = app.kestrel.core.media.NameClues(
             show = app.kestrel.core.media.NameClues.clean(m.optString("sh")),
             season = app.kestrel.core.media.NameClues.season(m.optInt("s")),
@@ -107,8 +108,8 @@ class VideoFlow(private val a: BrowserActivity) {
      * The player frame of the page went to another document (the owner switched servers): what that document offered is removed and the sheet, if it is open, shows what is left. Called on the Shields
      * worker thread. An advertisement in the same player, or an ad frame of its own, never comes here: the extension only says "gone" for a frame that is REPLACED.
      */
-    fun gone(page: String, docs: List<String>) = Io.ui {
-        val t = tabOf(page) ?: run { Health.log("media", "frame-gone-no-tab", "docs=${docs.size}"); return@ui }
+    fun gone(page: String, account: String?, docs: List<String>) = Io.ui {
+        val t = tabOf(page, account) ?: run { Health.log("media", "frame-gone-no-tab", "docs=${docs.size}"); return@ui }
         for (d in docs) goneDocs.gone(t.id.toString() + "|" + d, System.currentTimeMillis())   // RVW2 F19
         val keys = t.media.dropFrames(docs)
         // those documents are gone: an address asked about in one of them (even one that turned out not to be media) is news again when a new document asks for it
@@ -123,7 +124,7 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** Called on the Shields worker thread. */
     fun seen(c: MediaCandidate) = Io.ui {
-        val t = tabOf(c.page) ?: return@ui
+        val t = tabOf(c.page, c.account) ?: return@ui
         // RVW1 F3: a DASH manifest gets the early look too (lookNow already handles it: its length, its picture heights, "protected"); only HLS used to trigger it, so a DRM or live .mpd counted for the badge and was never matched to a blob: player
         if (t.media.add(c)) { a.refreshDownloadButton(); if (c.fromMarkup) verifySoon(t); if (c.kind == MediaKind.HLS || c.kind == MediaKind.DASH) lookSoon(t) }
     }
@@ -219,7 +220,7 @@ class VideoFlow(private val a: BrowserActivity) {
     fun maybe(m: org.json.JSONObject) = Io.ui {
         val url = m.optString("u"); val page = m.optString("p")
         if (!(url.startsWith("http://", true) || url.startsWith("https://", true))) return@ui
-        val t = tabOf(page) ?: return@ui
+        val t = tabOf(page, ShieldsBridge.account(m)) ?: return@ui
         if (t.isNewTab || t.media.find(url) != null) return@ui
         if (t.session == null || !app.kestrel.browser.ProcessLife.uiVisible) return@ui   // AUD8 A3: like the early look (AUD7 N9): a closed tab or an app in the background asks nothing over the network
         val frame = m.optString("f").takeIf { it != page } ?: ""
@@ -264,8 +265,8 @@ class VideoFlow(private val a: BrowserActivity) {
     }
 
     /** Called on the Shields worker thread. */
-    fun info(page: String, url: String, width: Int, height: Int, durationMs: Long, label: String?, facts: app.kestrel.core.media.VideoFacts? = null, played: Boolean = false, element: Int = 0) = Io.ui {
-        val t = tabOf(page) ?: return@ui
+    fun info(page: String, account: String?, url: String, width: Int, height: Int, durationMs: Long, label: String?, facts: app.kestrel.core.media.VideoFacts? = null, played: Boolean = false, element: Int = 0) = Io.ui {
+        val t = tabOf(page, account) ?: return@ui
         if (width > 0 && height > 0 && (played || !t.gecko.picturePlayed) && (played || t.gecko.pictureW == 0 || width.toLong() * height >= t.gecko.pictureW.toLong() * t.gecko.pictureH)) { // FS1: what shape the picture is decides whether full screen starts sideways
             val first = t.gecko.pictureW == 0
             t.gecko.pictureW = width; t.gecko.pictureH = height; if (played) t.gecko.picturePlayed = true
@@ -434,7 +435,7 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** The page's gate asks whether Kestrel's own player takes the film the person pressed: true = it has been started (or is up already), the page keeps its element closed. */
     fun handOver(m: JSONObject): Boolean {
-        val tab = tabOf(m.optString("p")) ?: return decline(null, "page not found")
+        val tab = tabOf(m.optString("p"), ShieldsBridge.account(m)) ?: return decline(null, "page not found")
         val why = when (m.optString("y")) { "press" -> WebHandOver.Why.PRESS; "kestrel" -> WebHandOver.Why.KESTREL; else -> WebHandOver.Why.PLAY }
         if (!tab.isPrivateTab) WebHandStats.asked++
         return start(tab, why, elementOf(m), m.optString("f"), pageOf(m))

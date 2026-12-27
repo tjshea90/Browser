@@ -5,7 +5,14 @@
 // nothing is ever left unblocked. Documents are NOT handled here (the app's NavPolicy and malware screen do that). Design: research/D1-DESIGN.md.
 var NATIVE = 'kestrel';
 var E = KestrelEngine;
-function send(o) { return browser.runtime.sendNativeMessage(NATIVE, JSON.stringify(o)); }
+// ACC1: a tab that is signed in with an ADDED account of a site has its own cookie store in the engine ("firefox-container-" + the account's id, 12 characters). A message about such a tab's page says which account
+// it is (`ac`): two accounts can show the same address, and the app must not take one for the other. Empty (and one comparison per message) while no account was added; the ordinary login and private tabs have none.
+var tabAcc = new Map();  // tabId -> the account's id
+function accOf(store) { return (typeof store === 'string' && store.length === 30 && store.slice(0, 18) === 'firefox-container-') ? store.slice(18) : ''; }
+function send(o, tabId) {
+  if (tabId !== undefined && tabAcc.size !== 0) { var a = tabAcc.get(tabId); if (a !== undefined) o.ac = a; }
+  return browser.runtime.sendNativeMessage(NATIVE, JSON.stringify(o));
+}
 
 // ---------------------------------------------------------------- engine state
 var engine = null;       // the loaded KestrelEngine instance (null until the first image arrived)
@@ -136,11 +143,11 @@ function wantImage2(gen, id) {
 }
 
 // ---------------------------------------------------------------- counters (blocked requests are added up and sent twice a second)
-var pendingCounts = new Map(); // (private ? '1' : '0') + page URL -> [ads, trackers, malware, annoyance]
+var pendingCounts = new Map(); // (private ? '1' : '0') + the tab's account ('' = none) + ' ' + page URL -> [ads, trackers, malware, annoyance]
 var countTimer = 0;
 // AUD9 A1 (stage 2, cheap slice): a count says whether its tab was private, so the app never adds a late private count to a normal tab of the same site (or the other way round)
-function countBlock(page, cat, priv) {
-  var key = (priv ? '1' : '0') + page;
+function countBlock(page, cat, priv, store) {
+  var key = (priv ? '1' : '0') + accOf(store) + ' ' + page;
   var a = pendingCounts.get(key);
   if (!a) { a = [0, 0, 0, 0]; pendingCounts.set(key, a); }
   a[cat & 3]++;
@@ -148,7 +155,7 @@ function countBlock(page, cat, priv) {
 }
 function flushCounts() {
   countTimer = 0;
-  pendingCounts.forEach(function (a, k) { send({ k: 'cnt', p: k.slice(1), c: a, pv: k.charAt(0) === '1' ? 1 : 0 }).catch(function () {}); });
+  pendingCounts.forEach(function (a, k) { var i = k.indexOf(' '), o = { k: 'cnt', p: k.slice(i + 1), c: a, pv: k.charAt(0) === '1' ? 1 : 0 }; if (i > 1) o.ac = k.slice(1, i); send(o).catch(function () {}); });
   pendingCounts.clear();
 }
 
@@ -218,7 +225,7 @@ function sendReport(tabId) {
   var key = L.reqs + '|' + L.nb + '|' + L.failed.length + '|' + L.errs.length + '|' + L.hid.length;
   if (key === L.key) return; // nothing new since the last one
   L.key = key; L.sent++;
-  send({ k: 'rep', p: L.page, n: L.reqs, nb: L.nb, b: L.blocked, f: L.failed, e: L.errs, h: L.hid }).catch(function () {});
+  send({ k: 'rep', p: L.page, n: L.reqs, nb: L.nb, b: L.blocked, f: L.failed, e: L.errs, h: L.hid }, tabId).catch(function () {});
 }
 function logBlocked(d) {
   if (d.requestId !== undefined) { blockedIds.add(d.requestId); if (blockedIds.size > 300) blockedIds.delete(blockedIds.values().next().value); }
@@ -268,7 +275,7 @@ var msgHandlers = [];
 function onMsg(fn) { msgHandlers.push(fn); }
 browser.runtime.onMessage.addListener(function (m, sender) {
   var out;
-  if (sender && sender.tab && sender.tab.id >= 0 && typeof noteTab === 'function') noteTab(sender.tab.id);   // CPF1 F1: a tab whose page talks to us is a tab whose sub-resources must be judged
+  if (sender && sender.tab && sender.tab.id >= 0 && typeof noteTab === 'function') noteTab(sender.tab.id, sender.tab.cookieStoreId);   // CPF1 F1: a tab whose page talks to us is a tab whose sub-resources must be judged
   for (var i = 0; i < msgHandlers.length; i++) {
     var r;
     try { r = msgHandlers[i](m, sender); } catch (e) { try { console.error(e); } catch (e2) { /* nothing more to do */ } r = undefined; }
@@ -281,7 +288,7 @@ onMsg(function (m, sender) {
   if (!m || m.k !== 'typ' || !sender || !sender.tab) return undefined;
   var c = function (x, hi) { x = +x; return x >= 0 && x <= hi ? Math.floor(x) : 0; };
   if (!vhAllow('t|' + sender.tab.id + '|' + (tabTop.get(sender.tab.id) || ''), 6)) return undefined;
-  send({ k: 'typ', p: tabTop.get(sender.tab.id) || '', n: c(m.n, 99999), a: c(m.a, 60000), m: c(m.m, 60000), o: c(m.o, 99999), f: m.f === 1 ? 1 : 0, ra: (+m.ra === -1 ? -1 : c(m.ra, 60000)), rm: c(m.rm, 60000), ro: c(m.ro, 99999) }).catch(function () {});
+  send({ k: 'typ', p: tabTop.get(sender.tab.id) || '', n: c(m.n, 99999), a: c(m.a, 60000), m: c(m.m, 60000), o: c(m.o, 99999), f: m.f === 1 ? 1 : 0, ra: (+m.ra === -1 ? -1 : c(m.ra, 60000)), rm: c(m.rm, 60000), ro: c(m.ro, 99999) }, sender.tab.id).catch(function () {});
   return undefined;
 });
 // GL1: content.js says which of the site's element-hiding rules matched elements on the page ([selector, count, hides 1|0], at most 8): kept in the page log as short words and sent with the page report
@@ -314,11 +321,12 @@ var verdicts = new Map();
 var VERDICT_MAX = 4000;
 var legacyHits = new Map();
 var legacyTimer = 0;
-function legacyCountLater(page) {
-  legacyHits.set(page, (legacyHits.get(page) || 0) + 1);
+function legacyCountLater(page, store) {
+  var key = accOf(store) + ' ' + page;
+  legacyHits.set(key, (legacyHits.get(key) || 0) + 1);
   if (!legacyTimer) legacyTimer = setTimeout(function () {
     legacyTimer = 0;
-    legacyHits.forEach(function (n, p) { send({ k: 'cnt', p: p, n: n }).catch(function () {}); });
+    legacyHits.forEach(function (n, k) { var i = k.indexOf(' '), o = { k: 'cnt', p: k.slice(i + 1), n: n }; if (i > 0) o.ac = k.slice(0, i); send(o).catch(function () {}); });
     legacyHits.clear();
   }, 500);
 }
@@ -327,12 +335,12 @@ function legacy(d, page) {
   var key = d.type + '|' + d.url + '|' + page;
   var hit = verdicts.get(key);
   if (hit !== undefined) {
-    if (hit) { legacyCountLater(page); logBlocked(d); return { cancel: true }; }
+    if (hit) { legacyCountLater(page, d.cookieStoreId); logBlocked(d); return { cancel: true }; }
     return {};
   }
   // Plain strings both ways (JSON text in, "1"/"0" out): the engine's object marshalling rejected structured replies ("Invalid event data for callback").
   var t0 = performance.now();
-  return send({ k: 'req', u: d.url, t: d.type, p: page }).then(function (r) {
+  return send({ k: 'req', u: d.url, t: d.type, p: page }, d.tabId).then(function (r) {
     stats.legacyUs += (performance.now() - t0) * 1000; // how long Gecko held this request waiting for the app
     var blocked = r === '1';
     if (verdicts.size >= VERDICT_MAX) verdicts.delete(verdicts.keys().next().value);
@@ -396,7 +404,7 @@ onMsg(function (m, sender) {
     if (tabId < 0 || !sender || sender.frameId !== 0) return undefined;
     var nmN = function (x, hi) { x = +x; return (x >= 1 && x <= hi) ? Math.floor(x) : 0; };
     var nmT = function (x) { return String(x === undefined || x === null ? '' : x).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); };
-    send({ k: 'nm', p: tabTop.get(tabId) || '', sh: nmT(m.sh), s: nmN(m.s, 199), e: nmN(m.e, 9999), et: nmT(m.et) }).catch(function () {});
+    send({ k: 'nm', p: tabTop.get(tabId) || '', sh: nmT(m.sh), s: nmN(m.s, 199), e: nmN(m.e, 9999), et: nmT(m.et) }, tabId).catch(function () {});
     return undefined;
   }
   if (m.k === 'pt') { // LD4: pagetime.js (top frame) tells where one page load's time went: numbers and three [host, kind, ms] triples, all checked here; the app adds what only it knows and drops a private tab
@@ -412,7 +420,7 @@ onMsg(function (m, sender) {
       dcl: ptN(m.dcl, 6e5), load: ptN(m.load, 6e5), fcp: ptN(m.fcp, 6e5), lcp: ptN(m.lcp, 6e5), rn: ptC(m.rn), rc: ptC(m.rc), kb: ptC(m.kb), r1: ptC(m.r1), r3: ptC(m.r3), rsum: ptN(m.rsum, 1e7),
       h2: ptC(m.h2), h1: ptC(m.h1), h3: ptC(m.h3), js: ptC(m.js), jm: ptC(m.jm), css: ptC(m.css), img: ptC(m.img), xhr: ptC(m.xhr), oth: ptC(m.oth),
       lm: [ptN(ptL[0], 6e5), ptN(ptL[1], 6e6), ptC(ptL[2])], nodes: ptC(m.nodes), scr: ptC(m.scr), fr: ptC(m.fr), hid: m.hid === 1 ? 1 : 0, pt: m.pt === 1 ? 1 : 0, rd: ptC(m.rd) % 20, at: ptN(m.at, 6e5), sl: ptSl,
-      fm: (m.fm && m.fm.length === 4) ? [ptC(m.fm[0]), ptC(m.fm[1]), ptC(m.fm[2]), ptN(m.fm[3], 6e5)] : null, ch: (+m.ch === 1 || +m.ch === 2) ? +m.ch : 0, chs: ptN(m.chs, 6e5), lk: (+m.lk === 0 || +m.lk === 1) ? +m.lk : -1 }).catch(function () {});
+      fm: (m.fm && m.fm.length === 4) ? [ptC(m.fm[0]), ptC(m.fm[1]), ptC(m.fm[2]), ptN(m.fm[3], 6e5)] : null, ch: (+m.ch === 1 || +m.ch === 2) ? +m.ch : 0, chs: ptN(m.chs, 6e5), lk: (+m.lk === 0 || +m.lk === 1) ? +m.lk : -1 }, tabId).catch(function () {});
     return undefined;
   }
   if (m.k === 'fc') { // PERF10c: pagetime.js (top frame) says what the page received when a file input changed: a few numbers and fixed words, all checked here, never a name
@@ -427,7 +435,7 @@ onMsg(function (m, sender) {
       fcA.push({ t: /^[a-z0-9]+\/[a-z0-9.+-]{1,40}$/.test(fcT) ? fcT : (fcT === '' ? 'none' : 'odd'), kb: fcN(fcE.kb, 1e7), mg: fcMg[fcE.mg] === 1 ? fcE.mg : 'other',
         dec: fcN(fcE.dec, 3), w: fcN(fcE.w, 1e5), h: fcN(fcE.h, 1e5), px: fcN(fcE.px, 4), enc: fcN(fcE.enc, 4), ek: fcN(fcE.ek, 1e7), ms: fcN(fcE.ms, 6e5) });
     }
-    send({ k: 'fc', p: tabTop.get(tabId) || '', n: fcN(m.n, 9999), a: fcA }).catch(function () {});   // (a: [] = the beacon: a file arrived, the test has not finished yet)
+    send({ k: 'fc', p: tabTop.get(tabId) || '', n: fcN(m.n, 9999), a: fcA }, tabId).catch(function () {});   // (a: [] = the beacon: a file arrived, the test has not finished yet)
     return undefined;
   }
   if (m.k === 'ptap') { // VP2: a trusted click in the top page (content.js sends it from the top frame only)
@@ -448,7 +456,7 @@ onMsg(function (m, sender) {
     markStats();
     // VD1: the same numbers WITH the page (the sums above cannot say which site was held back): only when the gate held or refused something, at most six per tab and page
     if (tabId >= 0 && gv(0) + gv(5) + gv(6) > 0 && vhAllow('g|' + tabId + '|' + (tabTop.get(tabId) || ''), 6))
-      send({ k: 'vgh', p: tabTop.get(tabId) || '', n: [gv(0), gv(1), gv(2), gv(3), gv(4), gv(5), gv(6)], f: (sender && sender.frameId === 0) ? 1 : 0 }).catch(function () {});
+      send({ k: 'vgh', p: tabTop.get(tabId) || '', n: [gv(0), gv(1), gv(2), gv(3), gv(4), gv(5), gv(6)], f: (sender && sender.frameId === 0) ? 1 : 0 }, tabId).catch(function () {});
     return undefined;
   }
   if (m.k === 'vcx') { // ANS52g: what the page-side video format policy refused (numbers and one short word; content.js checked them), summed over all pages and frames
@@ -458,7 +466,7 @@ onMsg(function (m, sender) {
     markStats();
     // VD1: the same answers WITH the page, when something was refused (at most six per tab and page)
     if (tabId >= 0 && vn(m.s) + vn(m.m) + vn(m.f) > 0 && vhAllow('c|' + tabId + '|' + (tabTop.get(tabId) || ''), 6))
-      send({ k: 'vch', p: tabTop.get(tabId) || '', a: vn(m.a), s: vn(m.s), m: vn(m.m), f: vn(m.f), w: vcx.last }).catch(function () {});
+      send({ k: 'vch', p: tabTop.get(tabId) || '', a: vn(m.a), s: vn(m.s), m: vn(m.m), f: vn(m.f), w: vcx.last }, tabId).catch(function () {});
     return undefined;
   }
   if (m.k === 'verr') { // VD1: videoprobe.js says a media element failed: a code, the element's two states and where its file comes from (a kind of source, never an address); checked here, the app adds the site
@@ -466,7 +474,7 @@ onMsg(function (m, sender) {
     var veC = function (x, hi) { x = +x; return x >= 0 && x <= hi ? Math.floor(x) : 0; };
     var veS = { none: 1, blob: 1, hls: 1, dash: 1, http: 1 };
     if (!vhAllow('e|' + tabId + '|' + (tabTop.get(tabId) || ''), 8)) return undefined;
-    send({ k: 'verr', p: tabTop.get(tabId) || '', c: (+m.c === 99 ? 99 : +m.c === 98 ? 98 : veC(m.c, 9)), ns: veC(m.ns, 3), rs: veC(m.rs, 4), s: veS[m.s] === 1 ? m.s : 'none', f: m.f === 1 ? 1 : 0, e: m.e === 'a' ? 'a' : 'v', pa: m.pa === 1 ? 1 : 0, b: veC(m.b, 9), x: (+m.c === 98 ? String(m.x || '').replace(/[^\x20-\x7e]/g, '').slice(0, 160) : '') }).catch(function () {});   // c 98 = calm.js turned a stuck loading circle of a paused video into a play mark (x = what it found: element, size, parent clip); c 99 = stuck loading with no error event (videoprobe.js)
+    send({ k: 'verr', p: tabTop.get(tabId) || '', c: (+m.c === 99 ? 99 : +m.c === 98 ? 98 : veC(m.c, 9)), ns: veC(m.ns, 3), rs: veC(m.rs, 4), s: veS[m.s] === 1 ? m.s : 'none', f: m.f === 1 ? 1 : 0, e: m.e === 'a' ? 'a' : 'v', pa: m.pa === 1 ? 1 : 0, b: veC(m.b, 9), x: (+m.c === 98 ? String(m.x || '').replace(/[^\x20-\x7e]/g, '').slice(0, 160) : '') }, tabId).catch(function () {});   // c 98 = calm.js turned a stuck loading circle of a paused video into a play mark (x = what it found: element, size, parent clip); c 99 = stuck loading with no error event (videoprobe.js)
     return undefined;
   }
   if (m.k === 'dom') { // a media address found in the page itself (content.js): handed to the app like a sniffed one, marked so the app can drop ad networks
@@ -477,7 +485,7 @@ onMsg(function (m, sender) {
     if (fid > 0) noteFrame(tabId, fid, undefined, mp);
     var dmsg = { k: 'media', u: String(m.u || ''), c: '', l: -1, p: dp, f: mp !== docOf(dp) ? mp : '', s: 'dom' };
     if (typeof m.lb === 'string' && m.lb) dmsg.lb = m.lb.slice(0, 24);          // RVW1 F11: the quality label the <source> carried
-    send(dmsg).catch(function () {});
+    send(dmsg, tabId).catch(function () {});
     return undefined;
   }
   if (m.k === 'bye') {                                                        // RVW2 F13: a frame that offered media is being unloaded (its element was removed, or it navigates itself)
@@ -487,9 +495,9 @@ onMsg(function (m, sender) {
   if (m.k === 'pop') {
     var d = String(m.d || ''), c = d.indexOf('|'), kind = c > 0 ? d.slice(0, c) : d, url = c > 0 ? d.slice(c + 1) : '';
     var page = (tabId >= 0 && tabTop.get(tabId)) || m.p || '';
-    if (kind === 'tap' || kind === 'vmenu') { send({ k: 'pop', d: d, p: page }).catch(function () {}); return undefined; } // every real tap (the app judges a jump that follows) and a long press on a video (the app shows its menu): neither is a block
+    if (kind === 'tap' || kind === 'vmenu') { send({ k: 'pop', d: d, p: page }, tabId).catch(function () {}); return undefined; } // every real tap (the app judges a jump that follows) and a long press on a video (the app shows its menu): neither is a block
     guardBlocked++;
-    send({ k: 'pop', d: d, p: page }).catch(function () {});
+    send({ k: 'pop', d: d, p: page }, tabId).catch(function () {});
     markStats();
   }
   return undefined;
@@ -668,7 +676,7 @@ function embedGate(d, page, host) {
   var key = d.tabId + '|' + url.replace(/#.*$/, '');
   var until = embedAllowed.get(key);
   if (until !== undefined && until > Date.now()) return null; // the owner tapped it a moment ago
-  countBlock(page, 3, d.incognito);
+  countBlock(page, 3, d.incognito, d.cookieStoreId);
   return { redirectUrl: browser.runtime.getURL('embed.html') + '#' + encodeURIComponent(url) };
 }
 onMsg(function (m, sender) {
@@ -708,7 +716,7 @@ function decide(d, page, host, mode) {
       stats.hist[us < 50 ? 0 : us < 100 ? 1 : us < 250 ? 2 : us < 500 ? 3 : us < 1000 ? 4 : us < 2000 ? 5 : 6]++;   // AUD9 A2: how the check times spread (under 50 / 100 / 250 / 500 / 1000 / 2000 us, and over), for the cache decision
       markStats();
       if ((v & 1) !== 0) {
-        countBlock(page, (v >>> 2) & 3, d.incognito); logBlocked(d);
+        countBlock(page, (v >>> 2) & 3, d.incognito, d.cookieStoreId); logBlocked(d);
         var stand = standIn(v, d, host); // AW1c: a rule that names a harmless stand-in (an empty script, a 1x1 picture ...) gets it answered instead of a bare cancel, so players and pages that wait for the file go on
         return stand !== null ? stand : { cancel: true };
       }
@@ -731,10 +739,10 @@ function onRequest(d) {
   if (d.type === 'sub_frame') frameNavigates(d);
   if (d.type === 'main_frame') {
     rv.pages++;
-    if (d.method && d.method !== 'GET') send({ k: 'form', p: String(d.url).slice(0, 2048) }).catch(function () {});   // LV1: the page that comes is the answer to a form: the app never stops it behind the Home screen (loading it again would send the form again)
+    if (d.method && d.method !== 'GET') send({ k: 'form', p: String(d.url).slice(0, 2048) }, d.tabId).catch(function () {});   // LV1: the page that comes is the answer to a form: the app never stops it behind the Home screen (loading it again would send the form again)
     tabNavigates(d.tabId);   // CPF1 F1: the tab's next page is judged until the app says its site is Shields-off
     var left = pageLog.get(d.tabId);
-    if (left && left.page && left.reqsT - left.done > 0) send({ k: 'pend', p: left.page, n: left.reqsT - left.done }).catch(function () {}); // RX3-BK1: the page that is being left still had requests open
+    if (left && left.page && left.reqsT - left.done > 0) send({ k: 'pend', p: left.page, n: left.reqsT - left.done }, d.tabId).catch(function () {}); // RX3-BK1: the page that is being left still had requests open
     navId.set(d.tabId, Number(d.requestId) || 0); trimMap(navId, 80); frameParent.delete(d.tabId); mediaFrames.delete(d.tabId); frameDoc.delete(d.tabId); personTap.delete(d.tabId); personFrames.delete(d.tabId);
     sniffed.delete(d.tabId); sniffed.delete(-1); jsonSeen.delete(d.tabId); maybeCount.delete(d.tabId); tabTop.delete(d.tabId); tabTop.set(d.tabId, d.url); if (tabTop.size > 60) tabTop.delete(tabTop.keys().next().value); // a new page in this tab: what it loads is news again (delete first: Map keeps the old position of a key, and the OLDEST position is what is dropped)
     verdicts.clear(); // legacy verdicts are only worth keeping while ONE page loads
@@ -758,7 +766,7 @@ function onRequest(d) {
   return jcFrame(d, host, mode, decide(d, page, host, mode));
 }
 var onReq = lstTimed(LST.req, function (d) {
-  if (d.tabId !== undefined) noteTab(d.tabId);
+  if (d.tabId !== undefined) noteTab(d.tabId, d.cookieStoreId);
   var r = onRequest(d);
   return d.type === 'sub_frame' ? slFrame(d, r) : r; // AW1b+: a frame's own site gets its scriptlet calls registered before the frame's document starts
 });
@@ -793,7 +801,8 @@ function lstDrop(tabId) {
   tabLst.delete(tabId);
   try { browser.webRequest.onBeforeRequest.removeListener(f); split.removes++; } catch (e) { split.err = String((e && e.message) || e).slice(0, 60); }
 }
-function noteTab(tabId) {
+function noteTab(tabId, store) {
+  if (store !== undefined && store.length === 30 && tabId >= 0 && !tabAcc.has(tabId) && accOf(store)) { tabAcc.set(tabId, accOf(store)); trimMap(tabAcc, 200); }   // ACC1: a tab keeps its cookie store for as long as it lives
   if (!(tabId >= 0) || knownTabs.has(tabId)) return;
   knownTabs.set(tabId, true);
   if (knownTabs.size > KNOWN_MAX) { var old = knownTabs.keys().next().value; knownTabs.delete(old); offTabs.delete(old); if (allLst === null) lstDrop(old); }
@@ -1114,7 +1123,7 @@ function frameGone(tabId, f) {
   for (var i = 0; i < ids.length; i++) { mf.delete(ids[i]); if (fc) fc.delete(ids[i]); } // the new document starts with a fresh probe budget
   var seen = sniffed.get(tabId); // their files may be reported again by the new document
   if (seen) seen.forEach(function (key) { for (var j = 0; j < ids.length; j++) if (key.indexOf(ids[j] + '|') === 0 || key.indexOf('?' + ids[j] + '|') === 0) { seen.delete(key); break; } });
-  if (gone.length) send({ k: 'gone', p: tabTop.get(tabId) || '', d: gone.slice(0, 20) }).catch(function () {});
+  if (gone.length) send({ k: 'gone', p: tabTop.get(tabId) || '', d: gone.slice(0, 20) }, tabId).catch(function () {});
 }
 
 // What the browser itself sent with a request that may turn out to be media: its Referer and Origin. A video server often wants the embedded PLAYER's (the page the player sits in is not who asks), so the app
@@ -1190,7 +1199,7 @@ function maybeMedia(d, url, ct, size, ref, org, authed) {
   q.n++;
   noteFrame(d.tabId, d.frameId, d.parentFrameId, d.documentUrl);
   var page = tabTop.get(d.tabId) || ((d.frameAncestors && d.frameAncestors.length) ? d.frameAncestors[d.frameAncestors.length - 1].url : (d.documentUrl || d.originUrl || ''));
-  send({ k: 'maybe', u: url, c: ct, l: size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), rf: ref, og: org, ty: d.type, mt: String(d.method || '').replace(/[^A-Za-z]/g, '').slice(0, 8) }).catch(function () {});
+  send({ k: 'maybe', u: url, c: ct, l: size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), rf: ref, og: org, ty: d.type, mt: String(d.method || '').replace(/[^A-Za-z]/g, '').slice(0, 8) }, d.tabId).catch(function () {});
 }
 
 browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) {
@@ -1216,7 +1225,7 @@ browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) 
     else if (n === 'content-range') { var m = /\/(\d+)\s*$/.exec(h[i].value || ''); if (m) total = parseInt(m[1], 10); }
     else if (n === 'cache-control' && d.type === 'main_frame' && /no-store/i.test(h[i].value || '')) nostore = true; // 13 letters like content-range: it passes the length filter above
   }
-  if (nostore && !bkRelaxed.has(d.requestId)) send({ k: 'ns', p: url.slice(0, 600) }).catch(function () {}); // RX3-BK1 (BK10: not for a page that was just made cacheable, its own message says so): this page forbids every cache, so Back has to load it again (the Back lab and the early picture use it)
+  if (nostore && !bkRelaxed.has(d.requestId)) send({ k: 'ns', p: url.slice(0, 600) }, d.tabId).catch(function () {}); // RX3-BK1 (BK10: not for a page that was just made cacheable, its own message says so): this page forbids every cache, so Back has to load it again (the Back lab and the early picture use it)
   var size = total >= 0 ? total : (d.statusCode === 200 && len >= 0 ? len : -1);
   if (!MEDIA_CT.test(ct) && !MEDIA_EXT.test(url)) { maybeMedia(d, url, ct, size, ref, org, authed); return; }
   if (ct.indexOf('video/mp2t') === 0 || ct.indexOf('iso.segment') > 0) return;
@@ -1236,7 +1245,7 @@ browser.webRequest.onHeadersReceived.addListener(lstTimed(LST.rcv, function (d) 
   var whole = pieceFree(url);                                  // RVW1 F4: a piece's range is not the file: report the file, and its length only when the server said the TOTAL (Content-Range)
   var mmsg = { k: 'media', u: whole || url, c: ct, l: (whole && total < 0) ? -1 : size, p: page, f: docOf(d.documentUrl), fa: frameChainOf(d), n: cd, rf: ref, og: org };
   if (ru && ru !== url) mmsg.ru = ru.slice(0, 1000);
-  send(mmsg).catch(function () {});
+  send(mmsg, d.tabId).catch(function () {});
 }), { urls: ['http://*/*', 'https://*/*'], types: MEDIA_TYPES }, ['responseHeaders']);
 
 // ANS52h (research/VIDEO_ACCELERATION.md section "ANS52h design"): an HLS master playlist the page asks for is answered with the rungs above the picture size cap taken out (hlscap.js), so the site's player never
@@ -1331,7 +1340,7 @@ function bkAnswer(d) {
     if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password || bkSensitive(u)) return {};
     for (i = 0; i < at.length; i++) h[at[i]].value = bkRewrite(h[at[i]].value);
     bkRelaxed.set(d.requestId, 1); trimMap(bkRelaxed, 40);
-    send({ k: 'ns', p: d.url.slice(0, 600), rx: 1 }).catch(function () {});                    // the app: this page CAN be kept now (and counts how many were made cacheable)
+    send({ k: 'ns', p: d.url.slice(0, 600), rx: 1 }, d.tabId).catch(function () {});                    // the app: this page CAN be kept now (and counts how many were made cacheable)
     return { responseHeaders: h };
   } catch (e) { return {}; }
 }
@@ -1350,7 +1359,7 @@ var QW_TOP = /^https:\/\/claude\.ai\//, QW_OUT = ['https://claude.ai/api/auth/lo
 // The hold is short on purpose: the answer also takes the sign-in cookies away, and that must not wait for a page that is busy for many seconds. A busy page still switches in time: this message stands in its queue
 // before anything the engine asks of it later (lab part `cap`: a page busy for 9 s, held 3 s).
 var QW_FRONT = 3000, QW_REST = 250, QW_NOTAB = 3000, QW_MAX = 120000;                // ms: the longest wait for the page that logged out, for the site's other tabs, for all when a worker asked (no tab), and for the wipe
-var qwOpen = new Map();                                                              // requestId -> { tabs, pv, out: the answer was let go, at }: wipes that are running
+var qwOpen = new Map();                                                              // requestId -> { tabs, pv, acc: the account (ACC1), out: the answer was let go, at }: wipes that are running
 function qwAfter(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 function qwTell(tabId, on, pv) { return browser.tabs.sendMessage(tabId, { k: 'qw', on: on, pv: pv }).then(function (r) { return r; }, function () { return undefined; }); }
 function qwOver(id, failed) {
@@ -1365,7 +1374,7 @@ function qwOver(id, failed) {
     send({ k: 'qw', e: failed ? 2 : 1, w: took, n: parseInt(n[0], 10), s: parseInt(n[1], 10) }).catch(function () {});
   }
   qwOpen.forEach(function (o) {                                                      // a second log-out is still under way: its end wakes the pages
-    if (o.pv !== w.pv) return;
+    if (o.pv !== w.pv || o.acc !== w.acc) return;
     other = true; w.tabs.forEach(function (t) { if (o.tabs.indexOf(t) < 0) o.tabs.push(t); });
   });
   if (other) { line(''); return; }
@@ -1377,10 +1386,10 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
     var h = d.responseHeaders || [], v = '', i;
     for (i = 0; i < h.length; i++) if (h[i].name.length === 15 && h[i].name.toLowerCase() === 'clear-site-data') v += ',' + h[i].value;
     if (!/"(?:storage|\*)"/.test(v)) return {};
-    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId, up = 0;
-    tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u)) tabs.push(t); });
+    var tabs = d.tabId >= 0 ? [d.tabId] : [], pv = d.incognito ? 1 : 0, t0 = Date.now(), id = d.requestId, up = 0, acc = accOf(d.cookieStoreId);
+    tabTop.forEach(function (u, t) { if (t !== d.tabId && QW_TOP.test(u) && (tabAcc.get(t) || '') === acc) tabs.push(t); });      // ACC1: only the pages of the account that logs out: the engine wipes no other account, and their pages keep their own storage
     var told = tabs.map(function (t) { return qwTell(t, 1, pv).then(function (r) { if (r === 1) up++; }); }), first = d.tabId >= 0 ? told[0] : undefined;
-    qwOpen.set(id, { tabs: tabs, pv: pv, out: false, at: t0 });                      // from here on: a request that is cancelled while it is held must wake the pages too
+    qwOpen.set(id, { tabs: tabs, pv: pv, acc: acc, out: false, at: t0 });                      // from here on: a request that is cancelled while it is held must wake the pages too
     setTimeout(function () { qwOver(id); }, QW_MAX);
     return Promise.all([Promise.race([first, qwAfter(QW_FRONT)]), Promise.race([Promise.all(told), qwAfter(d.tabId >= 0 ? QW_REST : QW_NOTAB)])]).then(function () {
       var w = qwOpen.get(id);
@@ -1462,7 +1471,7 @@ browser.webRequest.onHeadersReceived.addListener(function (d) {
             var fr = docOf(d.documentUrl), ref = '', org = '';
             if (hdr !== undefined) { var nlp = hdr.indexOf('\n'); ref = hdr.slice(0, nlp); org = hdr.slice(nlp + 1); }
             noteFrame(d.tabId, d.frameId, d.parentFrameId, d.documentUrl);
-            for (var k = 0; k < urls.length; k++) send({ k: 'media', u: urls[k], c: '', l: -1, p: page, f: fr !== docOf(page) ? fr : '', s: 'dom', rf: ref, og: org }).catch(function () {});
+            for (var k = 0; k < urls.length; k++) send({ k: 'media', u: urls[k], c: '', l: -1, p: page, f: fr !== docOf(page) ? fr : '', s: 'dom', rf: ref, og: org }, d.tabId).catch(function () {});
             jsonStat.found += urls.length;
           }
           jsonStat.read++;
@@ -1501,7 +1510,7 @@ onMsg(function (m, sender) {
     o.el = fn ? ci(m.el, 999999) + 1000000 * fn : ci(m.el, 1000000);
   }
   if (m.ev === 'played') o.ev = 'played';                            // RX3-V3: it really played for 3 s
-  send(o).catch(function () {});
+  send(o, tabId).catch(function () {});
   return undefined;
 });
 
@@ -1511,7 +1520,7 @@ onMsg(function (m, sender) {
   if (!m || m.k !== 'os') return undefined;
   var tabId = (sender && sender.tab) ? sender.tab.id : -1;
   var page = (tabId >= 0 && tabTop.get(tabId)) || String(m.p || '');
-  send({ k: 'os', p: page.slice(0, 600) }).catch(function () {});
+  send({ k: 'os', p: page.slice(0, 600) }, tabId).catch(function () {});
   return undefined;
 });
 
@@ -1537,14 +1546,14 @@ onMsg(function (m, sender) {
 // EY-1: the page's scroll place from the content script (top frame), for the app's saved view of the page. A number and the page address; nothing else.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'scroll' || typeof m.y !== 'number' || !isFinite(m.y) || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'scroll', y: Math.max(0, Math.round(m.y)), p: String(m.p || '').slice(0, 600) }).catch(function () {});
+  send({ k: 'scroll', y: Math.max(0, Math.round(m.y)), p: String(m.p || '').slice(0, 600) }, sender.tab.id).catch(function () {});
   return undefined;
 });
 
 // RX3-BK2: a page the engine loaded again for Back / Forward asks where the owner left it (content.js, top frame). The app answers with the place as text, or "" when nothing is armed for that page.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'bk' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  return send({ k: 'bk', p: String(m.p || '').slice(0, 600) }).then(function (r) { return typeof r === 'string' ? r : ''; }, function () { return ''; });
+  return send({ k: 'bk', p: String(m.p || '').slice(0, 600) }, sender.tab.id).then(function (r) { return typeof r === 'string' ? r : ''; }, function () { return ''; });
 });
 
 // RX3-Y2 / RX3-G7: the YouTube ad skipper (youtube.js; w 'y') and the one for other players (players.js; w 'p') report NUMBERS: ads seen, skipped, skip buttons pressed, overlays closed, dialogs removed, jumps, give-ups and the last problem in a few words. Never an address.
@@ -1613,7 +1622,7 @@ onMsg(function (m, sender) {
     if (typeof m.qf === 'string' && /^[a-z]{2,8}$/.test(m.qf)) o.qf = m.qf;
   }
   o.p = String(page).slice(0, 300);                       // (`p` is the page's address in every message the app gets; the film's PAUSED flag is `pa`: lab run 43776782679 found the app reading the address as "not paused" for ever)
-  return send(o).then(function (r) { try { return r ? JSON.parse(r) : undefined; } catch (e) { return undefined; } }, function () { return undefined; });
+  return send(o, tabId).then(function (r) { try { return r ? JSON.parse(r) : undefined; } catch (e) { return undefined; } }, function () { return undefined; });
 });
 
 // ANS54e (owner message 54): the page gate asks whether Kestrel's own player takes the film the person pressed (content.js checked the numbers and the address). The app answers {h: 1} when it started its own player; the top
@@ -1627,7 +1636,7 @@ onMsg(function (m, sender) {
     p: String(page).slice(0, 300), f: String(frame).slice(0, 2000),       // (the frame is matched against the sniffed streams of that frame, whose address is not cut at 300: knownIn compares them whole)
     tp: sender.frameId === 0 ? 1 : 0, g: null, a: m.a === 1 ? 1 : 0 };      // ANS61: a = the page's own player says an advertisement plays (an ad-state class, gate-main.js adNow)                          // ANS55f: tp = the film is in the top document (a frame's box cannot be placed on the page); g = its box, eleven numbers (the content script checked their ranges)
   if (Array.isArray(m.g) && m.g.length === 11) { var g = [], j, v; for (j = 0; j < 11; j++) { v = +m.g[j]; if (!isFinite(v)) { g = null; break; } g.push(v); } o.g = g; }
-  function ask() { return send(o).then(function (r) { try { var j = r ? JSON.parse(r) : null; return { h: (j && j.h === 1) ? 1 : 0 }; } catch (e) { return { h: 0 }; } }, function () { return { h: 0 }; }); }
+  function ask() { return send(o, tabId).then(function (r) { try { var j = r ? JSON.parse(r) : null; return { h: (j && j.h === 1) ? 1 : 0 }; } catch (e) { return { h: 0 }; } }, function () { return { h: 0 }; }); }
   // VF1d: a film in a FRAME. The numbers the frame sent are relative to the frame; the top page says where the frame's content box is (content.js `fbox`) and the two are joined into the box of the film in the
   // page, `fb` = 1 tells the app that this box is already the page's. The film must lie inside the frame's box (a film cut off by the frame is not placed); no answer, no box, no `fb`: the page's own player plays it.
   if (sender.frameId !== 0 && o.g) {
@@ -1674,7 +1683,7 @@ onMsg(function (m, sender) {
   if (!m || m.k !== 'vpt' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
   function n(v) { v = v | 0; return v > 0 && v < 20000 ? v : 0; }
   var tabId = sender.tab.id, page = (tabId >= 0 && tabTop.get(tabId)) || docOf(sender.url);
-  send({ k: 'vpt', w: n(m.w), h: n(m.h), f: m.f === 1 ? 1 : 0, p: String(page).slice(0, 300) }).catch(function () {});
+  send({ k: 'vpt', w: n(m.w), h: n(m.h), f: m.f === 1 ? 1 : 0, p: String(page).slice(0, 300) }, tabId).catch(function () {});
   return undefined;
 });
 
@@ -1713,19 +1722,19 @@ onMsg(function (m, sender) {
 // LV1: the app stopped this page while it was loading and laid Home over it: only pictures are missing (w = 1, they are asked for again in place), or more (w = 0, it is loaded again); w = 2: the pictures have all come.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'ct' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'ct', p: String(m.p || '').slice(0, 4000), w: m.w === 1 || m.w === 2 ? m.w : 0 }).catch(function () {});
+  send({ k: 'ct', p: String(m.p || '').slice(0, 4000), w: m.w === 1 || m.w === 2 ? m.w : 0 }, sender.tab.id).catch(function () {});
   return undefined;
 });
 // LV1: a page that lacks only pictures has become "visible": does the person see it again (then it asks for them), or is another page on its way over it? Only the app knows.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'cv' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  return send({ k: 'cv', p: String(m.p || '').slice(0, 4000) }).then(function (r) { return r === '1' ? 1 : 0; }, function () { return 0; });
+  return send({ k: 'cv', p: String(m.p || '').slice(0, 4000) }, sender.tab.id).then(function (r) { return r === '1' ? 1 : 0; }, function () { return 0; });
 });
 
 // RX3-BK1: what kind of show a Back / Forward was (content.js, top frame): kept by the engine or loaded again, what the page's file cost, where the page was. Numbers and the address; nothing else.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'bf' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'bf', p: String(m.p || '').slice(0, 4000), ps: m.ps ? 1 : 0, nt: String(m.nt || '').slice(0, 20), ts: Math.max(0, m.ts | 0), y: Math.max(0, Math.round(m.y) || 0), c: m.c === 1 || m.c === 2 || m.c === 3 ? m.c : 0 }).catch(function () {});
+  send({ k: 'bf', p: String(m.p || '').slice(0, 4000), ps: m.ps ? 1 : 0, nt: String(m.nt || '').slice(0, 20), ts: Math.max(0, m.ts | 0), y: Math.max(0, Math.round(m.y) || 0), c: m.c === 1 || m.c === 2 || m.c === 3 ? m.c : 0 }, sender.tab.id).catch(function () {});
   // SPD2 review (2026-12-22), a gap since CPF1 F1 (alpha161): Back from a Shields-off site to a page the engine had kept makes no main_frame request, so the tab stayed "Shields-off": what the restored page loaded from
   // then on (ads that refresh, more of an endless list) was not judged until its next real load. The restored page says so itself, here: its tab gets its listener back at once and the app is asked about its site.
   if (m.ps && offTabs.has(sender.tab.id)) {
@@ -1744,14 +1753,14 @@ onMsg(function (m, sender) {
 // PERF13: the engine's own verdict at the moment a page is left (content.js `pagehide`, top frame): kept by the back/forward cache (ps 1) or refused (0), and how far the page had loaded (rs 0 loading, 1 interactive, 2 complete). Numbers and the address.
 onMsg(function (m, sender) {
   if (!m || m.k !== 'ph' || !sender || !sender.tab || sender.frameId !== 0) return undefined;
-  send({ k: 'ph', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, rs: Math.max(0, Math.min(2, m.rs | 0)), st: Math.max(0, Math.min(2, m.st | 0)) }).catch(function () {});
+  send({ k: 'ph', p: String(m.p || '').slice(0, 600), ps: m.ps ? 1 : 0, rs: Math.max(0, Math.min(2, m.rs | 0)), st: Math.max(0, Math.min(2, m.st | 0)) }, sender.tab.id).catch(function () {});
   return undefined;
 });
 
 // EX-15: the page's content script names an origin the owner is likely to open next (a link the finger touches, a top search result); the app decides (switch, private tab, Data saver, rate) and opens
 // the connection through the engine. Nothing is fetched here. The message names the page so the app can tell a private tab from a normal one.
-onMsg(function (m) {
-  if (!m || m.k !== 'warm' || typeof m.o !== 'string' || m.o.indexOf('https://') !== 0) return undefined;
-  send({ k: 'warm', o: m.o.slice(0, 300), p: String(m.p || '').slice(0, 600), w: m.w === 'result' ? 'result' : 'touch' }).catch(function () {});
+onMsg(function (m, sender) {
+  if (!m || m.k !== 'warm' || !sender || !sender.tab || typeof m.o !== 'string' || m.o.indexOf('https://') !== 0) return undefined;
+  send({ k: 'warm', o: m.o.slice(0, 300), p: String(m.p || '').slice(0, 600), w: m.w === 'result' ? 'result' : 'touch' }, sender.tab.id).catch(function () {});
   return undefined;
 });
