@@ -97,6 +97,10 @@ The repo is the ONLY memory: what a session pushed is safe; what it knew only in
 3. Branches: develop and push ONLY on the branch the session was assigned; never force-push; `tools/MIRROR_MAIN` is `off` (landing on `main` is the owner's call).
 
 ## 7. What waits on the owner
+- **VDL1: video downloads with their length, index and sound (alpha174 / code 275)** (owner 2026-12-26: one saved video showed 0:00 and did not seek, another had no sound). Branch **`claude/kestrel-video-downloads-v1d7m4`** from alpha173; TASKS.md section VDL1 (box VDL1f = released); everything found, built, reviewed and tested, with the known limits: `research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md`.
+  - Files: `core/media/` `Fmp4Demux`, `FragToMp4`, `SoundEs`, `SideTrack`, `StreamTracks`, `Mp4Repair` (new), `Mp4Mux`, `StreamEngine`, `TsDemux`, `TsToMp4`, `Dash`, `MediaList` (changed), `core/download/Engine.addIndex`, `geckoapp/web/VideoFlow` (`lookInside`, `soundFor`), `DownloadsScreen` ("Fix length").
+  - Checks to repeat after any change there: `bash tools/stream-lab.sh make DIR`, `StreamLabTest`, `stream-lab.sh check DIR`; on GitHub `app=lab lab_suite=vdl` (nine kinds of pages, files judged by ffprobe / ffmpeg), `vs`, `dm`, `tests`.
+  - Waits for the owner's try on the tablet: Downloads > "Fix length" on the video that showed 0:00; download the silent one again.
 - **LV1: RELEASED as alpha173 / code 274 on 2026-12-26 (run 51930774864)** (owner 2026-12-25: a page opened from Home must never show or load the old one; the page that is left by Home, Back or a new page stops at once; an app switch lets the page in front finish loading; closing stops all). Newest branch **`claude/kestrel-home-newpage-00vi8l`** (carries on `claude/kestrel-home-newpage-h7w3rd`, whose session was cut off at 7b0397c6; all its work is in).
   - Done: three separate reviews, every finding checked and built or recorded; all suites on the final code (research section 7).
   - Next step: the owner tries it on the tablet (LV1g). NEVER dispatch it twice.
