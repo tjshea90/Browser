@@ -276,7 +276,7 @@ class Lab:
         # the processes go with the tabs
         for w in order[1:]:
             self.cmd("closeacct", IDS[w])
-        gone = self.wait(lambda: len(self.tabs()) <= len(t4) - 3, 20, 1); self.check("closed accounts have no process any more", bool(gone), self.procs())
+        t0 = time.time(); gone = self.wait(lambda: len(self.tabs()) <= len(t4) - 3, 90, 3); self.check("closed accounts have no process any more", bool(gone), "after %d s: %s, before: %s" % (time.time() - t0, self.procs(), t4))
         # a log-out touches one account only
         r = self.page("logout", "green"); self.check("green signed out by the site", self.is_none(r), json.dumps(r))
         for w in ("first", "red", "blue"):

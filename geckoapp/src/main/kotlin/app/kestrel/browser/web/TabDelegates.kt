@@ -279,7 +279,7 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         // The channel starts suspended and resumes on the first read: not reading costs no data. The download manager makes its own (Range-capable, resumable) request through the same
         // network stack, with the same cookies. PDL1: the engine's own stream is KEPT for a few minutes for the files that request cannot get (Proton Drive's service worker stream, a
         // blob: file: the second request gets the site's web page); the manager closes it unused when its own request works, and a declined question drops it.
-        val address = app.kestrel.browser.net.HandedOver.offer(response, tab.isPrivateTab)
+        val address = app.kestrel.browser.net.HandedOver.offer(response, tab.isPrivateTab, tab.account)
         tab.gecko.handedAt = android.os.SystemClock.uptimeMillis()
         // PDF1: the log never said when a page handed a file over (82 uploads, no download line), so a statement that "just hung" could not be placed. Site name, type, size and how long the page waited; never the address; nothing for a private tab.
         if (!tab.isPrivateTab) Health.log("download", "handed", "host=${app.kestrel.core.url.UrlParts.hostOf(address) ?: "?"} status=${response.statusCode} type=${header("Content-Type")?.substringBefore(';')?.trim() ?: "?"} len=$length attachment=${header("Content-Disposition")?.contains("attachment", true) == true} waited=${if (tab.gecko.pageStartedAt > 0L) tab.gecko.handedAt - tab.gecko.pageStartedAt else -1L}ms")

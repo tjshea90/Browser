@@ -63,6 +63,8 @@ class StreamSource(
     /** When the link was handed over, and when it says it stops working (0 = unknown). */
     val madeAt: Long = 0,
     val expiresAt: Long = 0,
+    /** ACC1: the added website account of the tab it comes from; null = the ordinary login. A [companion] carries its own copy. */
+    val account: String? = null,
 )
 
 /** One stream download as stored (everything needed to carry on after the app was killed: the playlist text is kept, so the segment list is the same on resume). */
@@ -77,6 +79,8 @@ class StreamRec(@JvmField val id: Long) {
     @JvmField @Volatile var headers: Map<String, String> = emptyMap()
     @JvmField var fetcher = 0
     @JvmField var priv = false
+    /** ACC1: see [StreamSource.account]. */
+    @JvmField var account: String? = null
     @JvmField var meteredOk = false
     @JvmField var nameStem = ""
     @JvmField var name = ""
@@ -116,7 +120,7 @@ class StreamRec(@JvmField val id: Long) {
 
     fun snapshot(): StreamRec {
         val r = StreamRec(id)
-        r.state = state; r.reason = reason; r.detail = detail; r.url = url; r.playlistText = playlistText; r.pageUrl = pageUrl; r.headers = headers; r.fetcher = fetcher; r.priv = priv
+        r.state = state; r.reason = reason; r.detail = detail; r.url = url; r.playlistText = playlistText; r.pageUrl = pageUrl; r.headers = headers; r.fetcher = fetcher; r.priv = priv; r.account = account
         r.meteredOk = meteredOk; r.nameStem = nameStem; r.name = name; r.mime = mime; r.destKind = destKind; r.destUri = destUri; r.estimate = estimate; r.repId = repId; r.ext = ext; r.companionId = companionId; r.parentId = parentId; r.appended = appended
         r.next = next; r.breaks = breaks; r.crashes = crashes; r.mux = mux; r.note = note; r.initDone = initDone; r.total = total; r.created = created; r.updated = updated; r.finished = finished
         r.masterUrl = masterUrl; r.frame = frame; r.headerSets = headerSets; r.fp = fp; r.madeAt = madeAt; r.expiresAt = expiresAt
@@ -323,7 +327,7 @@ class StreamEngine(
 
     private fun newRec(id: Long, s: StreamSource): StreamRec {
         val r = StreamRec(id)
-        r.url = s.playlistUrl; r.playlistText = s.playlistText; r.pageUrl = s.pageUrl; r.headers = s.headers; r.fetcher = s.fetcher; r.priv = s.priv; r.meteredOk = s.meteredOk
+        r.url = s.playlistUrl; r.playlistText = s.playlistText; r.pageUrl = s.pageUrl; r.headers = s.headers; r.fetcher = s.fetcher; r.priv = s.priv; r.account = s.account; r.meteredOk = s.meteredOk
         r.nameStem = FileNames.sanitize(s.nameStem.ifBlank { "video" }); r.name = r.nameStem; r.destKind = s.destKind; r.estimate = s.estimateBytes; r.repId = s.repId; r.ext = s.ext
         r.masterUrl = s.masterUrl; r.frame = s.frame; r.headerSets = s.headerSets; r.madeAt = if (s.madeAt > 0) s.madeAt else clock.now(); r.expiresAt = s.expiresAt
         r.created = clock.now(); r.updated = r.created
@@ -979,7 +983,7 @@ class StreamEngine(
             if (job.stop) throw Stopped()
             var resp: FetchResponse? = null
             try {
-                resp = open(job, fetcher, FetchRequest(url, -1, -1, null, job.rec.headers, priv = job.rec.priv))
+                resp = open(job, fetcher, FetchRequest(url, -1, -1, null, job.rec.headers, priv = job.rec.priv, account = job.rec.account))
                 if (resp.status !in 200..299) throw statusFailure(resp.status, resp)
                 job.finalUrl = resp.finalUrl.takeIf { it.isNotEmpty() }
                 val body = resp.body ?: throw Failed(Reason.BAD_PLAYLIST)
@@ -1552,7 +1556,7 @@ class StreamEngine(
                 else -> { rf = if (pos > 0) pos else -1; rt = -1 }   // RVW2 V4: a continued part asks for the rest
             }
             val sent = job.rec.headers
-            val resp = open(job, fetcher, FetchRequest(url, rf, rt, null, sent, priv = job.rec.priv))
+            val resp = open(job, fetcher, FetchRequest(url, rf, rt, null, sent, priv = job.rec.priv, account = job.rec.account))
             var got = 0L; var total = -1L; var whole = false
             try {
                 val st = resp.status

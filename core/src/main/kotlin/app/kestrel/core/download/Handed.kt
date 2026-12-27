@@ -44,21 +44,25 @@ class HandedStreams(private val clock: Clock = Clock.System, private val maxHeld
 
     private val held = LinkedHashMap<String, Entry>()
 
+    /** ACC1: two accounts of one site can be handed a file with the same address: each keeps its own. An address never starts with a space. */
+    private fun key(url: String, account: String?) = if (account == null) url else " $account $url"
+
     /** The engine handed a download over: keep its stream until the download manager claims it. An older offer for the same address is closed. */
-    @Synchronized fun offer(url: String, status: Int, headers: Map<String, String>, body: InputStream?) {
+    @Synchronized fun offer(url: String, status: Int, headers: Map<String, String>, body: InputStream?, account: String? = null) {
         sweepLocked()
-        held.remove(url)?.let { Handed.closeQuietly(it.body) }
-        held[url] = Entry(url, status, HashMap(headers), body, clock.now())
+        val k = key(url, account)
+        held.remove(k)?.let { Handed.closeQuietly(it.body) }
+        held[k] = Entry(url, status, HashMap(headers), body, clock.now())
         while (held.size > maxHeld) { val oldest = held.keys.first(); held.remove(oldest)?.let { Handed.closeQuietly(it.body) } }
     }
 
-    @Synchronized fun has(url: String): Boolean { sweepLocked(); return held.containsKey(url) }
+    @Synchronized fun has(url: String, account: String? = null): Boolean { sweepLocked(); return held.containsKey(key(url, account)) }
     /** Looks at the entry without claiming it. */
-    @Synchronized fun peek(url: String): Entry? { sweepLocked(); return held[url] }
+    @Synchronized fun peek(url: String, account: String? = null): Entry? { sweepLocked(); return held[key(url, account)] }
     /** Claims the stream: it leaves the registry and is the caller's to read and close. */
-    @Synchronized fun take(url: String): Entry? { sweepLocked(); return held.remove(url) }
+    @Synchronized fun take(url: String, account: String? = null): Entry? { sweepLocked(); return held.remove(key(url, account)) }
     /** Closes and forgets the stream of [url]: the question was declined, the ordinary request worked, the phone took the download, nobody came for it. */
-    @Synchronized fun drop(url: String) { held.remove(url)?.let { Handed.closeQuietly(it.body) } }
+    @Synchronized fun drop(url: String, account: String? = null) { held.remove(key(url, account))?.let { Handed.closeQuietly(it.body) } }
     @Synchronized fun size(): Int = held.size
     /** Closes what is older than the limit (the lookups do it too; this is for a timer, so that a stream nobody asks about is still let go). */
     @Synchronized fun sweep() = sweepLocked()
@@ -118,23 +122,23 @@ class HandedFetcher(private val real: Fetcher, private val handed: HandedStreams
     @Throws(FetchException::class)
     override fun open(req: FetchRequest): FetchResponse {
         if (onlyHanded) return claim(req)
-        val own = handed.peek(req.url) ?: return real.open(req)
+        val own = handed.peek(req.url, req.account) ?: return real.open(req)
         if (!(req.url.startsWith("http://", true) || req.url.startsWith("https://", true))) return claim(req)
         val resp = try { real.open(req) } catch (e: FetchException) {
             when (e.kind) {
-                FetchException.Kind.TLS, FetchException.Kind.INSECURE_REDIRECT, FetchException.Kind.LOCAL_NET, FetchException.Kind.BAD_URL -> { handed.drop(req.url); throw e }
+                FetchException.Kind.TLS, FetchException.Kind.INSECURE_REDIRECT, FetchException.Kind.LOCAL_NET, FetchException.Kind.BAD_URL -> { handed.drop(req.url, req.account); throw e }
                 else -> return claim(req)
             }
         }
         val good = usable(resp, ContentSniff.isHtmlType(own.header("Content-Type")))
-        if (good != null) { handed.drop(req.url); if (!req.priv) note("ordinary"); return good }
+        if (good != null) { handed.drop(req.url, req.account); if (!req.priv) note("ordinary"); return good }
         try { resp.abort() } catch (e: Exception) { /* ignore */ }
         try { resp.close() } catch (e: Exception) { /* ignore */ }
         return claim(req)
     }
 
     private fun claim(req: FetchRequest): FetchResponse {
-        val e = handed.take(req.url)
+        val e = handed.take(req.url, req.account)
         if (e == null) { if (!req.priv) note("gone"); throw FetchException(FetchException.Kind.HANDED_GONE, "the page's own stream of this file is gone") }
         if (!req.priv) note("used")
         return HandedResponse(e)

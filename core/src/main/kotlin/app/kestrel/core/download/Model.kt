@@ -75,6 +75,7 @@ class Rec(@JvmField val id: Long) {
     @JvmField var connsPeak = 0
     @JvmField var crashes = 0                 // restarts in a row in which the process ended in the middle of this download without a single checkpoint of progress in between (auto-resume stops after 2)
     @JvmField var priv = false                // private tab: never written to the store, generic notification
+    @JvmField var account: String? = null     // ACC1: the added website account whose tab started it (its cookies are used); null = the ordinary login
     @JvmField var created = 0L
     @JvmField var updated = 0L
     @JvmField var lastProgress = 0L
@@ -98,7 +99,7 @@ class Rec(@JvmField val id: Long) {
         r.state = state; r.reason = reason; r.detail = detail; r.prio = prio; r.url = url; r.finalUrl = finalUrl; r.finalAt = finalAt; r.pageUrl = pageUrl
         r.headers = headers; r.name = name; r.nameFixed = nameFixed; r.mime = mime; r.destKind = destKind; r.destUri = destUri; r.total = total; r.etag = etag; r.lastMod = lastMod
         r.dateHdr = dateHdr; r.ranges = ranges; r.fetcher = fetcher; r.risk = risk; r.meteredOk = meteredOk; r.done = done; r.fails = fails; r.connsPeak = connsPeak
-        r.priv = priv; r.created = created; r.updated = updated; r.lastProgress = lastProgress; r.finished = finished; r.crashes = crashes
+        r.priv = priv; r.account = account; r.created = created; r.updated = updated; r.lastProgress = lastProgress; r.finished = finished; r.crashes = crashes
         for (s in segs) r.segs.add(s.copy())
         return r
     }
@@ -119,6 +120,8 @@ class Source(
     val destKind: Int = DEST_PUBLIC,
     /** True: [nameHint] is the file name, whatever the server or the URL says (the extension is still added from the content type if missing). */
     val nameFixed: Boolean = false,
+    /** ACC1: the added website account of the tab it comes from; null = the ordinary login. */
+    val account: String? = null,
 )
 
 const val DEST_PUBLIC = 0

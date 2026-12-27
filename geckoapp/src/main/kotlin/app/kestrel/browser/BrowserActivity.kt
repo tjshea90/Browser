@@ -5008,6 +5008,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     internal fun download(tab: Tab, url: String, userAgent: String?, contentDisposition: String?, mime: String?, length: Long, nameOverride: String? = null, headers: Map<String, String>? = null, redirected: Boolean = false) {
         val name = nameOverride ?: Downloads.fileName(url, contentDisposition, mime)
+        val account = tab.account                                                                    // ACC1: the login the page has NOW: the question below can stand while the tab goes elsewhere
         val limit = prefs.dataSaver.confirmDownloadBytes(NetworkMonitor.metered)
         val big = limit >= 0 && (length < 0 || length >= limit)
         val risky = Downloads.isRisky(name, mime)
@@ -5019,10 +5020,10 @@ open class BrowserActivity : Activity(), DockListener {
             fromBlob = url.startsWith("blob:", ignoreCase = true), ownRequest = nameOverride != null || headers != null, declinedAgoMs = autoDownloadDeclinedAt[declineKey(tab, url)]?.let { now - it } ?: Long.MAX_VALUE,
             touchToPageStartMs = if (tab.gecko.pageStartedAt == 0L || lastTouchAt == 0L) Long.MIN_VALUE else tab.gecko.pageStartedAt - lastTouchAt, pageItself = url == tab.gecko.pageStartUrl || redirected) // RV4: a tapped link that redirects to the file (a release asset, a drive link) is still the page's own link
         when (app.kestrel.core.download.DownloadGuardRules.decide(guard)) {
-            app.kestrel.core.download.DownloadGuardRules.Verdict.GO -> { startDownload(url, userAgent, contentDisposition, mime, tab, nameOverride, headers); leaveDownloadTab(tab); return }
+            app.kestrel.core.download.DownloadGuardRules.Verdict.GO -> { startDownload(url, userAgent, contentDisposition, mime, tab, account, nameOverride, headers); leaveDownloadTab(tab); return }
             app.kestrel.core.download.DownloadGuardRules.Verdict.REFUSE_QUIETLY -> {
                 if (!tab.isPrivateTab) { Health.count("download.autoRefused"); Health.log("download", "auto-refused", UrlParts.hostOf(url) ?: "") }
-                app.kestrel.browser.net.HandedOver.streams.drop(url) // PDL1: nobody will read the engine's stream of this file
+                app.kestrel.browser.net.HandedOver.streams.drop(url, account) // PDL1: nobody will read the engine's stream of this file
                 toast("Blocked another download this page started by itself"); leaveDownloadTab(tab); return
             }
             app.kestrel.core.download.DownloadGuardRules.Verdict.ASK -> { /* the question below */ }
@@ -5040,13 +5041,13 @@ open class BrowserActivity : Activity(), DockListener {
         }
         // RV7: one such question per tab at a time: a page that fires file after file would stack a dialog for each; while one is open the rest are refused quietly
         if (byItself) {
-            if (!autoQuestionTabs.add(tab.id)) { Health.count("download.autoRefused"); app.kestrel.browser.net.HandedOver.streams.drop(url); toast("Blocked another download this page started by itself"); leaveDownloadTab(tab); return }
+            if (!autoQuestionTabs.add(tab.id)) { Health.count("download.autoRefused"); app.kestrel.browser.net.HandedOver.streams.drop(url, account); toast("Blocked another download this page started by itself"); leaveDownloadTab(tab); return }
         }
         askYesNo(if (byItself) "A page started a download" else "Download this file?", msg, "Download", "Cancel", { ok ->
             if (byItself) autoQuestionTabs.remove(tab.id)
-            if (ok) startDownload(url, userAgent, contentDisposition, mime, tab, nameOverride, headers)
+            if (ok) startDownload(url, userAgent, contentDisposition, mime, tab, account, nameOverride, headers)
             else {
-                app.kestrel.browser.net.HandedOver.streams.drop(url) // PDL1: declined: the engine's stream of the file is let go (the page sees its download cancelled)
+                app.kestrel.browser.net.HandedOver.streams.drop(url, account) // PDL1: declined: the engine's stream of the file is let go (the page sees its download cancelled)
                 if (byItself) autoDownloadDeclinedAt[declineKey(tab, url)] = SystemClock.uptimeMillis() // the next self-started downloads of this SITE in this tab are refused quietly for a minute
             }
             leaveDownloadTab(tab)
@@ -5072,7 +5073,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
     }
 
-    private fun startDownload(url: String, ua: String?, cd: String?, mime: String?, tab: Tab, nameOverride: String? = null, given: Map<String, String>? = null) {
+    private fun startDownload(url: String, ua: String?, cd: String?, mime: String?, tab: Tab, account: String?, nameOverride: String? = null, given: Map<String, String>? = null) {
         val go = {
             // Referer = the page's ORIGIN only (never the full URL: it can carry tokens / search terms); a video file found by the sniffer brings the headers its player used (a server that checks "who is asking")
             val headers = HashMap<String, String>()
@@ -5082,16 +5083,16 @@ open class BrowserActivity : Activity(), DockListener {
             val raw = nameOverride ?: Downloads.fileName(url, cd, mime)
             val named = if (nameOverride == null) MediaNames.friendlyFileName(raw, mime, tab.title, tab.url, UrlParts.hostOf(tab.url) ?: "", tab.nameClues) else raw
             // PDL1: a download the engine handed over with its own stream starts from it when only it can make the file (a service worker's stream, blob:), or asks the site first and keeps the stream as a fallback
-            val kind = app.kestrel.browser.net.HandedOver.kindFor(url)
+            val kind = app.kestrel.browser.net.HandedOver.kindFor(url, account)
             val onId: ((Long) -> Unit)? = when (kind) {
                 app.kestrel.core.download.FETCHER_ONE_SHOT -> { id -> DownloadController.startNow(this, id) }                                                       // the page waits with its stream: no place in a queue behind other files
-                app.kestrel.core.download.FETCHER_HANDED -> { id -> if (DownloadController.isPhoneRow(id)) app.kestrel.browser.net.HandedOver.streams.drop(url) } // the phone took the download over: the stream is not needed
+                app.kestrel.core.download.FETCHER_HANDED -> { id -> if (DownloadController.isPhoneRow(id)) app.kestrel.browser.net.HandedOver.streams.drop(url, account) } // the phone took the download over: the stream is not needed
                 else -> null
             }
-            DownloadController.enqueue(this, Source(url, tab.url.takeIf { it.isNotEmpty() }, named, mime, headers, fetcher = kind, priv = tab.isPrivateTab, meteredOk = true, nameFixed = nameOverride != null || named != raw), onId)
+            DownloadController.enqueue(this, Source(url, tab.url.takeIf { it.isNotEmpty() }, named, mime, headers, fetcher = kind, priv = tab.isPrivateTab, meteredOk = true, nameFixed = nameOverride != null || named != raw, account = account), onId)
             askNotificationPermissionOnce() // the banner at the top says "Download started" (DownloadPopup); no toast any more
         }
-        if (tab.isPrivateTab) askYesNo("Download from a private tab?", "The file is saved in your Downloads folder and stays there after you close the private tab. Kestrel keeps no record of it.", "Download", "Cancel", { ok -> if (ok) go() else app.kestrel.browser.net.HandedOver.streams.drop(url) })
+        if (tab.isPrivateTab) askYesNo("Download from a private tab?", "The file is saved in your Downloads folder and stays there after you close the private tab. Kestrel keeps no record of it.", "Download", "Cancel", { ok -> if (ok) go() else app.kestrel.browser.net.HandedOver.streams.drop(url, account) })
         else go()
     }
 
@@ -5212,7 +5213,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (web && !tab.isPrivateTab) { labels.add("Open in private tab"); acts.add { val t = newTabInternal(null, privateTab = true); show(t); navigateTo(t, url) } }
         labels.add("Copy link address"); acts.add { copy(url) }
         labels.add("Share link"); acts.add { share(url) }
-        if (imageUrl != null && NavPolicy.isWebUrl(imageUrl)) { labels.add("Download image"); acts.add { startDownload(imageUrl, null, null, null, tab) } }
+        if (imageUrl != null && NavPolicy.isWebUrl(imageUrl)) { labels.add("Download image"); acts.add { startDownload(imageUrl, null, null, null, tab, tab.account) } }
         if (video.available(tab)) { labels.add("Download video from this page"); acts.add { video.show(tab) } }
         AlertDialog.Builder(this).setTitle(url.take(80)).setItems(labels.toTypedArray()) { _, i -> acts[i]() }.show()
     }
@@ -5237,7 +5238,7 @@ open class BrowserActivity : Activity(), DockListener {
         val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
         if (web) {
             labels.add("Open image in new tab"); acts.add { val t = newTabInternal(tab, tab.isPrivateTab); show(t); navigateTo(t, url) }
-            labels.add("Download image"); acts.add { startDownload(url, null, null, null, tab) }
+            labels.add("Download image"); acts.add { startDownload(url, null, null, null, tab, tab.account) }
         }
         labels.add("Copy image address"); acts.add { copy(url) } // a data: image can only be copied, never opened or downloaded from here
         if (video.available(tab)) { labels.add("Download video from this page"); acts.add { video.show(tab) } }

@@ -24,12 +24,12 @@ object HandedOver {
      * Keeps the engine's own body of [response] and returns the address the download is listed under: the response's address, except a data: address (it can be megabytes long and
      * would be stored and shown) which gets a short stand-in. Without a body nothing is kept.
      */
-    fun offer(response: WebResponse, privateTab: Boolean = false): String {
+    fun offer(response: WebResponse, privateTab: Boolean = false, account: String? = null): String {
         val uri = response.uri
         val key = if (uri.startsWith("data:", true)) "data:kestrel/" + dataSeq.incrementAndGet() else uri
         val body = response.body ?: return key
         try { response.setReadTimeoutMillis(READ_TIMEOUT_MS) } catch (e: Throwable) { /* the engine's default stays */ }
-        streams.offer(key, response.statusCode, HashMap(response.headers), body)
+        streams.offer(key, response.statusCode, HashMap(response.headers), body, account)
         if (!privateTab) app.kestrel.browser.diag.Health.count("download.handed.offered") // a count only, never the address, and nothing at all for a private tab (the owner's rule)
         return key
     }
@@ -39,8 +39,8 @@ object HandedOver {
      * [FETCHER_HANDED] when the site is asked first and the engine's stream is the fallback, and 1 (Firefox's network stack, as before) when no stream was kept (a long-pressed
      * link, a video the finder found: those downloads never came from a page's own response).
      */
-    fun kindFor(url: String): Int {
-        val e = streams.peek(url) ?: return 1
+    fun kindFor(url: String, account: String? = null): Int {
+        val e = streams.peek(url, account) ?: return 1
         return if (e.cannotBeAskedAgain) FETCHER_ONE_SHOT else FETCHER_HANDED
     }
 }

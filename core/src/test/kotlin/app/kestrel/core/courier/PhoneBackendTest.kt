@@ -183,6 +183,8 @@ class PhoneBackendTest {
         assertNull(t.backend.offload(src()))
         t.mode = PhoneMode.WHEN_THERE
         assertNull("private tabs never", t.backend.offload(Source("https://a.test/x", priv = true)))
+        assertNull("ACC1: an account's download never: the phone has no login of it", t.backend.offload(Source("https://a.test/x", account = "ab12cd34ef56")))
+        assertNull("ACC1: nor its video", t.backend.offloadStream(app.kestrel.core.media.StreamSource("https://a.test/v.m3u8", null, null, "Clip", account = "ab12cd34ef56")))
         assertNull("update files stay on the tablet", t.backend.offload(Source("https://a.test/x.apk", destKind = DEST_APP_PRIVATE)))
         for (u in listOf("ftp://a.test/x", "blob:https://a.test/uuid", "data:text/plain,hi", "not a url", "")) assertNull(u, t.backend.offload(Source(u)))
         t.target = null

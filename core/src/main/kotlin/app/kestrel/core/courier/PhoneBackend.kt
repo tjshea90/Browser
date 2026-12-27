@@ -120,7 +120,7 @@ class PhoneBackend(
     /** Takes a download over if the phone should do it: returns the row's id, or null (the caller then downloads it on the tablet). */
     fun offload(src: Source): Long? {
         val mode = modeOf()
-        if (mode == PhoneMode.OFF || src.priv || src.destKind != DEST_PUBLIC || src.fetcher == FETCHER_ONE_SHOT) return null // PDL1: a file the page makes itself exists only in this tablet's engine
+        if (mode == PhoneMode.OFF || src.priv || src.account != null || src.destKind != DEST_PUBLIC || src.fetcher == FETCHER_ONE_SHOT) return null /* ACC1: an account's login is only in this tablet's engine */ // PDL1: a file the page makes itself exists only in this tablet's engine
         val u = try { URL(src.url) } catch (e: Exception) { return null }
         if (u.protocol != "http" && u.protocol != "https") return null
         if (clientFor() == null) return null
@@ -140,7 +140,7 @@ class PhoneBackend(
     /** Like [offload] for a video stream the owner picked a quality of: the phone downloads the segments, writes the MP4 and the tablet copies it. Null = the caller downloads it on the tablet. */
     fun offloadStream(src: StreamSource): Long? {
         val mode = modeOf()
-        if (mode == PhoneMode.OFF || src.priv || src.destKind != DEST_PUBLIC) return null
+        if (mode == PhoneMode.OFF || src.priv || src.account != null || src.destKind != DEST_PUBLIC) return null                                    // ACC1: as in [offload]
         val u = try { URL(src.playlistUrl) } catch (e: Exception) { return null }
         if (u.protocol != "http" && u.protocol != "https") return null
         val co = src.companion                                                                                               // picture + sound kept apart (DASH): the phone downloads both and merges them

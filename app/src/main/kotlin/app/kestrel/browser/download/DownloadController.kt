@@ -282,7 +282,7 @@ object DownloadController {
      * Fetch a small text (a playlist) through the same network stack the downloads use (Firefox's, so the page's cookies apply) and hand it to [onDone] on the UI thread;
      * null = it could not be read. At most 4 MB.
      */
-    fun fetchText(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, onDone: (String?) -> Unit) = fetchTextStatus(ctx, url, headers, kind, priv) { text, _ -> onDone(text) }
+    fun fetchText(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, account: String? = null, onDone: (String?) -> Unit) = fetchTextStatus(ctx, url, headers, kind, priv, account) { text, _ -> onDone(text) }
 
     /** [fetchText] that also says what the server answered: the HTTP status (-1 = no answer at all: a network error, a timeout). Lets the caller try other request headers after a 401 / 403. */
     /**
@@ -306,10 +306,10 @@ object DownloadController {
         probePool.execute { try { block() } catch (t: Throwable) { android.util.Log.w(Io.TAG, "probe task failed", t) } }
     }
 
-    fun fetchTextStatus(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, onDone: (String?, Int) -> Unit) = fetchTextFinal(ctx, url, headers, kind, priv) { text, status, _ -> onDone(text, status) }
+    fun fetchTextStatus(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, account: String? = null, onDone: (String?, Int) -> Unit) = fetchTextFinal(ctx, url, headers, kind, priv, account) { text, status, _ -> onDone(text, status) }
 
     /** [fetchTextStatus] that also says the address the answer really came from after redirects (RVW1 V10: relative addresses in a playlist resolve against it); null when the request got no answer. */
-    fun fetchTextFinal(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, onDone: (String?, Int, String?) -> Unit) {
+    fun fetchTextFinal(ctx: Context, url: String, headers: Map<String, String>, kind: Int, priv: Boolean, account: String? = null, onDone: (String?, Int, String?) -> Unit) {
         init(ctx)
         if (!probeAllowed(url, headers)) { Io.ui { onDone(null, -1, null) }; return }
         probe {
@@ -318,7 +318,7 @@ object DownloadController {
             var finalUrl: String? = null
             try {
                 val f = fetchers[kind] ?: fetchers[0]!!
-                val resp = f.open(FetchRequest(url, -1, -1, null, headers, 15_000, 20_000, priv))
+                val resp = f.open(FetchRequest(url, -1, -1, null, headers, 15_000, 20_000, priv, account))
                 try {
                     status = resp.status
                     finalUrl = resp.finalUrl
@@ -336,7 +336,7 @@ object DownloadController {
     }
 
     /** A byte range of a file (a media file's first bytes, its `moov` box), at most [to]-[from]+1 bytes, handed to [onDone] on the UI thread; null = it could not be read. */
-    fun fetchBytes(ctx: Context, url: String, from: Long, to: Long, headers: Map<String, String>, kind: Int, priv: Boolean, onTotal: ((Long) -> Unit)? = null, onStatus: ((Int) -> Unit)? = null, onDone: (ByteArray?) -> Unit) {
+    fun fetchBytes(ctx: Context, url: String, from: Long, to: Long, headers: Map<String, String>, kind: Int, priv: Boolean, account: String? = null, onTotal: ((Long) -> Unit)? = null, onStatus: ((Int) -> Unit)? = null, onDone: (ByteArray?) -> Unit) {
         init(ctx)
         if (!probeAllowed(url, headers)) { Io.ui { onStatus?.invoke(-1); onDone(null) }; return }
         probe {
@@ -345,7 +345,7 @@ object DownloadController {
             var status = -1
             try {
                 val f = fetchers[kind] ?: fetchers[0]!!
-                val resp = f.open(FetchRequest(url, from, to, null, headers, 15_000, 20_000, priv))
+                val resp = f.open(FetchRequest(url, from, to, null, headers, 15_000, 20_000, priv, account))
                 try {
                     status = resp.status
                     // the size of the whole file: the end of "Content-Range: bytes 0-0/48213", or the plain length of a reply that ignored Range

@@ -24,7 +24,7 @@ class GeckoFetcher(private val fallback: Fetcher) : Fetcher {
     override val windowBytes: Long get() = 4L shl 20
 
     override fun open(req: FetchRequest): FetchResponse {
-        val ex: GeckoWebExecutor = GeckoEngine.executorOrNull() ?: return fallback.open(req)
+        val ex: GeckoWebExecutor = GeckoEngine.executorOrNull() ?: if (req.account != null) throw FetchException(FetchException.Kind.RESET, "the engine is not running") else return fallback.open(req)    // ACC1: an account's login is in the engine only
         val b = WebRequest.Builder(req.url).method("GET").cacheMode(WebRequest.CACHE_MODE_NO_STORE)
         for ((k, v) in req.headers) {
             when {

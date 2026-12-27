@@ -248,7 +248,7 @@ class Engine(
 
     private fun doEnqueue(id: Long, s: Source) {
         val r = Rec(id)
-        r.url = s.url; r.pageUrl = s.pageUrl; r.headers = s.headers; r.mime = s.mime; r.fetcher = s.fetcher; r.priv = s.priv; r.meteredOk = s.meteredOk; r.risk = s.risk; r.destKind = s.destKind; r.nameFixed = s.nameFixed
+        r.url = s.url; r.pageUrl = s.pageUrl; r.headers = s.headers; r.mime = s.mime; r.fetcher = s.fetcher; r.priv = s.priv; r.account = s.account; r.meteredOk = s.meteredOk; r.risk = s.risk; r.destKind = s.destKind; r.nameFixed = s.nameFixed
         r.name = FileNames.sanitize(s.nameHint ?: FileNames.fromUrl(s.url) ?: "download")
         r.created = clock.now(); r.updated = r.created
         // PDL1: a blob: or data: file made by the page can only come from the engine's own stream
@@ -482,7 +482,7 @@ class Engine(
             val f = fetcherFor(job)
             val win = if (job.noWindow) 0L else f.probeWindow
             val resp = try {
-                f.open(FetchRequest(rec.url, if (win > 0) 0 else -1, if (win > 0) win - 1 else -1, null, headersFor(rec), priv = rec.priv))
+                f.open(FetchRequest(rec.url, if (win > 0) 0 else -1, if (win > 0) win - 1 else -1, null, headersFor(rec), priv = rec.priv, account = rec.account))
             } catch (e: FetchException) { fetchFailure(job, e); transient(job, null, attempt++, 0, 0); continue }
             w.resp = resp
             if (job.stop) { quiet(resp); throw Stopped() }
@@ -594,7 +594,7 @@ class Engine(
         val verifyLen = if (cond == null && cursor > 0 && job.sink?.readable == true) minOf(cursor, VERIFY_BYTES.toLong()).toInt() else 0
         val reqFrom = cursor - verifyLen
         val resp = try {
-            fetcherFor(job).open(FetchRequest(url, reqFrom, if (reqEnd >= 0) reqEnd - 1 else -1, cond, headersFor(rec), priv = rec.priv))
+            fetcherFor(job).open(FetchRequest(url, reqFrom, if (reqEnd >= 0) reqEnd - 1 else -1, cond, headersFor(rec), priv = rec.priv, account = rec.account))
         } catch (e: FetchException) { fetchFailure(job, e); transient(job, seg, 0, 0, 0); throw Retry() }
         w.resp = resp
         if (job.stop) { quiet(resp); throw Stopped() }

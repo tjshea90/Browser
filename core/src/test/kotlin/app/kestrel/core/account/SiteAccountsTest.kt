@@ -106,9 +106,9 @@ class SiteAccountsTest {
 
     @Test fun switchingKeepsOneTabAndEveryPage() {
         val home = P(1); val other = P(2); val all = mutableListOf(home, other)
-        val red = all.go(home, r); val green = all.go(red, g); assertEquals(4, all.size); assertEquals(listOf(other, green), AccountPages.front(all))
+        val red = all.go(home, r); val green = all.go(red, g); assertEquals(4, all.size); assertEquals("the tab keeps its place", listOf(green, other), AccountPages.front(all))
         assertSame("the page that was left is there again", home, all.go(green, null)); assertSame(red, all.go(home, r)); assertEquals(4, all.size)
-        assertEquals(listOf(other, red), AccountPages.front(all)); assertEquals(0L, other.group)
+        assertEquals(listOf(red, other), AccountPages.front(all)); assertSame(red, AccountPages.frontOf(all, home)); assertSame(other, AccountPages.frontOf(all, other)); assertEquals(0L, other.group)
     }
 
     @Test fun backWalksTheTrailOnceAndEnds() {

@@ -165,7 +165,7 @@ class VideoFlow(private val a: BrowserActivity) {
                         t.media.noteChildren(vs.map { it.url } + pl.master.renditions.mapNotNull { it.url })   // RVW2 F17: the rungs are not videos of their own, and not looked at
                         val heights = vs.filter { !it.audioOnly }.map { it.height }.filter { it > 0 }.distinct().toIntArray()   // RX3-V4: what a blob: player's picture height is matched against
                         val probe = vs.filter { !it.audioOnly }.minByOrNull { it.bandwidth } ?: vs.minByOrNull { it.bandwidth }
-                        if (probe != null) DownloadController.fetchText(a, probe.url, requestHeaders(t, c), 1, t.isPrivateTab) { txt -> (txt?.let { Hls.parse(it, probe.url) } as? Hls.MediaPlaylist)?.media?.let { noteLook(t, c, it, heights) } }
+                        if (probe != null) DownloadController.fetchText(a, probe.url, requestHeaders(t, c), 1, t.isPrivateTab, t.account) { txt -> (txt?.let { Hls.parse(it, probe.url) } as? Hls.MediaPlaylist)?.media?.let { noteLook(t, c, it, heights) } }
                     }
                     null -> {}
                 }
@@ -202,7 +202,7 @@ class VideoFlow(private val a: BrowserActivity) {
         for (c in t.media.unverifiedToCheck(4)) {
             if (c.length >= 0 || !sized.add(c.key)) continue
             asked++
-            DownloadController.fetchBytes(a, c.url, 0L, 0L, requestHeaders(t, c), 1, t.isPrivateTab, onTotal = { n -> if (t.media.setLength(c.url, n)) { a.refreshDownloadButton(); refresh(t); Health.log("media", "verified", "length=${n / 1024} KB counted=${t.media.usableCount()} of ${t.media.size}") } }) { }
+            DownloadController.fetchBytes(a, c.url, 0L, 0L, requestHeaders(t, c), 1, t.isPrivateTab, t.account, onTotal = { n -> if (t.media.setLength(c.url, n)) { a.refreshDownloadButton(); refresh(t); Health.log("media", "verified", "length=${n / 1024} KB counted=${t.media.usableCount()} of ${t.media.size}") } }) { }
         }
         if (asked > 0) Health.log("media", "verify", "asked=$asked counted=${t.media.usableCount()} of ${t.media.size}")
     }
@@ -243,7 +243,7 @@ class VideoFlow(private val a: BrowserActivity) {
                 return
             }
             var status = -1
-            DownloadController.fetchBytes(a, url, 0L, 4095L, sets[i], 1, t.isPrivateTab, onStatus = { status = it }) { bytes ->
+            DownloadController.fetchBytes(a, url, 0L, 4095L, sets[i], 1, t.isPrivateTab, t.account, onStatus = { status = it }) { bytes ->
                 if (bytes == null) {
                     if (MediaHeaders.tryNextSet(status, notFound)) attempt(i + 1, status.takeIf { it > 0 } ?: last, if (status == 404 || status == 406) notFound + 1 else notFound)
                     else Health.log("media", "maybe-refused", "$host http=$status set=${i + 1}/${sets.size}")
@@ -324,7 +324,7 @@ class VideoFlow(private val a: BrowserActivity) {
         for (c in ranked.main + listOfNotNull(ranked.exact)) { // only what is on top is looked into: a few hundred KB each, never the files tucked away
             if (c.kind == MediaKind.FILE && !c.audioOnly && (c.knownHeight == 0 || c.durationMs == 0L) && looksMp4(c) && probed.add(c.key)) probe(tab, c, 0L, 256 * 1024, 0)
             // a file found in the page's own markup has not been requested yet, so nobody has seen its length: one byte asked for gives it back as "Content-Range: bytes 0-0/TOTAL"
-            else if (c.kind == MediaKind.FILE && c.length <= 0 && sized.add(c.key)) DownloadController.fetchBytes(a, c.url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, onTotal = { n -> if (c.length <= 0) { tab.media.setLength(c.url, n); a.refreshDownloadButton(); refresh(tab) } }) { }
+            else if (c.kind == MediaKind.FILE && c.length <= 0 && sized.add(c.key)) DownloadController.fetchBytes(a, c.url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, tab.account, onTotal = { n -> if (c.length <= 0) { tab.media.setLength(c.url, n); a.refreshDownloadButton(); refresh(tab) } }) { }
         }
     }
 
@@ -593,7 +593,7 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** Reads the start of an MP4 (and, when its index sits at the end, that box) to name its picture size and length: a few hundred KB, only when the sheet is open. */
     private fun probe(tab: Tab, c: MediaCandidate, from: Long, length: Int, depth: Int) {
-        DownloadController.fetchBytes(a, c.url, from, from + length - 1, requestHeaders(tab, c), 1, tab.isPrivateTab, onTotal = { n -> if (c.length <= 0) c.length = n }) { bytes ->
+        DownloadController.fetchBytes(a, c.url, from, from + length - 1, requestHeaders(tab, c), 1, tab.isPrivateTab, tab.account, onTotal = { n -> if (c.length <= 0) c.length = n }) { bytes ->
             if (bytes == null || depth > 3) return@fetchBytes
             when (val r = Mp4Probe.probe(bytes, bytes.size, from)) {
                 is Mp4Probe.Result.Found -> { if (c.height == 0 && r.info.height > 0) { c.width = r.info.width; c.height = r.info.height }; if (c.durationMs == 0L) c.durationMs = r.info.durationMs; c.silent = !r.info.sound; refresh(tab) }
@@ -695,7 +695,7 @@ class VideoFlow(private val a: BrowserActivity) {
         val host = UrlParts.hostOf(url) ?: ""
         fun attempt(i: Int, last: Int) {
             if (i >= sets.size) { Health.log("media", "list-failed", "$host http=$last tried=${sets.size}"); done(null, last); return }
-            DownloadController.fetchTextFinal(a, url, sets[i], 1, tab.isPrivateTab) { text, status, finalUrl ->
+            DownloadController.fetchTextFinal(a, url, sets[i], 1, tab.isPrivateTab, tab.account) { text, status, finalUrl ->
                 if (finalUrl != null && finalUrl != url && url == c.url) c.playlistBase = finalUrl   // RVW1 V10: relative addresses in this playlist resolve against where it really came from (set before the callers parse)
                 if (text != null && valid(text)) {
                     if (c.viaHeaders != sets[i]) c.viaHeaders = sets[i]
@@ -729,7 +729,7 @@ class VideoFlow(private val a: BrowserActivity) {
         childUrls[c.key] = vs.map { it.url } + master.renditions.mapNotNull { it.url }
         if (vs.isEmpty()) { streamInfo[c.key] = Loaded.Failed("This stream lists no qualities."); refresh(tab); return }
         val probe = vs.filter { !it.audioOnly }.minByOrNull { it.bandwidth } ?: vs.minByOrNull { it.bandwidth }!!
-        DownloadController.fetchText(a, probe.url, headers, 1, tab.isPrivateTab) { text ->
+        DownloadController.fetchText(a, probe.url, headers, 1, tab.isPrivateTab, tab.account) { text ->
             val media = (text?.let { Hls.parse(it, probe.url) } as? Hls.MediaPlaylist)?.media
             streamInfo[c.key] = if (media == null) Loaded.Failed("The stream's list could not be read.") else ready(tab, c, master, media, text, probe)
             refresh(tab)
@@ -751,7 +751,7 @@ class VideoFlow(private val a: BrowserActivity) {
         // the sharpest quality too: its peak sits further above its average than the lowest one's, and it is the file most worth sizing right
         val top = master.variants.filter { !it.audioOnly && master.audioFor(it) == null }.maxByOrNull { it.bandwidth }
         if (top != null && top !== probe && top.bandwidth > probe.bandwidth) {
-            DownloadController.fetchText(a, top.url, requestHeaders(tab, c), 1, tab.isPrivateTab) { t ->
+            DownloadController.fetchText(a, top.url, requestHeaders(tab, c), 1, tab.isPrivateTab, tab.account) { t ->
                 val topMedia = (t?.let { Hls.parse(it, top.url) } as? Hls.MediaPlaylist)?.media
                 if (topMedia != null) measureQuality(tab, c, topMedia, top) { cal -> if (cal != null) { points.add(cal); redraw() } }
             }
@@ -766,7 +766,7 @@ class VideoFlow(private val a: BrowserActivity) {
         val sizes = LongArray(idx.size) { -1L }
         var answered = 0
         idx.forEachIndexed { k, i ->
-            DownloadController.fetchBytes(a, media.segments[i].url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, onTotal = { len -> sizes[k] = len }) {
+            DownloadController.fetchBytes(a, media.segments[i].url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, tab.account, onTotal = { len -> sizes[k] = len }) {
                 if (++answered == idx.size) {
                     val rate = SizeEstimate.measuredRate(idx.indices.map { sizes[it] }, idx.map { media.segments[it].durationMs })
                     val cal = SizeEstimate.calibration(rate, v.bytesPerSecond)
@@ -788,7 +788,7 @@ class VideoFlow(private val a: BrowserActivity) {
         val sizes = LongArray(idx.size) { -1L }
         var answered = 0
         idx.forEachIndexed { k, i ->
-            DownloadController.fetchBytes(a, media.segments[i].url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, onTotal = { len -> sizes[k] = len }) {
+            DownloadController.fetchBytes(a, media.segments[i].url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, tab.account, onTotal = { len -> sizes[k] = len }) {
                 if (++answered == idx.size) {
                     val rate = SizeEstimate.measuredRate(idx.indices.map { sizes[it] }, idx.map { media.segments[it].durationMs })
                     val guess = SizeEstimate.total(rate, media.durationMs, media.container) // an MP4 made of a transport stream is a little smaller than the stream
@@ -825,17 +825,17 @@ class VideoFlow(private val a: BrowserActivity) {
         if (init != null && init.key < 0) {
             val from = maxOf(0L, init.from)
             looking.add(c.key)
-            DownloadController.fetchBytes(a, init.url, from, from + (if (init.len > 0) init.len else StreamTracks.HEAD.toLong()) - 1, h, 1, tab.isPrivateTab) { answer(it) }
+            DownloadController.fetchBytes(a, init.url, from, from + (if (init.len > 0) init.len else StreamTracks.HEAD.toLong()) - 1, h, 1, tab.isPrivateTab, tab.account) { answer(it) }
             return
         }
         if (init != null) { then(); return }                         // an encrypted init section: not worth more requests here
         val seg = media.segments.firstOrNull { !it.ad } ?: media.segments[0]
         val from = maxOf(0L, seg.from)
         looking.add(c.key)
-        DownloadController.fetchBytes(a, seg.url, from, from + StreamTracks.HEAD - 1, h, 1, tab.isPrivateTab) { b ->
+        DownloadController.fetchBytes(a, seg.url, from, from + StreamTracks.HEAD - 1, h, 1, tab.isPrivateTab, tab.account) { b ->
             if (b == null || seg.key < 0) { answer(b); return@fetchBytes }
             val key = media.keys[seg.key]
-            DownloadController.fetchBytes(a, key.url, 0L, 15L, h, 1, tab.isPrivateTab) { k -> answer(if (k != null && k.size == 16) StreamTracks.decrypt(b, k, key.iv ?: Hls.sequenceIv(seg.seq)) else null) }
+            DownloadController.fetchBytes(a, key.url, 0L, 15L, h, 1, tab.isPrivateTab, tab.account) { k -> answer(if (k != null && k.size == 16) StreamTracks.decrypt(b, k, key.iv ?: Hls.sequenceIv(seg.seq)) else null) }
         }
     }
 
@@ -961,13 +961,13 @@ class VideoFlow(private val a: BrowserActivity) {
             val made = System.currentTimeMillis()
             val partner = if (p.bare && !p.audioOnly && c != null) soundFor(tab, c) else null       // VDL1: a silent picture list and the page's sound list become one video
             val companion = when {
-                p.audioRepId != null -> StreamSource(p.url, p.text, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, repId = p.audioRepId, ext = "m4a", masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
-                partner != null -> StreamSource(partner.url, null, page, soundStem, requestHeaders(tab, partner), fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, frame = partner.frame.takeIf { it.isNotEmpty() },
+                p.audioRepId != null -> StreamSource(p.url, p.text, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, account = tab.account, meteredOk = true, repId = p.audioRepId, ext = "m4a", masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
+                partner != null -> StreamSource(partner.url, null, page, soundStem, requestHeaders(tab, partner), fetcher = 1, priv = tab.isPrivateTab, account = tab.account, meteredOk = true, frame = partner.frame.takeIf { it.isNotEmpty() },
                     headerSets = listOf(requestHeaders(tab, partner)) + MediaHeaders.sets(partner, tab.url).filter { it != requestHeaders(tab, partner) }.take(5), madeAt = made)
-                p.audioUrl != null -> StreamSource(p.audioUrl, null, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
+                p.audioUrl != null -> StreamSource(p.audioUrl, null, page, soundStem, h, fetcher = 1, priv = tab.isPrivateTab, account = tab.account, meteredOk = true, masterUrl = master, frame = frame, headerSets = ladder, madeAt = made)
                 else -> null
             }
-            DownloadController.enqueueStream(a, StreamSource(p.url, p.text, page, stem, h, fetcher = 1, priv = tab.isPrivateTab, meteredOk = true, estimateBytes = p.estimate, repId = p.repId, ext = p.ext, companion = companion, masterUrl = master, frame = frame, headerSets = ladder, madeAt = made))
+            DownloadController.enqueueStream(a, StreamSource(p.url, p.text, page, stem, h, fetcher = 1, priv = tab.isPrivateTab, account = tab.account, meteredOk = true, estimateBytes = p.estimate, repId = p.repId, ext = p.ext, companion = companion, masterUrl = master, frame = frame, headerSets = ladder, madeAt = made))
             a.askNotificationPermissionOnce() // the banner at the top says "Download started" (DownloadPopup)
         }
         val limit = a.prefs.dataSaver.confirmDownloadBytes(NetworkMonitor.metered)
