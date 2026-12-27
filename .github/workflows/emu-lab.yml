@@ -142,6 +142,10 @@ jobs:
               [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
               (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk")
             fi
+            if [ "$MINUTES" = release ]; then # the shrunken release build, unpatched, for the emulator's processor, signed with the public dev key
+              ./gradlew :geckoapp:assembleRelease -PgeckoAbi=$IMG_ABI --console=plain
+              cp geckoapp/build/outputs/apk/release/*.apk "$RUNNER_TEMP/apks/new.apk"
+            else
             python3 -I tools/emu/acclab.py --patch --part "$MINUTES" --repo-root "$PWD"
             VC="$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' geckoapp/build.gradle.kts | head -1)"
             if [ "$MINUTES" = update ]; then sed -i "s/^\( *versionCode = \)$VC/\1$((VC+1))/" geckoapp/build.gradle.kts; bash tools/sync-ext-version.sh; fi
@@ -151,6 +155,7 @@ jobs:
               sed -i "s/^\( *versionCode = \)$((VC+1))/\1$((VC+2))/" geckoapp/build.gradle.kts; bash tools/sync-ext-version.sh
               ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain
               cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/newer.apk"
+            fi
             fi
             ls -l "$RUNNER_TEMP/apks"
           elif [ "$SUITE" = reg ]; then

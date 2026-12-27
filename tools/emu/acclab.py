@@ -15,6 +15,7 @@ ui       the real screens, by finger: add, switch, rename, remove, with pictures
 update   the release before with a login -> this version (the login is the first account) -> two more accounts -> the next version
 extra    what the review of 2026-12-27 found: a sign-in page of another site comes back after a switch, a jump that was stopped and opened by its icon stays in the account, Home over an account's page, an error page and Back,
          a private tab in front when the app ends, a slow server (the old account's page never shows under the new name), blocked requests counted for the right account, the claude.ai log-out fix for one account only
+release  the build as the owner gets it (shrunk by R8, not one line patched), only by finger: add an account, sign in, a file for signed-in people, the app killed, switch
 cost     memory and processes: no accounts, three accounts closed (must be the same), three open
 Every page says who it is; the server writes down the login of every request. Printed between ==ACC markers. x86 emulator. Standard library only.
 """
@@ -22,7 +23,7 @@ import argparse, base64, http.server, json, os, random, re, socketserver, subpro
 
 PORT = 8090
 HOST = "http://localhost:%d" % PORT
-SLOW, DOWN = [0], [False]                           # the made-up site: seconds before its start page answers; no answer at all
+SLOW, DOWN, REL = [0], [False], [False]                           # the made-up site: seconds before its start page answers; no answer at all
 EV, REQ, LOCK = [], [], threading.Lock()          # what the pages said; (time, path, who the address says, login of the request, session login)
 IDS = {"first": "-", "red": "a11111111111", "green": "b22222222222", "blue": "c33333333333"}
 
@@ -92,13 +93,15 @@ class H(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query)); p = u.path; c = self.note(q); me = c.get("tok", "").split(".")[0]
         if DOWN[0]:
             self.close_connection = True; self.connection.close(); return None
+        if REL[0] and p == "/" and not me:                                           # part release has no commands: the pages lead on by themselves or by a tap
+            return self._send(b"<!doctype html><title>start</title><a href='/login?as=work&n=r2' style='position:fixed;inset:0;font-size:90px;background:#ffd'>sign in</a><script>fetch('/report',{method:'POST',body:JSON.stringify({what:'relstart'})})</script>")
         if p == "/" and SLOW[0]:
             time.sleep(SLOW[0])
         try:
             if p in ("/", "/login", "/who", "/logout", "/posted"):
                 a = q.get("as") or me or "nobody"; f = {"as": a, "asj": json.dumps(a), "nj": json.dumps(q.get("n", "")), "whatj": json.dumps(p[1:] or "start"), "what": p[1:] or "start", "c": COLORS.get(a, "#fff")}
                 more = [("Set-Cookie", "tok=%s.%d; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax" % (a, int(time.time() * 1000))), ("Set-Cookie", "ses=%s; Path=/; HttpOnly" % a)] if p == "/login" else []
-                return self._send((PAGE % f).encode(), more=more)
+                return self._send((PAGE % f).encode() + (b"<script>setTimeout(function(){location.href='/act?do=file&as=work&n=r3'},9000)</script>" if REL[0] and p == "/login" and a == "work" else b""), more=more)
             if p == "/act":                                                         # the whole page is one button: a tap anywhere does it
                 a = q.get("as", "?"); n = q.get("n", ""); w = "/who?as=%s&n=%s" % (a, n); do = q.get("do")
                 body = {"blank": "<a target=_blank href='%s'>x</a>" % w, "open": "<a href='javascript:void 0' onclick=\"window.open('%s')\">x</a>" % w,
@@ -557,6 +560,21 @@ class Lab:
         # the app ends with a private tab in front
         self.cmd("close"); time.sleep(1); self.page("who", "first", how="go"); self.cmd("switch", IDS["green"]); time.sleep(4); self.to("first"); self.page("who", "private", how="priv", acc="-"); time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.start(); st = self.state()
         self.check("ended with a private tab in front: the tab comes back with the account that was in front", st.get("cur") == "-" and st.get("tabs") == "1" and st.get("pages") == "2" and st.get("shown") == "First", st); self.crashes()
+
+    # ---------------------------------------------------------- the build the owner gets
+    def release(self):
+        self.pkg = self.pkg.replace(".debug", ""); REL[0] = True; go = "%s/app.kestrel.browser.MainActivity" % self.pkg; self.install(self.a.new); m = len(EV)
+        self.sh("am start -n %s -a android.intent.action.VIEW -d '%s/login?as=first&n=r1' >/dev/null" % (go, HOST)); r = self.wait(lambda: self.ev(m, what="login", n="r1"), 60); self.check("sign in as first", bool(r) and self.is_all(r[0], "first", sw=False), json.dumps(r[:1] if r else r)); time.sleep(3)
+        self.press("Menu"); self.press("Accounts on this site"); self.press("Add account"); time.sleep(1); m = len(EV); self.press("ADD"); r = self.wait(lambda: self.ev(m, what="relstart"), 40); self.check("the new account starts signed out", bool(r), r); time.sleep(2)
+        m = len(EV); self.tap(); r = self.wait(lambda: self.ev(m, what="login", n="r2"), 40); self.check("sign in as work", bool(r) and self.is_all(r[0], "work", sw=False), json.dumps(r[:1] if r else r)); self.wait(lambda: self.ev(m, what="act", n="r3"), 40); time.sleep(3)
+        with LOCK:
+            k = len(REQ)
+        self.tap(); time.sleep(3); self.press("DOWNLOAD") if self.find("DOWNLOAD") else None; ok, r = self.saved("acc", "work", len(FILE) + 16, 40)
+        with LOCK:
+            f = [(x[1], x[3].split(".")[0], x[5]) for x in REQ[k:] if x[1].startswith("/file")]
+        self.check("a file for signed-in people saved from the new account's page is that account's, and the mark never reached the site", ok and bool(f) and all(x[1] == "work" and not x[2] for x in f), [r, f]); self.shot("release-download")
+        time.sleep(9); self.sh("am force-stop %s" % self.pkg); time.sleep(2); m = len(EV); self.sh("am start -n %s >/dev/null" % go); time.sleep(12); p = self.find("Account Account 2 on localhost. Switch account"); self.check("after the app was killed the tab is still the new account's", bool(p), p)
+        m = len(EV); self.press("Account Account 2 on localhost. Switch account"); self.press("Account 1", False); r = self.seen(m, 40); self.check("two taps: the first account, signed in", self.me(r, "first"), json.dumps(r)); self.crashes()
 
     # ---------------------------------------------------------- clearing
     def clear(self):
