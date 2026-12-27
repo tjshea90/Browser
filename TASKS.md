@@ -19,6 +19,44 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## ACC1 - Several accounts of one website signed in at once, with a switcher (owner 2026-12-27, relayed by the main chat; branch claude/kestrel-several-logins-a7c4w2; written down BEFORE any code)
+The owner's order, word for word (2026-12-27 00:09Z):
+> Build a new feature in my Kestrel browser (repo tjshea90/Browser, the Kestrel G app): several accounts of the same website signed in at the same time, with a switcher.
+> STEP 1 - WAIT FIRST. Another Claude account is still working on Kestrel, on the branch claude/kestrel-video-downloads-v1d7m4 (job VDL1, video downloads). Don't change or push any app code until it is finished. It is finished when BOTH are true: (a) TASKS.md on that branch has the box VDL1f ticked, and (b) its new Kestrel G release is on the repo's Releases page (planned as alpha174; alpha172 was out before this job). Run git fetch and check about every 30 minutes, using a scheduled wake-up if you have one. If you can't wait by yourself, stop and tell me to message you once the release is out. If that branch gets no new commits for several hours and isn't finished, ask me. Don't take over its work. While you wait you may read code and plan.
+> STEP 2 - START CLEAN. Read all of CLAUDE.md, including every standing rule, then HANDOFF.md, CHECKPOINT.md and the open boxes in TASKS.md. Work on your own new branch that contains the finished video download release and the newest work from the other branches, so nothing is lost. The default branch is behind, so don't build from it alone. Before any code, write this request into TASKS.md and set up your checkpoints.
+> WHAT I WANT:
+> - I stay signed in to several accounts of the same site at once, for example my three Claude accounts, without logging in and out. It should work on any site.
+> - An easy switch button in the browser: tap it, see my accounts for this site by the names I gave them, tap one, and the tab opens the site as that account. I can also add, rename and remove accounts there.
+> - I can always see which account a tab is using.
+> - Every login survives closing Kestrel, a tablet restart and app updates.
+> - My current logins stay exactly as they are and become the first account. Private tabs keep working as they do now.
+> - Accounts that aren't open in a tab must use no RAM or CPU, only storage. My tablet has 2 GB RAM and Android 10 Go.
+> HOW IT CAN WORK (looked up by another Claude session, not tested, so check it): GeckoView gives a tab its own separate cookies and storage through GeckoSessionSettings.Builder.contextId(...). StorageController.clearDataForSessionContext(...) deletes one account's data, after all of its tabs are closed. Tabs are created in createSession() in BrowserActivity.kt, which sets no contextId today.
+> CHECK THESE, because they could break or mix up accounts:
+> - Tab restore, sleeping tabs, crash recovery, and links or popups opened from an account's tab must all stay in the same account.
+> - Downloads and video saving from an account's tab must use that account's login. GeckoFetcher.kt may use the default cookies.
+> - "Clear data" and its keep-these-sites option, backup and restore, site permissions, Shields, and the claude.ai log-out fix must work for every account. Logging out of one account must not log out the others.
+> - Page preloading must not load a site as the wrong account.
+> - CLAUDE.md says no "sync/accounts" in Kestrel. That means browser accounts and syncing. This feature is only separate website logins kept on my tablet, and I'm asking for it.
+> PRIVACY: the repo is public. Never put my account names, emails, cookies or screenshots in it, in the logs or in the diagnostics. Test with made-up test sites and accounts, not my real ones.
+> BEFORE RELEASE: follow my standing rules. Compare with the last release: nothing broken, slower or missing, and no extra battery, CPU or RAM (look for leaks and races). Test on the emulator with at least three accounts on one site, including restarts and app updates.
+> Then release it the way the repo's rules say, and tell me in plain words what changed, what you tested, what you couldn't test, and how to use it. If something here can't be done properly, tell me instead of releasing it half working.
+
+Added by the owner (00:28Z): "Make a clean, easy gui to switch between logged in accounts on the same website if there are multiple accounts logged in. Switching accounts should not log out of any account, only allow for switching back and forth"
+Start given by the owner (02:08Z): "Start on the account switcher"
+Plan, engine facts, screen, tests, limits: research/ACC1_SEVERAL_LOGINS_2026-12-27.md
+Start check (02:09Z): VDL1a to VDL1f ticked, alpha174 on the Releases page, its commit 7a5c5f8a holds the video work; no other branch has a commit this one lacks.
+- [ ] ACC1a engine proof on the emulator with a lab-only hook: separate logins, own page process that ends with its last tab, a download that carries the account's login (the marked request), one account deleted without touching the others. GO or NO-GO: if one of them does not work, tell the owner before building around it
+- [ ] ACC1b core: account list, tab record with the account, which account a page opens in, groups of pages in one tab, the trail for Back; unit tests
+- [ ] ACC1c tabs: contextId, restore, sleep, crash, popups and links, memory budget; private tabs unchanged; no account = exactly today's settings
+- [ ] ACC1d screen: account button in the address bar, the list, add / rename / remove, name on the tab card and in the one-hand panel; two taps; loading and no network
+- [ ] ACC1e downloads and video saving with the account's login, resume and restart included
+- [ ] ACC1f page messages tagged with the account (video finder), claude.ai log-out fix per account, permissions, preloading
+- [ ] ACC1g clear data, keep-these-sites, backup and restore, remove an account, cookie limit
+- [ ] ACC1h whole test set green; emulator labs: three accounts on one site (150 switches, sleep, killed page process, restart, reboot, update from the last release and over itself, slow and no network, log-out of one, remove one) and a control build that must fail; speed, memory and CPU against alpha174
+- [ ] ACC1i separate fresh review of the whole change, each finding checked in the code before a fix
+- [ ] ACC1j release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
+
 ## VDL1 - Video downloads: length, seeking and sound (owner 2026-12-26, relayed by the main chat; branch claude/kestrel-video-downloads-v1d7m4; written down BEFORE any code)
 Owner's words (verbatim text with the site and the two titles is in the PRIVATE INBOX.md, 2026-12-26; this repo is public): one downloaded video "download and played fine, but it didn't have any time data. When I opened the video in vlc media player, it didn't show the total time length of the video (it showed 0:00) and didn't seek properly, although it played well." For another "the video was fine but there was no sound." "Improve kestrel browser video downloading functionality so it can download videos properly with all necessary metadata and headers and anything else needed so that the videos download and play flawlessly. You may consult code for any video download apps ... Make sure any changes or updates to kestrel browser do not cause any regression in the app, slow anything down unnecessarily, or break or interfere with other features."
 Owner's standing rules of 2026-12-26 for every build (short form; they add to the older rules, they replace none): (1) use any tool, skill or plugin that helps; (2) save progress to GitHub often, a fresh account must be able to carry on from the repo alone; (3) before a release make sure nothing regressed, nothing got slower, no more battery / CPU / RAM than needed (look for battery leaks and races); updates must be positive only.
