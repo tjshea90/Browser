@@ -28,8 +28,8 @@ Findings and test logs: research/VDL1_VIDEO_DOWNLOADS_2026-12-26.md
 - [x] VDL1b find the real cause of the missing sound in the code, reproduced on self-made streams {claude/kestrel-video-downloads-v1d7m4 2026-12-26T22:00Z}
 - [x] VDL1c read how other downloaders (yt-dlp, ffmpeg, NewPipe, Seal ...) handle each kind of source; note licences
 - [x] VDL1d fix, each with a test; finished files checked with real tools (ffprobe, VLC) for length, seeking and sound {FragToMp4Test, SideTrackTest, StreamTracksTest, StreamEngineVideoTest, OddStreamsTest, StreamEngineKillTest; tools/stream-lab.sh}
-- [ ] VDL1e regression check: ordinary files, pause/resume, background, several at once, memory of a long video, battery, races
-- [ ] VDL1f release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
+- [x] VDL1e regression check: ordinary files, pause/resume, background, several at once, memory of a long video, battery, races {StreamEngineKillTest, StreamEnginePairsTest, OddStreamsTest; whole set green in run 52039378124; labs vdl 9/9, vs 9/9, dm 5/5, reg twice; research section 4-5}
+- [x] VDL1f release Kestrel G through GitHub Actions, record it, say what was not run on the tablet {RELEASED: kestrel-g-v0.3.0-alpha174, code 275, run 52039378124, 2026-12-27; not run on the owner's tablet; no more app code changes on this branch from this job}
 
 ## LDR1 - Live diagnostics review 2026-12-21 (owner 2026-12-21, relayed by the main chat; branch claude/kestrel-diagnostics-review-jl00da; written down BEFORE any code)
 Owner (verbatim): "For my browser and kestrel-private repos and the kestrel browser app, the live diagnostics have not been reviewed in a long time. There are many days of live diagnostics that claude has not reviewed. Review them now and determine if any updates should be made to kestrel, and if so, build them and release"
