@@ -13,7 +13,7 @@ import org.junit.Test
 /** VDL1: whatever happens at whatever moment (the app is ended, Cancel, Pause, a full disk, a sound file that is gone), a film with separate sound ends whole or not at all, and nothing is fetched twice or left behind. */
 class StreamEngineKillTest {
     private val apps = java.util.concurrent.CopyOnWriteArrayList<App>()
-    @After fun cleanup() { for (a in apps) { a.exec.shutdownNow(); a.disk.root.deleteRecursively() } }
+    @After fun cleanup() { for (a in apps) a.bury(); apps.clear() }
     private fun app(disk: Disk = Disk(), cdn: Cdn2 = Cdn2(), conns: Int = 1, active: Int = 2, ckpt: Long = 0, converts: Boolean = false) = App(disk, cdn, conns = conns, active = active, ckpt = ckpt, fin = { FinB(it, converts) }).also { apps.add(it) }
     private val film = "top=[ftyp, wide, mdat, moov] ms=10052 pictures=240 sound=470"
     private val one = listOf("Film - 1080p.mp4")
@@ -25,7 +25,7 @@ class StreamEngineKillTest {
     private fun endedAnywhere(src: (Cdn2) -> StreamSource, active: Int = 2) {
         val total = whole(src, active); val bad = ArrayList<String>(); var late = 0
         for (k in moments(total)) {
-            val h = app(active = active); h.proc.killAt = k; val id = h.engine.enqueue(src(h.cdn))
+            cleanup(); val h = app(active = active); h.proc.killAt = k; val id = h.engine.enqueue(src(h.cdn))
             val end = System.currentTimeMillis() + 10_000
             while (!h.proc.dead && System.currentTimeMillis() < end && !(h.disk.rows[id]?.state == DlState.COMPLETED && h.engine.threadsAlive() == 0)) Thread.sleep(1)
             if (!h.proc.dead) continue
@@ -52,7 +52,7 @@ class StreamEngineKillTest {
     @Test(timeout = 180_000) fun cancelledAtAnyMomentNothingStays() {
         val total = whole({ Pairs.pair(it) }); val bad = ArrayList<String>()
         for (slow in listOf(0L, 60L)) for (k in moments(total)) {
-            val h = app(); val s = Pairs.pair(h.cdn); var id = 0L; var at = ""
+            cleanup(); val h = app(); val s = Pairs.pair(h.cdn); var id = 0L; var at = ""
             h.proc.actAt = k; h.proc.act = { w -> at = w; h.engine.cancel(id); Thread.sleep(slow) }
             id = h.engine.enqueue(s)
             val end = System.currentTimeMillis() + 8000; while (at.isEmpty() && System.currentTimeMillis() < end && h.disk.rows[id]?.state != DlState.COMPLETED) Thread.sleep(1)

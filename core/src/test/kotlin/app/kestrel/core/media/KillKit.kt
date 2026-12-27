@@ -16,7 +16,6 @@ import app.kestrel.core.media.Fmp4Builder.V
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** VDL1: a "disk" that outlives a process, with files that behave like the tablet's MediaStore files: a handle that was published, discarded or closed is closed (pread = -1, pwrite throws). */
@@ -24,7 +23,10 @@ class RFile(val uri: String, val name: String) { @Volatile var bytes = ByteArray
 class Disk {
     val files = ConcurrentHashMap<String, RFile>()
     val rows = ConcurrentHashMap<Long, StreamRec>()
-    val root: File = java.nio.file.Files.createTempDirectory("kestrel-kill").toFile()
+    @Volatile var root: File = java.nio.file.Files.createTempDirectory("kestrel-kill").toFile()
+    private var starts = 0
+    /** The app starts (again): it gets the staging folder as it is now, in another place, so that a thread of the ended process that is still in the middle of a file cannot touch what the new one works with. */
+    fun started() { if (starts++ > 0) { val old = root; val n = java.nio.file.Files.createTempDirectory("kestrel-kill").toFile(); old.copyRecursively(n, overwrite = true) { _, _ -> OnErrorAction.SKIP }; root = n; old.deleteRecursively() } }
     val n = AtomicInteger()
     @Volatile var room = Long.MAX_VALUE
     fun visible() = files.values.filter { it.published && !it.deleted }.map { it.name }.sorted()
@@ -36,6 +38,9 @@ class Disk {
 class Proc(val disk: Disk) : SinkFactory, StreamStore {
     @Volatile var dead = false
     fun kill() { dead = true }
+    /** The test is done with it: its threads may end (each would hold its film in memory for the rest of the run). */
+    @Volatile var buried = false
+    private class Gone : RuntimeException(null, null, false, false)
     /** Kill the process just before its [killAt]-th touch of the disk (0 = never); [ops] counts them. */
     @Volatile var killAt = 0L
     val ops = java.util.concurrent.atomic.AtomicLong()
@@ -45,7 +50,7 @@ class Proc(val disk: Disk) : SinkFactory, StreamStore {
     @Volatile var act: ((String) -> Unit)? = null
     private fun alive(what: String = "") {
         if (what.isNotEmpty() && !dead) { val n = ops.incrementAndGet(); if (killAt > 0 && n == killAt) { dead = true; trace.add(what) }; if (actAt > 0 && n == actAt) act?.invoke(what) }
-        while (dead) Thread.sleep(1_000_000L)
+        while (dead) { if (buried) throw Gone(); Thread.sleep(20) }
     }
     val handles = CopyOnWriteArrayList<H>()
     fun open() = handles.filter { it.open }.map { it.f.name }
@@ -88,9 +93,11 @@ class Proc(val disk: Disk) : SinkFactory, StreamStore {
 }
 
 class App(val disk: Disk = Disk(), val cdn: Cdn2 = Cdn2(), conns: Int = 3, active: Int = 2, fin: ((Proc) -> StreamFinisher)? = null, apart: Boolean = true, val clock: Clock = Clock.System, cfg: Config? = null, ckpt: Long = 20) {
+    init { disk.started() }
     val proc = Proc(disk)
     val net = FakeNet()
-    val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "kill-control").also { it.isDaemon = true } }
+    val exec: java.util.concurrent.ExecutorService = java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue(), { r -> Thread(r, "kill-control").also { it.isDaemon = true } }, java.util.concurrent.ThreadPoolExecutor.DiscardPolicy())
+    fun bury() { proc.buried = true; proc.dead = true; exec.shutdownNow(); cdn.stall = { false }; disk.root.deleteRecursively() }
     val logs = CopyOnWriteArrayList<String>()
     val finisher = fin?.invoke(proc)
     val config = cfg ?: Config(maxActive = active, maxConnsPerDownload = conns, maxConnsTotal = 6, windowBytes = 0, checkpointMs = ckpt, stallMs = 60_000, backoffBaseMs = 1, backoffCapMs = 4, denyDelaysMs = listOf(1L, 2L))
