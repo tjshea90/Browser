@@ -43,6 +43,11 @@ The single entry point for a new Claude session or account. After this, in order
 `core/` pure Kotlin (filter engine, URL/omnibox, HTTPS policy, session codec) - `app/` Android UI + data + shield (+ `src/webview` engine code) - `geckoapp/` Gecko engine code + the
 built-in "Kestrel Shields" WebExtension - `tools/` also holds the Gradle JVM CLI that compiles filter lists (`.kfs`) next to the shell tooling - `web-tests/` - `docs/`. Details: `docs/ARCHITECTURE.md`.
 
+**Several accounts of one website (ACC1, alpha175, owner 2026-12-27; `research/ACC1_SEVERAL_LOGINS_2026-12-27.md`).** "No sync/accounts" in CLAUDE.md means browser accounts and syncing; the owner asked for these separate website logins himself. One tab on the
+screen can hold one page for each account (`core/account/AccountPages.kt`: group, behind, backTo); an added account = its own GeckoSession `contextId` (`Tab.account`), null = the ordinary login = the first account. The list: `app/data/Accounts.kt`, `core/account/SiteAccounts.kt`;
+screen: `app/ui/AccountsSheet.kt` + the button in `BottomDock`; tabs: section "ACC1" of `BrowserActivity.kt`; downloads: `net/AccountJar.kt` + `assets/kestrel-jar` (a marked request gets the account's cookies inside the engine). FIRM RULE of the owner: a switch never signs anyone out and
+never closes a page. The extension learns a tab's account from `sender.tab.cookieStoreId` ONLY (a webRequest event never names it). Emulator lab: suite `acc` (`tools/emu/acclab.py`, `lab_minutes` = a JSON list of its parts). Never put the owner's account names, sites or cookies in the repo, a log or the diagnostics.
+
 Where the owner-visible features of alpha30-33 live (each has a research note with the decisions and the test list; read it before touching the code):
 - Home restored as the last page: `core/session/SessionCodec.kt` (flag `H`) + gecko `BrowserActivity.restore()` / `attachContent` guard - `research/COLD_START.md` (AQ1). Last-page picture at start: `LastLook*` - same file (EY-1).
 - Blocked-page icon (1 s, press opens a new tab): `app/ui/BlockedChip.kt`, `BrowserActivity.onPopupBlocked` - `research/MINI_NAV.md` (AR1).

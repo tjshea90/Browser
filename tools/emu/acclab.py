@@ -18,7 +18,7 @@ extra    what the review of 2026-12-27 found: a sign-in page of another site com
 cost     memory and processes: no accounts, three accounts closed (must be the same), three open
 Every page says who it is; the server writes down the login of every request. Printed between ==ACC markers. x86 emulator. Standard library only.
 """
-import argparse, http.server, json, os, random, re, socketserver, subprocess, sys, threading, time, urllib.parse
+import argparse, base64, http.server, json, os, random, re, socketserver, subprocess, sys, threading, time, urllib.parse
 
 PORT = 8090
 HOST = "http://localhost:%d" % PORT
@@ -329,6 +329,7 @@ class Lab:
     def proof(self):
         self.install(self.a.new); self.start(); order = ["first", "red", "green", "blue"]
         self.say("processes at the start", self.procs())
+        self.cmd("names", ";".join("%s=%s" % x for x in ((IDS["red"], "Red"), (IDS["green"], "Green"), (IDS["blue"], "Blue"), ("d44444444444", "Nobody"))))      # (a download of an account that is not on the list is refused)
         for w in order:
             r = self.page("login", w); self.check("sign in as " + w, self.is_all(r, w, sw=False), json.dumps(r))
         for w in order:
@@ -342,6 +343,7 @@ class Lab:
             r = self.fetch(w, "/file?as=%s&t=range" % w, 0, 999); self.check("first 1000 bytes as " + w, "status=206" in r and "n=1000 " in r + " " and "head=[%s]" % w in r, r)
             r = self.fetch(w, "/jump?as=%s&t=redirect" % w); self.check("redirect as " + w, "status=200" in r and "head=[%s]" % w in r, r)
         r = self.fetch("red", "/file?as=nobody&t=unknown", acc="d44444444444"); self.check("an account that never signed in gets nothing", "status=403" in r, r)
+        r = self.fetch("red", "/file?as=nobody&t=gone", acc="e55555555555"); self.check("an account that was removed: refused without asking the site", "the_account_was_removed" in r, r)
         with LOCK:
             f = [x for x in REQ if x[1].startswith(("/file", "/jump"))]
         self.check("the mark never reached the site", not [x for x in f if x[5]], len(f))
@@ -596,7 +598,10 @@ class Lab:
         self.tap(p[0], p[1]); time.sleep(wait); return p
 
     def shot(self, name):
-        os.makedirs(os.path.join(self.a.out, "shots"), exist_ok=True); open(os.path.join(self.a.out, "shots", name + ".png"), "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+        """A picture of the screen: a file for the run's pictures, and as text in the log (a session that can read the log only sees it too). The pages are made up."""
+        d = adb("exec-out", "screencap", "-p", raw=True); o = os.path.join(self.a.out, "shots"); os.makedirs(o, exist_ok=True); open(os.path.join(o, name + ".png"), "wb").write(d); t = base64.b64encode(d).decode()
+        for k in range(0, len(t), 12000):
+            print("==PIC %s %d %s" % (name, k // 12000, t[k:k + 12000]), flush=True)
 
     def write(self, text):
         self.sh("input keyevent KEYCODE_MOVE_END"); self.sh("input keyevent " + " ".join(["67"] * 26)); self.sh("input text " + text.replace(" ", "%s")); time.sleep(0.6)
