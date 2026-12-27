@@ -1,21 +1,25 @@
-# CHECKPOINT 7308 — read me first, then TASKS.md
+# CHECKPOINT 7309 — read me first, then TASKS.md
 
-**Written:** 2026-12-27T04:30:20Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `24a8c304` (this checkpoint is the commit after it)
+**Written:** 2026-12-27T04:54:01Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-several-logins-a7c4w2` · **builds on:** `bee3f060` (this checkpoint is the commit after it)
 
 ## Just done
-ACC1h lab: links 33/33, clear 39/39, update 16/16, switch 38/38, ui 13/13, control, extra 15/16 (the page area is black in this emulator's capture: drawn by the processor now); cost measures three starts each
+gated kestrel-g-v0.3.0-alpha175 (code 276): handoff self-test 119/119, whole test set green on GitHub (run 52055273091), lab acc all parts green, reg same speed and memory as alpha174. Release build being dispatched now
 
 ## Do this next
-read runs: tests 52055273091, reg 52055298029, acc extra + cost
+wait for the android.yml run with app=gecko; when green: bash tools/record-release.sh kestrel-g-v0.3.0-alpha175, tick ACC1j, HANDOFF, tell the owner. NEVER dispatch alpha175 twice
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M tools/emu/acclab.py
+     M TASKS.md
+     M geckoapp/build.gradle.kts
+     M geckoapp/src/main/assets/kestrel-shields/manifest.json
+     M research/ACC1_SEVERAL_LOGINS_2026-12-27.md
 
 ## Last ten checkpoints
 ```
+  bee3f060 ckpt 7308: ACC1h lab: links 33/33, clear 39/39, update 16/16, switch 38/38, ui 13/13, c
   24a8c304 ckpt 7307: ACC1h lab: pictures of the screens also as text in the log; proof part lists
   e9e319a7 ckpt 7306: ACC1i: two fresh reviews, 12 points checked in the code and all fixed (claud
   0f722758 ckpt 7305: ACC1: parts switch 38/38, clear 39/39, cost 11/11 green; another website typ
@@ -25,5 +29,4 @@ read runs: tests 52055273091, reg 52055298029, acc extra + cost
   f549a0fb ckpt 7301: ACC1g: backup carries accounts by name and each tab's account, clear-data li
   a45d133d ckpt 7300: ACC1f: page messages say which account their tab has (background.js ac, Shie
   b733242c ckpt 7299: lab run 52044889010: the new build restores accounts right (40 of 41; open: 
-  cd88c3d4 ckpt 7298: ACC1c/d first version: accounts wired into tabs (BrowserActivity section ACC
 ```

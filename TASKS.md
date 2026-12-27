@@ -46,15 +46,15 @@ Added by the owner (00:28Z): "Make a clean, easy gui to switch between logged in
 Start given by the owner (02:08Z): "Start on the account switcher"
 Plan, engine facts, screen, tests, limits: research/ACC1_SEVERAL_LOGINS_2026-12-27.md
 Start check (02:09Z): VDL1a to VDL1f ticked, alpha174 on the Releases page, its commit 7a5c5f8a holds the video work; no other branch has a commit this one lacks.
-- [ ] ACC1a engine proof on the emulator with a lab-only hook: separate logins, own page process that ends with its last tab, a download that carries the account's login (the marked request), one account deleted without touching the others. GO or NO-GO: if one of them does not work, tell the owner before building around it
-- [ ] ACC1b core: account list, tab record with the account, which account a page opens in, groups of pages in one tab, the trail for Back; unit tests
-- [ ] ACC1c tabs: contextId, restore, sleep, crash, popups and links, memory budget; private tabs unchanged; no account = exactly today's settings
-- [ ] ACC1d screen: account button in the address bar, the list, add / rename / remove, name on the tab card and in the one-hand panel; two taps; loading and no network
-- [ ] ACC1e downloads and video saving with the account's login, resume and restart included
-- [ ] ACC1f page messages tagged with the account (video finder), claude.ai log-out fix per account, permissions, preloading
-- [ ] ACC1g clear data, keep-these-sites, backup and restore, remove an account, cookie limit
-- [ ] ACC1h whole test set green; emulator labs: three accounts on one site (150 switches, sleep, killed page process, restart, reboot, update from the last release and over itself, slow and no network, log-out of one, remove one) and a control build that must fail; speed, memory and CPU against alpha174
-- [ ] ACC1i separate fresh review of the whole change, each finding checked in the code before a fix
+- [x] ACC1a (GO (run 52043535232; again 42/42 after every change)) engine proof on the emulator with a lab-only hook: separate logins, own page process that ends with its last tab, a download that carries the account's login (the marked request), one account deleted without touching the others. GO or NO-GO: if one of them does not work, tell the owner before building around it
+- [x] ACC1b core: account list, tab record with the account, which account a page opens in, groups of pages in one tab, the trail for Back; unit tests
+- [x] ACC1c tabs: contextId, restore, sleep, crash, popups and links, memory budget; private tabs unchanged; no account = exactly today's settings
+- [x] ACC1d (13/13 by finger in the emulator, 18 pictures looked at) screen: account button in the address bar, the list, add / rename / remove, name on the tab card and in the one-hand panel; two taps; loading and no network
+- [x] ACC1e (33/33, the app killed in the middle of a download included) downloads and video saving with the account's login, resume and restart included
+- [x] ACC1f (claude.ai log-out fix now by tab (review)) page messages tagged with the account (video finder), claude.ai log-out fix per account, permissions, preloading
+- [x] ACC1g (39/39) clear data, keep-these-sites, backup and restore, remove an account, cookie limit
+- [x] ACC1h (all parts green on the released code, numbers in research 11.4; whole test set run 52055273091) whole test set green; emulator labs: three accounts on one site (150 switches, sleep, killed page process, restart, reboot, update from the last release and over itself, slow and no network, log-out of one, remove one) and a control build that must fail; speed, memory and CPU against alpha174
+- [x] ACC1i (two fresh reviewers, 12 points, all checked in the code and fixed (research 11.3)) separate fresh review of the whole change, each finding checked in the code before a fix
 - [ ] ACC1j release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
 
 ## VDL1 - Video downloads: length, seeking and sound (owner 2026-12-26, relayed by the main chat; branch claude/kestrel-video-downloads-v1d7m4; written down BEFORE any code)

@@ -160,3 +160,9 @@ Found and fixed on the way: a site on its own port opened without the port; the 
 9. A video that a site's worker fetched was not offered in an account's tab (now: offered when only one page of the site is awake). 10. The video finder shared what it knew about an address between accounts. 11. Downloads of a removed account say so.
 12. TalkBack text of the first account's button. Not settled by reading, now covered: on a slow line the cover went after 15 s and could show the page of the account that was left (it stays up to a minute now; part `extra` looks at the screen).
 Known and left: a sign-in link from a mail opens with the first account (paste it into the account's tab instead); a tab emptied with Back closes the pages of its other accounts (their logins stay).
+
+### 11.4 The code that is released (alpha175), after the review fixes
+Whole test set green (run 52055273091). Emulator lab: proof 42/42, switch 38/38, control 2/2, links 33/33, clear 39/39, ui 13/13, update 16/16, extra 17/17 (runs 52055271310, 52056151997, 52057037115), cost 12/12: middle of three starts, no added account 369 MB and
+2.87 s of processor time in a minute at rest, three added accounts that are not open 365 MB and 2.79 s. Against alpha174 (reg, run 52055298029, four rounds): cold start 2156 against 2199 ms, page loaded 3648 against 3804 ms, memory 583 against 588 MB, processor time of a
+page load 1664 against 1647 ms (browser) and 718 against 724 ms (page), tab switch 64.5 against 65.5 ms: no difference beyond the spread.
+Not tested: the owner's tablet (32-bit ARM), real websites and real accounts; site permissions of two accounts and a backup with accounts only by unit tests and by reading the engine.
