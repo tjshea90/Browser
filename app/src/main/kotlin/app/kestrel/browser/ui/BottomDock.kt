@@ -199,7 +199,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     private fun cell(f: Feature, heightDp: Int, named: Boolean): View {
         val v = button(f)
         val ctx = context
-        val top = ctx.dp(if (named) maxOf(6, (heightDp - ICON_DP - 20) / 2) else (heightDp - ICON_DP) / 2)
+        val top = ctx.dp(if (named) maxOf(6, (heightDp - ICON_DP - 20) / 2) else maxOf(0, (heightDp - ICON_DP) / 2))
         val bottom = maxOf(0, ctx.dp(heightDp) - ctx.dp(ICON_DP) - top)
         val shift = if (named) (top - bottom) / 2f else 0f
         when (v) {

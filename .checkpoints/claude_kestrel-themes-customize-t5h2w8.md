@@ -1,24 +1,26 @@
-# CHECKPOINT 7321 — read me first, then TASKS.md
+# CHECKPOINT 7322 — read me first, then TASKS.md
 
-**Written:** 2026-12-29T06:05:47Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `fdd54761` (this checkpoint is the commit after it)
+**Written:** 2026-12-29T06:08:13Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `6fc3f568` (this checkpoint is the commit after it)
 
 ## Just done
-THM1g: emulator lab suite thm (tools/emu/thmlab.py: feat-LOOK, cust, update, cost) and reg against alpha175 with a look build
+THM1: a very low window keeps every button of a side strip; HANDOFF architecture entry
 
 ## Do this next
-read the lab runs (gh api .../actions/runs), fix what they find
+read the lab runs 52461532112 (feat-daylight, feat-kestrel, cust, update) and the test set 52460874665
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M .github/workflows/android.yml
-     M .github/workflows/emu-lab.yml
-     M tools/emu/reglab.py
-    ?? tools/emu/thmlab.py
+     M HANDOFF.md
+     M TASKS.md
+     M app/src/main/kotlin/app/kestrel/browser/ui/BottomDock.kt
+     M app/src/test/kotlin/app/kestrel/browser/ui/LooksTest.kt
+     M core/src/main/kotlin/app/kestrel/core/look/Layout.kt
 
 ## Last ten checkpoints
 ```
+  6fc3f568 ckpt 7321: THM1g: emulator lab suite thm (tools/emu/thmlab.py: feat-LOOK, cust, update,
   fdd54761 ckpt 7320: THM1e: BrowserActivity wired (looks at start, bars placed, system bars, keyb
   b2b80fe3 ckpt 7319: THM1f: LookScreen (picker, editor for bars, menu, Home; undo, reset), Settin
   bd4303e5 ckpt 7318: THM1e: four new looks drawn and looked at in the bench (address fits one-row
@@ -28,5 +30,4 @@ read the lab runs (gh api .../actions/runs), fix what they find
   6cba670f ckpt 7314: THM1 started: the owner's order (themes, customize screen) written into TASK
   19626d91 ckpt 7313: RELEASED kestrel-g-v0.3.0-alpha175 (code 276, run 52061326568): several acco
   4082a3bc ckpt 7311: acc part release 7/7 on the shrunken release build (run 52060313947); releas
-  14dc22d0 ckpt 7310: ACC1h lab: part release = the shrunken release build, unpatched, by finger o
 ```

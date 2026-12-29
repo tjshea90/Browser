@@ -29,10 +29,10 @@ Plan, research, design, tests, numbers: `research/THM1_THEMES_CUSTOMIZE_2026-12-
 
 - [x] THM1a read the code that draws the browser (dock, menu, tab grid, Home, sheets, panel, settings); baseline of alpha175
 - [x] THM1b research: how popular browsers look on tablets, their themes and customize screens
-- [ ] THM1c design: 3 to 5 themes that differ in colour, shape, density and placement; contrast and touch sizes checked by a test
-- [ ] THM1d core: theme list, layout model (what is where), codec that survives damage, "nothing essential can go"; unit tests
-- [ ] THM1e the screens take their look and layout from the theme; today's look pixel for pixel the same as alpha175
-- [ ] THM1f Settings: theme picker and customize screen (move, add, remove, reset)
+- [x] THM1c design: 3 to 5 themes that differ in colour, shape, density and placement; contrast and touch sizes checked by a test (`LookTest`)
+- [x] THM1d core: theme list, layout model (what is where), codec that survives damage, "nothing essential can go"; unit tests (`LookTest`, 13 tests)
+- [x] THM1e the screens take their look and layout from the theme; today's look pixel for pixel the same as alpha175 (35 screens byte for byte in the bench: `research/thm1/harness/ShotsTest.kt`; `LooksTest`)
+- [x] THM1f Settings: theme picker and customize screen (move, add, remove, reset) (`LooksTest`, `BackupManagerTest`)
 - [ ] THM1g whole test set green; emulator lab: every theme and customized layouts, turning, restarts, update over alpha175 with data; start, page load, tab switch, memory, processor time against alpha175
 - [ ] THM1h separate fresh review, each finding checked in the code before a fix
 - [ ] THM1i release Kestrel G through GitHub Actions, record it, say what was not run on the tablet

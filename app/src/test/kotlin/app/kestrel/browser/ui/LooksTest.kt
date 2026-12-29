@@ -149,6 +149,17 @@ class LooksTest {
         }
     }
 
+    /** The keyboard up while the tablet is held sideways, or a small split screen: a side strip still shows every button, the Menu above all. */
+    @Test fun aLowWindowKeepsEveryButtonOfASideStrip() {
+        val w = Window(1024, 520)
+        val full = Layout(address = Edge.TOP, buttons = Edge.LEFT, names = true).addButton(Feature.SHARE).addButton(Feature.FIND).addButton(Feature.DOWNLOADS)
+        for (l in listOf(full, full.copy(names = false), Themes.TIDE.layout)) for (h in listOf(520, 330, 270)) {
+            w.apply(l); w.lay(1024, h)
+            val seen = HashSet<String>(); for (v in w.buttons()) if (isIn(v, w.dock.strip!!)) { did.clear(); w.tap(v); seen += did; val p = w.at(v); assertTrue("$h: ${v.contentDescription} at ${p[1]}+${v.height}", p[1] >= 0 && p[1] + v.height <= h) }
+            assertEquals("$h px high", Looks.layout.barButtons.map { it.code }.toSet(), seen)
+        }
+    }
+
     @Test fun theBarsStandWhereTheLayoutSays() {
         val w = Window()
         fun top(v: View) = w.at(v)[1]

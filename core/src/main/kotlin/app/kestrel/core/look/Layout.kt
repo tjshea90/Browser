@@ -178,6 +178,6 @@ object BarMath {
 
     fun oneRowButtonDp(l: Layout, widthDp: Int): Int = if (widthDp < WIDE_DP) TIGHT_DP else if (l.names) WIDE_NAMED_DP else WIDE_BUTTON_DP
 
-    /** Height of one button in the side strip: they share the height, never larger than 72 dp, never smaller than 40. */
-    fun sideButtonDp(l: Layout, heightDp: Int): Int = (heightDp / maxOf(1, l.barButtons.size)).coerceIn(40, if (l.names) 76 else 68)
+    /** Height of one button in the side strip: they share the height, never larger than 68 dp (76 with names). A very low window (a small split screen, the keyboard up while the tablet is held sideways) makes them lower, so that every one of them, the Menu button above all, stays on the screen. */
+    fun sideButtonDp(l: Layout, heightDp: Int): Int = (heightDp / maxOf(1, l.barButtons.size)).coerceIn(22, if (l.names) 76 else 68)
 }
