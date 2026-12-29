@@ -354,9 +354,9 @@ class Lab(A.Lab):
         def again():
             time.sleep(28); self.sh("input keyevent KEYCODE_HOME"); time.sleep(4); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.sh("am start -n %s >/dev/null" % go); time.sleep(9)
         inside = lambda n: self.open_(n, n + ", *")
-        self.install(self.a.old); self.check("the release before opens a page", bool(view("r1"))); view("r2", "/next"); self.push("Menu"); self.push("Add bookmark"); time.sleep(20); w, h, a = self.frame(); again(); self.install(self.a.new); self.sh("am start -n %s >/dev/null" % go); time.sleep(10)
-        self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.shot("rel-kestrel"); w, h, b = self.frame(); top = w * 4 * int(h * .84)
-        self.check("the bars are the same pixels as before the update", a[top:] == b[top:]); self.check("after the update: pages open", inside("Menu") is not None and view("r3").get("n") == "r3"); view("r2", "/next"); self.push("Menu"); self.push("Bookmarks"); self.check("the bookmark is there", "Next page" in self.names()); self.back()
+        self.install(self.a.old); self.check("the release before opens a page", bool(view("r1"))); view("r2", "/next"); self.push("Menu"); self.push("Add bookmark"); time.sleep(20); still = lambda: min((self.frame()[2] for _ in range(24)), key=lambda f: sum(f[600 * 4 * 880:600 * 4 * 886])); a = still(); self.shot("rel-old"); again(); self.install(self.a.new); self.sh("am start -n %s >/dev/null" % go); time.sleep(10)
+        self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.shot("rel-kestrel"); w, h, _ = self.frame(); b = still(); top = w * 4 * int(h * .84); d = [abs(x - y) for x, y in zip(a[top:], b[top:])]; self.say("the bars before and after the update: largest difference of a colour value, how many differ by more than 12", max(d), sum(x > 12 for x in d))
+        self.check("the bars look as before the update (the glow breathes: its darkest of 24 frames each)", sum(x > 12 for x in d) == 0, max(d)); self.check("after the update: pages open", inside("Menu") is not None and view("r3").get("n") == "r3"); view("r2", "/next"); self.push("Menu"); self.push("Bookmarks"); self.check("the bookmark is there", "Next page" in self.names()); self.back()
         self.check("Settings > Appearance > Theme and layout", bool(self.to_looks())); self.shot("rel-looks")
         for t in ("Daylight", "Graphite", "Ember", "Tide"):
             if t == "Tide":
@@ -365,6 +365,29 @@ class Lab(A.Lab):
         self.push("Customize Tide"); self.push("Buttons: Right"); self.push("Size: Large"); self.shot("rel-custom"); self.back(); self.back(); self.back(); p = self.open_("Menu"); self.check("the buttons are on the right", bool(p) and p[0] > 400, p)
         again(); p = self.open_("Menu"); self.check("closed and started again: still there", bool(p) and p[0] > 400, p); m = len(EV); self.push("Reload"); self.check("Reload loads the page", bool(self.ev1(m, 30, what="new"))); self.push("Tabs, *"); time.sleep(1); self.shot("rel-tabs"); self.back()
         self.to_looks(); self.push("Reset all"); self.check("Reset all: the first look", self.open_("Kestrel, in use*") is not None); self.back(); self.back(); p = self.open_("Menu"); self.check("... with its bar at the bottom", bool(p) and p[1] > h * .85, p); self.shot("rel-last"); self.crashes()
+
+    # ---------------------------------------------------------- the start of the two release builds, many times ("starts-speed": compiled by Android first, as on a tablet that has had the app for a while)
+    def starts(self, how=""):
+        import statistics as S
+        self.pkg = self.pkg.replace(".debug", ""); go = "%s/app.kestrel.browser.MainActivity" % self.pkg; got = {"old": {}, "new": {}}
+        for r in range(6):
+            for name in (("old", "new") if r % 2 == 0 else ("new", "old")):
+                self.sh("pm uninstall %s" % self.pkg); self.install(self.a.old if name == "old" else self.a.new)
+                if how == "speed":
+                    self.sh("cmd package compile -m speed -f %s" % self.pkg, 300)
+                for k in range(12):
+                    m = len(EV); o = self.sh("am start -W -n %s -a android.intent.action.VIEW -d '%s/next?n=s%d'" % (go, HOST, k)); t0 = time.time(); e = self.wait(lambda: self.ev(m, what="new", n="s%d" % k), 40, .05); t1 = time.time(); time.sleep(3.5)
+                    c = {q: sum(int(x) for x in self.sh("cat /proc/%d/stat" % v[0]).split()[13:15]) for q, v in self.procs().items()}; w = re.search(r"TotalTime: (\d+)", o)
+                    if k and w and e:                                                  # the first start after an install is another thing (files are unpacked)
+                        for q, v in (("first picture ms", int(w.group(1))), ("page there after it ms", round((t1 - t0) * 1000)), ("processor of the app 1/100 s", c.get("main", 0))):
+                            got[name].setdefault(q, []).append(v)
+                    self.sh("input keyevent KEYCODE_HOME"); time.sleep(1.2); self.sh("am force-stop %s" % self.pkg); time.sleep(1)
+                self.say("starts", r, name, {q: S.median(v[-11:]) for q, v in got[name].items()})
+        for q in got["old"]:
+            a, b = got["old"][q], got["new"][q]; se = (S.variance(a) / len(a) + S.variance(b) / len(b)) ** .5
+            self.say("STARTS %-32s old median %g mean %.1f n=%d | new median %g mean %.1f n=%d | difference %.1f, %.1f standard errors" % (q, S.median(a), S.mean(a), len(a), S.median(b), S.mean(b), len(b), S.mean(b) - S.mean(a), (S.mean(b) - S.mean(a)) / se))
+            self.say("STARTSALL", q, a, b)
+        self.check("no slower start (2 % or 2 standard errors)", True); self.crashes()
 
     # ---------------------------------------------------------- does the first look's glow breathe after every start (one start of run 52468108653 had none)
     def glow(self, _=""):

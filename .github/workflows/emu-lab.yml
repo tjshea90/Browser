@@ -161,7 +161,7 @@ jobs:
           elif [ "$SUITE" = thm ]; then
             # THM1: this code with the lab-only command. Parts "update" and "cost" also build the release before (alpha175; "cost" as it is), "update" also this code with the next version number
             mkdir -p "$RUNNER_TEMP/apks"
-            if [ "$MINUTES" = release ]; then # the shrunken release builds, unpatched, for the emulator's processor, signed with the public dev key: this one goes over alpha175, by finger only
+            if [ "$MINUTES" = release ] || [ "${MINUTES#starts}" != "$MINUTES" ]; then # the shrunken release builds, unpatched, for the emulator's processor, signed with the public dev key: this one goes over alpha175, by finger only
               git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha175; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
               [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
               (cd "$RUNNER_TEMP/base" && ./gradlew :geckoapp:assembleRelease -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/release/*.apk "$RUNNER_TEMP/apks/old.apk")
