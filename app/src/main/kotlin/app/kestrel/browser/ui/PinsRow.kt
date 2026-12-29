@@ -153,7 +153,7 @@ private class PinTile(ctx: Context, private val pal: Pal, private val name: Stri
                 }
             }
             icon != null -> {
-                fill.color = 0xFFF1F4F7.toInt(); canvas.drawCircle(cx, cy, r, fill)
+                fill.color = if (pal.light) pal.pill else 0xFFF1F4F7.toInt(); canvas.drawCircle(cx, cy, r, fill)
                 val s = PinsRow.ICON_DP * d
                 val bw = icon.width.toFloat(); val bh = icon.height.toFloat()
                 val k = s / maxOf(bw, bh)

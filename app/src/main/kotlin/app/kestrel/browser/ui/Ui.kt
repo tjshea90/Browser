@@ -226,8 +226,7 @@ class ShieldChip(ctx: Context, private var pal: Pal, onClick: () -> Unit) : Line
     /** THM1: the shield alone, without the number (a narrow bar with everything in one row). */
     fun setCompact(on: Boolean) {
         count.visibility = if (on) GONE else VISIBLE
-        minimumWidth = context.dp(if (on) 36 else 44)
-        setPadding(context.dp(if (on) 6 else 8), 0, context.dp(if (on) 6 else 8), 0)
+        minimumWidth = context.dp(44)
     }
 
     private var lastUp = true

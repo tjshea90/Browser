@@ -1,0 +1,27 @@
+# Review 2 (speed, battery, memory, usability) of THM1 (themes + customize), 2026-12-29
+Reviewer: fresh, read only. Base = alpha175 (19626d91). Change = branch claude/kestrel-themes-customize-t5h2w8.
+## Progress log
+- started: skills loaded (low-ram-android, accessibility-review, design-critique, ux-copy, consistent-ui); design doc read
+- reviewed commit: e3b17f3e (fixed copy in /home/user/work/rev/snap2); whole diff read once (2616 lines)
+- bench of my own set up (h2, snapshot, own res-out); pictures of all 5 looks redrawn in /home/user/work/rev/pics; first look = byte-identical to shots/base (70 files)
+- contrast table computed (r2/contrast.py): all text pairs of the 4 new looks >= 4.5 (lowest: daylight accent on pill 5.18, muted on pill 5.37; graphite muted on pill 5.85)
+### candidates (to verify)
+- C1 dock: address keeps only the site name after turning from the narrow one-row bar to sideways / two rows (bars-wide daylight+graphite show "en.wikipedia.org", default shows the full address) -> check BrowserActivity rebind after turn
+- C2 tab grid private pane in Daylight: light ground + near-black bottom bar + violet cards (design rule: private always near-black)
+- C3 ButtonStrip not hidden from TalkBack while editing (dock is)
+- C4 names cut in split screen (Ember "Forw...", "New t...")
+- C5 BlockedChip (geckoapp BrowserActivity:4322 -> ui/BlockedChip.kt:53) bubble stays 0xCC000000, icon = pal.muted: Daylight 2.00:1 over a white page, 3.33:1 over black (all other looks >= 4.69) -> should fix
+- C6 touch: Shields/Reload inside the address field in the narrow one-row bar: 36 and 40 dp wide, pill height = size-12 = 36 dp in Graphite/Small -> measure
+- no rebind after turn: BrowserActivity.onConfigurationChanged calls no updateUi() (C1 confirmed in code; test pending)
+- MEASURED (JVM, allocated bytes per operation, alpha175 vs change, first look; r2/cost-base, r2/cost-new): bind unchanged 392=392, bind blocked count 11712/11618, loading flips 11592=11592, dock layout 48=48, address dirty layout 21216/21264, typed char 4576/4640, applyPal dock 34544/34584, Home 24196/24228, Pal +48 bytes, same view count (26/17). => nothing added in the first look
+- MEASURED (JVM): in Daylight/Graphite/Ember/Tide, as they came and customized (side strip + names + 10 buttons), on a page and on Home: NO message waits on the main thread (first look: the pulse, every 100 ms). One bind = 1 frame / 1 layout, one turn = 1 layout, 0 afterwards; no text-fit loop with a very long host (r2/idle/idle.txt, quiet.txt)
+- MEASURED: look screen is garbage collected after closing (plain, after a drag, after two look changes, after the popup, closed while a line is held) (r2/idle/held.txt)
+- C6 MEASURED (view tree pics/graphite/bars-page.txt, density 1.0625): narrow one-row bar: Shields 38x38 px = 36x36 dp, Reload 43x38 px = 40x36 dp in Graphite; 36x44 / 40x44 dp in Daylight; alpha175: 58x44 / 46x44. Address field 36 dp high with size Small in any look. Own rule = 44 dp minimum in bars. -> should fix. LooksTest.check only asks for 36 dp, LookTest.buttonsAreNeverTooSmallToHit does not look at these two.
+- views replaced by a look change: DownloadPopup.detach removes listener + callbacks; ErrorView, FindBar have no timers. OK
+- **F1 (blocker for sideways) CONFIRMED by picture** r2/z-wide-ends.png + lookpics/wide-*-looks-2.png: on a window >= 840 dp (tablet sideways = 963 dp) the 5th card (Tide) is squashed to a 1 px line: LookScreen.kt buildLooks(): cards are MATCH_PARENT high, the filler `View(ctx), LayoutParams(0, 1, 1f)` is not, so LinearLayout takes the filler's 1 px as the row height. Tide cannot be seen or picked sideways. Fix: card height WRAP_CONTENT in the two-column rows (or filler = Space with MATCH_PARENT). LooksTest opens the screen upright only.
+- F2 (C1) CONFIRMED by test (r2/turn/turn.txt): Daylight + Graphite: upright 'en.wikipedia.org'; after turning sideways the field (469 px) still says 'en.wikipedia.org' until the next bind; alpha175/first look shows the whole address. Cause: BottomDock.fitAgain and the layout listener work only while `tight`; onConfigurationChanged calls no updateUi. Fix: post the refit also when `tight` ends (fitAgain without the `tight &&`, posted from pack()).
+- F3 (C3) CONFIRMED by test: Ember, Tide and every layout with buttons on their own edge: while the look screen is open a screen reader (and a keyboard's Enter) reaches all 7 strip buttons and pressing them acts (back, home, new tab ... behind the screen); Kestrel/Daylight/Graphite: none. Fix: ButtonStrip.asleep setter also sets importantForAccessibility, like BottomDock.editing.
+- editor pages drawn in all looks upright/sideways/private: labels readable, nothing cut or overlapping (r2/lp*.png)
+- split screen (400 / 330 px wide, lookpics2, r2/ls-split400.png, ls-split330.png): editor tabs: "Home screen" wraps, shows only "Home" and the tile stands ~12 px lower with its bottom cut (LinearLayout baseline alignment + maxLines without ellipsis; also "Bottom" at 330 px in Tide); Ember names "Forw...", "New t..." at 330 px. minor.
+- text size 1.3: fine
+- MEASURED (r2/apply/apply.txt, JVM, ratio only): one look picked, everything rebuilt/laid out/drawn 43 ms / 3.8 MB vs. opening the tab grid with 8 tabs 42 ms / 4.6 MB and Settings 31 ms / 2.9 MB; independent of the number of tabs. One change in the editor 48-72 ms / 12-13 MB (rebuilds the page, ~175-200 views). => no freeze of a new size.

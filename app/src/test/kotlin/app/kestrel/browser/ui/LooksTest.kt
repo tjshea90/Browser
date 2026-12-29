@@ -106,14 +106,14 @@ class LooksTest {
     private val names = mapOf("back" to "Back", "fwd" to "Forward", "home" to "Home", "new" to "New tab", "tabs" to "Tabs", "video" to "Download video", "menu" to "Menu", "reload" to "Reload", "shields" to "Shields")
 
     /** Every button of the layout is on the screen, big enough, on nobody else's place, and a touch on it does its own thing and nothing else. */
-    private fun check(what: String, win: Window, l: Layout) {
+    private fun check(what: String, win: Window, l: Layout, least: Int = 44) {
         val want = (l.barButtons.map { it.code } + l.inAddress.map { it.code })
         val seen = HashMap<String, View>()
         for (v in win.buttons()) {
             did.clear(); win.tap(v)
             assertEquals("$what: one touch on '${v.contentDescription}' does one thing", 1, did.size)
             seen[did[0]] = v
-            assertTrue("$what: '${v.contentDescription}' is ${v.width}x${v.height}", v.width >= a.dp(36) && v.height >= a.dp(36))
+            assertTrue("$what: '${v.contentDescription}' is ${v.width}x${v.height}", v.width >= a.dp(least) && v.height >= a.dp(least))
             val p = win.at(v); assertTrue("$what: '${v.contentDescription}' is on the screen", p[0] >= 0 && p[1] >= 0 && p[0] + v.width <= win.frame.width && p[1] + v.height <= win.frame.height)
         }
         assertEquals("$what: all there, none twice", want.sorted(), seen.keys.sorted())
@@ -126,12 +126,16 @@ class LooksTest {
     @Test fun everyLookHasEveryButtonUprightSidewaysAndInASplitScreen() {
         for (t in Themes.ALL) {
             Looks.set(t)
-            for ((n, size) in mapOf("upright" to intArrayOf(W, H), "sideways" to intArrayOf(1024, 520), "split" to intArrayOf(400, 973))) { val w = Window(size[0], size[1]); check("${t.id} $n", w, t.layout); w.save("look-${t.id}-$n") }
+            for ((n, size) in mapOf("upright" to intArrayOf(W, H), "sideways" to intArrayOf(1024, 520), "split" to intArrayOf(400, 973))) { val w = Window(size[0], size[1]); check("${t.id} $n", w, t.layout, if (n == "upright") 44 else 40); w.save("look-${t.id}-$n") }
         }
     }
 
     @Test fun turningTheTabletKeepsEveryButton() {
-        for (t in Themes.ALL) { Looks.set(t); val w = Window(); repeat(3) { w.lay(1024, 520); check("${t.id} turned", w, t.layout); w.lay(W, H); check("${t.id} turned back", w, t.layout) } }
+        for (t in Themes.ALL) { Looks.set(t); val w = Window(); val up = w.dock.urlField.text.toString()
+            repeat(3) {
+                w.lay(1024, 520); check("${t.id} turned", w, t.layout, 40); assertEquals("${t.id} sideways: the whole address, though nothing refreshed the bar", "en.wikipedia.org/wiki/Common_kestrel", w.dock.urlField.text.toString().also { w.lay(1024, 520) })
+                w.lay(W, H); check("${t.id} turned back", w, t.layout); assertEquals(up, w.dock.urlField.text.toString())
+            } }
     }
 
     @Test fun customizedBarsInEveryPlace() {
@@ -141,7 +145,7 @@ class LooksTest {
             val w = Window()
             for (adr in listOf(Edge.TOP, Edge.BOTTOM)) for (btn in Edge.values()) for (names in listOf(false, true)) for (size in listOf(BarSize.SMALL, BarSize.LARGE)) {
                 w.apply(lots.copy(address = adr, buttons = btn, names = names, size = size, oneRow = names))
-                check("${t.id} $adr $btn names=$names $size", w, Looks.layout)
+                check("${t.id} $adr $btn names=$names $size", w, Looks.layout, 40)
             }
             w.apply(Layout(address = Edge.BOTTOM, buttons = Edge.RIGHT).removeButton(Feature.HOME).showInAddress(Feature.SHIELDS, false)); check("${t.id} fewer", w, Looks.layout)
             w.apply(Layout().copy(bar = listOf(Feature.MENU, Feature.ADDRESS))); check("${t.id} only the menu", w, Looks.layout)
@@ -193,6 +197,7 @@ class LooksTest {
         assertTrue("$rest -> ${w.dock.urlField.width}", w.dock.urlField.width > rest * 2)
         w.dock.urlField.clearFocus(); a.window.decorView.requestFocus(); w.root.isFocusableInTouchMode = true; w.root.requestFocus(); w.lay()
         check("after typing", w, Looks.layout)
+        w.dock.bind(page(), 7, true, false); w.lay()
         // a long name loses its beginning, never the end that says whose site it is
         w.dock.bind(page().apply { url = "https://login.paypal.com.a-very-long-name.evil.example/x" }, 7, true, false); w.lay()
         val t = w.dock.urlField.text.toString(); assertTrue(t, t.startsWith("\u2026") && t.endsWith("evil.example"))
@@ -279,6 +284,13 @@ class LooksTest {
         x.tap("Back"); assertEquals(1, x.closed); assertEquals(0, x.win.pageDetached)
     }
 
+    /** Held sideways the five stand in two columns: every one of them can be seen and picked. */
+    @Test @Config(qualifiers = "w963dp-h500dp-land-170dpi") fun sidewaysEveryThemeCanBePicked() {
+        val x = Screen(Window(1024, 520)); x.win.save("screen-looks-wide")
+        for (t in Themes.ALL.reversed()) { val v = x.win.find(t.title)!!; assertTrue("${t.id}: ${v.width}x${v.height}", v.height >= a.dp(100) && v.width >= a.dp(300)); x.tap(t.title); assertSame(t, Looks.theme) }
+        x.s.openCustomizeForTest(0); x.win.lay(); x.win.save("screen-custom-wide")
+    }
+
     private fun isIn(v: View, p: View): Boolean { var q: Any? = v; while (q is View) { if (q === p) return true; q = q.parent }; return false }
 
     @Test fun theEditorMovesAddsRemovesAndResets() {
@@ -286,13 +298,14 @@ class LooksTest {
         x.tapText("Customize Kestrel"); assertTrue(x.s.customizing); x.win.save("screen-custom-bars")
         x.tap("Add Share to the bar"); assertTrue(Feature.SHARE in Looks.layout.bar); assertNotNull("it is on the real bar", x.win.buttons().firstOrNull { it.contentDescription == "Share" })
         x.tap("Take Home off the bar"); assertFalse(Feature.HOME in Looks.layout.bar); assertNull(x.win.find("Take Menu off the bar")); assertNull(x.win.find("Take Address bar off the bar"))
-        x.tap("Left"); assertEquals(Edge.LEFT, Looks.layout.buttons); assertTrue(x.win.dock.strip!!.isShown); x.win.save("screen-custom-left")
+        x.tap("Buttons: Left"); assertEquals(Edge.LEFT, Looks.layout.buttons); assertTrue(x.win.dock.strip!!.isShown); x.win.save("screen-custom-left")
         val saved = Looks.layout; Looks.set(Themes.DEFAULT); Looks.load(prefs); assertEquals("saved at every change", saved, Looks.layout)
         x.tapText("Reset"); assertEquals(Themes.KESTREL.layout, Looks.layout); assertTrue(Looks.untouched)
         x.tapText("Undo"); assertEquals(saved, Looks.layout)
-        x.tapText("Menu"); x.win.save("screen-custom-menu")
+        assertEquals("a screen reader is not offered the bars that are only the preview", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, x.win.dock.strip!!.importantForAccessibility)
+        x.tap("Customize: Menu"); x.win.save("screen-custom-menu")
         val sw = x.win.find("Show Share in the menu") as Switch; x.show(sw); sw.toggle(); x.win.lay(); assertTrue(Feature.SHARE in Looks.layout.menuOff); assertNull("Settings cannot be switched off", x.win.find("Show Settings in the menu"))
-        x.tapText("Home screen"); x.win.save("screen-custom-home"); x.tapText("Pinned sites"); assertFalse(Looks.layout.shows(HomePart.PINS))
+        x.tap("Customize: Home"); x.win.save("screen-custom-home"); x.tapText("Pinned sites"); assertFalse(Looks.layout.shows(HomePart.PINS))
         x.s.onBack(); assertFalse(x.s.customizing); assertEquals(0, x.closed); x.s.onBack(); assertEquals(1, x.closed)
     }
 

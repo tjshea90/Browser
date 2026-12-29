@@ -52,6 +52,7 @@ class Bars(private val root: FrameLayout, private val column: LinearLayout, priv
                 else -> root.addView(strip, root.indexOfChild(column) + 1, FrameLayout.LayoutParams(thick, FrameLayout.LayoutParams.MATCH_PARENT, if (l.buttons == Edge.LEFT) Gravity.LEFT else Gravity.RIGHT))
             }
         }
+        strip?.visibility = if (fullscreen) View.GONE else View.VISIBLE
         placed = l
         finish(l)
     }

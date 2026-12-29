@@ -50,7 +50,7 @@ class BlockedChip(ctx: Context) : FrameLayout(ctx) {
     /** Shows the icon for [LIFETIME_MS] more; [url] (http / https only, else null) is what a press opens, through [onOpen]. */
     fun show(pal: Pal, url: String?, onOpen: (String) -> Unit) {
         handler.removeCallbacks(hideLater)
-        bubble.background = roundedBg(0xCC000000.toInt(), context.dpf(ICON_DP / 2f), pal.deep, context.dp(1))
+        bubble.background = roundedBg(if (pal.light) pal.panel else 0xCC000000.toInt(), context.dpf(ICON_DP / 2f), pal.deep, context.dp(1))
         bubble.setColorFilter(pal.muted)
         target = url?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
         this.onOpen = onOpen

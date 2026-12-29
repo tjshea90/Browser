@@ -98,15 +98,15 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
 
     private fun buildLooks() {
         val ctx = context
-        body.addView(note("Pick a look. It changes colours, shapes and where the bars are, never what the buttons do."))
-        if (privateTab) body.addView(note("You are in a private tab: private tabs keep their own violet colours in every look. The colours show in your other tabs."))
+        body.addView(note("Pick a theme. It changes colours, shapes and where the bars are, never what the buttons do."))
+        if (privateTab) body.addView(note("You are in a private tab: private tabs keep their own violet colours in every theme. You see the new colours in your other tabs."))
         val wide = resources.configuration.screenWidthDp >= 840
         var row: LinearLayout? = null
         for ((i, t) in Themes.ALL.withIndex()) {
             val c = card(t)
             if (!wide) { body.addView(c, side(6)); continue }
             if (i % 2 == 0) { row = LinearLayout(ctx).also { body.addView(it, side(6)) } }
-            row!!.addView(c, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { if (i % 2 == 0) marginEnd = ctx.dp(12) })
+            row!!.addView(c, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 0) marginEnd = ctx.dp(12) })
             if (i == Themes.ALL.size - 1 && i % 2 == 0) row.addView(View(ctx), LayoutParams(0, 1, 1f))
         }
         body.addView(View(ctx), LayoutParams(1, ctx.dp(10)))
@@ -171,7 +171,7 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
 
     private fun buildCustomize() {
         val ctx = context
-        body.addView(segments(listOf("Bars", "Menu", "Home screen"), part.ordinal) { part = Part.values()[it]; build(); scroll.scrollTo(0, 0) }, side(8))
+        body.addView(segments("Customize", listOf("Bars", "Menu", "Home"), part.ordinal) { part = Part.values()[it]; build(); scroll.scrollTo(0, 0) }, side(8))
         when (part) { Part.BARS -> bars(); Part.MENU -> menu(); Part.HOME -> homeParts() }
         body.addView(View(ctx), LayoutParams(1, ctx.dp(24)))
     }
@@ -181,12 +181,12 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
         val w = resources.configuration.screenWidthDp
         body.addView(note("The browser's own bars are the preview: every change shows on them at once."))
         head("Address bar")
-        body.addView(segments(listOf("Top", "Bottom"), if (l.address == Edge.TOP) 0 else 1) { edit(Looks.layout.copy(address = if (it == 0) Edge.TOP else Edge.BOTTOM)) }, side(2))
+        body.addView(segments("Address bar", listOf("Top", "Bottom"), if (l.address == Edge.TOP) 0 else 1) { edit(Looks.layout.copy(address = if (it == 0) Edge.TOP else Edge.BOTTOM)) }, side(2))
         head("Buttons")
         val edges = listOf(Edge.TOP, Edge.BOTTOM, Edge.LEFT, Edge.RIGHT)
-        body.addView(segments(listOf("Top", "Bottom", "Left", "Right"), edges.indexOf(l.buttons)) { edit(Looks.layout.copy(buttons = edges[it])) }, side(2))
+        body.addView(segments("Buttons", listOf("Top", "Bottom", "Left", "Right"), edges.indexOf(l.buttons)) { edit(Looks.layout.copy(buttons = edges[it])) }, side(2))
         head("Size")
-        body.addView(segments(listOf("Small", "Normal", "Large"), l.size.ordinal) { edit(Looks.layout.copy(size = BarSize.values()[it])) }, side(2))
+        body.addView(segments("Size", listOf("Small", "Normal", "Large"), l.size.ordinal) { edit(Looks.layout.copy(size = BarSize.values()[it])) }, side(2))
         body.addView(View(context), LayoutParams(1, context.dp(6)))
         if (l.address == l.buttons) {
             val fits = (w - 16 - BarMath.MIN_ADDRESS_DP) / BarMath.TIGHT_DP
@@ -214,7 +214,7 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
             else grid(more) { f -> edit(Looks.layout.addButton(f)) }
         }
         head("Inside the address bar")
-        toggle("Shields", "The number of blocked ads, and this site's switches", Feature.SHIELDS in l.inAddress) { edit(Looks.layout.showInAddress(Feature.SHIELDS, it)) }
+        toggle("Shields", "Blocked ads, and this site's switches", Feature.SHIELDS in l.inAddress) { edit(Looks.layout.showInAddress(Feature.SHIELDS, it)) }
         toggle("Reload", null, Feature.RELOAD in l.inAddress) { edit(Looks.layout.showInAddress(Feature.RELOAD, it)) }
         body.addView(note("What you take off the bars is never lost: Back, Forward, Home, Tabs, Reload and Shields then show up in the menu by themselves."))
     }
@@ -240,7 +240,7 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
         body.addView(note("The search field always stays."))
         toggle("Logo and name", null, l.shows(HomePart.BRAND)) { edit(Looks.layout.showOnHome(HomePart.BRAND, it)) }
         toggle("Pinned sites", "They are kept while they are hidden", l.shows(HomePart.PINS)) { edit(Looks.layout.showOnHome(HomePart.PINS, it)) }
-        toggle("Blocked ads line", null, l.shows(HomePart.BLOCKED)) { edit(Looks.layout.showOnHome(HomePart.BLOCKED, it)) }
+        toggle("Blocked ads line", "It also says when Fast Wi-Fi or a metered connection is on", l.shows(HomePart.BLOCKED)) { edit(Looks.layout.showOnHome(HomePart.BLOCKED, it)) }
         if (Looks.theme.glow) toggle("Blue flames in the background", null, l.shows(HomePart.ART)) { edit(Looks.layout.showOnHome(HomePart.ART, it)) }
     }
 
@@ -264,14 +264,14 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
     }
 
     /** A row of equal buttons, one of them on. */
-    private fun segments(names: List<String>, on: Int, pick: (Int) -> Unit): View {
+    private fun segments(what: String, names: List<String>, on: Int, pick: (Int) -> Unit): View {
         val ctx = context
-        val r = LinearLayout(ctx).apply { orientation = HORIZONTAL }
+        val r = LinearLayout(ctx).apply { orientation = HORIZONTAL; isBaselineAligned = false }
         names.forEachIndexed { i, n ->
             r.addView(label(ctx, n, 15f, if (i == on) pal.accentOn else pal.fg, bold = i == on).apply {
-                gravity = Gravity.CENTER; maxLines = 1; isClickable = true; isFocusable = true; isSelected = i == on
+                gravity = Gravity.CENTER; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; isClickable = true; isFocusable = true; isSelected = i == on
                 background = if (i == on) chamferSurface(ctx, pal.accent, 9f) else chamferSurface(ctx, pal.pill, 9f, strokeColor = pal.divider, strokeDp = 1f)
-                contentDescription = n + if (i == on) ", chosen" else ""
+                contentDescription = "$what: $n" + if (i == on) ", chosen" else ""
                 setOnClickListener { if (i != on) pick(i) }
             }, LayoutParams(0, ctx.dp(48), 1f).apply { if (i > 0) marginStart = ctx.dp(8) })
         }
@@ -306,17 +306,22 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
     private fun moveRow(f: Feature, sub: String?, i: Int, n: Int, end: View?, moved: (Int) -> Layout, list: MoveList): View {
         val ctx = context
         val r = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(pal.card) }
+        fun move(to: Int) { // the list is built again: a screen reader hears where it went and stays on the same handle
+            edit(moved(to)); announceForAccessibility("${f.label} is at place ${to + 1} of $n")
+            val h = body.findViewWithTag<View>(f); post { h?.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) }
+        }
         val handle = Handle(ctx, pal.muted).apply {
+            tag = f
             contentDescription = "Move ${f.label}, place ${i + 1} of $n"
             setOnClickListener { v ->
                 val items = ArrayList<MenuItemSpec>()
                 if (i > 0) { items.add(MenuItemSpec(0, "To the top")); items.add(MenuItemSpec(1, "One up")) }
                 if (i < n - 1) { items.add(MenuItemSpec(2, "One down")); items.add(MenuItemSpec(3, "To the end")) }
-                MenuPopup.show(ctx, pal, v, items) { id -> edit(moved(when (id) { 0 -> 0; 1 -> i - 1; 2 -> i + 1; else -> n - 1 })) }
+                MenuPopup.show(ctx, pal, v, items) { id -> move(when (id) { 0 -> 0; 1 -> i - 1; 2 -> i + 1; else -> n - 1 }) }
             }
         }
         r.addView(handle, LayoutParams(ctx.dp(48), LayoutParams.MATCH_PARENT))
-        list.dragBy(handle, r) { to -> if (to != i) edit(moved(to)) }
+        list.dragBy(handle, r) { to -> if (to != i) move(to) }
         r.addView(ImageView(ctx).apply { setImageResource(BottomDock.icon(f)); setColorFilter(if (f == Feature.ADDRESS) pal.accent else pal.fg) }, LayoutParams(ctx.dp(22), ctx.dp(22)).apply { marginStart = ctx.dp(4); marginEnd = ctx.dp(14) })
         val words = LinearLayout(ctx).apply { orientation = VERTICAL }
         words.addView(label(ctx, f.label, 16f, pal.fg).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })

@@ -27,6 +27,8 @@ class ChamferDrawable(
     private val strokeColor: Int = 0,
     private val strokePx: Float = 0f,
     private val gloss: Boolean = false,
+    /** THM1: how much lower than its view the shape is drawn, above and below (the address field of a small bar: the touch area keeps its 44 dp). */
+    private val insetY: Float = 0f,
 ) : Drawable() {
     companion object {
         const val TL = 1; const val TR = 2; const val BR = 4; const val BL = 8
@@ -72,7 +74,7 @@ class ChamferDrawable(
 
     override fun onBoundsChange(b: Rect) {
         val h = strokePx / 2f
-        box.set(b.left + h, b.top + h, b.right - h, b.bottom - h)
+        box.set(b.left + h, b.top + h + insetY, b.right - h, b.bottom - h - insetY)
         path(box, cutPx, corners, path)
         // the gloss: a faint white sheen over the top half (glass look), built once per size
         shine = if (gloss && Looks.theme.glow) LinearGradient(0f, box.top, 0f, box.top + box.height() * 0.62f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP) else null

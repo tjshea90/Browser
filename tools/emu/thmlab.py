@@ -35,7 +35,7 @@ PAGES = {
              "var t=0;addEventListener('scroll',function(){clearTimeout(t);t=setTimeout(function(){rep({what:'scrolled',y:Math.round(scrollY)})},250)})</script></div>",
     "/next": HEAD % "Next page" + "<body><h1 style='padding:20px'>Next page</h1><script>rep({what:'new'});addEventListener('pageshow',function(e){if(e.persisted)rep({what:'back'})})</script>",
     "/link": HEAD % "Link page" + "<body><a href='/next?n=fromlink' style='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px'>go on</a><script>rep({what:'new'});addEventListener('pageshow',function(e){if(e.persisted)rep({what:'back'})})</script>",
-    "/field": HEAD % "Field" + "<body style='height:100vh'><input id=f style='position:fixed;left:10%;width:80%;bottom:12px;height:48px;font-size:22px;box-sizing:border-box'><script>rep({what:'new'});f.oninput=function(){rep({what:'typed',v:f.value,b:Math.round(f.getBoundingClientRect().bottom),vh:Math.round(visualViewport.height)})}</script>",
+    "/field": HEAD % "Field" + "<body style='height:100vh'><input id=f style='position:fixed;left:10%;width:80%;bottom:12px;height:48px;font-size:22px;box-sizing:border-box'><script>rep({what:'new'});f.oninput=function(){rep({what:'typed',v:f.value,b:Math.round(f.getBoundingClientRect().bottom-visualViewport.offsetTop),vh:Math.round(visualViewport.height)})}</script>",
     "/full": HEAD % "Full screen" + "<body><button id=x style='position:fixed;inset:0;width:100%;height:100%;font-size:34px;background:#357'>full screen</button><script>rep({what:'new'});x.onclick=function(){x.requestFullscreen().catch(function(e){rep({what:'fs',on:'ERR '+e})})};"
              "document.onfullscreenchange=function(){setTimeout(function(){rep({what:'fs',on:!!document.fullscreenElement})},900)}</script>",
 }
@@ -106,8 +106,21 @@ class Lab(A.Lab):
     def rot(self, on):
         self.sh("settings put system accelerometer_rotation 0; settings put system user_rotation %d" % (1 if on else 0)); time.sleep(3.5)
 
-    def restart(self, secs=9):
-        time.sleep(2.5); self.sh("am force-stop %s" % self.pkg); time.sleep(1.5); m = len(EV); self.start(); return m
+    def start(self):
+        """Two starts that end within seconds make the browser put settings back by itself and say so in a dialog (its start guard): every start here gets the time to count as a good one."""
+        self.t0 = time.time(); super().start(); q = self.open_("KEEP IT THIS WAY")
+        if q:
+            self.say("the start guard's question, answered"); self.tap(q[0], q[1]); time.sleep(1)
+
+    def stop(self):
+        time.sleep(max(2.5, 32 - (time.time() - getattr(self, "t0", 0)))); self.sh("am force-stop %s" % self.pkg); time.sleep(1.5)
+
+    def restart(self):
+        self.stop(); m = len(EV); self.start(); return m
+
+    def drawn(self):
+        """See acclab: drawn by the processor, so that the page shows in the screen captures."""
+        self.cmd("soft"); self.restart()
 
     def open_(self, *want):
         """The entry or button whose name is (or begins with) one of [want]; as a finger finds it."""
@@ -192,7 +205,7 @@ class Lab(A.Lab):
         # the address bar: keyboard, suggestions, a pick, a typed address
         st = self.state(); f = self.rect(st, "field"); self.tap(f[0] + f[2] // 3, f[1] + f[3] // 2); time.sleep(2.5); self.sh("input text localhost:8090/li"); time.sleep(2.5); st = self.state(); f, s, kb = self.rect(st, "field"), self.rect(st, "sug"), int(st.get("kb", 0))
         self.shot(case + "-typing"); self.check("typing: the keyboard is up, the field and the suggestions are above it and not over each other", kb > 0 and f and s and f[1] + f[3] <= kb and s[1] >= 0 and s[1] + s[3] <= kb + 2 and (s[1] + s[3] <= f[1] + 14 or s[1] >= f[1] + f[3] - 14), [kb, f, s])
-        m = len(EV); q = self.push("localhost:8090/link*", "*localhost:8090/link*", "Link page", must=False); got = bool(q) and bool(self.ev1(m, 30, path="/link")); self.check("a suggestion opens its page", got, [q, sorted(self.names())[:40] if not got else ""]); time.sleep(1.5); st = self.state(); self.check("... and the keyboard is gone, the bars are where they were", int(st.get("kb", 0)) == 0 and st.get("sug") == "-", st)
+        m = len(EV); q = self.push("localhost:8090/link*", "Link page*", must=False); got = bool(q) and bool(self.ev1(m, 30, path="/link")); self.check("a suggestion opens its page", got, [q, sorted(self.names())[:40] if not got else ""]); time.sleep(1.5); st = self.state(); self.check("... and the keyboard is gone, the bars are where they were", int(st.get("kb", 0)) == 0 and st.get("sug") == "-", st)
         if not got:
             self.back(); self.back()
         # reload, shields
@@ -229,7 +242,7 @@ class Lab(A.Lab):
         self.cmd("go", "http://localhost:9/"); time.sleep(4); st = self.state(); self.check("no answer: the message and its button", st.get("err") == "true" and self.open_("Try again", "TRY AGAIN") is not None, st); self.shot(case + "-error"); self.back(2)
         if "off=" not in spec:
             self.do("New private tab"); time.sleep(1.5); st = self.state(); self.check("a private tab", st.get("priv") == "true", st); self.back(2) if int(st.get("kb", 0)) else None; self.shot(case + "-private-home"); self.go("/long", "pr"); time.sleep(2); self.shot(case + "-private"); st = self.state(); self.check("... keeps dark system bars", st.get("light") == "false", st.get("light"))
-            self.do("New tab") if False else None; self.do("Tabs", "Tabs, *"); time.sleep(1); self.shot(case + "-private-tabs"); self.push("Tabs", "Tabs (*", must=False); self.push("Next page*", "Link page*", "Long page*", "Field*", "Full screen*", must=False); time.sleep(1.5); st = self.state(); self.check("back in a normal tab the look is as before", st.get("priv") == "false" and st.get("light") == str(look == "daylight").lower(), st); self.shot(case + "-after-private")
+            self.do("New tab") if False else None; self.do("Tabs", "Tabs, *"); time.sleep(1); self.shot(case + "-private-tabs"); self.push("Tabs  *", must=False); self.push("Next page*", "Link page*", "Long page*", "Field*", "Full screen*", must=False); time.sleep(1.5); st = self.state(); self.check("back in a normal tab the look is as before", st.get("priv") == "false" and st.get("light") == str(look == "daylight").lower(), st); self.shot(case + "-after-private")
         # killed and started again: the same bars at the same places
         self.go("/long", "end"); time.sleep(1.5); a = self.state(); time.sleep(8); m = self.restart(); time.sleep(4); c = self.state(); self.check("killed and started again: the page and the bars are as they were", c.get("path") == a.get("path") and [c.get(k) for k in ("page", "dock", "strip", "field")] == [a.get(k) for k in ("page", "dock", "strip", "field")], [a, c]); self.shot(case + "-restarted"); self.crashes()
 
@@ -262,7 +275,7 @@ class Lab(A.Lab):
             self.push(t + ".*"); time.sleep(0.8); st = self.state(); self.check("a tap on %s: the whole browser wears it at once" % t, st.get("look") == t.lower() and st.get("looks") == "true" and bool(self.open_(t + ", in use*")), st)
         self.sh("input swipe 330 700 330 300 300"); time.sleep(0.8); self.push("Tide.*"); st = self.state(); self.check("a tap on Tide", st.get("look") == "tide", st); self.shot("cust-2-tide")
         a = self.state(); d = self.rect(a, "dock"); m = len(EV); self.tap(d[0] + d[2] - 40, d[1] + d[3] // 2); time.sleep(1); self.check("the bars take no touch while they are the preview", self.state().get("looks") == "true" and not self.ev(m, what="new"), a)
-        self.push("Customize Tide"); self.shot("cust-3-bars"); self.push("Right"); st = self.state(); s = self.rect(st, "strip"); self.check("the buttons go to the right side", s and s[0] > 400, st); self.push("Large"); s2 = self.rect(self.state(), "strip"); self.check("larger buttons", s2 and s2[2] > s[2], [s, s2]); self.shot("cust-4-right-large"); self.push("Left"); self.push("Normal")
+        self.push("Customize Tide"); self.shot("cust-3-bars"); self.push("Buttons: Right"); st = self.state(); s = self.rect(st, "strip"); self.check("the buttons go to the right side", s and s[0] > 400, st); self.push("Size: Large"); s2 = self.rect(self.state(), "strip"); self.check("larger buttons", s2 and s2[2] > s[2], [s, s2]); self.shot("cust-4-right-large"); self.push("Buttons: Left"); self.push("Size: Normal")
         q = self.down_to("Take Home off the bar"); self.tap(q[0], q[1]); time.sleep(1); self.check("Home is off the bar", self.open_("Take Home off the bar") is None)
         q = self.open_("Move New tab, place*"); w = self.open_("Move Back, place*") or self.open_("Move Forward, place*")
         if self.check("the handles are there", bool(q and w), [q, w]):
@@ -270,10 +283,10 @@ class Lab(A.Lab):
         q = self.down_to("Add Share to the bar"); self.tap(q[0], q[1]); time.sleep(1); self.check("Share is on the bar", self.open_("Take Share off the bar") is not None or self.down_to("Take Share off the bar") is not None); self.shot("cust-6-added")
         for _ in range(5):
             self.sh("input swipe 330 400 330 900 250")
-        time.sleep(0.8); self.push("Menu*", "Menu"); self.shot("cust-7-menu"); q = self.down_to("Show Diagnostics in the menu"); self.tap(q[0], q[1]); time.sleep(0.8); self.shot("cust-8-menu-off")
+        time.sleep(0.8); self.push("Customize: Menu*"); self.shot("cust-7-menu"); q = self.down_to("Show Diagnostics in the menu"); self.tap(q[0], q[1]); time.sleep(0.8); self.shot("cust-8-menu-off")
         for _ in range(6):
             self.sh("input swipe 330 400 330 900 250")
-        time.sleep(0.8); self.push("Home screen*"); self.push("Logo and name"); self.shot("cust-9-home"); self.rot(True); st = self.state(); self.check("turned while the screen is open", st.get("looks") == "true" and bool(self.open_("Bars*")), st); self.shot("cust-10-wide"); self.rot(False); self.check("... and back", bool(self.open_("Bars*")))
+        time.sleep(0.8); self.push("Customize: Home*"); self.push("Logo and name"); self.shot("cust-9-home"); self.rot(True); st = self.state(); self.check("turned while the screen is open", st.get("looks") == "true" and bool(self.open_("Customize: Bars*")), st); self.shot("cust-10-wide"); self.rot(False); self.check("... and back", bool(self.open_("Customize: Bars*")))
         self.back(); self.check("Back: the looks", bool(self.open_("Theme and layout"))); self.back(); st = self.state(); self.check("Back: Settings again, where it was", st.get("looks") == "false" and bool(self.open_("Theme and layout*")), st); self.shot("cust-11-settings"); self.back(); time.sleep(1); st = self.state(); self.check("Back: the page", st.get("path", "").startswith("long") and st.get("home") == "false", st); self.shot("cust-12-page")
         self.push("Share"); time.sleep(2); top = self.sh("dumpsys activity activities | grep mResumedActivity"); self.check("the added Share button works", "kestrel" not in top.split("/")[0].split(" ")[-1], top.strip()[:120]); self.back(); self.push("Menu"); n = self.names(); self.sh("input swipe 330 760 330 380 300"); time.sleep(0.8); n |= self.names(); self.check("the menu: Home came up, Diagnostics is gone", "Home" in n and "Diagnostics" not in n and "Settings" in n, sorted(n)[:40]); self.back()
         self.grid("after customizing: fifteen touches on a page"); a = self.state(); time.sleep(3); self.restart(); time.sleep(3); c = self.state(); self.check("killed and started again: as customized", c.get("look") == "tide" and c.get("own") == "true" and [c.get(k) for k in ("page", "dock", "strip", "field")] == [a.get(k) for k in ("page", "dock", "strip", "field")], [a, c])
@@ -281,7 +294,7 @@ class Lab(A.Lab):
         # a private tab, damaged settings
         self.do("New private tab"); time.sleep(1); self.back() if int(self.state().get("kb", 0)) else None; self.to_looks(); self.sh("setprop debug.kestrel.nosecure 1"); self.push("Daylight.*"); st = self.state(); self.check("from a private tab: the look is saved, the private tab keeps its dark colours", st.get("look") == "daylight" and st.get("light") == "false", st); self.back(); self.back(); self.do("Close all tabs"); time.sleep(1.5); st = self.state(); self.check("the next normal tab wears it", st.get("light") == "true" and st.get("priv") == "false", st)
         for bad in ('<string name="look_theme">daylight</string><string name="look_l_daylight">1;a=q;b=;bar=,,,;;;s=9;menu=x;off=settings</string>', '<int name="look_theme" value="4" /><boolean name="look_l_kestrel" value="true" />', '<string name="look_theme">gone</string><string name="look_l_kestrel">9;zzz</string>'):
-            self.sh("am force-stop %s" % self.pkg); time.sleep(1); self.prefs("look_", bad); self.start(); time.sleep(2); st = self.state()
+            self.stop(); self.prefs("look_", bad); self.start(); time.sleep(2); st = self.state()
             self.check("damaged settings: the browser opens and has its bars", st.get("dock") not in (None, "-") and bool(self.open_("Menu")), [bad[:60], st])
         self.crashes()
 
@@ -293,23 +306,37 @@ class Lab(A.Lab):
     def screens(self, tag):
         """Seven screens of the browser as a person sees them, by finger (also in a build without the lab's commands)."""
         out = {}; v = lambda u: self.sh("am start -a android.intent.action.VIEW -d '%s' -p %s >/dev/null" % (u, self.pkg))
-        def keep(n):
-            time.sleep(1.5); self.shot("upd-%s-%s" % (tag, n)); out[n] = self.frame()
-        keep("page"); self.push("Menu"); keep("menu"); self.back(); self.push("Tabs, *"); time.sleep(2); keep("tabs"); self.back(); self.push("Home"); keep("home"); self.back()
-        self.push("Menu"); q = self.open_("Settings") or self.down_to("Settings", tries=2); self.tap(q[0], q[1]); time.sleep(1.2); keep("settings"); self.back(); self.push("Shields on, *"); keep("shields"); self.back()
+        took = {}
+
+        def keep(n, *want):
+            """[want]: touched first; the screen counts as shown when its picture has changed and stands still for a second."""
+            if want:
+                p = self.open_(*want); before = self.frame()[2]; t = time.time(); self.tap(p[0], p[1]); last, since, shown = before, None, None
+                while time.time() - t < 20:
+                    now = self.frame()[2]
+                    if now != last:
+                        last, since = now, time.time(); shown = shown or (since if now != before else None)
+                    elif shown and time.time() - since > 1.5:
+                        break
+                took[n] = round((since or time.time()) - t, 1)
+            else:
+                time.sleep(3)
+            self.shot("upd-%s-%s" % (tag, n)); out[n] = self.frame()
+        for k in range(2):                                                             # the second round counts: after an install the first opening of a screen is slower in any build
+            keep("page"); keep("menu", "Menu"); keep("settings", "Settings"); self.back(); keep("tabs", "Tabs, *"); self.back(); keep("home", "Home"); self.back(); keep("shields", "Shields on, *"); self.back(); self.say("%s, round %d: seconds until a screen stood still" % (tag, k + 1), took)
         self.rot(True); keep("wide"); self.rot(False); return out
 
     def update(self, _=""):
         self.install(self.a.old); self.sh("am start -a android.intent.action.VIEW -d '%s/long?n=u1' -p %s >/dev/null" % (HOST, self.pkg)); self.ev1(0, 60, what="new", n="u1"); time.sleep(8)
-        self.sh("am force-stop %s" % self.pkg); time.sleep(1); self.prefs('neon"', '<int name="neon" value="1" />'); self.start(); time.sleep(4)
+        self.stop(); self.prefs('neon"', '<int name="neon" value="1" />'); self.start(); time.sleep(4)
         self.push("Menu"); self.push("Add bookmark") ; self.sh("am start -a android.intent.action.VIEW -d '%s/next?n=u2' -p %s >/dev/null" % (HOST, self.pkg)); time.sleep(6); self.push("Menu"); self.push("Add bookmark"); time.sleep(12)
-        self.say("old version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.sh("am force-stop %s" % self.pkg); time.sleep(1); self.start(); time.sleep(6); old = self.screens("old"); time.sleep(8)
-        self.sh("am force-stop %s" % self.pkg); self.install(self.a.new); self.start(); time.sleep(6); self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); st = self.state(); self.check("after the update: today's look, nothing moved, both tabs there", st.get("look") == "kestrel" and st.get("own") == "false" and st.get("tabs") == "2" and st.get("path", "").startswith("next"), st); new = self.screens("new")
+        self.say("old version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.restart(); time.sleep(6); old = self.screens("old"); time.sleep(8)
+        self.stop(); self.install(self.a.new); self.start(); time.sleep(6); self.restart(); time.sleep(6); self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); st = self.state(); self.check("after the update: today's look, nothing moved, both tabs there", st.get("look") == "kestrel" and st.get("own") == "false" and st.get("tabs") == "2" and st.get("path", "").startswith("next"), st); new = self.screens("new")
         for k in old:
             (w, h, a), (_, _, b) = old[k], new[k]; top = w * 4 * 30; rows = [y for y in range(30, h) if a[y * w * 4:(y + 1) * w * 4] != b[y * w * 4:(y + 1) * w * 4]] if a[top:] != b[top:] else []
             self.check("the same pixels as in the release before: " + k, len(a) == len(b) and not rows, "%d of %d rows differ%s" % (len(rows), h, (": %d..%d" % (rows[0], rows[-1])) if rows else ""))
         self.push("Menu"); self.push("Bookmarks"); n = self.names(); self.check("the bookmarks are there", "Long page" in n and "Next page" in n, sorted(n)[:30]); self.back(); self.push("Menu"); self.push("History"); n = self.names(); self.check("the history is there", "Long page" in n, sorted(n)[:30]); self.back()
-        self.cmd("look", "ember|1;b=l;n=1"); time.sleep(3); a = self.state(); self.sh("am force-stop %s" % self.pkg); self.install(self.a.newer); self.start(); time.sleep(5); self.say("the next version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); c = self.state()
+        self.cmd("look", "ember|1;b=l;n=1"); time.sleep(3); a = self.state(); self.stop(); self.install(self.a.newer); self.start(); time.sleep(5); self.say("the next version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); c = self.state()
         self.check("the next update keeps the look and what was moved", c.get("look") == "ember" and c.get("own") == "true" and c.get("strip") == a.get("strip") and c.get("tabs") == "2", [a, c]); self.shot("upd-newer"); self.crashes()
 
     # ---------------------------------------------------------- what it costs
@@ -325,7 +352,7 @@ class Lab(A.Lab):
                 self.sh("pm uninstall %s" % self.pkg); self.install(apk); self.start(); time.sleep(12)
                 if spec:
                     self.cmd("look", spec); time.sleep(2)
-                self.sh("am start -a android.intent.action.VIEW -d '%s/long?n=c%d' -p %s >/dev/null" % (HOST, len(EV), self.pkg)); time.sleep(5); self.sh("am force-stop %s" % self.pkg); time.sleep(1); self.start(); time.sleep(45)
+                self.sh("am start -a android.intent.action.VIEW -d '%s/long?n=c%d' -p %s >/dev/null" % (HOST, len(EV), self.pkg)); time.sleep(5); self.restart(); time.sleep(45)
                 g = got.setdefault(name, {}); put = lambda k, v: g.setdefault(k, []).append(v)
                 c, f = used(30, lambda: None); put("page at rest: processor (1/100 s in 30 s)", c); put("page at rest: frames of the app's window", f)
 

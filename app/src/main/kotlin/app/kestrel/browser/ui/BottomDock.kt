@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -117,7 +118,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     var onStacked: (() -> Unit)? = null
     /** THM1: while the owner customizes the bars they show what a page would show and take no touch. */
     var editing = false
-        set(v) { if (field != v) { field = v; strip?.asleep = v; importantForAccessibility = if (v) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO; shown = null; applyVisibility() } }
+        set(v) { if (field != v) { field = v; strip?.asleep = v; sleep(v); shown = null; applyVisibility() } }
     private var homeMode = false
     private var privateSkin = pal.isPrivate
 
@@ -230,7 +231,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         val named = BarMath.namesShown(layout, widthDp)
         val barDp = BarMath.buttonBarDp(layout, widthDp)
         val barH = context.dp(barDp)
-        (pill.layoutParams as FrameLayout.LayoutParams).height = context.dp(layout.size.dp - 12)
+        (pill.layoutParams as FrameLayout.LayoutParams).height = context.dp(maxOf(44, layout.size.dp - 12))                   // drawn as high as its glow, touched on at least 44 dp (paintPill)
         if (tight != packed) pack(tight)
         when (now) {
             BarMath.Stack.TWO_ROWS -> {
@@ -300,9 +301,11 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         pill.setPadding(ctx.dp(if (on) 9 else 12), 0, ctx.dp(if (on) 0 else 2), 0)
         (lock.layoutParams as LayoutParams).let { it.width = ctx.dp(if (on) 16 else 20); it.height = it.width; it.marginEnd = ctx.dp(if (on) 6 else 10) }
         (mask.layoutParams as LayoutParams).let { it.width = ctx.dp(if (on) 18 else 22); it.height = it.width; it.marginEnd = ctx.dp(if (on) 5 else 8) }
-        (reload.layoutParams as LayoutParams).width = ctx.dp(if (on) 40 else 46)
+        (reload.layoutParams as LayoutParams).width = ctx.dp(if (on) 44 else 46)
         chip.setCompact(on)
+        account?.setMaxNameDp(accountDp())
         shown = null
+        post(fitAgain)                                                     // turned: the address has another room now, and nothing else may refresh the bar
     }
 
     /** What the field shows at rest: host and path; in a narrow one-row bar the site's name alone. The END of a name says whose site it is, so one that is too long loses its beginning, never its end. */
@@ -316,7 +319,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         while (i < name.length - 4 && urlField.paint.measureText("\u2026" + name.substring(i)) > room) i++
         return "\u2026" + name.substring(i)
     }
-    private val fitAgain = Runnable { if (tight && !urlField.hasFocus()) { val t = restText(boundUrl); if (urlField.text.toString() != t) urlField.setText(t) } }
+    private val fitAgain = Runnable { if (!urlField.hasFocus()) { val t = restText(boundUrl); if (urlField.text.toString() != t) urlField.setText(t) } }
 
 
     /** Re-colour everything for the regular or the private skin. */
@@ -357,7 +360,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     private fun paintPill(focused: Boolean) {
         paintPillGlow()
         pill.background = ChamferDrawable(pal.pill, context.dpf(10f), ChamferDrawable.TL or ChamferDrawable.BR,
-            if (focused) pal.accent else pal.divider, if (focused) context.dpf(2f) else context.dpf(1f), gloss = true)
+            if (focused) pal.accent else pal.divider, if (focused) context.dpf(2f) else context.dpf(1f), gloss = true, insetY = maxOf(0, 44 - (layout.size.dp - 12)) * resources.displayMetrics.density / 2f)
     }
 
     /** Everything bind() shows. When nothing changed since the last call the dock is left alone (no setImageResource / setText / relayout on the UI thread). */
@@ -435,11 +438,13 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         }
     }
 
+    private fun accountDp(): Int = if (tight) 0 else if (wide) 140 else if (resources.configuration.screenWidthDp < 480) 72 else 96
+
     private fun showAccount(s: Shown) {
         val name = s.account
         if (name == null || (s.home && !editing) || urlField.hasFocus()) { account?.visibility = GONE; return }
         val a = account ?: AccountChip(context, pal) { l.onAccounts() }.also { account = it; pill.addView(it, pill.indexOfChild(urlField), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = context.dp(6) }) }
-        a.setMaxNameDp(if (tight) 0 else if (wide) 140 else if (resources.configuration.screenWidthDp < 480) 72 else 96)
+        a.setMaxNameDp(accountDp())
         a.bind(name, s.accountPlace, s.accountSite)
         a.visibility = VISIBLE
     }
@@ -476,6 +481,12 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     override fun onTouchEvent(ev: android.view.MotionEvent): Boolean = editing || super.onTouchEvent(ev)
 }
 
+/** THM1: a bar that is only the preview: no touch (its own onInterceptTouchEvent), no key, and a screen reader does not offer it. */
+private fun LinearLayout.sleep(on: Boolean) {
+    importantForAccessibility = if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    descendantFocusability = if (on) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+}
+
 /** THM1: the buttons on an edge of their own: a row at the top or the bottom, or a column down one side of the window. The buttons share its length evenly. */
 class ButtonStrip(ctx: Context) : LinearLayout(ctx) {
     private var layout: Layout? = null
@@ -484,6 +495,7 @@ class ButtonStrip(ctx: Context) : LinearLayout(ctx) {
     private var cellDp = 0
     /** While the owner customizes the bars they take no touch. */
     var asleep = false
+        set(v) { field = v; sleep(v) }
     val side: Boolean get() = layout?.let { it.buttons == Edge.LEFT || it.buttons == Edge.RIGHT } == true
 
     init { gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false }

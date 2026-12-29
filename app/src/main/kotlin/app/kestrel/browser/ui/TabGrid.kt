@@ -143,6 +143,7 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
         doneBtn.background = chamferSurface(ctx, skin.pill, 12f, strokeColor = skin.divider, strokeDp = 1.5f)
         doneBtn.setTextColor(skin.fg)
         bottom.setBackgroundColor(skin.chromeBg)
+        if (regular.light) { setBackgroundColor(skin.gridBg); closeAll.setTextColor(skin.danger) }      // THM1: a light look keeps its private list as dark as its private pages
     }
 
     /** Open on the pane of the tab in front (so a private tab opens the private list), then draw. */

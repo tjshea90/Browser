@@ -1793,6 +1793,7 @@ open class BrowserActivity : Activity(), DockListener {
         applyLayout()
         tabGrid.applyPal(palRegular)
         curtain.setBackgroundColor(pal.windowBg)
+        if (errorView.visibility == View.VISIBLE) current?.error?.let { freshErrorView(); errorView.show(it); errorView.visibility = View.VISIBLE }
         val i = root.indexOfChild(downloadPopup.view)
         downloadPopup.detach(); bars.forget(downloadPopup.view); root.removeViewAt(i)
         downloadPopup = makeDownloadPopup()
@@ -1816,7 +1817,7 @@ open class BrowserActivity : Activity(), DockListener {
         settingsAt = settingsView?.scrollAt ?: 0
         closeSettings(); hideSuggestions(); clearUrlFocus()
         if (findBar.visibility == View.VISIBLE) closeFind()
-        downloadPopup.suppress(true)
+        downloadPopup.suppress(true); blockedChip.hide()
         dock.editing = true
         val v = LookScreen(this, pal, prefs, lookHost, isPrivate)
         lookScreen = v
@@ -1941,6 +1942,7 @@ open class BrowserActivity : Activity(), DockListener {
         val e = tab.error
         if (e != null && !homeNow) { freshErrorView(); errorView.show(e); if (errorView.visibility != View.VISIBLE) errorView.visibility = View.VISIBLE }
         else if (errorView.visibility != View.GONE) errorView.visibility = View.GONE
+        if (tab.findOpen) freshFindBar()
         findBar.visibility = if (tab.findOpen) View.VISIBLE else View.GONE
     }
 
@@ -4319,6 +4321,7 @@ open class BrowserActivity : Activity(), DockListener {
         // AR1: one very small icon at the bottom middle for one second (a second block keeps it and the newest address wins); a press opens the blocked address in a NEW tab, nothing asked.
         // A forced redirect is opened the same way: the page the owner is on stays where it is.
         Health.log("guard", "chip-show", "$kind ${if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(url) ?: url.take(40))}")   // RVW3 SC7: a private tab's host stays out of the Diagnostics that get pasted
+        if (lookScreen != null) return                                            // THM1: nothing of the page behind lies over the look screen
         blockedChip.show(pal, url) { link -> Health.log("guard", "chip-open", if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(link) ?: link.take(40))); val t = newTabInternal(tab, tab.isPrivateTab); show(t); navigateTo(t, link) }      // (a link of the page: it stays in the page's account)
     }
 
@@ -5334,7 +5337,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
 
     private var downloadsKeepOnce = false      // CF2-F1: set just before a file is opened or shared from the list, so coming back finds the list
-    private fun closeDownloads() { downloadsView?.let { root.removeView(it) }; downloadsView = null; if (::downloadPopup.isInitialized) downloadPopup.suppress(false) }
+    private fun closeDownloads() { downloadsView?.let { root.removeView(it) }; downloadsView = null; if (::downloadPopup.isInitialized) downloadPopup.suppress(lookScreen != null) }
 
     private val inspecting = HashSet<Long>() // downloads whose file is being looked into before it opens (RV6)
 
