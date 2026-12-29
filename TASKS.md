@@ -31,7 +31,7 @@ Rules that bind it: the audit rule (nothing made up, "nothing worth building" is
   - [x] LDR2c2 a window opened as `about:blank` whose address comes later: judged when the address is known, opened when the rules allow it, else the small icon gets the real address (guard-main.js, BrowserActivity.onPopupBlocked)
   - [x] LDR2c3 NOT BUILT, a setting instead: the film picture wider than the video chip can take (2160x1080, one film in five weeks) comes through because the owner's own choice in "Picture size from sites" is "Off: whatever the site offers"; "At most 1080p" leaves such pictures out. Changing what "Off" means was not asked for (research/LDR2 section 3)
 - [x] LDR2d (runs 52596694898, 52596698198, 52596702303; research section 4) compare with alpha176 (whole test set, emulator lab), separate fresh review of the change, each finding checked in the code
-- [ ] LDR2e release Kestrel G through GitHub Actions and record it, or say plainly that nothing is worth releasing
+- [x] LDR2e (alpha177 / code 278, run 52601652567, 20:14Z; published APK downloaded and checked: sha256, version, certificate, the new guard inside) release Kestrel G through GitHub Actions and record it, or say plainly that nothing is worth releasing
 
 ## THM1 - Themes to pick from, and a customize screen for the browser's own buttons (owner 2026-12-29, relayed by the main chat; branch claude/kestrel-themes-customize-t5h2w8 from alpha175 `19626d91`; written down BEFORE any code)
 The owner's order, word for word (2026-12-29 05:12Z):
