@@ -11,3 +11,20 @@ this repo is public, so sites that are only the owner's own business are describ
 - FINDING 2 (guard): a page that opens `about:blank` first and sets the address later (the usual way after a server answer) gets a stand-in whose `location` does nothing: 2026-12-28, one site, 11 presses in 28 s, no result,
   then the owner closed the app. The icon cannot help there: its address is `about:blank`.
 - FINDING 3 (video): 2026-12-29 16:16Z a film played at 2160x1080 (the decoder takes at most 2048x1088): 613 of 667 pictures dropped; the same site at 1920x1080: 26 of 1,508. Main thread silent for 2.8 s at that moment.
+
+## 2. Checked in the code, and what is built (alpha177, job LDR2c)
+1. **Sign-in pages (finding 1).** `JumpGuard.decide` had no idea what a sign-in page is; `PopupGuard` / guard-main.js knew 18 hosts by name. Now one rule set, `core/guard/SignIn.kt` (copied in guard-main.js; `SignInTest` reads the
+   file and compares): a host known by name (`PopupGuard.AUTH_SOURCE`, six identity services added), a host whose label says so (`login.`, `accounts.`, `auth.`, `checkout.` ... in front of a site's own name), or an address that is
+   an OAuth / SAML request. The same-tab wall lets the jump through when the page goes TO such a page or IS one (the way back). Listed ad hosts are stopped before this is asked, at any delay, as before. Links in a letter on
+   known web-mail sites (their script opens them) may open after a real press: about 14 of those were opened by hand 12-12 to 12-14.
+2. **Empty windows (finding 2).** guard-main.js `lateWindow`: after a real press `window.open('about:blank')` gets a stand-in that waits for the address and judges it by the same rules; allowed = the real window opens then (at most 5 s
+   after the press, the engine's own limit) and the stand-in passes on `closed`, `close`, `focus`, `postMessage`, later addresses; refused = the icon gets the REAL address. After a press on a player only a sign-in page may open this way
+   (a movie site's own redirector stays out). The app shows no icon for `about:blank` any more (it could only open an empty tab). `window.open('')` is unchanged.
+3. New log words for the next review: `guard jump-judged ... sign-in ... -> ALLOW`, `guard window-judged ... sign-in or mail`, `guard no-address`.
+
+## 3. Left alone, and why
+- Finding 3 (film of 2160x1080): "Picture size from sites" is **Off** on the tablet, the owner's own choice ("whatever the site offers"). One film in five weeks. "At most 1080p" in that row leaves such pictures out and keeps
+  1920x1080. A setting to suggest, not a change of what "Off" means.
+- Windows a plain BUTTON opens to another site that is no sign-in page: one tap on the icon, the owner's own decision (RX3-G5).
+- First frame after a start: 595 / 682 / 788 ms on alpha176 (three starts) against about 556 on average before: too few to say anything, the emulator found no difference over 66 starts. Look again in the next review.
+- Classifier work at a start (Safe Browsing: the owner keeps it), slow heavy sites (network and their own scripts), the low processor speed at the first moment of a scroll (Android's governor), engine scratch files (cleaned at the next start).

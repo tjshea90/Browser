@@ -3,7 +3,7 @@
 // Movie and streaming sites open ad tabs from the "play" click: a transparent layer or an ad script listens for the tap and calls window.open (or clicks a hidden <a target=_blank>), and the browser's own
 // pop-up blocker lets it through because a real tap just happened. The rule here is stricter and simple: a new window is allowed only when
 //   * the user really tapped (isTrusted) within the last 1.5 seconds, AND
-//   * it is the very link that was tapped, or a page of the same site, or a known sign-in / payment window.
+//   * it is the very link that was tapped, or a page of the same site, or a sign-in / payment page.
 // Everything else (timers, page load, clicks on the video layer, hidden links) is refused; the page is handed a harmless stand-in window so scripts that check the result do not fall back to
 // redirecting the whole page. Overlay links (invisible, nearly full screen) never open anything on tap. The isolated content script (content.js) relays what was blocked to the app and tells this
 // script whether the guard applies to this site (Shields off for the site, or the setting off in Settings, turns it off).
@@ -23,11 +23,17 @@
   var tap = { t: 0, href: '' };
   var realOpen = window.open;
 
-  // sign-in and payment windows the user asked for with a tap: allowed from any site
-  var AUTH = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|www\.facebook\.com|m\.facebook\.com|github\.com|api\.twitter\.com|twitter\.com|x\.com|discord\.com|www\.paypal\.com|paypal\.com|checkout\.stripe\.com|pay\.google\.com|accounts\.spotify\.com|id\.twitch\.tv|www\.linkedin\.com)$/;
+  // Sign-in and payment pages the user asked for with a tap: allowed from any site. AUTH: known by name (KEEP EQUAL to core/guard/PopupGuard.kt). LDR2: LOGIN: a host that says what it is (login.site.com); ASKS: an
+  // address that is a sign-in request whatever its host is called (OAuth, SAML); MAIL: mail on the web, whose own script opens the links of a letter (these three KEEP EQUAL to core/guard/SignIn.kt; tests compare all four).
+  var AUTH = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|www\.facebook\.com|m\.facebook\.com|github\.com|api\.twitter\.com|twitter\.com|x\.com|discord\.com|www\.paypal\.com|paypal\.com|checkout\.stripe\.com|pay\.google\.com|accounts\.spotify\.com|id\.twitch\.tv|www\.linkedin\.com|auth0\.com|okta\.com|b2clogin\.com|onelogin\.com|id\.atlassian\.com|id\.me)$/;
+  var LOGIN = /^([^.]+\.)*(accounts?|login|logon|signin|sign-in|signon|auth|oauth2?|sso|idp|identity|checkout|pay|payments?|billing)(\.[^.]+){2,}$/;
+  var ASKS = /^https:\/\/[^?#]+\?([^#]*&)?(client_id=[^#]*&(redirect_uri|response_type)=|(redirect_uri|response_type)=[^#]*&client_id=|SAMLRequest=)/;
+  var MAIL = /^(mail\.google\.com|outlook\.(live|office|office365)\.com|outlook\.cloud\.microsoft|mail\.yahoo\.com|mail\.aol\.com|mail\.proton\.me|app\.fastmail\.com|mail\.zoho\.com|www\.icloud\.com)$/;
+  function trusted(abs) { var h = hostOf(abs); return AUTH.test(h) || LOGIN.test(h) || ASKS.test(abs) || MAIL.test(pageHost()); }
 
+  function report(kind, url) { try { document.dispatchEvent(new CustomEvent(POP_EVENT, { detail: kind + '|' + (url || '') })); } catch (e) { /* ignore */ } }
   function note(kind, url) {
-    try { document.dispatchEvent(new CustomEvent(POP_EVENT, { detail: kind + '|' + (url || '') })); } catch (e) { /* ignore */ }
+    report(kind, url);
     if (kind !== 'tap') { refusedAt = Date.now(); scheduleAssist(); }
   }
 
@@ -96,8 +102,7 @@
     if (tap.href && absolute(tap.href) === abs) return true;   // the very link that was tapped
     var h = hostOf(abs);
     if (sameSite(h, pageHost())) return true;           // part of the same site
-    if (AUTH.test(h)) return true;                      // sign-in / payment
-    return false;
+    return trusted(abs);                                // sign-in / payment, or a link in a letter
   }
 
   // What a blocked window.open hands back: enough of a window that scripts carry on without a fallback redirect.
@@ -112,10 +117,43 @@
     return w;
   }
 
+  // LDR2: many pages open an EMPTY window at the press (a browser lets only a press open one) and give it its address when their server has answered: "Connect", "Pay", "Open" buttons. An empty window says nothing about
+  // where it will go, so it was refused, and the page's later `w.location = address` went into the stand-in: the button did nothing, however often it was pressed (the owner's diagnostics of 2026-12-28: eleven presses).
+  // Now the stand-in waits for that address and judges it by the same rules as a window opened with it: allowed, the real window opens there and then and the stand-in passes on what the page does with it; refused, the small
+  // icon gets the real address. Nothing opens before the address is known, and not later than 5 s after the press (the engine's own limit). After a press on a player only a sign-in or payment page may open this way.
+  var LATE_MS = 5000;
+  function lateWindow(name, features) {
+    var w = standIn(), d = w.document, real = null, settled = false, shut = false, owner = window, born = Date.now(), href = tap.href, film = !!press.player;
+    function nothing() {}
+    function el() { return { style: {}, appendChild: function (c) { return c; }, setAttribute: nothing, addEventListener: nothing, remove: nothing }; }
+    function go(u) {
+      var abs = absolute(u);
+      if (shut || abs.indexOf('http') !== 0) return;       // still no address
+      if (settled) { if (real) real.location.href = abs; return; }
+      settled = true;
+      if (on && !(Date.now() - born < LATE_MS && (trusted(abs) || (href && absolute(href) === abs) || (!film && sameSite(hostOf(abs), pageHost()))))) { report('open', abs); return; }
+      try { real = realOpen.call(window, abs, name, features); if (real && owner === null) real.opener = null; } catch (e) { /* the page keeps the stand-in */ }
+    }
+    var loc = { assign: go, replace: go, reload: nothing, toString: function () { return loc.href; } }, at = { configurable: true, get: function () { return loc; }, set: go };
+    Object.defineProperty(loc, 'href', { get: function () { return real ? real.location.href : 'about:blank'; }, set: go });
+    Object.defineProperty(w, 'location', at); Object.defineProperty(d, 'location', at);
+    Object.defineProperty(w, 'closed', { get: function () { return real ? real.closed : shut; } });
+    Object.defineProperty(w, 'opener', { get: function () { return owner; }, set: function (v) { owner = v; if (real && v === null) real.opener = null; } });
+    w.close = function () { shut = true; if (real) real.close(); };
+    w.focus = function () { if (real) real.focus(); };
+    w.postMessage = function () { if (real) real.postMessage.apply(real, arguments); };
+    w.addEventListener = w.removeEventListener = w.moveTo = w.resizeTo = nothing;
+    d.createElement = el; d.body = el(); d.head = el(); d.documentElement = el();      // (a page that writes "Loading ..." into its empty window first must not stop at an error there)
+    if (film) note('open', 'about:blank');                 // the press was on a player: it goes to the player, as after every refusal
+    else setTimeout(function () { if (!settled && !shut) report('open', 'about:blank'); }, LATE_MS);
+    return w;
+  }
+
   function guardedOpen(url) {
     var u = '';
     try { u = (url === undefined || url === null) ? '' : String(url); } catch (e) { /* ignore */ }
     if (!on || allowOpen(u)) return realOpen.apply(window, arguments);
+    if (/^\s*about:blank\s*$/i.test(u) && fresh() && !inAssist && !/^_(self|top|parent)$/i.test(arguments[1])) return lateWindow(arguments[1], arguments[2]);
     note('open', absolute(u) || u);
     return standIn();
   }
@@ -137,6 +175,7 @@
       var abs = absolute(a.href);
       var sameTap = fresh() && tap.href && absolute(tap.href) === abs;
       if (sameTap) return;
+      if (fresh() && !inAssist && trusted(abs)) return;           // LDR2: "Continue with ..." made as a link the page clicks itself
       var blocks = opensWindow(a) || !sameSite(hostOf(abs), pageHost());
       if (blocks && abs.indexOf('http') === 0) { e.preventDefault(); e.stopImmediatePropagation(); note(opensWindow(a) ? 'click' : 'redirect', abs); }
       return;

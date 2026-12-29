@@ -25,8 +25,10 @@ object JumpGuard {
      * @param uri where the page wants to go
      * @param adHost (RX3-G6) the destination host is one the block lists name as an ad or tracker host. Such a jump is stopped at ANY delay (play, wait 5 s, the page jumps to an ad), unless a recent real tap
      *   was on a link to exactly this address: nothing a person taps leads to an ad network's own host by itself, and sign-in providers are not on ad lists.
+     * @param signIn (LDR2) the page wants to go to a sign-in / payment page, or it IS one and sends the tab back ([SignIn.isPage] of either address): "Continue with ..." buttons work this way, a tap that is not on a link
+     *   and then the page moves its own tab. An address on the ad lists is stopped before this counts.
      */
-    fun decide(crossSite: Boolean, touchAgeMs: Long, tapArrived: Boolean, tapAgeMs: Long, tapHref: String, uri: String, adHost: Boolean = false): Verdict {
+    fun decide(crossSite: Boolean, touchAgeMs: Long, tapArrived: Boolean, tapAgeMs: Long, tapHref: String, uri: String, adHost: Boolean = false, signIn: Boolean = false): Verdict {
         if (!crossSite) return Verdict.ALLOW
         if (adHost) {
             if (touchAgeMs <= TAP_WINDOW_MS) {
@@ -36,6 +38,7 @@ object JumpGuard {
             return Verdict.STOP
         }
         if (touchAgeMs > TAP_WINDOW_MS) return Verdict.ALLOW // nobody touched the screen lately: not a tap-triggered jump (other rules are not this guard's business)
+        if (signIn) return Verdict.ALLOW
         if (!tapArrived) return Verdict.WAIT
         if (tapAgeMs > TAP_WINDOW_MS) return Verdict.ALLOW
         return if (tapHref.isNotEmpty() && sameAddress(tapHref, uri)) Verdict.ALLOW else Verdict.STOP

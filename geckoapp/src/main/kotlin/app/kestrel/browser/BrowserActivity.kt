@@ -4320,6 +4320,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (tab !== current || !ProcessLife.uiVisible) return   // AUD5 (Muse Y5): a block that arrives after the app was left counts, but shows no icon (it would sit there with a stale address on return)
         // AR1: one very small icon at the bottom middle for one second (a second block keeps it and the newest address wins); a press opens the blocked address in a NEW tab, nothing asked.
         // A forced redirect is opened the same way: the page the owner is on stays where it is.
+        if (url.startsWith("about:", true)) { Health.log("guard", "no-address", kind); return }   // LDR2: an empty window has no address to open: an icon for it could only open an empty tab
         Health.log("guard", "chip-show", "$kind ${if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(url) ?: url.take(40))}")   // RVW3 SC7: a private tab's host stays out of the Diagnostics that get pasted
         if (lookScreen != null) return                                            // THM1: nothing of the page behind lies over the look screen
         blockedChip.show(pal, url) { link -> Health.log("guard", "chip-open", if (tab.isPrivateTab) "private tab" else (UrlParts.hostOf(link) ?: link.take(40))); val t = newTabInternal(tab, tab.isPrivateTab); show(t); navigateTo(t, link) }      // (a link of the page: it stays in the page's account)
@@ -4336,6 +4337,7 @@ open class BrowserActivity : Activity(), DockListener {
         val now = SystemClock.uptimeMillis()
         val cross = !app.kestrel.core.filter.Psl.default.isSameSite(from, to)
         val listed = cross && listedAdHost(from, to)
+        val signIn = cross && !listed && (app.kestrel.core.guard.SignIn.isPage(uri, to) || app.kestrel.core.guard.SignIn.isPage(tab.url, from))   // LDR2: to a sign-in or payment page, or back from it
         val v = app.kestrel.core.guard.JumpGuard.decide(
             crossSite = cross,
             touchAgeMs = now - lastTouchAt,
@@ -4344,8 +4346,9 @@ open class BrowserActivity : Activity(), DockListener {
             tapHref = tab.lastTapHref,
             uri = uri,
             adHost = listed,
+            signIn = signIn,
         )
-        if (cross) Health.log("guard", "jump-judged", "to=${if (tab.isPrivateTab) "private tab" else to} listed=$listed touchAge=${now - lastTouchAt} ms -> $v")   // AUD6 (Gemini r3 F3): PrivateGuard already masks it, but the line asks the tab first like every other
+        if (cross) Health.log("guard", "jump-judged", "to=${if (tab.isPrivateTab) "private tab" else to} listed=$listed${if (signIn) " sign-in" else ""} touchAge=${now - lastTouchAt} ms -> $v")   // AUD6 (Gemini r3 F3): PrivateGuard already masks it, but the line asks the tab first like every other
         return v
     }
 
@@ -4357,7 +4360,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     /**
      * A page asks for a NEW window (a link with target=_blank, window.open). The page-side guard (guard-main.js) already refuses what a script opens without a real tap on that very link; this is the second wall
-     * for what reaches the engine anyway (an iframe race, the guard not yet in a frame). RX3-G5: it uses the same evidence ([app.kestrel.core.guard.PopupGuard]): the same site, a sign-in / payment host, or a real
+     * for what reaches the engine anyway (an iframe race, the guard not yet in a frame). RX3-G5: it uses the same evidence ([app.kestrel.core.guard.PopupGuard]): the same site, a sign-in / payment page, or a real
      * tap on a link to exactly this address; before, ANY window that came within 2.5 s of ANY touch (the play press) was allowed. The verdict is STOP (the caller shows the blocked-window icon and refuses) or WAIT
      * (the tap report is still on its way through the extension: ask again for at most [app.kestrel.core.guard.PopupGuard.WAIT_MS]). A `$popup` rule of the lists stops it in every case.
      */
@@ -4370,16 +4373,20 @@ open class BrowserActivity : Activity(), DockListener {
         if (fs != null && Verdict.isBlocked(fs.check(uri, host, RequestType.POPUP))) return PopupVerdict.STOP
         // (the engine's own "user gesture" flag is false for a window.open inside a tap on some pages, so the app's own record of the last finger touch decides)
         val now = SystemClock.uptimeMillis()
-        return app.kestrel.core.guard.PopupGuard.decide(
-            sameSite = host != null && app.kestrel.core.filter.Psl.default.isSameSite(host, to),
+        val same = host != null && app.kestrel.core.filter.Psl.default.isSameSite(host, to)
+        val trusted = !same && (app.kestrel.core.guard.SignIn.isPage(uri, to) || (host != null && app.kestrel.core.guard.SignIn.isMail(host)))
+        val v = app.kestrel.core.guard.PopupGuard.decide(
+            sameSite = same,
             touchAgeMs = now - lastTouchAt,
             tapArrived = tab.lastTapAt >= lastTouchAt - 50,
             tapAgeMs = now - tab.lastTapAt,
             tapHref = tab.lastTapHref,
             uri = uri,
-            authHost = app.kestrel.core.guard.PopupGuard.isAuthHost(to),
+            trusted = trusted,
             guardReady = true,   // the guard is declared in the manifest since RX3-G1: it is in every document from its first script; the app has no per-page signal to ask
         )
+        if (trusted) Health.log("guard", "window-judged", "to=${if (tab.isPrivateTab) "private tab" else to} sign-in or mail touchAge=${now - lastTouchAt} ms -> $v")   // LDR2: rare (a sign-in window, a link in a letter); the next review reads it
+        return v
     }
 
     internal fun errorChanged(tab: Tab) {

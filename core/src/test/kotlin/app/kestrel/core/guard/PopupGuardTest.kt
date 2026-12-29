@@ -49,6 +49,12 @@ class PopupGuardTest {
         assertEquals(Verdict.ALLOW, d(ready = false, auth = true))
     }
 
+    @Test fun aSignInOrSameSiteWindowMayComeUntilFiveSecondsAfterTheTouchAnyOtherOnlyHalfOfThat() {   // LDR2: the address of a window often comes from the site's server
+        assertEquals(Verdict.ALLOW, d(auth = true, touchAge = 4900, tapAge = 4900)); assertEquals(Verdict.ALLOW, d(sameSite = true, touchAge = 4900, tapAge = 4900))
+        assertEquals(Verdict.STOP, d(auth = true, touchAge = 5100, tapAge = 5100)); assertEquals(Verdict.STOP, d(sameSite = true, touchAge = 5100, tapAge = 5100))
+        assertEquals(Verdict.STOP, d(touchAge = 2600, tapAge = 2400, tapHref = ad))
+    }
+
     @Test fun theSignInHostsAreAnchoredSoALookAlikeIsNotOne() {
         assertTrue(PopupGuard.isAuthHost("accounts.google.com"))
         assertTrue(PopupGuard.isAuthHost("login.microsoftonline.com"))

@@ -68,4 +68,17 @@ class JumpGuardTest {
     @Test fun aJumpWithinTheSameSiteIsNeverJudgedEvenWhenThatHostIsListed() {
         assertEquals(Verdict.ALLOW, JumpGuard.decide(false, 5000, true, 5000, "", adHostUri, adHost = true))
     }
+
+    // ---- LDR2: sign-in and payment pages, and the way back from them
+
+    @Test fun aButtonThatSendsTheTabToASignInPageIsNotAHijack() {
+        assertEquals(Verdict.ALLOW, JumpGuard.decide(true, 40, true, 30, "", "https://auth.site.example.com/authorize", signIn = true))
+        assertEquals("nothing to wait for", Verdict.ALLOW, JumpGuard.decide(true, 30, false, 5000, "", "https://auth.site.example.com/authorize", signIn = true))
+        assertEquals("the same press and any other address is still stopped", Verdict.STOP, JumpGuard.decide(true, 40, true, 30, "", ad, signIn = false))
+    }
+
+    @Test fun aListedAdHostIsStoppedWhateverItsAddressLooksLike() {
+        assertEquals(Verdict.STOP, JumpGuard.decide(true, 40, true, 30, "", adHostUri, adHost = true, signIn = true))
+        assertEquals(Verdict.STOP, JumpGuard.decide(true, 5000, true, 5000, "", adHostUri, adHost = true, signIn = true))
+    }
 }
