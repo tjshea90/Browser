@@ -33,8 +33,8 @@ Plan, research, design, tests, numbers: `research/THM1_THEMES_CUSTOMIZE_2026-12-
 - [x] THM1d core: theme list, layout model (what is where), codec that survives damage, "nothing essential can go"; unit tests (`LookTest`, 13 tests)
 - [x] THM1e the screens take their look and layout from the theme; today's look pixel for pixel the same as alpha175 (35 screens byte for byte in the bench: `research/thm1/harness/ShotsTest.kt`; `LooksTest`)
 - [x] THM1f Settings: theme picker and customize screen (move, add, remove, reset) (`LooksTest`, `BackupManagerTest`)
-- [ ] THM1g whole test set green; emulator lab: every theme and customized layouts, turning, restarts, update over alpha175 with data; start, page load, tab switch, memory, processor time against alpha175
-- [ ] THM1h separate fresh review, each finding checked in the code before a fix
+- [x] THM1g {numbers and run ids: research/THM1 "Whole test set, all looks"} whole test set green; emulator lab: every theme and customized layouts, turning, restarts, update over alpha175 with data; start, page load, tab switch, memory, processor time against alpha175
+- [x] THM1h {two reviews, research/thm1/review1.md + review2.md; 15 points checked in the code and fixed} separate fresh review, each finding checked in the code before a fix
 - [ ] THM1i release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
 
 ## ACC1 - Several accounts of one website signed in at once, with a switcher (owner 2026-12-27, relayed by the main chat; branch claude/kestrel-several-logins-a7c4w2; written down BEFORE any code)
