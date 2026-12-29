@@ -19,6 +19,17 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## LDR2 - Review of the newest live diagnostics (owner 2026-12-29; branch claude/kestrel-diagnostics-dec29-r6k3p9 from alpha176 `8ddd6883`; written down BEFORE any code)
+
+Owner, verbatim (2026-12-29 18:30Z): "Review the newest kestrel browser diagnostics sent to github, see if anything can be improved, and if so, release it"
+Rules that bind it: the audit rule (nothing made up, "nothing worth building" is a fine answer), no harm before release, save after every step. Findings and numbers: `research/LDR2_DIAG_REVIEW_2026-12-29.md`
+
+- [~] LDR2a read every upload after `2026-12-21/225514` (the end of LDR1), alpha176 on the real tablet above all; compare with the versions before it
+- [ ] LDR2b check every finding in the code and against research/ before believing it; list what is legitimate and worth it, and what is left alone and why
+- [ ] LDR2c build only that, with tests
+- [ ] LDR2d compare with alpha176 (whole test set, emulator lab), separate fresh review of the change, each finding checked in the code
+- [ ] LDR2e release Kestrel G through GitHub Actions and record it, or say plainly that nothing is worth releasing
+
 ## THM1 - Themes to pick from, and a customize screen for the browser's own buttons (owner 2026-12-29, relayed by the main chat; branch claude/kestrel-themes-customize-t5h2w8 from alpha175 `19626d91`; written down BEFORE any code)
 The owner's order, word for word (2026-12-29 05:12Z):
 > For kestrel browser, be very careful to not cause any regressions, break anything, or slow anything down. Simply add new themes and customization settings to the app. Load any skills necessary and research guis of popular browsers to find the best guis and themes for kestrel browser, come up with 3-5 styles that I can select from, each unique. The themes can change colors, style, move items around, etc. But themes should only change style, and not any functionality or speed of the browser. For customization, allow me to move features of the browser around, add or remove features, etc. You may also consult other popular browsers for this
