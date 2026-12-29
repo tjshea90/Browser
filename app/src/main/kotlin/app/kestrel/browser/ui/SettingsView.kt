@@ -15,6 +15,8 @@ import app.kestrel.core.shield.DataSaver
 import app.kestrel.core.url.HttpsPolicy
 
 interface SettingsListener {
+    /** THM1: Settings > Appearance > Theme and layout (Kestrel G): the looks and the editor for bars, menu and Home. */
+    fun openLooks() {}
     /** OPT1: Settings > Auto-tune (Kestrel G): open the automatic optimizer screen. */
     fun openAutoTune() {}
     /** KR1: the person turned "Keep the page ready when I leave" off: a hold that is running ends now. */
@@ -185,8 +187,11 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         }
 
         section("Appearance") {
+            if (app.kestrel.browser.Flavor.hasLooks) button("Theme and layout: ${Looks.theme.title}", "Pick a look for the whole browser, move the bars, and choose which buttons, menu entries and parts of the Home screen you want and where") { l.openLooks() }     // THM1
+            if (Looks.theme.glow) {
             choice("Neon glow", listOf("Off", "Steady", "Subtle pulse"), prefs.neon) { prefs.neon = it; app.kestrel.browser.ui.Neon.mode = it; app.kestrel.browser.ui.Neon.refresh(); rebuild() }
             info("The glow right now", app.kestrel.browser.ui.Neon.status().replaceFirstChar { it.uppercase() })
+            }
             if (app.kestrel.browser.Flavor.hasScrollFeel) {
                 choice("Scroll feel", listOf("Standard (Firefox's own)", "Smoother (default): pre-draws about twice the screen around your finger, answers touches sooner", "Smoothest: pre-draws even more (more memory), lower top fling speed"), prefs.scrollFeel) {
                     prefs.scrollFeel = it; l.prefsChanged()

@@ -35,6 +35,11 @@ class ChamferDrawable(
         /** The outline of [r] with the given corners cut by [cut]; shared with views that draw the shape themselves. */
         fun path(r: RectF, cut: Float, corners: Int, out: Path) {
             if (Looks.theme.shape != Shape.CUT) { round(r, Looks.theme.shape, cut, corners, out); return }        // THM1: the other looks have their own corners
+            cut(r, cut, corners, out)
+        }
+
+        /** The first look's cut corners, whatever look is in force. */
+        fun cut(r: RectF, cut: Float, corners: Int, out: Path) {
             val c = minOf(cut, (r.right - r.left) / 2f, (r.bottom - r.top) / 2f)
             out.reset()
             if (corners and TL != 0) { out.moveTo(r.left, r.top + c); out.lineTo(r.left + c, r.top) } else out.moveTo(r.left, r.top)

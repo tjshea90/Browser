@@ -1,25 +1,26 @@
-# CHECKPOINT 7318 — read me first, then TASKS.md
+# CHECKPOINT 7319 — read me first, then TASKS.md
 
-**Written:** 2026-12-29T05:50:46Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `6029f115` (this checkpoint is the commit after it)
+**Written:** 2026-12-29T05:54:35Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `bd4303e5` (this checkpoint is the commit after it)
 
 ## Just done
-THM1e: four new looks drawn and looked at in the bench (address fits one-row bars, symbol in the look's colour, sheet and download window corners); default look still byte-identical
+THM1f: LookScreen (picker, editor for bars, menu, Home; undo, reset), Settings row, LooksTest 13 tests green in the bench
 
 ## Do this next
-LookScreen (picker + editor), Settings row, BrowserActivity wiring
+BrowserActivity wiring (geckoapp), Backup keys
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M app/src/main/kotlin/app/kestrel/browser/ui/BottomDock.kt
-     M app/src/main/kotlin/app/kestrel/browser/ui/DownloadPopup.kt
-     M app/src/main/kotlin/app/kestrel/browser/ui/HomeView.kt
-     M app/src/main/kotlin/app/kestrel/browser/ui/Sheet.kt
-     M app/src/main/kotlin/app/kestrel/browser/ui/Ui.kt
+     M app/src/main/kotlin/app/kestrel/browser/Flavor.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Chamfer.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/SettingsView.kt
+    ?? app/src/main/kotlin/app/kestrel/browser/ui/LookScreen.kt
+    ?? app/src/test/kotlin/app/kestrel/browser/ui/LooksTest.kt
 
 ## Last ten checkpoints
 ```
+  bd4303e5 ckpt 7318: THM1e: four new looks drawn and looked at in the bench (address fits one-row
   6029f115 ckpt 7317: THM1e: Looks, Pal, shapes, BottomDock layouts, Bars placer, themes.xml; the 
   1b65d5c8 ckpt 7316: THM1d: core/look: five looks as numbers, layout model (what is where), codec
   67855a53 ckpt 7315: THM1a-c: code map, how other browsers do it, design of the 5 looks and the c
@@ -29,5 +30,4 @@ LookScreen (picker + editor), Settings row, BrowserActivity wiring
   14dc22d0 ckpt 7310: ACC1h lab: part release = the shrunken release build, unpatched, by finger o
   36a28c95 ckpt 7309: gated kestrel-g-v0.3.0-alpha175 (code 276): handoff self-test 119/119, whole
   bee3f060 ckpt 7308: ACC1h lab: links 33/33, clear 39/39, update 16/16, switch 38/38, ui 13/13, c
-  24a8c304 ckpt 7307: ACC1h lab: pictures of the screens also as text in the log; proof part lists
 ```

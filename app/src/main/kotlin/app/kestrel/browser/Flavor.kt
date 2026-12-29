@@ -11,6 +11,9 @@ object Flavor {
     /** The app's name as shown in the updater ("Kestrel" for the Firefox-engine build, "Kestrel" on the WebView build: the WebView app's launcher label is "Kestrel Light" so the two can sit side by side). */
     @JvmField var title = "Kestrel"
 
+    /** THM1: the browser can wear another look and its bars can be moved (Kestrel G): Settings shows "Theme and layout". */
+    @JvmField var hasLooks = false
+
     /** The engine has the "Scroll feel" prefs (Gecko build only): Settings shows the row. */
     @JvmField var hasScrollFeel = false
 
