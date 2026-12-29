@@ -13,6 +13,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
+import app.kestrel.core.look.Edge
+import app.kestrel.core.look.Shape
 
 /**
  * The CERE shape language (docs/DESIGN.md): a rectangle with 45-degree cut corners instead of rounded ones - the cut sits on the top-left and bottom-right
@@ -32,6 +34,7 @@ class ChamferDrawable(
 
         /** The outline of [r] with the given corners cut by [cut]; shared with views that draw the shape themselves. */
         fun path(r: RectF, cut: Float, corners: Int, out: Path) {
+            if (Looks.theme.shape != Shape.CUT) { round(r, Looks.theme.shape, cut, corners, out); return }        // THM1: the other looks have their own corners
             val c = minOf(cut, (r.right - r.left) / 2f, (r.bottom - r.top) / 2f)
             out.reset()
             if (corners and TL != 0) { out.moveTo(r.left, r.top + c); out.lineTo(r.left + c, r.top) } else out.moveTo(r.left, r.top)
@@ -39,6 +42,20 @@ class ChamferDrawable(
             if (corners and BR != 0) { out.lineTo(r.right, r.bottom - c); out.lineTo(r.right - c, r.bottom) } else out.lineTo(r.right, r.bottom)
             if (corners and BL != 0) { out.lineTo(r.left + c, r.bottom); out.lineTo(r.left, r.bottom - c) } else out.lineTo(r.left, r.bottom)
             out.close()
+        }
+
+        private val radii = FloatArray(8) // UI thread only, like every path here
+
+        /** THM1: the same outline with the round corners of [shape]. The usual pair (top left, bottom right) stands for all four corners; any other set means just those. */
+        fun round(r: RectF, shape: Shape, cut: Float, corners: Int, out: Path) {
+            val on = if (corners == (TL or BR)) ALL else corners
+            val most = minOf(r.right - r.left, r.bottom - r.top) / 2f
+            val big = minOf(shape.radius(cut), most)
+            val small = if (shape == Shape.LEAF) minOf(cut * 0.4f, most) else big
+            fun set(i: Int, v: Float) { radii[i] = v; radii[i + 1] = v }
+            set(0, if (on and TL != 0) big else 0f); set(2, if (on and TR != 0) small else 0f); set(4, if (on and BR != 0) big else 0f); set(6, if (on and BL != 0) small else 0f)
+            out.reset()
+            out.addRoundRect(r, radii, Path.Direction.CW)
         }
     }
 
@@ -53,7 +70,7 @@ class ChamferDrawable(
         box.set(b.left + h, b.top + h, b.right - h, b.bottom - h)
         path(box, cutPx, corners, path)
         // the gloss: a faint white sheen over the top half (glass look), built once per size
-        shine = if (gloss) LinearGradient(0f, box.top, 0f, box.top + box.height() * 0.62f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP) else null
+        shine = if (gloss && Looks.theme.glow) LinearGradient(0f, box.top, 0f, box.top + box.height() * 0.62f, 0x26FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP) else null
     }
 
     override fun draw(c: Canvas) {
@@ -106,18 +123,36 @@ fun chamferSurface(
  * Glossy black glass for big surfaces (the dock): a vertical gradient a little lighter at the top, a soft haze of the accent under the top edge and a thin bright
  * edge line. Drawn once from shaders - static, no per-frame cost.
  */
-class GlossDrawable(private val top: Int, private val bottom: Int, private val edge: Int, private val hazePx: Float, private val linePx: Float) : Drawable() {
+class GlossDrawable(private val top: Int, private val bottom: Int, private val edge: Int, private val hazePx: Float, private val linePx: Float, /** THM1: which edge of the window the bar is on (the bright line faces the page). */ private val at: Edge = Edge.BOTTOM) : Drawable() {
     private val paint = Paint()
     private var body: LinearGradient? = null
     private var haze: LinearGradient? = null
 
     override fun onBoundsChange(b: Rect) {
+        if (at != Edge.BOTTOM) { // the same glass, turned: built as if it lay at 0,0 with its bright line on top
+            val h = (if (at == Edge.TOP) b.height() else b.width()).toFloat()
+            body = LinearGradient(0f, 0f, 0f, h, top, bottom, Shader.TileMode.CLAMP)
+            haze = LinearGradient(0f, 0f, 0f, hazePx, (edge and 0x00FFFFFF) or 0x2A000000, edge and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            return
+        }
         body = LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(), top, bottom, Shader.TileMode.CLAMP)
         haze = LinearGradient(0f, b.top.toFloat(), 0f, b.top + hazePx, (edge and 0x00FFFFFF) or 0x2A000000, edge and 0x00FFFFFF, Shader.TileMode.CLAMP)
     }
 
     override fun draw(c: Canvas) {
         val b = bounds
+        if (at != Edge.BOTTOM) {
+            val w = b.width().toFloat(); val h = b.height().toFloat()
+            c.save(); c.translate(b.left.toFloat(), b.top.toFloat())
+            when (at) { Edge.TOP -> { c.translate(0f, h); c.scale(1f, -1f) }; Edge.LEFT -> { c.translate(w, 0f); c.rotate(90f) }; else -> { c.translate(0f, h); c.rotate(-90f) } }
+            val across = if (at == Edge.TOP) w else h; val deep = if (at == Edge.TOP) h else w
+            paint.shader = body; c.drawRect(0f, 0f, across, deep, paint)
+            paint.shader = haze; c.drawRect(0f, 0f, across, hazePx, paint)
+            paint.shader = null; paint.color = (edge and 0x00FFFFFF) or 0x66000000
+            c.drawRect(0f, 0f, across, linePx, paint)
+            c.restore()
+            return
+        }
         paint.shader = body; c.drawRect(b, paint)
         paint.shader = haze; c.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + hazePx, paint)
         paint.shader = null; paint.color = (edge and 0x00FFFFFF) or 0x66000000

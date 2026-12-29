@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import app.kestrel.browser.R
 import app.kestrel.browser.data.Entry
+import app.kestrel.core.look.HomePart
 
 /**
  * The Home screen (owner request): pure black, one large stylized field in the middle. Words search Google, an address opens that address.
@@ -26,7 +27,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
     val field = EditText(ctx)
     private val column = LinearLayout(ctx)
     private val brandIcon = ImageView(ctx)
-    private val brandText = label(ctx, brand, 15f, pal.fg, bold = true)
+    private val brandText = label(ctx, wordmark(brand), 15f, pal.fg, bold = true)
     private val badge = label(ctx, "PRIVATE", 11f, pal.accentOn, bold = true)
     private val box = LinearLayout(ctx)
     private val block = ImageView(ctx)
@@ -88,7 +89,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
             addView(go, LinearLayout.LayoutParams(ctx.dp(56), LinearLayout.LayoutParams.MATCH_PARENT))
         }
-        brandText.letterSpacing = 0.28f
+        paintName()
         badge.letterSpacing = 0.16f
         badge.setPadding(ctx.dp(8), ctx.dp(3), ctx.dp(8), ctx.dp(3))
         val brandRow = LinearLayout(ctx).apply {
@@ -127,6 +128,17 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
 
     fun applyPal(p: Pal) { pal = p; tint() }
 
+    /** THM1: the first look writes the name in spaced capitals, the others as a plain word. */
+    private fun wordmark(s: String) = if (Looks.theme.spacedName) s else s.lowercase().replaceFirstChar { it.uppercase() }
+    private fun paintName() { brandText.letterSpacing = if (Looks.theme.spacedName) 0.28f else 0f; brandText.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (Looks.theme.spacedName) 15f else 21f) }
+
+    /** THM1: another look, or other parts of Home shown: colours follow with [applyPal]. */
+    fun applyLook() {
+        brandText.text = wordmark(brand); paintName()
+        placedW = -1; requestLayout()
+        showPins()
+    }
+
     /** PERF17b: the Continue line's text, or null to hide it. Hidden too while the search field has the keyboard (the suggestions need the room). */
     fun bindContinue(text: String?) { if (continueText != text) { continueText = text; cont.text = text ?: "" }; showContinue() }
     private fun showContinue() { val v = if (continueText != null && !lastFieldFocus) VISIBLE else GONE; if (cont.visibility != v) cont.visibility = v }
@@ -137,6 +149,11 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         if (pal.isPrivate) { brandIcon.setImageResource(R.drawable.ic_shield); brandIcon.setColorFilter(pal.accent); brandIcon.setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10)) }
         else { brandIcon.setImageResource(R.drawable.ic_launcher_foreground); brandIcon.clearColorFilter(); brandIcon.setPadding(0, 0, 0, 0) }
         brandText.setTextColor(pal.fg)
+        // THM1: the name can be hidden (its room stays, so the field does not jump); a private Home always says what it is. The flames belong to the first look; hidden = their mask is never built.
+        val showName = pal.isPrivate || Looks.layout.shows(HomePart.BRAND)
+        brandIcon.visibility = if (showName) VISIBLE else INVISIBLE; brandText.visibility = brandIcon.visibility
+        backdrop.visibility = if (Looks.theme.glow && Looks.layout.shows(HomePart.ART)) VISIBLE else GONE
+        stats.visibility = if (Looks.layout.shows(HomePart.BLOCKED)) VISIBLE else GONE
         badge.setTextColor(pal.accentOn)
         badge.background = ChamferDrawable(pal.accent, context.dpf(5f), ChamferDrawable.TL or ChamferDrawable.BR)
         badge.visibility = if (pal.isPrivate) VISIBLE else GONE
@@ -144,7 +161,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         field.setHintTextColor(pal.muted)
         field.hint = if (pal.isPrivate) "Search privately or type a URL" else "Search or type a URL" // AUD9 (K21): Settings offers other engines; the address bar's own hint is neutral too
         field.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI or (if (pal.isPrivate) EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING else 0)
-        block.background = ChamferDrawable(pal.accent, context.dpf(15f), ChamferDrawable.TL)
+        block.background = ChamferDrawable(pal.accent, context.dpf(15f), Looks.corners(ChamferDrawable.TL, ChamferDrawable.TL or ChamferDrawable.BL))
         block.setColorFilter(pal.accentOn)
         go.setColorFilter(pal.accent)
         go.background = ripple(pal.fg, null, 0f)
@@ -188,7 +205,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
 
     /** FAV1a: fills the pinned-site row ([canEdit] false on the private Home: its pins open, but none is added or changed there). */
     fun bindPins(list: List<app.kestrel.core.home.Pin>, icons: Map<String, android.graphics.Bitmap>, canEdit: Boolean) { pins.bind(list, icons, canEdit); showPins() }
-    private fun showPins() { val v = if (pins.hasContent && suggest.visibility != VISIBLE) VISIBLE else GONE; if (pins.visibility != v) pins.visibility = v }
+    private fun showPins() { val v = if (pins.hasContent && suggest.visibility != VISIBLE && Looks.layout.shows(HomePart.PINS)) VISIBLE else GONE; if (pins.visibility != v) pins.visibility = v }
 
     private var placedW = -1
     private var placedH = -1
@@ -208,7 +225,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
     private fun placeColumn(w: Int, h: Int) {
         val ctx = context
         val contentH = ctx.dp(BRAND_DP + GAP_DP + FIELD_DP)
-        val top = ((h * 0.44f) - contentH / 2f).toInt().coerceAtLeast(ctx.dp(24))
+        val top = ((h * Looks.theme.homeAt) - contentH / 2f).toInt().coerceAtLeast(ctx.dp(24))
         val sideMax = ctx.dp(MAX_W_DP)
         val side = maxOf(ctx.dp(20), (w - sideMax) / 2)
         (column.layoutParams as LayoutParams).let { it.topMargin = top; it.leftMargin = side; it.rightMargin = side }

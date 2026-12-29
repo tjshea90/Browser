@@ -1,23 +1,37 @@
-# CHECKPOINT 7316 — read me first, then TASKS.md
+# CHECKPOINT 7317 — read me first, then TASKS.md
 
-**Written:** 2026-12-29T05:40:03Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `67855a53` (this checkpoint is the commit after it)
+**Written:** 2026-12-29T05:45:00Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `1b65d5c8` (this checkpoint is the commit after it)
 
 ## Just done
-THM1d: core/look: five looks as numbers, layout model (what is where), codec that repairs damage; LookTest 13 green (contrast, touch sizes, locks, 3000 damaged texts)
+THM1e: Looks, Pal, shapes, BottomDock layouts, Bars placer, themes.xml; the default look gives byte-identical pictures and view trees to alpha175 on 35 screens (research/thm1/harness/ShotsTest.kt)
 
 ## Do this next
-THM1e: ui/Looks.kt (look in force), Pal/ChamferDrawable/Gloss take it, then BottomDock layouts, Bars placer; compare pictures with research/thm1/harness/ShotsTest.kt against alpha175
+draw the four new looks in the bench, fix what looks wrong; then LookScreen (picker + editor), BrowserActivity wiring
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    ?? core/src/main/kotlin/app/kestrel/core/look/
-    ?? core/src/test/kotlin/app/kestrel/core/look/
-    ?? research/thm1/harness/ShotsTest.kt
+     M app/src/main/kotlin/app/kestrel/browser/data/Prefs.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/AccountsSheet.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/BottomDock.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Chamfer.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/ClearDataPanel.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/DownloadButton.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/HomeView.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/MiniNav.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Neon.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Panels.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Sheet.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/TabGrid.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/Ui.kt
+     M app/src/main/res/values/themes.xml
+    ?? app/src/main/kotlin/app/kestrel/browser/ui/Bars.kt
+    ?? app/src/main/kotlin/app/kestrel/browser/ui/Looks.kt
 
 ## Last ten checkpoints
 ```
+  1b65d5c8 ckpt 7316: THM1d: core/look: five looks as numbers, layout model (what is where), codec
   67855a53 ckpt 7315: THM1a-c: code map, how other browsers do it, design of the 5 looks and the c
   6cba670f ckpt 7314: THM1 started: the owner's order (themes, customize screen) written into TASK
   19626d91 ckpt 7313: RELEASED kestrel-g-v0.3.0-alpha175 (code 276, run 52061326568): several acco
@@ -27,5 +41,4 @@ THM1e: ui/Looks.kt (look in force), Pal/ChamferDrawable/Gloss take it, then Bott
   bee3f060 ckpt 7308: ACC1h lab: links 33/33, clear 39/39, update 16/16, switch 38/38, ui 13/13, c
   24a8c304 ckpt 7307: ACC1h lab: pictures of the screens also as text in the log; proof part lists
   e9e319a7 ckpt 7306: ACC1i: two fresh reviews, 12 points checked in the code and all fixed (claud
-  0f722758 ckpt 7305: ACC1: parts switch 38/38, clear 39/39, cost 11/11 green; another website typ
 ```

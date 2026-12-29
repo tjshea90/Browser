@@ -45,7 +45,7 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
     private val sites = LinearLayout(ctx).apply { orientation = VERTICAL }
     private val addField = EditText(ctx)
     private val status = label(ctx, "", 13f, pal.muted).apply { includeFontPadding = true; gravity = Gravity.CENTER }
-    private val go = pillButton(ctx, "Clear data", pal.danger, 0xFFFFFFFF.toInt()) { press() }
+    private val go = pillButton(ctx, "Clear data", pal.danger, pal.dangerOn) { press() }
     private val keepBlock = LinearLayout(ctx).apply { orientation = VERTICAL }
     private val rows = ArrayList<SiteRow>()
     private var offered = LinkedHashSet<String>()

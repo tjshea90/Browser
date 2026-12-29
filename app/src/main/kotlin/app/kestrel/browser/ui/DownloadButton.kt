@@ -45,6 +45,12 @@ class DownloadButton(ctx: Context, private var pal: Pal, private val onTap: () -
 
     fun setPal(p: Pal) { pal = p; paint() }
 
+    /** THM1: where the icon sits in a bar of another height or with a name under it (px above and below it); 15 dp each in the usual 56 dp row. */
+    fun setIconRoom(top: Int, bottom: Int) {
+        icon.setPadding(0, top, 0, bottom)
+        glow.translationY = (top - bottom) / 2f
+    }
+
     private fun description(): String = if (count > 0) "Download video: $count found" else "Download video: nothing found on this page yet"
 
     private fun paint() {

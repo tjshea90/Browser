@@ -205,12 +205,26 @@ class NeonBar(ctx: Context, private var accent: Int, private var hi: Int) : Fram
         paintHalo()
     }
 
-    fun setColors(accent: Int, hi: Int) { this.accent = accent; this.hi = hi; paintHalo(); line.invalidate() }
+    /** THM1: the colour of the resting line in a look without glow; 0 = the first look's faint accent. */
+    private var rest = 0
+
+    fun setColors(accent: Int, hi: Int, rest: Int = 0) { this.accent = accent; this.hi = hi; this.rest = rest; paintHalo(); line.invalidate() }
+
+    /** THM1: true while the page is BELOW the line (address at the top of the window): the halo hangs down into the page then. */
+    private var pageBelow = false
+    fun setPageBelow(on: Boolean) {
+        if (pageBelow == on) return
+        pageBelow = on
+        (halo.layoutParams as LayoutParams).topMargin = if (on) context.dp(2) else -haloPx
+        halo.requestLayout()
+        translationZ = if (on) 1f else 0f        // drawn after the page, which comes later in the column
+        paintHalo()
+    }
 
     private fun paintHalo() {
         val rgb = accent and 0x00FFFFFF
         halo.background = GradientDrawable().apply {
-            orientation = GradientDrawable.Orientation.TOP_BOTTOM
+            orientation = if (pageBelow) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM
             setColors(intArrayOf(rgb, rgb or 0x24000000, rgb or 0x80000000.toInt()), floatArrayOf(0f, 0.55f, 1f)) // quiet far from the line, brightest at it
         }
     }
@@ -221,7 +235,7 @@ class NeonBar(ctx: Context, private var accent: Int, private var hi: Int) : Fram
         override fun hasOverlappingRendering(): Boolean = false
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            paint.color = (accent and 0x00FFFFFF) or 0x66000000; c.drawRect(0f, 0f, w, h, paint) // the resting line
+            paint.color = if (rest != 0) rest else (accent and 0x00FFFFFF) or 0x66000000; c.drawRect(0f, 0f, w, h, paint) // the resting line
             if (progress in 1..99) {
                 val x = w * progress / 100f
                 paint.color = accent; c.drawRect(0f, 0f, x, h, paint)

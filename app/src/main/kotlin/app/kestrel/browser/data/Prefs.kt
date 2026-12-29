@@ -63,6 +63,12 @@ class Prefs private constructor(ctx: Context) {
     var textZoom: Int get() = sp.getInt("text_zoom", 100); set(v) = put("text_zoom", v.coerceIn(50, 200))
     /** The blue neon glow around the dock, the Home field and the selected tab: 0 off, 1 steady, 2 subtle pulse (default). */
     var neon: Int get() = sp.getInt("neon", 2); set(v) = put("neon", v.coerceIn(0, 2))
+    /** THM1: the look of the browser (core/look Themes; "" = the first look) and, for each look, where its bars and buttons are (LayoutCodec text; nothing saved = the look's own layout). */
+    var lookTheme: String get() = sp.getString("look_theme", "") ?: ""; set(v) = put("look_theme", v)
+    fun lookLayout(t: app.kestrel.core.look.Theme): app.kestrel.core.look.Layout = app.kestrel.core.look.LayoutCodec.decode(try { sp.getString(LOOK_LAYOUT + t.id, null) } catch (e: ClassCastException) { null }, t.layout)
+    fun setLookLayout(t: app.kestrel.core.look.Theme, l: app.kestrel.core.look.Layout) {
+        if (l == t.layout) sp.edit().remove(LOOK_LAYOUT + t.id).apply() else put(LOOK_LAYOUT + t.id, app.kestrel.core.look.LayoutCodec.encode(l))
+    }
     /** Gecko build: how far ahead of the finger the page is pre-drawn. 0 = the engine's own values, 1 = wider margin + shorter touch wait, 2 = also slower top fling speed. */
     var scrollFeel: Int get() = sp.getInt("scroll_feel", 1); set(v) = put("scroll_feel", v.coerceIn(0, 2))
     /** Gecko build: how many tabs keep their page loaded in memory (Back and switching stay instant): 0 = automatic (follows the free memory), 1 = few (2), 2 = many (6). */
@@ -338,6 +344,7 @@ class Prefs private constructor(ctx: Context) {
 
     companion object {
         @Volatile private var inst: Prefs? = null
+        private const val LOOK_LAYOUT = "look_l_"
         fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx).also { inst = it } }
 
         /** The FIRST entry is the default: anything typed in the address bar that is not an address is searched on Google (owner's requirement). */

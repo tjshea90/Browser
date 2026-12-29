@@ -67,7 +67,8 @@ class AccountChip(ctx: Context, private var pal: Pal, onClick: () -> Unit) : Lin
 
     fun setPal(p: Pal) { pal = p; background = ripple(p.fg, null, 0f); name.setTextColor(p.fg) }
 
-    fun setMaxNameDp(dp: Int) { name.maxWidth = context.dp(dp) }
+    /** 0 = the badge alone (THM1: a narrow bar that holds everything in one row). */
+    fun setMaxNameDp(dp: Int) { name.maxWidth = context.dp(dp); name.visibility = if (dp > 0) VISIBLE else GONE }
 
     fun bind(account: String, place: Int, site: String) {
         name.text = account; badge.set(account, place)

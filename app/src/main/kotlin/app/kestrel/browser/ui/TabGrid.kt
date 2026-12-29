@@ -120,7 +120,7 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
 
     fun applyPal(p: Pal) {
         pal = p
-        setBackgroundColor(0xFF000000.toInt())
+        setBackgroundColor(p.gridBg)
         bottom.setBackgroundColor(p.chromeBg)
         closeAll.setTextColor(p.danger)
         paintChrome()
@@ -281,7 +281,7 @@ class TabGrid(ctx: Context, private var pal: Pal, private val isPrivate: (Tab) -
 class ThumbView(ctx: Context, private val pal: Pal, private val host: String, private val isNew: Boolean, private val cut: Float, private val isHome: Boolean = false) : View(ctx) {
     private var bmp: Bitmap? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val fill = Paint().apply { color = 0xFF0A0B0D.toInt() }
+    private val fill = Paint().apply { color = pal.thumbBg }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.muted; textAlign = Paint.Align.CENTER; textSize = ctx.dpf(13f) }
     private val big = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.accent; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; textSize = ctx.dpf(44f) }
     private val clip = Path()
@@ -293,7 +293,7 @@ class ThumbView(ctx: Context, private val pal: Pal, private val host: String, pr
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         dst.set(0f, 0f, w, h)
-        ChamferDrawable.path(dst, cut, ChamferDrawable.BR, clip) // the card's bottom-right corner is cut; the preview follows it
+        ChamferDrawable.path(dst, cut, Looks.corners(ChamferDrawable.BR, ChamferDrawable.BR or ChamferDrawable.BL), clip) // the card's bottom-right corner is cut; the preview follows it
         c.save()
         c.clipPath(clip)
         c.drawRect(0f, 0f, w, h, fill)
@@ -306,7 +306,7 @@ class ThumbView(ctx: Context, private val pal: Pal, private val host: String, pr
         } else if (isHome) {
             // a tab on the Home screen before its picture is drawn: the wordmark of the Home screen, not the page that is behind it
             big.textSize = context.dpf(26f)
-            c.drawText("KESTREL", w / 2f, h / 2f - (big.descent() + big.ascent()) / 2f - context.dpf(8f), big)
+            c.drawText(if (Looks.theme.spacedName) "KESTREL" else "Kestrel", w / 2f, h / 2f - (big.descent() + big.ascent()) / 2f - context.dpf(8f), big)
             c.drawText("Home", w / 2f, h / 2f + context.dpf(34f), text)
         } else {
             val label = if (isNew) "+" else (host.firstOrNull()?.uppercaseChar()?.toString() ?: "?")

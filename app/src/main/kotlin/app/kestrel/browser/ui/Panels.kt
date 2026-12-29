@@ -211,7 +211,7 @@ class FindBar(ctx: Context, private val pal: Pal, private val l: Listener) : Lin
 }
 
 /** Omnibox dropdown: 56 dp rows (icon, title, address). In the bottom dock the best match sits nearest the address bar, so that list is reversed. */
-class SuggestionList(ctx: Context, private var pal: Pal, private val reverse: Boolean = false, private val onPick: (String) -> Unit) : ListView(ctx) {
+class SuggestionList(ctx: Context, private var pal: Pal, /** THM1: false while the address is at the top of the window (the best match is then the first row). */ var reverse: Boolean = false, private val onPick: (String) -> Unit) : ListView(ctx) {
     /** [first]: the typed text itself; [web]: a search Google suggested (FAV1c), drawn with a quiet search mark; else a site from history or bookmarks. */
     private class Row(val primary: String, val secondary: String, val value: String, val first: Boolean, val web: Boolean = false)
     private class SugViews(val pal: Pal, val icon: ImageView, val primary: TextView, val secondary: TextView)

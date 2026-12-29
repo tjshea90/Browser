@@ -24,4 +24,52 @@
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:colorAccent">@color/accent</item>
     </style>
+
+    <!-- THM1: Android's own parts (switches, check boxes, dialogs, the text cursor) in the other looks. The numbers repeat core/look Themes (a test compares them). Applied with setTheme, only when the look is chosen. -->
+    <style name="Theme.Kestrel.Graphite">
+        <item name="android:alertDialogTheme">@style/Theme.Kestrel.Alert.Graphite</item>
+        <item name="android:textColorPrimary">#FFF0F1F3</item>
+        <item name="android:textColorSecondary">#FFA9AEB6</item>
+        <item name="android:colorAccent">#FFC2E56C</item>
+    </style>
+    <style name="Theme.Kestrel.Alert.Graphite">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#FFC2E56C</item>
+    </style>
+    <style name="Theme.Kestrel.Ember">
+        <item name="android:alertDialogTheme">@style/Theme.Kestrel.Alert.Ember</item>
+        <item name="android:textColorPrimary">#FFFBEFE3</item>
+        <item name="android:textColorSecondary">#FFC7AB95</item>
+        <item name="android:colorAccent">#FFFFA53D</item>
+    </style>
+    <style name="Theme.Kestrel.Alert.Ember">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#FFFFA53D</item>
+    </style>
+    <style name="Theme.Kestrel.Tide">
+        <item name="android:alertDialogTheme">@style/Theme.Kestrel.Alert.Tide</item>
+        <item name="android:textColorPrimary">#FFE4F6F4</item>
+        <item name="android:textColorSecondary">#FF93B9C0</item>
+        <item name="android:colorAccent">#FF5CE0B8</item>
+    </style>
+    <style name="Theme.Kestrel.Alert.Tide">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#FF5CE0B8</item>
+    </style>
+    <style name="Theme.Kestrel.Daylight" parent="@android:style/Theme.DeviceDefault.Light">
+        <item name="android:alertDialogTheme">@style/Theme.Kestrel.Alert.Daylight</item>
+        <item name="android:textColorPrimary">#FF17202B</item>
+        <item name="android:textColorSecondary">#FF55616F</item>
+        <item name="android:colorAccent">#FF2A59D1</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@drawable/launch_window</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <style name="Theme.Kestrel.Alert.Daylight" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:colorAccent">#FF2A59D1</item>
+    </style>
 </resources>

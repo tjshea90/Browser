@@ -867,7 +867,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
         override fun onDraw(c: Canvas) {
             val cx = width / 2f; val cy = height / 2f
             val r = Math.min(width, height) / 2f * (if (hot) 1f else 0.82f)
-            fill.color = if (hot) (pal.accent and 0x00FFFFFF) or 0x66000000 else 0xF0000000.toInt()
+            fill.color = if (hot) (pal.accent and 0x00FFFFFF) or 0x66000000 else pal.panelBubble
             c.drawCircle(cx, cy, r, fill)
             ring.strokeWidth = context.dpf(if (hot) 3.5f else 2f); ring.color = if (hot) pal.accentHi else pal.accent
             c.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)
@@ -899,7 +899,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
     // ------------------------------------------------------------------ colours
 
     private fun applyColors() {
-        panel.background = InsetDrawable(chamferSurface(context, 0xF2000000.toInt(), 8f, strokeColor = if (lifted) pal.accentHi else pal.deep, strokeDp = if (lifted) 2f else 1f, pressable = false), context.dp(BAND_DP))
+        panel.background = InsetDrawable(chamferSurface(context, pal.panel, 8f, strokeColor = if (lifted) pal.accentHi else pal.deep, strokeDp = if (lifted) 2f else 1f, pressable = false), context.dp(BAND_DP))
         val edge = context.dp(PANEL_PAD_DP) + context.dp(BAND_DP)
         panel.setPadding(edge, edge, edge, edge) // setting a background takes the padding from the drawable (the inset): the frame and the band are set again here
         for (v in listOf<View>(back, home, forward, tabsBtn, tray, bar, keys)) v.invalidate()
@@ -1007,7 +1007,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             if (badge.isNotEmpty()) {
                 val r = context.dpf(7.5f); val cx = x + s - context.dpf(1f); val cy = y + context.dpf(1f)
                 fill.color = pal.accent; c.drawCircle(cx, cy, r, fill)
-                badgeText.color = 0xFF000000.toInt()
+                badgeText.color = pal.badgeInk
                 c.drawText(badge, cx, cy - (badgeText.fontMetrics.ascent + badgeText.fontMetrics.descent) / 2f, badgeText)
             }
         }
@@ -1045,7 +1045,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             val w = width.toFloat(); val h = height.toFloat(); val r = context.dpf(6f)
             box.set(0f, 0f, w, h)
             box.inset(context.dpf(0.5f), context.dpf(0.5f))
-            fill.color = if (lit) (pal.accent and 0x00FFFFFF) or 0x66000000 else 0xFF0A1218.toInt()
+            fill.color = if (lit) (pal.accent and 0x00FFFFFF) or 0x66000000 else pal.key
             line.color = if (lit || keyboardShowing || swoopUp) pal.accent else pal.deep
             c.drawRoundRect(box, r, r, fill); c.drawRoundRect(box, r, r, line)
             val pad = context.dpf(10f)
@@ -1153,7 +1153,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             // the footer: "+ New tab"
             val ft = listH
             box.set(0f, ft + pad, w, ft + trayModel.footerH * dens - pad)
-            fill.color = if (litRow == -1) (pal.accent and 0x00FFFFFF) or 0x66000000 else 0xFF0A1218.toInt()
+            fill.color = if (litRow == -1) (pal.accent and 0x00FFFFFF) or 0x66000000 else pal.key
             line.color = if (litRow == -1) pal.accent else pal.deep
             c.drawRoundRect(box, r, r, fill); c.drawRoundRect(box, r, r, line)
             titleP.color = pal.accent
@@ -1165,7 +1165,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             val h = trayModel.rowH * dens
             box.set(0f, top + pad, w, top + h - pad)
             val lit = litRow == i
-            fill.color = if (lit) (pal.accent and 0x00FFFFFF) or 0x66000000 else if (t.current) (pal.accent and 0x00FFFFFF) or 0x22000000 else 0xFF0A1218.toInt()
+            fill.color = if (lit) (pal.accent and 0x00FFFFFF) or 0x66000000 else if (t.current) (pal.accent and 0x00FFFFFF) or 0x22000000 else pal.key
             line.color = if (lit || t.current) pal.accent else pal.deep
             line.strokeWidth = context.dpf(if (t.current) 1.6f else 1f)
             c.drawRoundRect(box, r, r, fill); c.drawRoundRect(box, r, r, line)
@@ -1180,7 +1180,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
                 c.drawBitmap(bmp, src, dst, picP)
                 line.color = pal.deep; line.strokeWidth = context.dpf(1f); c.drawRect(dst, line)
             } else {
-                fill.color = 0xFF16303A.toInt(); c.drawRoundRect(dst, context.dpf(4f), context.dpf(4f), fill)
+                fill.color = pal.keyPicked; c.drawRoundRect(dst, context.dpf(4f), context.dpf(4f), fill)
                 val ch = (t.host.ifEmpty { t.title }.firstOrNull { it.isLetterOrDigit() } ?: '+').uppercaseChar().toString()
                 titleP.color = pal.accent
                 c.drawText(ch, dst.centerX() - titleP.measureText(ch) / 2f, dst.centerY() - (titleP.fontMetrics.ascent + titleP.fontMetrics.descent) / 2f, titleP)
@@ -1602,7 +1602,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             var left = (kb.left + kb.right) / 2f - w / 2f; if (left < 0f) left = 0f; if (left + w > width) left = width - w
             box.set(left, kb.top - gap - h, left + w, kb.top - gap)
             val r = context.dpf(8f)
-            fill.color = 0xFF0C161D.toInt(); c.drawRoundRect(box, r, r, fill)
+            fill.color = pal.keyBar; c.drawRoundRect(box, r, r, fill)
             line.strokeWidth = context.dpf(1.4f); line.color = pal.accent; c.drawRoundRect(box, r, r, line)
             text.color = pal.accentHi; text.textSize = h * 0.55f
             val fm = text.fontMetrics
@@ -1654,7 +1654,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
             for ((i, w) in list.withIndex()) {
                 if (w.isEmpty()) continue
                 val rect = boxes[i]; val cw = rect.width()
-                fill.color = if (i == stripDown) (pal.accent and 0x00FFFFFF) or 0xAA000000.toInt() else 0xFF0E171E.toInt()
+                fill.color = if (i == stripDown) (pal.accent and 0x00FFFFFF) or 0xAA000000.toInt() else pal.keyLetter
                 c.drawRoundRect(rect, r, r, fill)
                 line.strokeWidth = context.dpf(if (i == accentIdx) 1.2f else 1f); line.color = if (i == accentIdx) pal.accent else pal.deep
                 box.set(rect); box.inset(context.dpf(0.6f), context.dpf(0.6f))
@@ -1770,8 +1770,8 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
                     isLit -> (pal.accent and 0x00FFFFFF) or 0xAA000000.toInt()
                     key === Key.Go -> pal.accent
                     key === Key.Shift && model.shift -> if (model.shiftLock) pal.accent else pal.deep
-                    special -> 0xFF16232C.toInt()
-                    else -> 0xFF0E171E.toInt()
+                    special -> pal.keySpecial
+                    else -> pal.keyLetter
                 }
                 c.drawRoundRect(box, r, r, fill)
                 text.color = when { isLit -> pal.accentHi; key === Key.Go -> pal.accentOn; else -> pal.fg }

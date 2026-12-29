@@ -18,6 +18,10 @@ import app.kestrel.browser.data.Accounts
 import app.kestrel.browser.R
 import app.kestrel.browser.web.ErrorScreen
 import app.kestrel.browser.web.Tab
+import app.kestrel.core.look.BarMath
+import app.kestrel.core.look.Edge
+import app.kestrel.core.look.Feature
+import app.kestrel.core.look.Layout
 import app.kestrel.core.url.UrlParts
 
 /** What the address field and the Home field report. */
@@ -40,6 +44,8 @@ interface DockListener : AddressListener {
     /** The download icon: open the list of videos the page offers. */
     fun onDownload()
     fun onMenu(anchor: View)
+    /** THM1: a button the owner put on the bar that does what the menu entry of the same name does. */
+    fun onFeature(f: Feature) {}
 }
 
 /** What the address field shows while it is not being edited: host + path, no scheme / "www." for https, the full URL when insecure. */
@@ -58,8 +64,11 @@ fun prettyUrl(url: String): String {
  * (back, forward, home, new tab, tabs, download, menu) below, each about 80 dp wide - and one row on a wide window. While the address is being typed the activity
  * lifts the dock so the address row sits right above the keyboard (the button row stays behind the keyboard); the page is never resized.
  * On the Home screen the address row is hidden: Home has its own big field.
+ *
+ * THM1: that is the first look, and what this class builds for it is unchanged. In another look or after "Customize" the [Layout] says which buttons there are, in which order, how high the rows are, whether names stand
+ * under them, and whether everything shares one row; when address and buttons are on different edges of the window the buttons live in [strip], which [Bars] places. The same views do the same things everywhere.
  */
-class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener) : LinearLayout(ctx) {
+class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener, private var layout: Layout = Looks.layout) : LinearLayout(ctx) {
     private val hairline = View(ctx)
     private val urlRow = LinearLayout(ctx)
     private val actionRow = LinearLayout(ctx)
@@ -94,13 +103,27 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     private var boundUrl = ""
     private val spacer = View(ctx) // fills the middle of the one-row layout while the address pill is hidden (Home)
 
-    private var wide = false
+    /** THM1: how the bars are stacked now; [wide] = everything shares one row. */
+    private var stack = BarMath.Stack.TWO_ROWS
+    private val wide: Boolean get() = stack == BarMath.Stack.ONE_ROW
+    /** THM1: one row on a window that is not wide: the address takes the whole row while it is typed in. */
+    private var tight = false
+    /** THM1: the buttons when they are on another edge than the address (made the first time a layout asks for it). */
+    var strip: ButtonStrip? = null
+        private set
+    /** THM1: the other features that were put on the bar; a button is made the first time a layout asks for it. */
+    private val extras = LinkedHashMap<Feature, ImageButton>()
+    /** THM1: told when the rows were stacked differently (the height of the bars changed). */
+    var onStacked: (() -> Unit)? = null
+    /** THM1: while the owner customizes the bars they show what a page would show and take no touch. */
+    var editing = false
+        set(v) { if (field != v) { field = v; strip?.asleep = v; shown = null; applyVisibility() } }
     private var homeMode = false
     private var privateSkin = pal.isPrivate
 
     /** Height (px) of the part of the dock that must stay visible above the keyboard while typing: the address row in portrait, the whole row on a wide window. */
-    val typingBandPx: Int get() = if (wide) context.dp(ROW_DP) + 1 else context.dp(ROW_DP)
-    val actionRowPx: Int get() = if (wide) 0 else context.dp(ROW_DP)
+    val typingBandPx: Int get() = if (wide) context.dp(BarMath.addressDp(layout)) + 1 else context.dp(BarMath.addressDp(layout))
+    val actionRowPx: Int get() = if (stack == BarMath.Stack.TWO_ROWS) context.dp(BarMath.buttonBarDp(layout, 0)) else 0
 
     init {
         orientation = VERTICAL
@@ -119,7 +142,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
                     l.onSubmit(text.toString()); true
                 } else false
             }
-            setOnFocusChangeListener { _, focused -> paintPill(focused); l.onUrlFocus(focused); copyChip.refresh(); if (focused) account?.visibility = GONE else shown?.let { showAccount(it) } }
+            setOnFocusChangeListener { _, focused -> paintPill(focused); if (tight) applyVisibility(); l.onUrlFocus(focused); copyChip.refresh(); if (focused) account?.visibility = GONE else shown?.let { showAccount(it) } }
             setOnClickListener { copyChip.refresh() }                // a press on the bar that already has focus (the keyboard was put away): the button is there again
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -145,7 +168,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         urlRow.apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ctx.dp(10), 0, ctx.dp(10), 0) }
         actionRow.apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         addView(hairline, LayoutParams(LayoutParams.MATCH_PARENT, 1))
-        layoutFor(false)
+        layoutFor(if (layout.address != layout.buttons) BarMath.Stack.APART else BarMath.Stack.TWO_ROWS, 0)
         tint()
     }
 
@@ -157,41 +180,113 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         setOnClickListener { click() }
     }
 
-    /** Portrait: [address row] over [6 equal buttons]. Wide: one row [back forward home | address | new tabs menu]. */
-    private fun layoutFor(wideNow: Boolean) {
-        wide = wideNow
-        urlRow.removeAllViews(); actionRow.removeAllViews()
+    private fun button(f: Feature): View = when (f) {
+        Feature.BACK -> back; Feature.FORWARD -> forward; Feature.HOME -> home; Feature.NEW_TAB -> newTab; Feature.TABS -> tabs; Feature.VIDEO -> download; Feature.MENU -> menu
+        else -> extras.getOrPut(f) { extra(f) }
+    }
+
+    /** THM1: a button for a feature that is not on the bar by default. */
+    private fun extra(f: Feature): ImageButton {
+        lateinit var b: ImageButton
+        b = actionButton(icon(f), f.label) { when (f) { Feature.RELOAD -> l.onReloadOrStop(); Feature.SHIELDS -> l.onShields(b); else -> l.onFeature(f) } }
+        b.setColorFilter(pal.fg); b.background = ripple(pal.fg, null, 0f)
+        shown = null                                                     // the next bind sets whether it can be pressed
+        return b
+    }
+
+    /** One place in a bar: the button itself, or the button with its name under it. */
+    private fun cell(f: Feature, heightDp: Int, named: Boolean): View {
+        val v = button(f)
+        val ctx = context
+        val top = ctx.dp(if (named) maxOf(6, (heightDp - ICON_DP - 20) / 2) else (heightDp - ICON_DP) / 2)
+        val bottom = maxOf(0, ctx.dp(heightDp) - ctx.dp(ICON_DP) - top)
+        val shift = if (named) (top - bottom) / 2f else 0f
+        when (v) {
+            tabs -> tabs.shiftPx = shift
+            download -> download.setIconRoom(top, if (named) bottom else top)
+            else -> { v.setPadding(0, top, 0, if (named) bottom else top); (v as? DotImageButton)?.shiftPx = shift }
+        }
+        if (!named) return v
+        return FrameLayout(ctx).apply {
+            clipChildren = false
+            addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            // the name takes no touch of its own (the button under it gets it) and is not read out (the button says what it is)
+            addView(label(ctx, f.short, 11f, pal.muted).apply {
+                gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; tag = NAME
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = ctx.dp(maxOf(4, (heightDp - ICON_DP - 20) / 2 - 1)) })
+        }
+    }
+
+    /** Portrait: [address row] over [equal buttons]. Wide: one row [back forward home | address | new tabs menu]. THM1: or the address row alone, the buttons in [strip]. */
+    private fun layoutFor(now: BarMath.Stack, widthDp: Int) {
+        stack = now
+        tight = now == BarMath.Stack.ONE_ROW && widthDp < WIDE_DP
+        urlRow.removeAllViews(); actionRow.removeAllViews(); strip?.clear()
         // children are re-parented below; remove from any previous parent first
-        for (v in listOf<View>(back, forward, home, newTab, tabs, download, menu, pillHolder, spacer, urlRow, actionRow)) (v.parent as? android.view.ViewGroup)?.removeView(v)
+        for (v in listOf<View>(back, forward, home, newTab, tabs, download, menu, pillHolder, spacer, urlRow, actionRow) + extras.values) (v.parent as? android.view.ViewGroup)?.removeView(v)
         while (childCount > 1) removeViewAt(1)
-        val rowH = context.dp(ROW_DP)
-        if (!wideNow) {
-            urlRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = -context.dp(GLOW_DP); marginEnd = -context.dp(GLOW_DP) })
-            addView(urlRow, LayoutParams(LayoutParams.MATCH_PARENT, rowH))
-            for (b in listOf(back, forward, home, newTab, tabs, download, menu)) actionRow.addView(b, LayoutParams(0, rowH, 1f))
-            addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, rowH))
-        } else {
-            val w = context.dp(52)
-            for (b in listOf(back, forward, home)) actionRow.addView(b, LayoutParams(w, rowH))
-            actionRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = context.dp(6) - context.dp(GLOW_DP); marginEnd = context.dp(6) - context.dp(GLOW_DP) })
-            actionRow.addView(spacer, LayoutParams(0, 1, 1f))
-            for (b in listOf(newTab, tabs, download, menu)) actionRow.addView(b, LayoutParams(w, rowH))
-            addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, rowH))
+        val rowH = context.dp(BarMath.addressDp(layout))
+        val named = BarMath.namesShown(layout, widthDp)
+        val barDp = BarMath.buttonBarDp(layout, widthDp)
+        val barH = context.dp(barDp)
+        (pill.layoutParams as FrameLayout.LayoutParams).height = context.dp(layout.size.dp - 12)
+        when (now) {
+            BarMath.Stack.TWO_ROWS -> {
+                urlRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = -context.dp(GLOW_DP); marginEnd = -context.dp(GLOW_DP) })
+                addView(urlRow, LayoutParams(LayoutParams.MATCH_PARENT, rowH))
+                for (f in layout.barButtons) actionRow.addView(cell(f, barDp, named), LayoutParams(0, barH, 1f))
+                addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, barH))
+            }
+            BarMath.Stack.ONE_ROW -> {
+                val w = context.dp(BarMath.oneRowButtonDp(layout, widthDp))
+                for (f in layout.beforeAddress) actionRow.addView(cell(f, barDp, named), LayoutParams(w, barH))
+                actionRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = context.dp(6) - context.dp(GLOW_DP); marginEnd = context.dp(6) - context.dp(GLOW_DP) })
+                actionRow.addView(spacer, LayoutParams(0, 1, 1f))
+                for (f in layout.afterAddress) actionRow.addView(cell(f, barDp, named), LayoutParams(w, barH))
+                addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, barH))
+            }
+            BarMath.Stack.APART -> {
+                urlRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = -context.dp(GLOW_DP); marginEnd = -context.dp(GLOW_DP) })
+                addView(urlRow, LayoutParams(LayoutParams.MATCH_PARENT, rowH))
+                val s = strip ?: ButtonStrip(context).also { strip = it; it.asleep = editing }
+                s.fill(layout, layout.barButtons) { f, dp -> cell(f, dp, named && dp >= NAMED_MIN_DP) }
+                s.background = Looks.barGround(context, pal, layout.buttons)
+            }
         }
         applyVisibility()
     }
 
     override fun onMeasure(w: Int, h: Int) {
-        val wideNow = MeasureSpec.getSize(w) >= context.dp(WIDE_DP)
-        if (wideNow != wide) layoutFor(wideNow)
+        val px = MeasureSpec.getSize(w)
+        val widthDp = if (px >= context.dp(WIDE_DP)) maxOf(WIDE_DP, (px / resources.displayMetrics.density).toInt()) else minOf(WIDE_DP - 1, (px / resources.displayMetrics.density).toInt())
+        lastWidthDp = widthDp
+        val now = BarMath.stack(layout, widthDp)
+        if (now != stack || tight != (now == BarMath.Stack.ONE_ROW && widthDp < WIDE_DP)) { layoutFor(now, widthDp); onStacked?.invoke() }
         super.onMeasure(w, h)
+    }
+    private var lastWidthDp = 0
+
+    /** THM1: other buttons, another order, another place. Called outside a layout pass (the owner changed something); the state of every button follows with the next [bind]. */
+    fun setLayout(n: Layout) {
+        layout = n
+        shown = null
+        layoutFor(BarMath.stack(n, lastWidthDp), lastWidthDp)
+        if (n.address == n.buttons) strip?.clear()
+        tint()
     }
 
     /** Set BOTH layouts' states every time: the pill keeps the visibility the wide layout gave it, so rotating landscape -> portrait on Home left an empty address row once a page opened. */
     private fun applyVisibility() {
-        if (wide) { pillHolder.visibility = if (homeMode) GONE else VISIBLE; spacer.visibility = if (homeMode) VISIBLE else GONE; urlRow.visibility = VISIBLE }
-        else { urlRow.visibility = if (homeMode) GONE else VISIBLE; pillHolder.visibility = VISIBLE; spacer.visibility = GONE }
+        val home = homeMode && !editing
+        if (wide) { pillHolder.visibility = if (home) GONE else VISIBLE; spacer.visibility = if (home) VISIBLE else GONE; urlRow.visibility = VISIBLE }
+        else { urlRow.visibility = if (home) GONE else VISIBLE; pillHolder.visibility = VISIBLE; spacer.visibility = GONE }
+        hairline.visibility = if (stack == BarMath.Stack.APART && home) GONE else VISIBLE                             // no address row, no line: the page has the whole height
+        if (tight || typingWide) { // the address takes the whole narrow row while it is typed in
+            typingWide = tight && urlField.hasFocus()
+            for (i in 0 until actionRow.childCount) { val v = actionRow.getChildAt(i); if (v !== pillHolder && v !== spacer) v.visibility = if (typingWide) GONE else VISIBLE }
+        }
     }
+    private var typingWide = false
 
     /** Re-colour everything for the regular or the private skin. */
     fun applyPal(p: Pal) {
@@ -202,7 +297,10 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     }
 
     private fun tint() {
-        background = GlossDrawable(pal.glossTop, pal.glossBottom, pal.accent, context.dpf(26f), context.dpf(1f))
+        background = Looks.barGround(context, pal, layout.address)
+        strip?.let { it.background = Looks.barGround(context, pal, layout.buttons); it.paintNames(pal.muted) }
+        for (i in 0 until actionRow.childCount) actionRow.getChildAt(i).findViewWithTag<android.widget.TextView>(NAME)?.setTextColor(pal.muted)
+        for (b in extras.values) { b.setColorFilter(pal.fg); b.background = ripple(pal.fg, null, 0f) }
         hairline.setBackgroundColor(0)
         for (b in listOf(back, forward, home, newTab, menu)) { b.setColorFilter(pal.fg); b.background = ripple(pal.fg, null, 0f) }
         tabs.setPalette(pal.fg, pal.accent)
@@ -236,6 +334,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         val tabCount: Int, val canGoBack: Boolean, val canGoForward: Boolean, val loading: Boolean, val shieldsUp: Boolean, val blocked: Int,
         val noTab: Boolean, val urlText: String, val urlFocused: Boolean, val errorKind: Int, val secure: Boolean, val home: Boolean, val priv: Boolean,
         val account: String? = null, val accountPlace: Int = 0, val accountSite: String = "",
+        val desktop: Boolean = false,
     )
     private var shown: Shown? = null
 
@@ -248,6 +347,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
             tab == null, prettyUrl(tab?.url ?: ""), urlField.hasFocus(),
             when { tab?.error == null -> 0; tab.error is ErrorScreen.Network -> 1; else -> 2 }, tab?.url?.startsWith("https://") == true, homeShown, privateSkin,
             accountName, if (accountName == null) 0 else Accounts.place(context, tab!!.url, tab.account), if (accountName == null) "" else UrlParts.hostOf(tab!!.url) ?: "",
+            extras.isNotEmpty() && tab?.desktop == true,
         )
         if (now == shown) return
         shown = now
@@ -264,8 +364,9 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         reload.contentDescription = if (loading) "Stop loading" else "Reload"
         val noPage = tab == null || tab.isNewTab
         chip.bind(tab?.shields?.shieldsUp ?: true, tab?.blockedTotal() ?: 0)
-        chip.visibility = if (noPage) GONE else VISIBLE
-        reload.visibility = if (noPage) GONE else VISIBLE
+        chip.visibility = if (noPage || Feature.SHIELDS !in layout.inAddress) GONE else VISIBLE
+        reload.visibility = if (noPage || Feature.RELOAD !in layout.inAddress) GONE else VISIBLE
+        if (extras.isNotEmpty()) bindExtras(now, noPage || homeShown)
         mask.visibility = if (privateSkin) VISIBLE else GONE
         showAccount(now)
         if (!urlField.hasFocus()) urlField.setText(prettyUrl(tab?.url ?: ""))
@@ -279,11 +380,30 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         lock.contentDescription = if (url.startsWith("https://")) "Secure connection" else "Connection is not secure"
     }
 
+    /** THM1: the added buttons follow the rules of the menu: what needs a page is dim without one, what a private tab does not offer is dim there. */
+    private fun bindExtras(s: Shown, noPage: Boolean) {
+        for ((f, b) in extras) {
+            val on = when (f) {
+                Feature.RELOAD, Feature.SHIELDS, Feature.FIND, Feature.SHARE, Feature.DESKTOP -> !noPage
+                Feature.ADD_BOOKMARK -> !noPage && !s.priv
+                Feature.BOOKMARKS, Feature.HISTORY -> !s.priv
+                else -> true
+            }
+            b.isEnabled = on; b.alpha = if (on) 1f else 0.35f
+            when (f) {
+                Feature.RELOAD -> { b.setImageResource(if (s.loading) R.drawable.ic_close else R.drawable.ic_refresh); b.contentDescription = if (s.loading) "Stop loading" else "Reload" }
+                Feature.SHIELDS -> { b.setColorFilter(if (s.shieldsUp) pal.accent else pal.muted); b.contentDescription = if (s.shieldsUp) "Shields on, ${s.blocked} blocked on this page" else "Shields off for this site" }
+                Feature.DESKTOP -> { b.setColorFilter(if (s.desktop) pal.accent else pal.fg); b.contentDescription = if (s.desktop) "Desktop site, on" else "Desktop site" }
+                else -> {}
+            }
+        }
+    }
+
     private fun showAccount(s: Shown) {
         val name = s.account
-        if (name == null || s.home || urlField.hasFocus()) { account?.visibility = GONE; return }
+        if (name == null || (s.home && !editing) || urlField.hasFocus()) { account?.visibility = GONE; return }
         val a = account ?: AccountChip(context, pal) { l.onAccounts() }.also { account = it; pill.addView(it, pill.indexOfChild(urlField), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = context.dp(6) }) }
-        a.setMaxNameDp(if (wide) 140 else if (resources.configuration.screenWidthDp < 480) 72 else 96)
+        a.setMaxNameDp(if (tight) 0 else if (wide) 140 else if (resources.configuration.screenWidthDp < 480) 72 else 96)
         a.bind(name, s.accountPlace, s.accountSite)
         a.visibility = VISIBLE
     }
@@ -299,19 +419,90 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     companion object {
         const val GLOW_DP = 6
         const val ROW_DP = 56
-        const val WIDE_DP = 760
+        const val WIDE_DP = BarMath.WIDE_DP
+        private const val ICON_DP = 26
+        private const val NAMED_MIN_DP = 56
+        internal const val NAME = "name"
+
+        /** The picture of a feature, the same one its menu entry has. */
+        fun icon(f: Feature): Int = when (f) {
+            Feature.BACK -> R.drawable.ic_back; Feature.FORWARD -> R.drawable.ic_forward; Feature.HOME -> R.drawable.ic_home; Feature.NEW_TAB -> R.drawable.ic_plus; Feature.TABS -> R.drawable.ic_tabs
+            Feature.VIDEO -> R.drawable.ic_download; Feature.MENU -> R.drawable.ic_more; Feature.RELOAD, Feature.RELOAD_FRESH, Feature.REFRESH_SCREEN, Feature.MISSING_PARTS -> R.drawable.ic_refresh
+            Feature.SHIELDS -> R.drawable.ic_shield; Feature.PRIVATE_TAB -> R.drawable.ic_mask; Feature.FIND, Feature.ADDRESS -> R.drawable.ic_search; Feature.SHARE -> R.drawable.ic_share
+            Feature.ADD_BOOKMARK -> R.drawable.ic_star; Feature.DESKTOP -> R.drawable.ic_desktop; Feature.BOOKMARKS -> R.drawable.ic_bookmarks; Feature.HISTORY -> R.drawable.ic_history
+            Feature.DOWNLOADS -> R.drawable.ic_folder; Feature.SETTINGS -> R.drawable.ic_settings; Feature.ACCOUNTS -> R.drawable.ic_person; Feature.PHONE -> R.drawable.ic_phone
+            Feature.DIAGNOSTICS -> R.drawable.ic_pulse; Feature.UPDATES -> R.drawable.ic_update; Feature.CLOSE_ALL -> R.drawable.ic_close
+        }
     }
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean = editing || super.onInterceptTouchEvent(ev)
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean = editing || super.onTouchEvent(ev)
+}
+
+/** THM1: the buttons on an edge of their own: a row at the top or the bottom, or a column down one side of the window. The buttons share its length evenly. */
+class ButtonStrip(ctx: Context) : LinearLayout(ctx) {
+    private var layout: Layout? = null
+    private var make: ((Feature, Int) -> View)? = null
+    private var features: List<Feature> = emptyList()
+    private var cellDp = 0
+    /** While the owner customizes the bars they take no touch. */
+    var asleep = false
+    val side: Boolean get() = layout?.let { it.buttons == Edge.LEFT || it.buttons == Edge.RIGHT } == true
+
+    init { gravity = Gravity.CENTER; clipChildren = false; clipToPadding = false }
+
+    fun clear() { removeNamed(); features = emptyList(); layout = null; make = null; cellDp = 0 }
+
+    /** The buttons themselves go back to being nobody's child, so the next layout can take them. */
+    private fun removeNamed() { for (i in 0 until childCount) (getChildAt(i) as? FrameLayout)?.takeIf { it.findViewWithTag<View>(BottomDock.NAME) != null }?.removeAllViews(); removeAllViews() }
+
+    fun fill(l: Layout, f: List<Feature>, cell: (Feature, Int) -> View) {
+        removeNamed()
+        layout = l; features = f; make = cell
+        if (side) { orientation = VERTICAL; cellDp = 0; build(if (cellDp == 0) l.size.dp else cellDp) }
+        else {
+            orientation = HORIZONTAL
+            val dp = BarMath.buttonBarDp(l, 0)
+            for (x in f) addView(cell(x, dp), LayoutParams(0, context.dp(dp), 1f))
+        }
+        requestLayout()
+    }
+
+    private fun build(dp: Int) {
+        if (dp == cellDp) return
+        removeNamed()
+        cellDp = dp
+        val m = make ?: return
+        for (x in features) addView(m(x, dp), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(dp)))
+    }
+
+    /** A side strip divides the height it gets (upright, sideways, split screen) before its children are measured, in the same pass. */
+    override fun onMeasure(w: Int, h: Int) {
+        val l = layout
+        if (l != null && side) build(BarMath.sideButtonDp(l, (MeasureSpec.getSize(h) / resources.displayMetrics.density).toInt()))
+        super.onMeasure(w, h)
+    }
+
+    fun paintNames(color: Int) { for (i in 0 until childCount) getChildAt(i).findViewWithTag<android.widget.TextView>(BottomDock.NAME)?.setTextColor(color) }
+
+    override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean = asleep || super.onInterceptTouchEvent(ev)
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean = asleep || super.onTouchEvent(ev)
 }
 
 /** An ImageButton with an optional accent dot at its top-right (e.g. "an update is waiting" on the menu button). */
 class DotImageButton(ctx: Context) : ImageButton(ctx) {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     var dotColor = 0
+    /** THM1: how far the icon sits above the middle (names under the buttons): the dot goes with it. */
+    var shiftPx = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     var dot = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
     override fun onDraw(c: android.graphics.Canvas) {
         super.onDraw(c)
-        if (dot) { paint.color = dotColor; c.drawCircle(width / 2f + context.dpf(10f), height / 2f - context.dpf(11f), context.dpf(5f), paint) }
+        if (dot) { paint.color = dotColor; c.drawCircle(width / 2f + context.dpf(10f), height / 2f + shiftPx - context.dpf(11f), context.dpf(5f), paint) }
     }
 }

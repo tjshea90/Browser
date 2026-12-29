@@ -22,26 +22,43 @@ import app.kestrel.browser.R
 
 /** Colors for the REAPER identity (glossy black + neon blue). The private skin is violet end to end (chrome, accent, progress) so it can never be mistaken for a normal tab. */
 class Pal(ctx: Context, val isPrivate: Boolean = false) {
-    val windowBg = ctx.getColor(R.color.window_bg)
-    val chromeBg = if (isPrivate) 0xFF0B0716.toInt() else ctx.getColor(R.color.chrome_bg)
+    /** THM1: the colours of the look in force; null in the first look and in private tabs (violet in every look), which keep the values below. */
+    private val t: app.kestrel.core.look.Colours? = if (isPrivate || Looks.first) null else Looks.theme.colours
+    /** Dark text on a light ground. */
+    val light: Boolean = t != null && Looks.theme.light
+    val windowBg = t?.windowBg ?: ctx.getColor(R.color.window_bg)
+    val chromeBg = t?.chromeBg ?: if (isPrivate) 0xFF0B0716.toInt() else ctx.getColor(R.color.chrome_bg)
     /** Glossy surfaces: a little lighter at the top, fading to near black (drawn once as a gradient, no per-frame cost). */
     val glossTop = if (isPrivate) 0xFF170F2A.toInt() else 0xFF0B1B25.toInt()
     val glossBottom = if (isPrivate) 0xFF05030B.toInt() else 0xFF010305.toInt()
-    val fg = if (isPrivate) 0xFFF2ECFF.toInt() else ctx.getColor(R.color.chrome_fg)
-    val muted = if (isPrivate) 0xFFA797C8.toInt() else ctx.getColor(R.color.chrome_fg_muted)
-    val pill = if (isPrivate) 0xFF1A1230.toInt() else ctx.getColor(R.color.pill_bg)
-    val divider = if (isPrivate) 0xFF33264F.toInt() else ctx.getColor(R.color.divider)
-    val accent = if (isPrivate) 0xFFB07CFF.toInt() else ctx.getColor(R.color.accent)
+    val fg = t?.fg ?: if (isPrivate) 0xFFF2ECFF.toInt() else ctx.getColor(R.color.chrome_fg)
+    val muted = t?.muted ?: if (isPrivate) 0xFFA797C8.toInt() else ctx.getColor(R.color.chrome_fg_muted)
+    val pill = t?.pill ?: if (isPrivate) 0xFF1A1230.toInt() else ctx.getColor(R.color.pill_bg)
+    val divider = t?.divider ?: if (isPrivate) 0xFF33264F.toInt() else ctx.getColor(R.color.divider)
+    val accent = t?.accent ?: if (isPrivate) 0xFFB07CFF.toInt() else ctx.getColor(R.color.accent)
     /** The ice-white-cyan of the brightest glow: glow cores, the active icon. */
-    val accentHi = if (isPrivate) 0xFFD9C2FF.toInt() else 0xFF36E6F2.toInt()
+    val accentHi = t?.accentHi ?: if (isPrivate) 0xFFD9C2FF.toInt() else 0xFF36E6F2.toInt()
     /** Mid blue for hairlines and large quiet fills. */
-    val deep = if (isPrivate) 0xFF5B35B8.toInt() else 0xFF0284B0.toInt()
-    val accentOn = if (isPrivate) 0xFF120A22.toInt() else ctx.getColor(R.color.accent_on)
-    val danger = ctx.getColor(R.color.danger)
-    val warn = ctx.getColor(R.color.warn)
-    val ok = ctx.getColor(R.color.ok)
-    val card = if (isPrivate) 0xFF120B22.toInt() else ctx.getColor(R.color.card_bg)
-    val scrim = ctx.getColor(R.color.scrim)
+    val deep = t?.deep ?: if (isPrivate) 0xFF5B35B8.toInt() else 0xFF0284B0.toInt()
+    val accentOn = t?.accentOn ?: if (isPrivate) 0xFF120A22.toInt() else ctx.getColor(R.color.accent_on)
+    val danger = t?.danger ?: ctx.getColor(R.color.danger)
+    /** Text on a [danger] button. */
+    val dangerOn = t?.dangerOn ?: 0xFFFFFFFF.toInt()
+    val warn = t?.warn ?: ctx.getColor(R.color.warn)
+    val ok = t?.ok ?: ctx.getColor(R.color.ok)
+    val card = t?.card ?: if (isPrivate) 0xFF120B22.toInt() else ctx.getColor(R.color.card_bg)
+    val scrim = t?.scrim ?: ctx.getColor(R.color.scrim)
+    // THM1: grounds that were written into the screens themselves (the tab grid, a picture's place holder, the one-hand panel and its keys); the first look and private tabs keep those very numbers
+    val gridBg = t?.windowBg ?: 0xFF000000.toInt()
+    val thumbBg = t?.pill ?: 0xFF0A0B0D.toInt()
+    val panel = t?.panel ?: 0xF2000000.toInt()
+    val panelBubble = t?.panel ?: 0xF0000000.toInt()
+    val key = t?.key ?: 0xFF0A1218.toInt()
+    val keyBar = t?.key ?: 0xFF0C161D.toInt()
+    val keyLetter = t?.key ?: 0xFF0E171E.toInt()
+    val keySpecial = t?.keySpecial ?: 0xFF16232C.toInt()
+    val keyPicked = t?.keyPicked ?: 0xFF16303A.toInt()
+    val badgeInk = t?.accentOn ?: 0xFF000000.toInt()
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -152,6 +169,9 @@ class TabsButton(ctx: Context, color: Int) : View(ctx) {
     private val outline = android.graphics.Path()
     var count = 1
         set(v) { if (field != v) { field = v; contentDescription = "Tabs, $v open"; invalidate() } }
+    /** THM1: how far the drawing sits above the middle (a bar with names under its buttons). */
+    var shiftPx = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     /** True in the private skin: a filled dot marks the button (the number then counts private tabs). */
     var privateDot = false
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -172,12 +192,12 @@ class TabsButton(ctx: Context, color: Int) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val s = context.dpf(24f)
         val l = (width - s) / 2f
-        val t = (height - s) / 2f
+        val t = (height - s) / 2f + shiftPx
         box.set(l, t, l + s, t + s)
         ChamferDrawable.path(box, context.dpf(6f), ChamferDrawable.TL or ChamferDrawable.BR, outline)
         c.drawPath(outline, stroke)
         val label = if (count > 99) ":D" else count.toString()
-        c.drawText(label, width / 2f, height / 2f - (text.descent() + text.ascent()) / 2f, text)
+        c.drawText(label, width / 2f, height / 2f + shiftPx - (text.descent() + text.ascent()) / 2f, text)
         if (privateDot) c.drawCircle(box.right, box.top, context.dpf(5f), dot)
     }
 }
