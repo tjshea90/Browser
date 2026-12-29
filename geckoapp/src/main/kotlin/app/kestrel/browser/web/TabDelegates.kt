@@ -133,7 +133,9 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
             var next = url
             if (s.shieldsUp && s.blockAds) RedirectUnwrapper.unwrap(next)?.let { next = it }
             val prep = NavPolicy.prepare(a.prefs, next, tab)
-            if (prep.url != url) {
+            // LDR2: only for a load of THIS tab. A new window whose address is changed (a utm_ parameter taken out, http made https, a google.com/url wrapper opened) used to be refused and loaded in the tab that asked for it, in
+            // place of its page (a letter's link took the mailbox away). It opens now, and the first load of the new tab comes through here again and is changed there.
+            if (prep.url != url && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT) {
                 // A server answering https://x/ with a redirect back to http://x/ would loop forever (upgrade -> redirect -> upgrade ...).
                 val up = tab.upgradedTo
                 if (request.isRedirect && up != null && prep.upgradedFrom != null && UrlParts.hostOf(up) == host) { a.httpsUnavailable(tab, up); return GeckoResult.fromValue(deny) }

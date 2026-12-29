@@ -4337,7 +4337,7 @@ open class BrowserActivity : Activity(), DockListener {
         val now = SystemClock.uptimeMillis()
         val cross = !app.kestrel.core.filter.Psl.default.isSameSite(from, to)
         val listed = cross && listedAdHost(from, to)
-        val signIn = cross && !listed && (app.kestrel.core.guard.SignIn.isPage(uri, to) || app.kestrel.core.guard.SignIn.isPage(tab.url, from))   // LDR2: to a sign-in or payment page, or back from it
+        val signIn = cross && !listed && now - lastTouchAt <= app.kestrel.core.guard.JumpGuard.TAP_WINDOW_MS && (app.kestrel.core.guard.SignIn.isPage(uri, to) || app.kestrel.core.guard.SignIn.isPage(tab.url, from))   // LDR2: to a sign-in or payment page, or back from it
         val v = app.kestrel.core.guard.JumpGuard.decide(
             crossSite = cross,
             touchAgeMs = now - lastTouchAt,
@@ -4348,7 +4348,7 @@ open class BrowserActivity : Activity(), DockListener {
             adHost = listed,
             signIn = signIn,
         )
-        if (cross) Health.log("guard", "jump-judged", "to=${if (tab.isPrivateTab) "private tab" else to} listed=$listed${if (signIn) " sign-in" else ""} touchAge=${now - lastTouchAt} ms -> $v")   // AUD6 (Gemini r3 F3): PrivateGuard already masks it, but the line asks the tab first like every other
+        if (cross) Health.log("guard", "jump-judged", "to=${if (tab.isPrivateTab) "private tab" else to} listed=$listed${if (signIn && !tab.isPrivateTab) " sign-in" else ""} touchAge=${now - lastTouchAt} ms -> $v")   // AUD6 (Gemini r3 F3): PrivateGuard already masks it, but the line asks the tab first like every other
         return v
     }
 
@@ -4374,7 +4374,7 @@ open class BrowserActivity : Activity(), DockListener {
         // (the engine's own "user gesture" flag is false for a window.open inside a tap on some pages, so the app's own record of the last finger touch decides)
         val now = SystemClock.uptimeMillis()
         val same = host != null && app.kestrel.core.filter.Psl.default.isSameSite(host, to)
-        val trusted = !same && (app.kestrel.core.guard.SignIn.isPage(uri, to) || (host != null && app.kestrel.core.guard.SignIn.isMail(host)))
+        val trusted = !same && (app.kestrel.core.guard.PopupGuard.isAuthHost(to) || (host != null && app.kestrel.core.guard.SignIn.isMail(host)) || (app.kestrel.core.guard.SignIn.isPage(uri, to) && !listedAdHost(host ?: "", to)))   // LDR2 (an ad host that calls itself a sign-in page is still an ad host)
         val v = app.kestrel.core.guard.PopupGuard.decide(
             sameSite = same,
             touchAgeMs = now - lastTouchAt,
@@ -4385,7 +4385,7 @@ open class BrowserActivity : Activity(), DockListener {
             trusted = trusted,
             guardReady = true,   // the guard is declared in the manifest since RX3-G1: it is in every document from its first script; the app has no per-page signal to ask
         )
-        if (trusted) Health.log("guard", "window-judged", "to=${if (tab.isPrivateTab) "private tab" else to} sign-in or mail touchAge=${now - lastTouchAt} ms -> $v")   // LDR2: rare (a sign-in window, a link in a letter); the next review reads it
+        if (trusted && !tab.isPrivateTab) Health.log("guard", "window-judged", "to=$to sign-in or mail touchAge=${now - lastTouchAt} ms -> $v")   // LDR2: rare (a sign-in window, a link in a letter); the next review reads it
         return v
     }
 

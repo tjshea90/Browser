@@ -1725,4 +1725,15 @@ class OwnerRulesTest {
         assertTrue("two page processes are added up, not the last one read", mem.contains("now.merge(n, mb) { a, b -> a + b }") && mem.contains("out[\"tabProcs\"]"))
         assertTrue("the pref name is checked against the real engine in CI", source("geckoapp/src/main/assets/gecko-prefs.txt").contains("dom.ipc.processCount") && source("tools/check-gecko-prefs.sh").contains("GeckoPrefs.kt"))
     }
+
+    // ---- LDR2 (owner 2026-12-29: "Review the newest kestrel browser diagnostics"; research/LDR2_DIAG_REVIEW_2026-12-29.md)
+    @Test fun ldr2ASignInMayPassTheGuardButNeverAHostTheAdListsName() {
+        val act = source("geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt")
+        val popup = act.substringAfter("internal fun judgePopup(").substringBefore("internal fun errorChanged(")
+        assertTrue("a new window: a listed ad host that calls itself a sign-in page is still an ad host", popup.contains("SignIn.isPage(uri, to) && !listedAdHost("))
+        val jump = act.substringAfter("internal fun judgeJump(").substringBefore("private fun listedAdHost(")
+        assertTrue("a jump of the tab: the same", jump.contains("val signIn = cross && !listed &&"))
+        val load = source("geckoapp/src/main/kotlin/app/kestrel/browser/web/TabDelegates.kt").substringAfter("private fun decideLoad(").substringBefore("override fun onNewSession(")
+        assertTrue("a new window whose address is changed never takes the place of the page that opened it", load.contains("if (prep.url != url && request.target == NavigationDelegate.TARGET_WINDOW_CURRENT) {"))
+    }
 }

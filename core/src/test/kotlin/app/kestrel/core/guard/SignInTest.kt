@@ -21,6 +21,9 @@ class SignInTest {
         assertTrue(page("https://gitlab.com/oauth/authorize?client_id=abc&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&response_type=code"))
         assertTrue("the order of the parameters does not matter", page("https://www.example.com/dialog?response_type=code&scope=a&client_id=abc"))
         assertTrue(page("https://idp-host.example/sso?SAMLRequest=fZJ"))
+        assertTrue("Supabase", page("https://abcdefgh.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fapp.example"))
+        assertTrue("Firebase", page("https://project.firebaseapp.com/__/auth/handler?apiKey=1&authType=signInViaPopup"))
+        assertFalse(page("https://ads.example/x/auth/v1/authorize?a=1"))
         assertFalse("one parameter alone says nothing", page("https://www.example.com/?client_id=abc"))
         assertFalse("not in the fragment", page("https://www.example.com/#client_id=abc&redirect_uri=x"))
         assertFalse("a sign-in request is always encrypted", page("http://www.example.com/a?client_id=abc&redirect_uri=x"))
@@ -40,8 +43,10 @@ class SignInTest {
 
     @Test fun aVeryLongAddressIsJudgedAtOnce() {
         val long = "https://www.example.com/a?" + (1..4000).joinToString("&") { "k$it=client_i${it}response" }
+        val again = "https://www.example.com/a?" + "&client_id=".repeat(20_000)                     // the shape that costs the most: a page can make an address of any length (the fresh review measured 18 s without the cut)
         val t0 = System.nanoTime()
-        assertFalse(page(long)); assertTrue(page("$long&client_id=1&redirect_uri=2")); assertFalse(page("https://" + "a.".repeat(120) + "example/"))
+        assertFalse(page(again)); assertFalse(page("https://www.example.com/a?" + "&redirect_uri=".repeat(20_000)))
+        assertFalse(page(long)); assertTrue(page("https://www.example.com/a?client_id=1&redirect_uri=2&" + "s=x&".repeat(20_000))); assertFalse(page("https://" + "a.".repeat(120) + "example/"))
         assertTrue("took ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 1_000_000_000L)
     }
 
@@ -53,6 +58,7 @@ class SignInTest {
             val line = lines.first { it.trimStart().startsWith("var $name = /") }
             assertEquals("guard-main.js $name and SignIn.${name}_SOURCE must stay equal", line.substringAfter("var $name = /").substringBeforeLast("/;"), source)
         }
+        assertTrue("both read only the beginning of an address", lines.any { it.contains("ASKS.test(abs.slice(0, ${SignIn.READ}))") })
         assertTrue("the page guard gives a late window as long as the app does", lines.any { it.trim() == "var LATE_MS = ${PopupGuard.LATE_WINDOW_MS};" })
     }
 }

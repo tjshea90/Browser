@@ -11,28 +11,37 @@ import argparse, http.server, json, re, socketserver, subprocess, sys, threading
 
 PORT = 8096
 EV, LOCK = [], threading.Lock()
-M, L, A = ("http://%s:%d" % (h, PORT) for h in ("movie.localhost", "login.shop.localhost", "ads.other.localhost"))
+M, L, A = ("http://%s:%d" % (h, PORT) for h in ("movie.localhost", "login.shop.localhost", "landing.other.localhost"))      # (a host called "ads." is on the lists)
 
-LATE = "var w=window.open('about:blank','_blank');window.w=w;try{w.document.write('Loading');w.document.body.style.margin='0';}catch(e){S('threw '+e);}setTimeout(function(){w.location.href='%s';},%d);"
+LATE = "var w=window.open(%s);window.w=w;try{w.document.write('Loading');w.document.body.style.margin='0';}catch(e){S('threw '+e);}setTimeout(function(){try{w.location.href='%s';}catch(e){S('threw '+e);}},%d);"
+B = "'about:blank','_blank'"
 CLICK = "var a=document.createElement('a');a.href='%s';document.body.appendChild(a);a.click();"
-# name: (host the page is on, what the press does, is there a player, what must open with the old build / with this one, words)
+READ = "var k=setInterval(function(){try{if(w.location.hash){S('answer '+w.location.hash);clearInterval(k);}}catch(e){}},100);"
+# name: (host the page is on, what the press does (None = a real link), is there a player, what must open with the old build / with this one, words)
 CASES = [
     ("link", M, None, 0, 1, 1, "a real link to another site in a new tab (control)"),
+    ("link-utm", M, None, 0, 1, 1, "the same link with a tracking word in it"),
     ("jump-ad", M, "location.href='%s/t?n={n}'" % A, 0, 0, 0, "a button that sends the tab to another site (what an ad does)"),
     ("jump-listed", M, "location.href='https://propellerads.com/?n={n}'", 0, 0, 0, "... to a host the ad lists name"),
     ("jump-listed-login", M, "location.href='https://login.propellerads.com/?n={n}'", 0, 0, 0, "... to a listed host that calls itself a sign-in page"),
+    ("win-listed-login", M, "window.open('https://login.propellerads.com/?n={n}')", 0, 0, 0, "a new window for that listed host"),
+    ("win-listed-oauth", M, "window.open('https://propellerads.com/?client_id=1&redirect_uri=2&n={n}')", 0, 0, 0, "a new window for a listed host with the words of a sign-in request"),
     ("jump-signin", M, "location.href='%s/t?n={n}'" % L, 0, 0, 1, "a button that sends the tab to a sign-in page"),
     ("jump-back", L, "location.href='%s/t?n={n}'" % M, 0, 0, 1, "the sign-in page sends the tab back"),
     ("click-signin", M, CLICK % (L + "/t?n={n}"), 0, 0, 1, "the same, as a link the page clicks itself"),
     ("click-ad", M, CLICK % (A + "/t?n={n}"), 0, 0, 0, "an ad as a link the page clicks itself"),
     ("win-signin", M, "window.w=window.open('%s/t?n={n}')" % L, 0, 0, 1, "a new window for a sign-in page"),
+    ("win-signin-utm", M, "window.w=window.open('%s/t?n={n}&utm_source=x')" % L, 0, 0, 1, "... with a tracking word in its address"),
     ("win-ad", M, "window.open('%s/t?n={n}')" % A, 0, 0, 0, "a new window for an ad"),
-    ("late-signin", M, LATE % (L + "/t?n={n}", 700), 0, 0, 1, "an empty window that gets a sign-in address after 0.7 s"),
-    ("late-same", M, LATE % ("/t?n={n}", 700), 0, 0, 1, "... an address of the same site after 0.7 s"),
-    ("late-slow", M, LATE % ("/t?n={n}", 3600), 0, 0, 1, "... after 3.6 s (a slow server)"),
-    ("late-too", M, LATE % ("/t?n={n}", 6000), 0, 0, 0, "... after 6 s (too late: the icon gets it)"),
-    ("late-ad", M, LATE % (A + "/t?n={n}", 700), 0, 0, 0, "... the address of an ad"),
-    ("late-player", M, LATE % ("/t?n={n}", 700), 1, 0, 0, "a press on a player: an empty window of the same site"),
+    ("late-signin", M, LATE % (B, L + "/t?n={n}", 700), 0, 0, 1, "an empty window that gets a sign-in address after 0.7 s"),
+    ("late-answer", M, LATE % (B, L + "/back?n={n}", 700) + READ, 0, 0, 1, "... and the page reads the answer of the sign-in from its window"),
+    ("late-empty", M, LATE % ("'','auth'", L + "/t?n={n}", 700), 0, 0, 1, "an empty window by its other spelling"),
+    ("late-same", M, LATE % (B, "/t?n={n}", 700), 0, 0, 1, "... an address of the same site after 0.7 s"),
+    ("late-slow", M, LATE % (B, "/t?n={n}", 3600), 0, 0, 1, "... after 3.6 s (a slow server)"),
+    ("late-too", M, LATE % (B, "/t?n={n}", 6000), 0, 0, 0, "... after 6 s (too late: the icon gets it)"),
+    ("late-ad", M, LATE % (B, A + "/t?n={n}", 700), 0, 0, 0, "... the address of an ad"),
+    ("late-empty-ad", M, LATE % ("''", A + "/t?n={n}", 700), 0, 0, 0, "... the same by the other spelling"),
+    ("late-player", M, LATE % (B, "/t?n={n}", 700), 1, 0, 0, "a press on a player: an empty window of the same site"),
     ("win-player", M, "window.open('%s/t?n={n}')" % A, 1, 0, 0, "a press on a player: a window for an ad"),
 ]
 
@@ -40,13 +49,13 @@ CASES = [
 def page(case, n):
     _, _, js, player, _, _, _ = next(c for c in CASES if c[0] == case)
     head = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>%s</title></head><body style='margin:0'>" % case
-    tell = "<script>function S(v){fetch('/log?n=%s&v='+encodeURIComponent(v)).catch(function(){});}addEventListener('message',function(e){S('message '+e.data+' closed='+(window.w?window.w.closed:'?'));});" % n
+    tell = "<script>function S(v){fetch('/log?n=%s&v='+encodeURIComponent(v),{keepalive:true}).catch(function(){});}addEventListener('message',function(e){S('message '+e.data+' closed='+(window.w?window.w.closed:'?'));});" % n
     if js is None:
-        return head + "<a target='_blank' href='%s/t?n=%s' style='display:block;height:100vh;font:30px sans-serif'>the link</a>" % (A, n) + tell + "S('ready');</script>"
+        return head + "<a target='_blank' href='%s/t?n=%s%s' style='display:block;height:100vh;font:30px sans-serif'>the link</a>" % (A, n, "&utm_source=x" if case.endswith("utm") else "") + tell + "S('ready');</script>"
     js = js.replace("{n}", n)
     body = ("<video id='v' src='/none.mp4' style='display:block;width:100vw;height:70vh;background:#000'></video><script>HTMLMediaElement.prototype.play=function(){S('play');return Promise.resolve();};</script>" if player
             else "<button id='v' style='display:block;width:100vw;height:100vh;font:30px sans-serif'>Continue</button>")
-    return head + body + tell + "document.getElementById('v').addEventListener('click',function(){%s});S('ready');</script>" % js
+    return head + body + tell + "document.getElementById('v').addEventListener('click',function(e){if(e.isTrusted)S('press');%s});S('ready');</script>" % js
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -61,8 +70,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if u.path == "/log":
                 EV.append((time.time(), n, q.get("v", "")))
             elif u.path == "/t":
+                EV.append((time.time(), n, "TARGET " + (self.headers.get("Host") or "?") + (" with utm" if "utm_" in u.query else "")))
+                out = ("<!doctype html><title>opened</title><h1>opened</h1><script>try{if(window.opener)window.opener.postMessage('hello','*');}catch(e){}fetch('/log?n=%s&v='+encodeURIComponent((window.opener?'opener':'no-opener')+(history.length>1?' same tab':' new tab'))).catch(function(){});</script>" % n).encode()
+            elif u.path == "/back":
                 EV.append((time.time(), n, "TARGET " + (self.headers.get("Host") or "?")))
-                out = ("<!doctype html><title>opened</title><h1>opened</h1><script>try{if(window.opener)window.opener.postMessage('hello','*');}catch(e){}fetch('/log?n=%s&v='+(window.opener?'opener':'no-opener')).catch(function(){});</script>" % n).encode()
+                out = ("<!doctype html><title>sign-in</title><h1>signing in</h1><script>setTimeout(function(){location.href='%s/cb?n=%s#code=42';},400);</script>" % (M, n)).encode()
+            elif u.path == "/cb":
+                out = b"<!doctype html><title>back</title><h1>back</h1>"
             elif u.path == "/p":
                 out = page(q["c"], n).encode()
             else:
@@ -133,14 +147,24 @@ def main():
         for case, host, _, _, old, new, words in CASES:
             r = lab.run(build, case, host, 9 if case.startswith("late-too") else 6.5 if case == "late-slow" else 4)
             want = old if build == "old" else new
-            ok = r is not None and (r["got"] > 0) == bool(want)
-            more = ""
-            if ok and build == "new" and case in ("late-signin", "late-same", "win-signin"):
-                ok = "opener" in r["v"] and any(x.startswith("message hello closed=false") for x in r["v"]); more = "the page and its window can talk"
-            if ok and build == "new" and case in ("late-ad", "late-too"):
-                ok = "chip-show open " + ("ads.other.localhost" if case == "late-ad" else "movie.localhost") in r["log"]; more = "the icon has the real address"
-            if ok and case in ("late-player", "win-player"):
-                ok = r["v"].count("play") == 1; more = "one press started the film"
+            ok = r is not None and (r["got"] > 0) == bool(want) and (case.startswith("link") or "press" in r["v"])      # (a press that never reached the page proves nothing)
+            v, log, tests = " | ".join(r["v"]) if r else "", r["log"] if r else "", []
+            if case in ("jump-listed", "jump-listed-login"):
+                tests.append(("listed=true" in log and "-> STOP" in log and "-> ALLOW" not in log, "stopped by the app: the lists name it"))
+            if case.startswith("win-listed"):
+                tests.append(("chip-show open" in log and "-> ALLOW" not in log and (build == "old" or "app-wall stopped a new window" in log), "stopped, the icon shows"))
+            if case in ("late-player", "win-player"):
+                tests.append((r is not None and r["v"].count("play") == 1, "one press started the film"))
+            if build == "new":
+                if case in ("late-signin", "late-same", "late-empty", "win-signin", "win-signin-utm"):
+                    tests.append((re.search(r"\bopener new tab", v) and "no-opener" not in v and "message hello closed=false" in v, "in a new tab, and the page and its window can talk"))
+                if case in ("link", "link-utm", "win-signin-utm"):
+                    tests.append(("new tab" in v and "with utm" not in v, "in a new tab, without the tracking word"))
+                if case == "late-answer":
+                    tests.append(("answer #code=42" in v, "it gets the answer"))
+                if case in ("late-ad", "late-too", "late-empty-ad"):
+                    tests.append(("chip-show open " + ("movie.localhost" if case == "late-too" else "landing.other.localhost") in log, "the icon has the real address"))
+            ok = bool(ok and all(t for t, _ in tests)); more = "; ".join(w for _, w in tests)
             good += ok
             print("==GRD   %s %s: %s%s, expected %s" % ("ok  " if ok else "FAIL", build, words, " (%s)" % more if more else "", "it opens" if want else "nothing opens"), flush=True)
             if not ok:

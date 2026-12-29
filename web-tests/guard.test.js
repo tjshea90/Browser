@@ -443,6 +443,37 @@ test('LDR2: a window opened empty gets its address from the server a moment late
   assert.equal(page.popups.length, 1);
 });
 
+test('LDR2: an empty window by its other spellings (no address, an empty one, a name): the same; a page may still ask for a window it has open by its name', async () => {
+  for (const a of ["", "''", "null", "undefined,'auth0','popup,width=400'", "'','auth'"]) {
+    const page = await open(BUTTON(`var w=window.open(${a}); setTimeout(function(){ w.location.href='https://login.site.example/start'; }, 200);`));
+    const w = await opened(page);
+    assert.equal(w.url(), 'https://login.site.example/start', a);
+    assert.deepEqual(await notes(page), [], a);
+  }
+  const page = await open(BUTTON("window.n=(window.n||0)+1; if (window.n===1) window.open('/help','help'); else { var w=window.open('','help'); window.__same=w.location.pathname; w.location.href='/help2'; }"));
+  const pop = await opened(page);
+  await pop.waitForLoadState();
+  await page.bringToFront(); await press(page);
+  await pop.waitForURL('https://movie.example/help2', { timeout: 4000 });
+  assert.equal(await page.evaluate(() => window.__same), '/help', 'the page got the window it already had');
+  assert.equal(page.popups.length, 1);
+});
+
+test('LDR2: a sign-in reads its answer from the window it opened, when that is back on the page\'s own site (location.hash, search, pathname)', async () => {
+  const page = await open(BUTTON("window.w=window.open('about:blank'); setTimeout(function(){ window.w.location.assign('https://login.site.example/start'); }, 100);"));
+  const pop = await opened(page);
+  await pop.waitForLoadState();
+  assert.equal(await page.evaluate(() => { try { return String(window.w.location.href); } catch (e) { return e.name; } }), 'SecurityError', 'as in any browser while it is on the other site');
+  await pop.goto('https://movie.example/cb?state=7#code=42');
+  assert.deepEqual(await page.evaluate(() => [window.w.location.hash, window.w.location.search, window.w.location.pathname, window.w.location.href]), ['#code=42', '?state=7', '/cb', 'https://movie.example/cb?state=7#code=42']);
+});
+
+test('LDR2: a late address is read like the engine reads it, from the page\'s <base>', async () => {
+  const page = await open("<base href='https://movie.example/app/'>" + BUTTON("var w=window.open('about:blank'); setTimeout(function(){ w.location.href='pay'; }, 100);"));
+  const w = await opened(page);
+  assert.equal(w.url(), 'https://movie.example/app/pay');
+});
+
 test('LDR2: nothing opens before the address is known, and an advertisement gets no window this way: the icon is told the real address', async () => {
   const page = await open(BUTTON(`var w=window.open('about:blank'); setTimeout(function(){ w.location.href='${AD}'; }, 300);`));
   await press(page); await settle(150);

@@ -28,3 +28,16 @@ this repo is public, so sites that are only the owner's own business are describ
 - Windows a plain BUTTON opens to another site that is no sign-in page: one tap on the icon, the owner's own decision (RX3-G5).
 - First frame after a start: 595 / 682 / 788 ms on alpha176 (three starts) against about 556 on average before: too few to say anything, the emulator found no difference over 66 starts. Look again in the next review.
 - Classifier work at a start (Safe Browsing: the owner keeps it), slow heavy sites (network and their own scripts), the low processor speed at the first moment of a scroll (Android's governor), engine scratch files (cleaned at the next start).
+
+## 4. First lab run and the fresh review (19:25Z)
+- Run 52590328096 (all JVM and web tests): green. Run 52590718060 (guard lab, alpha176 against this code on the real engine): every sign-in and late-window case opened with the new build and none with alpha176, every ad case stopped in
+  both; one control failed because the lab's own "ads." host is on the lists (renamed).
+- The separate review (read-only, the engine's 162 source and the sign-in libraries read) found 8 points; each checked in the code, all 8 were right and are corrected:
+  1. the stand-in handed out its own `location` for good, so a page could not read the answer of the sign-in (`w.location.hash`): once the window is open the real `location` is handed out;
+  2. `TabDelegates.decideLoad` loaded a NEW window whose address Kestrel changes (utm_ taken out, https, a google.com/url wrapper) in the tab that asked for it: mail links would have replaced the mailbox. Now only a load of the
+     tab itself is swapped; the new tab's own first load is changed there. (This also gives ordinary "new tab" links with a tracking word a new tab, as every other such link has.)
+  3. a listed ad host whose address looks like a sign-in got a new window: `judgePopup` asks the lists now too;
+  4. the OAuth pattern took time that grows with the square of an address's length: only the first 4,096 characters are read, and only within 2.5 s of a touch;
+  5. two lab cases could not fail; 6. Supabase's and Firebase's sign-in addresses added; 7. a relative late address is read from the page's `<base>`; 8. no extra words in the log for a private tab.
+- Also from the review, built because it is the same fault: `window.open('')` / `window.open()` (what Auth0's and others' libraries write) goes the same way as `about:blank`; the app refused it before, the page got null.
+- Not built: a button over a page-wide canvas counts as a press on a player (older, no case of it in the diagnostics: the eleven presses of 12-28 have no repeats of our own between them).

@@ -27,9 +27,9 @@
   // address that is a sign-in request whatever its host is called (OAuth, SAML); MAIL: mail on the web, whose own script opens the links of a letter (these three KEEP EQUAL to core/guard/SignIn.kt; tests compare all four).
   var AUTH = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|www\.facebook\.com|m\.facebook\.com|github\.com|api\.twitter\.com|twitter\.com|x\.com|discord\.com|www\.paypal\.com|paypal\.com|checkout\.stripe\.com|pay\.google\.com|accounts\.spotify\.com|id\.twitch\.tv|www\.linkedin\.com|auth0\.com|okta\.com|b2clogin\.com|onelogin\.com|id\.atlassian\.com|id\.me)$/;
   var LOGIN = /^([^.]+\.)*(accounts?|login|logon|signin|sign-in|signon|auth|oauth2?|sso|idp|identity|checkout|pay|payments?|billing)(\.[^.]+){2,}$/;
-  var ASKS = /^https:\/\/[^?#]+\?([^#]*&)?(client_id=[^#]*&(redirect_uri|response_type)=|(redirect_uri|response_type)=[^#]*&client_id=|SAMLRequest=)/;
+  var ASKS = /^https:\/\/([^\/?#]+\/(auth\/v1\/authorize|__\/auth\/handler)\?|[^?#]+\?([^#]*&)?(client_id=[^#]*&(redirect_uri|response_type)=|(redirect_uri|response_type)=[^#]*&client_id=|SAMLRequest=))/;
   var MAIL = /^(mail\.google\.com|outlook\.(live|office|office365)\.com|outlook\.cloud\.microsoft|mail\.yahoo\.com|mail\.aol\.com|mail\.proton\.me|app\.fastmail\.com|mail\.zoho\.com|www\.icloud\.com)$/;
-  function trusted(abs) { var h = hostOf(abs); return AUTH.test(h) || LOGIN.test(h) || ASKS.test(abs) || MAIL.test(pageHost()); }
+  function trusted(abs) { var h = hostOf(abs); return AUTH.test(h) || LOGIN.test(h) || ASKS.test(abs.slice(0, 4096)) || MAIL.test(pageHost()); }
 
   function report(kind, url) { try { document.dispatchEvent(new CustomEvent(POP_EVENT, { detail: kind + '|' + (url || '') })); } catch (e) { /* ignore */ } }
   function note(kind, url) {
@@ -117,24 +117,29 @@
     return w;
   }
 
-  // LDR2: many pages open an EMPTY window at the press (a browser lets only a press open one) and give it its address when their server has answered: "Connect", "Pay", "Open" buttons. An empty window says nothing about
-  // where it will go, so it was refused, and the page's later `w.location = address` went into the stand-in: the button did nothing, however often it was pressed (the owner's diagnostics of 2026-12-28: eleven presses).
-  // Now the stand-in waits for that address and judges it by the same rules as a window opened with it: allowed, the real window opens there and then and the stand-in passes on what the page does with it; refused, the small
-  // icon gets the real address. Nothing opens before the address is known, and not later than 5 s after the press (the engine's own limit). After a press on a player only a sign-in or payment page may open this way.
+  // LDR2: many pages open an EMPTY window at the press ('about:blank', '' or no address; a browser lets only a press open one) and give it its address when their server has answered: "Connect", "Pay", "Open" buttons.
+  // An empty window says nothing about where it will go, so it was refused ('' by the app), and the page's later `w.location = address` went nowhere: the button did nothing, however often it was pressed (the owner's
+  // diagnostics of 2026-12-28: eleven presses). Now the stand-in waits for that address and judges it by the same rules as a window opened with it: allowed, the real window opens there and then and the stand-in passes on
+  // what the page does with it; refused, the small icon gets the real address. Nothing opens before the address is known, and not later than 5 s after the press (the engine's own limit). After a press on a player only a
+  // sign-in or payment page may open this way.
   var LATE_MS = 5000;
+  var named = Object.create(null);                         // the windows this page opened by name: `window.open('', name)` asks for that window again, not for a new one
+  function keep(name, w) { if (w && name && String(name).charAt(0) !== '_') named[name] = w; return w; }
+  function isOpen(name) { try { return !!named[name] && !named[name].closed; } catch (e) { return false; } }
   function lateWindow(name, features) {
     var w = standIn(), d = w.document, real = null, settled = false, shut = false, owner = window, born = Date.now(), href = tap.href, film = !!press.player;
     function nothing() {}
     function el() { return { style: {}, appendChild: function (c) { return c; }, setAttribute: nothing, addEventListener: nothing, remove: nothing }; }
     function go(u) {
-      var abs = absolute(u);
+      var abs = '';
+      try { abs = new URL(u, document.baseURI).href; } catch (e) { /* no address */ }
       if (shut || abs.indexOf('http') !== 0) return;       // still no address
       if (settled) { if (real) real.location.href = abs; return; }
       settled = true;
       if (on && !(Date.now() - born < LATE_MS && (trusted(abs) || (href && absolute(href) === abs) || (!film && sameSite(hostOf(abs), pageHost()))))) { report('open', abs); return; }
-      try { real = realOpen.call(window, abs, name, features); if (real && owner === null) real.opener = null; } catch (e) { /* the page keeps the stand-in */ }
+      try { real = keep(name, realOpen.call(window, abs, name, features)); if (real && owner === null) real.opener = null; } catch (e) { /* the page keeps the stand-in */ }
     }
-    var loc = { assign: go, replace: go, reload: nothing, toString: function () { return loc.href; } }, at = { configurable: true, get: function () { return loc; }, set: go };
+    var loc = { assign: go, replace: go, reload: nothing, toString: function () { return loc.href; } }, at = { configurable: true, get: function () { return real ? real.location : loc; }, set: go };   // (once it is open the page reads the real one: a sign-in reads its answer from `w.location.hash`)
     Object.defineProperty(loc, 'href', { get: function () { return real ? real.location.href : 'about:blank'; }, set: go });
     Object.defineProperty(w, 'location', at); Object.defineProperty(d, 'location', at);
     Object.defineProperty(w, 'closed', { get: function () { return real ? real.closed : shut; } });
@@ -152,8 +157,8 @@
   function guardedOpen(url) {
     var u = '';
     try { u = (url === undefined || url === null) ? '' : String(url); } catch (e) { /* ignore */ }
-    if (!on || allowOpen(u)) return realOpen.apply(window, arguments);
-    if (/^\s*about:blank\s*$/i.test(u) && fresh() && !inAssist && !/^_(self|top|parent)$/i.test(arguments[1])) return lateWindow(arguments[1], arguments[2]);
+    if (on && fresh() && !inAssist && /^\s*(about:blank)?\s*$/i.test(u) && !/^_(self|top|parent)$/i.test(arguments[1]) && !(!u && isOpen(arguments[1]))) return lateWindow(arguments[1], arguments[2]);
+    if (!on || allowOpen(u)) return keep(arguments[1], realOpen.apply(window, arguments));
     note('open', absolute(u) || u);
     return standIn();
   }
