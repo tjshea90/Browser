@@ -90,7 +90,7 @@ class DownloadPopup(private val ctx: Context, private val pal: Pal, private val 
     private val window = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL; visibility = View.GONE
         setPadding(ctx.dp(10), ctx.dp(4), ctx.dp(6), ctx.dp(8))
-        background = ChamferDrawable(pal.card, ctx.dpf(10f), ChamferDrawable.TL or ChamferDrawable.BR, 0x99000000.toInt() or (pal.accent and 0x00FFFFFF), ctx.dpf(1f), gloss = true)
+        background = ChamferDrawable(pal.card, ctx.dpf(if (Looks.theme.shape == app.kestrel.core.look.Shape.CUT) 10f else 5f), ChamferDrawable.TL or ChamferDrawable.BR, 0x99000000.toInt() or (pal.accent and 0x00FFFFFF), ctx.dpf(1f), gloss = true)
         isClickable = true // the window never lets a tap fall through to the page behind it
     }
 

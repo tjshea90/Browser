@@ -143,6 +143,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
                 } else false
             }
             setOnFocusChangeListener { _, focused -> paintPill(focused); if (tight) applyVisibility(); l.onUrlFocus(focused); copyChip.refresh(); if (focused) account?.visibility = GONE else shown?.let { showAccount(it) } }
+            addOnLayoutChangeListener { _, l, _, r, _, ol, _, or2, _ -> if (tight && r - l != or2 - ol) post(fitAgain) }     // THM1: the name is cut to the room it has
             setOnClickListener { copyChip.refresh() }                // a press on the bar that already has focus (the keyboard was put away): the button is there again
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -230,6 +231,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         val barDp = BarMath.buttonBarDp(layout, widthDp)
         val barH = context.dp(barDp)
         (pill.layoutParams as FrameLayout.LayoutParams).height = context.dp(layout.size.dp - 12)
+        if (tight != packed) pack(tight)
         when (now) {
             BarMath.Stack.TWO_ROWS -> {
                 urlRow.addView(pillHolder, LayoutParams(0, rowH, 1f).apply { marginStart = -context.dp(GLOW_DP); marginEnd = -context.dp(GLOW_DP) })
@@ -287,6 +289,35 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         }
     }
     private var typingWide = false
+
+    // ---- THM1: the address in a narrow bar that holds everything in one row
+    private var packed = false
+    /** Smaller text and tighter gaps, the shield without its number (it is in the Shields panel, and read out): so the site's name has room. */
+    private fun pack(on: Boolean) {
+        packed = on
+        val ctx = context
+        urlField.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (on) 14f else 16f)
+        pill.setPadding(ctx.dp(if (on) 9 else 12), 0, ctx.dp(if (on) 0 else 2), 0)
+        (lock.layoutParams as LayoutParams).let { it.width = ctx.dp(if (on) 16 else 20); it.height = it.width; it.marginEnd = ctx.dp(if (on) 6 else 10) }
+        (mask.layoutParams as LayoutParams).let { it.width = ctx.dp(if (on) 18 else 22); it.height = it.width; it.marginEnd = ctx.dp(if (on) 5 else 8) }
+        (reload.layoutParams as LayoutParams).width = ctx.dp(if (on) 40 else 46)
+        chip.setCompact(on)
+        shown = null
+    }
+
+    /** What the field shows at rest: host and path; in a narrow one-row bar the site's name alone. The END of a name says whose site it is, so one that is too long loses its beginning, never its end. */
+    private fun restText(url: String): String {
+        val p = if (tight) UrlParts.parse(url) else null
+        if (p == null || p.host.isEmpty()) return prettyUrl(url)
+        val name = prettyUrl(p.scheme + "://" + p.host + (if (p.port > 0) ":${p.port}" else "") + "/").removePrefix("http://").removeSuffix("/")
+        val room = urlField.width - 2
+        if (room <= 0 || urlField.paint.measureText(name) <= room) return name
+        var i = 1
+        while (i < name.length - 4 && urlField.paint.measureText("\u2026" + name.substring(i)) > room) i++
+        return "\u2026" + name.substring(i)
+    }
+    private val fitAgain = Runnable { if (tight && !urlField.hasFocus()) { val t = restText(boundUrl); if (urlField.text.toString() != t) urlField.setText(t) } }
+
 
     /** Re-colour everything for the regular or the private skin. */
     fun applyPal(p: Pal) {
@@ -369,7 +400,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         if (extras.isNotEmpty()) bindExtras(now, noPage || homeShown)
         mask.visibility = if (privateSkin) VISIBLE else GONE
         showAccount(now)
-        if (!urlField.hasFocus()) urlField.setText(prettyUrl(tab?.url ?: ""))
+        if (!urlField.hasFocus()) urlField.setText(restText(tab?.url ?: ""))
         val url = tab?.url ?: ""
         when {
             noPage -> { lock.setImageResource(R.drawable.ic_search); lock.setColorFilter(pal.muted) }

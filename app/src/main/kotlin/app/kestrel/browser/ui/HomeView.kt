@@ -128,6 +128,12 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
 
     fun applyPal(p: Pal) { pal = p; tint() }
 
+    /** THM1: the app's symbol in the look's own colour: its lights and darks stay, the hue is the accent's. */
+    private fun inAccent(c: Int): android.graphics.ColorFilter {
+        fun row(v: Int): FloatArray { val k = v / 255f * 1.55f; return floatArrayOf(0.30f * k, 0.59f * k, 0.11f * k, 0f, 0f) }
+        return android.graphics.ColorMatrixColorFilter(row((c shr 16) and 255) + row((c shr 8) and 255) + row(c and 255) + floatArrayOf(0f, 0f, 0f, 1f, 0f))
+    }
+
     /** THM1: the first look writes the name in spaced capitals, the others as a plain word. */
     private fun wordmark(s: String) = if (Looks.theme.spacedName) s else s.lowercase().replaceFirstChar { it.uppercase() }
     private fun paintName() { brandText.letterSpacing = if (Looks.theme.spacedName) 0.28f else 0f; brandText.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (Looks.theme.spacedName) 15f else 21f) }
@@ -147,7 +153,7 @@ class HomeView(ctx: Context, private var pal: Pal, private val brand: String, pr
         setBackgroundColor(pal.windowBg)
         // SP1 (owner message 41): the brand mark is the app's own symbol (the shield with the falcon of the icon in the app drawer), not a flat shield; the private Home keeps a small violet shield so the two cannot be mistaken
         if (pal.isPrivate) { brandIcon.setImageResource(R.drawable.ic_shield); brandIcon.setColorFilter(pal.accent); brandIcon.setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10)) }
-        else { brandIcon.setImageResource(R.drawable.ic_launcher_foreground); brandIcon.clearColorFilter(); brandIcon.setPadding(0, 0, 0, 0) }
+        else { brandIcon.setImageResource(R.drawable.ic_launcher_foreground); if (Looks.first) brandIcon.clearColorFilter() else brandIcon.colorFilter = inAccent(pal.accent); brandIcon.setPadding(0, 0, 0, 0) }
         brandText.setTextColor(pal.fg)
         // THM1: the name can be hidden (its room stays, so the field does not jump); a private Home always says what it is. The flames belong to the first look; hidden = their mask is never built.
         val showName = pal.isPrivate || Looks.layout.shows(HomePart.BRAND)

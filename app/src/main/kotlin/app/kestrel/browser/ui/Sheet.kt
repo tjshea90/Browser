@@ -36,7 +36,7 @@ class SheetHost(ctx: Context, private var pal: Pal) : FrameLayout(ctx) {
     fun applyPal(p: Pal) {
         pal = p
         setBackgroundColor(p.scrim)
-        panel.background = ChamferDrawable(p.card, context.dpf(20f), Looks.corners(ChamferDrawable.TL, ChamferDrawable.TL or ChamferDrawable.TR), p.deep, context.dpf(1f), gloss = true)
+        panel.background = ChamferDrawable(p.card, context.dpf(if (Looks.theme.shape == app.kestrel.core.look.Shape.CUT) 20f else 11f), Looks.corners(ChamferDrawable.TL, ChamferDrawable.TL or ChamferDrawable.TR), p.deep, context.dpf(1f), gloss = true)
     }
 
     /** Show [content] (scrolls if taller than the screen allows) under an optional [title] row with a close button. */
