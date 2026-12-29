@@ -1,22 +1,22 @@
-# CHECKPOINT 7327 — read me first, then TASKS.md
+# CHECKPOINT 7328 — read me first, then TASKS.md
 
-**Written:** 2026-12-29T07:24:14Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `658d39b6` (this checkpoint is the commit after it)
+**Written:** 2026-12-29T07:35:46Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-themes-customize-t5h2w8` · **builds on:** `412edceb` (this checkpoint is the commit after it)
 
 ## Just done
-THM1g: reg 4 rounds: same as alpha175; new looks start faster (no flames); three more reg runs for the tab switch and Tide's memory
+THM1i: release build over alpha175 by finger 20/21; the one failure is the lab's (4 tabs against 2 in the count); compares right after the update now
 
 ## Do this next
-read reg runs, cost, release, feat-top
+read reg runs, cost, release rerun
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M research/THM1_THEMES_CUSTOMIZE_2026-12-29.md
-     M tools/emu/reglab.py
+     M tools/emu/thmlab.py
 
 ## Last ten checkpoints
 ```
+  412edceb ckpt 7327: THM1g: reg 4 rounds: same as alpha175; new looks start faster (no flames); t
   658d39b6 ckpt 7326: THM1i prepared: versionCode 277 / 0.3.0-alpha176 (NOT released yet); lab par
   03d5cb0e ckpt 7325: THM1g: ember, left strip, everything moved: all green; the 'back in a normal
   965c8947 ckpt 7324: THM1g: lab run 52467853457: customize 32/32, daylight and tide 51/51, update
@@ -26,5 +26,4 @@ read reg runs, cost, release, feat-top
   fdd54761 ckpt 7320: THM1e: BrowserActivity wired (looks at start, bars placed, system bars, keyb
   b2b80fe3 ckpt 7319: THM1f: LookScreen (picker, editor for bars, menu, Home; undo, reset), Settin
   bd4303e5 ckpt 7318: THM1e: four new looks drawn and looked at in the bench (address fits one-row
-  6029f115 ckpt 7317: THM1e: Looks, Pal, shapes, BottomDock layouts, Bars placer, themes.xml; the 
 ```

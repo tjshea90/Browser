@@ -355,8 +355,8 @@ class Lab(A.Lab):
             time.sleep(28); self.sh("input keyevent KEYCODE_HOME"); time.sleep(4); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.sh("am start -n %s >/dev/null" % go); time.sleep(9)
         inside = lambda n: self.open_(n, n + ", *")
         self.install(self.a.old); self.check("the release before opens a page", bool(view("r1"))); view("r2", "/next"); self.push("Menu"); self.push("Add bookmark"); time.sleep(20); w, h, a = self.frame(); again(); self.install(self.a.new); self.sh("am start -n %s >/dev/null" % go); time.sleep(10)
-        self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.check("after the update: the page is there", inside("Menu") is not None and view("r3").get("n") == "r3"); view("r2", "/next"); self.shot("rel-kestrel"); w, h, b = self.frame(); top = w * 4 * int(h * .84)
-        self.check("the bars are the same pixels as before the update", a[top:] == b[top:]); self.push("Menu"); self.push("Bookmarks"); self.check("the bookmark is there", "Next page" in self.names()); self.back()
+        self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.shot("rel-kestrel"); w, h, b = self.frame(); top = w * 4 * int(h * .84)
+        self.check("the bars are the same pixels as before the update", a[top:] == b[top:]); self.check("after the update: pages open", inside("Menu") is not None and view("r3").get("n") == "r3"); view("r2", "/next"); self.push("Menu"); self.push("Bookmarks"); self.check("the bookmark is there", "Next page" in self.names()); self.back()
         self.check("Settings > Appearance > Theme and layout", bool(self.to_looks())); self.shot("rel-looks")
         for t in ("Daylight", "Graphite", "Ember", "Tide"):
             if t == "Tide":
