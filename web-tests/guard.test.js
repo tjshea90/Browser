@@ -464,7 +464,8 @@ test('LDR2: a sign-in reads its answer from the window it opened, when that is b
   const pop = await opened(page);
   await pop.waitForLoadState();
   assert.equal(await page.evaluate(() => { try { return String(window.w.location.href); } catch (e) { return e.name; } }), 'SecurityError', 'as in any browser while it is on the other site');
-  await pop.goto('https://movie.example/cb?state=7#code=42');
+  await pop.evaluate(() => { location.href = 'https://movie.example/cb?state=7#code=42'; });       // (the page itself goes back, as a sign-in does: an address the test's driver opens would cut the tie between the windows)
+  await pop.waitForURL('https://movie.example/cb?state=7#code=42', { timeout: 4000 });
   assert.deepEqual(await page.evaluate(() => [window.w.location.hash, window.w.location.search, window.w.location.pathname, window.w.location.href]), ['#code=42', '?state=7', '/cb', 'https://movie.example/cb?state=7#code=42']);
 });
 

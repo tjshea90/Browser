@@ -41,3 +41,6 @@ this repo is public, so sites that are only the owner's own business are describ
   5. two lab cases could not fail; 6. Supabase's and Firebase's sign-in addresses added; 7. a relative late address is read from the page's `<base>`; 8. no extra words in the log for a private tab.
 - Also from the review, built because it is the same fault: `window.open('')` / `window.open()` (what Auth0's and others' libraries write) goes the same way as `about:blank`; the app refused it before, the page got null.
 - Not built: a button over a page-wide canvas counts as a press on a player (older, no case of it in the diagnostics: the eleven presses of 12-28 have no repeats of our own between them).
+- Guard lab on the corrected code, run 52596698198 (Android 10 emulator, the real engine, 24 cases with a real touch in alpha176 and in this code): 48 of 48 as expected. alpha176 opened none of the ten sign-in / late-window cases, this
+  code opens all ten (also after 3.6 s, by the other spelling, and with the sign-in's answer read back from the window); all ad cases stay stopped in both, with the real address on the icon; a press on a player still starts the film
+  once; a "new tab" link with a tracking word opens in a new tab without the word (alpha176: in the same tab).

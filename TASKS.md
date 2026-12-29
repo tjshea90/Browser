@@ -26,9 +26,9 @@ Rules that bind it: the audit rule (nothing made up, "nothing worth building" is
 
 - [x] LDR2a read every upload after `2026-12-21/225514` (the end of LDR1), alpha176 on the real tablet above all; compare with the versions before it
 - [x] LDR2b check every finding in the code and against research/ before believing it; list what is legitimate and worth it, and what is left alone and why (research/LDR2 sections 2 and 3)
-- [~] LDR2c build only that, with tests:
-  - [ ] LDR2c1 sign-in: a page that sends its own tab to a sign-in / payment page after a press on its button is not stopped any more, and neither is the way back (core/guard/SignIn.kt, JumpGuard, PopupGuard, guard-main.js)
-  - [ ] LDR2c2 a window opened as `about:blank` whose address comes later: judged when the address is known, opened when the rules allow it, else the small icon gets the real address (guard-main.js, BrowserActivity.onPopupBlocked)
+- [x] LDR2c build only that, with tests:
+  - [x] LDR2c1 sign-in: a page that sends its own tab to a sign-in / payment page after a press on its button is not stopped any more, and neither is the way back (core/guard/SignIn.kt, JumpGuard, PopupGuard, guard-main.js)
+  - [x] LDR2c2 a window opened as `about:blank` whose address comes later: judged when the address is known, opened when the rules allow it, else the small icon gets the real address (guard-main.js, BrowserActivity.onPopupBlocked)
   - [x] LDR2c3 NOT BUILT, a setting instead: the film picture wider than the video chip can take (2160x1080, one film in five weeks) comes through because the owner's own choice in "Picture size from sites" is "Off: whatever the site offers"; "At most 1080p" leaves such pictures out. Changing what "Off" means was not asked for (research/LDR2 section 3)
 - [ ] LDR2d compare with alpha176 (whole test set, emulator lab), separate fresh review of the change, each finding checked in the code
 - [ ] LDR2e release Kestrel G through GitHub Actions and record it, or say plainly that nothing is worth releasing
