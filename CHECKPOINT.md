@@ -1,26 +1,24 @@
-# CHECKPOINT 7342 — read me first, then TASKS.md
+# CHECKPOINT 7343 — read me first, then TASKS.md
 
-**Written:** 2026-12-29T19:47:25Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-diagnostics-dec29-r6k3p9` · **builds on:** `47bc2516` (this checkpoint is the commit after it)
+**Written:** 2026-12-29T19:56:48Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-diagnostics-dec29-r6k3p9` · **builds on:** `e34d3ffd` (this checkpoint is the commit after it)
 
 ## Just done
-LDR2: guard lab 48 of 48 on the real engine (run 52596698198); one web test corrected (the test itself cut the tie between the windows); version set to alpha177 / code 278, not released yet
+gated kestrel-g-v0.3.0-alpha177 (code 278): handoff self-test 119/119, JVM tests green (52596694898), guard lab 48/48 (52596698198), comparison with alpha176: no difference (52596702303). Release build being dispatched now
 
 ## Do this next
-When reg (run 52596702303) and test-jvm (run 52596694898) are good: ship.sh gecko, one dispatch of android.yml app=gecko full_build=true, check the release, record it
+Look for a run of android.yml app=gecko on this branch and the Release kestrel-g-v0.3.0-alpha177. If there is none: dispatch it once (app=gecko, full_build=true, note = docs/handoff/ALPHA177_RELEASE_NOTE.txt). When green: check the published APK, bash tools/record-release.sh. NEVER twice
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M HANDOFF.md
      M TASKS.md
-     M geckoapp/build.gradle.kts
-     M geckoapp/src/main/assets/kestrel-shields/manifest.json
      M research/LDR2_DIAG_REVIEW_2026-12-29.md
-     M web-tests/guard.test.js
+    ?? docs/handoff/ALPHA177_RELEASE_NOTE.txt
 
 ## Last ten checkpoints
 ```
+  e34d3ffd ckpt 7342: LDR2: guard lab 48 of 48 on the real engine (run 52596698198); one web test 
   47bc2516 ckpt 7341: LDR2: the fresh review's 8 points corrected (real location after opening, ne
   04c82d22 ckpt 7340: LDR2: guard lab for the real engine written (tools/emu/grdlab.py, lab_suite=
   bf3ba38b ckpt 7339: LDR2c: the sign-in fix and the late-window fix are written (core/guard/SignI
@@ -30,5 +28,4 @@ When reg (run 52596702303) and test-jvm (run 52596694898) are good: ship.sh geck
   7e89cf9b ckpt 7334: release note of alpha176 saved
   855c585f ckpt 7333: gated kestrel-g-v0.3.0-alpha176 (code 277): handoff self-test 119/119, whole
   2de248ca ckpt 7332: THM1g/h done: release build starts as fast as alpha175 (66 starts), all look
-  dee44d0e ckpt 7331: THM1g: the still glow is in alpha175 too (3 of 16 starts each), not from THM
 ```

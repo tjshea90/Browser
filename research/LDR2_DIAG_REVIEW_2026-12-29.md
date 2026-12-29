@@ -44,3 +44,8 @@ this repo is public, so sites that are only the owner's own business are describ
 - Guard lab on the corrected code, run 52596698198 (Android 10 emulator, the real engine, 24 cases with a real touch in alpha176 and in this code): 48 of 48 as expected. alpha176 opened none of the ten sign-in / late-window cases, this
   code opens all ten (also after 3.6 s, by the other spelling, and with the sign-in's answer read back from the window); all ad cases stay stopped in both, with the real address on the icon; a press on a player still starts the film
   once; a "new tab" link with a tracking word opens in a new tab without the word (alpha176: in the same tab).
+- Comparison with alpha176, run 52596702303 (four rounds, three builds, one emulator; the third build is this code too): start 1646 -> 1652 ms cold and 1606 -> 1602 ms warm, page of 300 modules drawn 430 -> 432 ms, tab switch 51 -> 53 ms
+  (live) and 122 -> 119 ms (brought back), longest stop of the screen thread 1188 -> 1175 ms, memory of all processes 583 -> 594 MB (each build swings by 30 to 60 MB between rounds: 552 to 604 against 576 to 607), the lists still
+  block and nothing else is blocked. No difference that is more than the noise of one build.
+- All JVM tests, Robolectric tests and lint: green (run 52596694898); its web job had one red test, the test's own fault (it moved the new window by the driver, which cuts the tie between windows), corrected; the release run repeats all.
+- NOT tested: the real tablet, real sign-in sites, Gmail / Outlook on the web (known by name only).
