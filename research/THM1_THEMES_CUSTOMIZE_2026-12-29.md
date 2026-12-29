@@ -60,3 +60,10 @@ Default look pixel for pixel alpha175; every feature in every look; customized l
 ## Lab run 52467853457 (d6d201ed, after the review fixes), 2026-12-29 06:52-07:05Z
 - `cust` 32/32, `feat-daylight` 51/51, `feat-tide` 51/51, `update` 12/12. The update part: page, menu, settings, tabs, home, shields, sideways = the SAME PIXELS as alpha175; screens stand still after the same time (menu 0.3 s, settings 0.3, tabs 0.3-0.4, home 0.3-0.4, shields 0.3-0.4 in both builds). The late Settings/Shields pictures of run 52461532112 were the lab's: first opening of a screen after an install, pictured too early.
 - "KEEP IT THIS WAY" dialog in the lab: a start that is force-stopped while Home is in front counts as one that never settled (rule older than THM1, code unchanged: BrowserActivity drawTrialSteady / onStop); a person leaving the app ends in onStop and clears it.
+
+## Whole test set, all looks, first comparison with alpha175 (2026-12-29)
+- Test set on GitHub (run 52467873490, d6d201ed): test-jvm and test-js green. (Run 52460874665 had one chance failure, StreamEnginePairsTest seed 27, in code THM1 does not touch.)
+- Lab: kestrel, daylight, graphite, ember, tide, left, right, apart 51/51; all 48/48 (runs 52467853457, 52468108653, 52470019207). `top` 49/51: the same lab fault as in kestrel/graphite/apart before (the first node named like the tab was the page behind the list); being run again.
+- REG run 52468089103 (4 rounds; old = alpha175, new = this code with the first look, newq = Tide with everything moved), medians:
+  start cold 1978 / 1996 / 1686 ms, warm 2036 / 2006 / 1634 ms; engine ready cold 1905 / 1870 / 1560; page loaded cold 3366 / 3366 / 3161; longest stop at start 1394 / 1380 / 1001 ms; page's 300 requests 160 / 161 / 158 s; rows drawn 1256 / 1247 / 1223 ms;
+  processor per load, browser 1560 / 1550 / 1429 ms; memory 575 / 574 / 601 MB; tab switch live 54.5 / 64 / 55.5 ms (n = 36, spreads overlap), revive 176 / 181 / 150 ms. Two numbers to look at again with more rounds: the live tab switch of the first look and the memory of Tide.

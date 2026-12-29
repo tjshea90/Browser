@@ -223,6 +223,9 @@ def main():
             v = sorted(v); m = len(v); return "%g (%g-%g) n=%d" % (round(statistics.median(v), 1), v[m // 4], v[min(m - 1, 3 * m // 4)], m)
         print("==REG %-52s %s" % (k, "  ".join("%-26s" % cell(got[n].get(k, [])) for n, _ in apks)), flush=True)
     print("==REG %-52s %s" % ("a script on the lists / one that is not", "  ".join("%-26s" % ",".join(sorted(set(got[n].get("blocking", ["-"])))) for n, _ in apks)), flush=True)
+    for k in sorted({k for g in got.values() for k in g if k.startswith(("tab switch", "memory", "start"))}):
+        for n, _ in apks:
+            print("==REGALL %s | %s | %s" % (k, n, " ".join(str(x) for x in got[n].get(k, []))), flush=True)
     print("==REG problems: %s" % ("; ".join(bad) or "none"), flush=True); json.dump(got, open(os.path.join(a.out, "reg-results.json"), "w"), indent=1)
     return 0
 
