@@ -56,3 +56,7 @@ What repeats everywhere: address at top OR bottom; a list with drag handles and 
 - Saved in the app's own preferences: `look_theme`, `look_l_<id>`; also in Backup and restore (checked like everything else in a backup file).
 ### 3.4 What must be proven before release
 Default look pixel for pixel alpha175; every feature in every look; customized layouts; turning, split widths; restart, update over alpha175 with data; start time, page load, tab switch, scrolling, memory, processor time, battery (frames while idle), app size against alpha175; the whole test set; a fresh review.
+
+## Lab run 52467853457 (d6d201ed, after the review fixes), 2026-12-29 06:52-07:05Z
+- `cust` 32/32, `feat-daylight` 51/51, `feat-tide` 51/51, `update` 12/12. The update part: page, menu, settings, tabs, home, shields, sideways = the SAME PIXELS as alpha175; screens stand still after the same time (menu 0.3 s, settings 0.3, tabs 0.3-0.4, home 0.3-0.4, shields 0.3-0.4 in both builds). The late Settings/Shields pictures of run 52461532112 were the lab's: first opening of a screen after an install, pictured too early.
+- "KEEP IT THIS WAY" dialog in the lab: a start that is force-stopped while Home is in front counts as one that never settled (rule older than THM1, code unchanged: BrowserActivity drawTrialSteady / onStop); a person leaving the app ends in onStop and clears it.
