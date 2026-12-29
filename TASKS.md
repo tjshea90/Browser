@@ -27,8 +27,8 @@ How it is to be done (the main chat's notes, not the owner's words): today's loo
 no new library, no blur or constant animation, no work while pages load or scroll. A theme or option that costs speed or breaks something is left out and named. If the release check can't be met: no release, report why.
 Plan, research, design, tests, numbers: `research/THM1_THEMES_CUSTOMIZE_2026-12-29.md`
 
-- [ ] THM1a read the code that draws the browser (dock, menu, tab grid, Home, sheets, panel, settings); baseline of alpha175
-- [ ] THM1b research: how popular browsers look on tablets, their themes and customize screens
+- [x] THM1a read the code that draws the browser (dock, menu, tab grid, Home, sheets, panel, settings); baseline of alpha175
+- [x] THM1b research: how popular browsers look on tablets, their themes and customize screens
 - [ ] THM1c design: 3 to 5 themes that differ in colour, shape, density and placement; contrast and touch sizes checked by a test
 - [ ] THM1d core: theme list, layout model (what is where), codec that survives damage, "nothing essential can go"; unit tests
 - [ ] THM1e the screens take their look and layout from the theme; today's look pixel for pixel the same as alpha175

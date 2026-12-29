@@ -4,3 +4,55 @@ Branch claude/kestrel-themes-customize-t5h2w8, made from the released alpha175 (
 
 ## 0. How to resume
 `export KESTREL_SYNC=off` before `tools/ckpt.sh`, so no other branch is merged into the release candidate. This container has no Android SDK (Google's and Mozilla's download hosts are closed to it): core tests run here, the app is built and tested on GitHub Actions (`app=lab`, `lab_suite=...`).
+
+**A local test bench without the Android SDK** (works in this container): `research/thm1/harness/` is a small Gradle project that compiles `core` + `app` (the shared screens) on the JVM and runs the app's Robolectric tests, native pictures included. Copy it to `/home/user/work/harness`, get Robolectric's `android-all` jars from `https://maven-central.storage-download.googleapis.com/maven2/` (Maven Central itself answers 429; the 14 jar goes to `/home/user/work/dl/android-all-14.jar`), `apt-get install aapt rsync`, then `bash sync.sh; bash res.sh; gradle test --tests '*Name'`. Own test sources go to `extra/`. It does NOT compile `geckoapp` (BrowserActivity): GeckoView's host is closed here, so that part is compiled by GitHub Actions only.
+Result on the unchanged alpha175 code: 595 tests, 1 failure that belongs to the bench only (`DownloadServiceWifiLockTest.diagnosticsSays...`: a native call Robolectric 4.14 lacks), green in the repo's own CI.
+
+## 1. What draws what (code map, alpha175)
+- `ui/Ui.kt` `Pal(ctx, isPrivate)`: every colour of the app's own screens. Built in BrowserActivity.onCreate (regular + private), and again by TabGrid for its cards. Private = violet.
+- `ui/Chamfer.kt`: `ChamferDrawable.path` is the one place that turns a rectangle into the app's shape (cut corners); every button, card, sheet, field, tab card and preview uses it. `GlossDrawable` = the dock's glass.
+- `ui/BottomDock.kt`: address row + 7 buttons; two 56 dp rows, one row from 760 dp. `ui/Neon.kt`: glows (10 Hz alpha steps), the 2 dp progress line with its halo, Home's flames. `ui/HomeView.kt`, `ui/PinsRow.kt`, `ui/TabGrid.kt`, `ui/Sheet.kt` (menu tiles), `ui/Panels.kt` (find bar, suggestions, lists), `ui/SettingsView.kt`, `ui/MiniNav.kt` (one-hand panel, own dark key colours), `ui/DownloadPopup.kt`, `ui/ErrorView.kt`.
+- `BrowserActivity.buildUi`: root > column [content (weight 1; holds the ONE GeckoView, attached once, never removed), progress 2 dp, dock]; find bar, suggestions, download window, tab grid, sheet, full screen lie over it in root. The keyboard lifts the dock with translationY, the page is never resized for it.
+- Colours a theme cannot reach today (hard coded): TabGrid background, ThumbView fill, MiniNav keys, page covers. Android's own parts (switches, dialogs, text cursor) come from `res/values/themes.xml`.
+
+## 2. How other browsers do it (looked up 2026-12-29)
+| Browser | Looks | What can be moved, added, removed |
+| :- | :- | :- |
+| Firefox for Android | light, dark, follow system | Settings > Customize: simple or expanded (two-row) toolbar, address bar top or bottom, tab bar on or off, one toolbar shortcut to choose (new tab, share, bookmark, translate, home, back) (support.mozilla.org/kb/toolbar-firefox-android) |
+| Vivaldi Android | light, dark, accent from the page | address bar top or bottom, tab bar; menu: ready-made layouts plus "Custom layout": long press and drag to order, the first five become the quick row (help.vivaldi.com) |
+| Samsung Internet | light, dark | Settings > Layout and menu > Customise menu: drag buttons between toolbar and menu; address bar top or bottom; tab bar and bookmark bar (samsung.com support) |
+| Opera Android | several colour themes | long press a bottom button > Edit toolbar: the first icons can be replaced (blogs.opera.com, 2024-05) |
+| Brave Android | light, dark | Customize menu: show, hide and order entries; Settings > Appearance: toolbar shortcut, address bar at the bottom (brave.com/whats-new) |
+| Chrome Android | light, dark | address bar top or bottom; tablets: everything in one top row (blog.google) |
+| Edge Android | light, dark | order and choice of the entries in the bottom menu |
+| Android's own guidance | | touch targets 48 dp (never under 44 here), a navigation rail at the side for medium and wide windows |
+What repeats everywhere: address at top OR bottom; a list with drag handles and add / remove; a small set of ready-made looks rather than free colours; a reset; the menu button and Settings can never be lost. Taken over as ideas only: no name, logo, icon set or exact look of another browser.
+
+## 3. Design
+### 3.1 Five looks (today's plus four)
+| id | Name | Colours | Shape | Where things are | Size |
+| :- | :- | :- | :- | :- | :- |
+| kestrel | Kestrel (default, exactly alpha175) | glossy black, neon cyan, glow | cut corners | address over the buttons, both at the bottom | 56 dp rows |
+| daylight | Daylight | light, white bars, deep blue | rounded | everything in ONE row at the top, like on a computer | 56 dp |
+| graphite | Graphite | neutral dark grey, silver accent, flat | full pills | everything in ONE slim row at the bottom: most room for the page | 48 dp |
+| ember | Ember | warm brown-black, amber | nearly square | address at the top, big buttons WITH their names at the bottom | 64 dp |
+| tide | Tide | deep sea blue, mint | leaf (two round corners) | address at the top, buttons in a strip down the left side | 56 dp |
+- A look changes colours, shape, size and places, never what a button does. Every look starts with the same seven buttons and the same address-bar items as today.
+- The glow, the gloss and Home's flames belong to Kestrel only. In the other four nothing pulses, so they draw FEWER frames than today, never more. No picture files, no fonts, no library, no animation.
+- Private tabs stay violet on near-black in every look (they must never be mistaken for normal tabs); only shape and places follow the look.
+- The one-row looks fall back to two rows by themselves when the address would get less than 220 dp (split screen, or many added buttons), and the address widens over the whole row while it is typed in.
+### 3.2 Customize (kept per look: each look remembers its own changes)
+- Bars: address bar top / bottom; buttons bottom / top / left / right; one row or two; size small / normal / large; names under the buttons; the order of the buttons by dragging; take buttons off, add others (Reload, Shields, Bookmarks, Add bookmark, History, Share, Find in page, New private tab, Desktop site, Downloads, Settings); Shields and Reload inside the address bar on / off.
+- Menu: order by dragging, show / hide each entry.
+- Home: logo and name, pinned sites, the blocked-ads line, background flames (Kestrel only) on / off.
+- Locks: the Menu button is always on a bar; Settings is always in the menu and cannot be hidden; Back, Forward, Home, Tabs, Reload and Shields come up in the menu by themselves when they are on no bar; "Update available" and "Download video" keep showing at the top of the menu; at most 10 buttons. One tap resets a look (with Undo); one tap puts everything back to the first look.
+- The editor sits in the PAGE area with the real bars around it: every change shows at once on the real bars (they do not react to touches meanwhile). No second copy of the bars is built.
+### 3.3 How it is built
+- `core/look/`: `Look.kt` (themes as plain numbers, `Feature`, `Layout`, bar maths) and `LookCodec.kt` (text form; anything damaged, unknown, doubled or missing is repaired or falls back to the theme's own layout). No Android in it: unit tested, contrast (WCAG AA) and touch sizes included.
+- `ui/Looks.kt`: the look in force (UI thread, two field reads); `Pal` takes its regular colours from it, `ChamferDrawable.path` its shape. The default look takes the same code path and resources as alpha175.
+- `ui/Bars.kt`: puts dock, progress line and button strip around the page; GeckoView is never detached or re-parented (only bars are moved around it; the side strip is a margin of the column).
+- `ui/LookScreen.kt`: the picker and the editor. Built when opened, gone when closed.
+- `res/values/themes.xml`: one small style per look for Android's own parts (switches, dialogs, cursor), applied with `setTheme` only when the look is not the default.
+- Saved in the app's own preferences: `look_theme`, `look_l_<id>`; also in Backup and restore (checked like everything else in a backup file).
+### 3.4 What must be proven before release
+Default look pixel for pixel alpha175; every feature in every look; customized layouts; turning, split widths; restart, update over alpha175 with data; start time, page load, tab switch, scrolling, memory, processor time, battery (frames while idle), app size against alpha175; the whole test set; a fresh review.
