@@ -213,4 +213,20 @@ class BackupManagerTest {
     }
 
     private fun assertNull(o: Any?) = org.junit.Assert.assertNull(o)
+
+    /** THM1: the look and what was moved in each one come back; a file can only bring a layout that works, and never an unknown look. */
+    @Test fun theLookAndTheMovedButtonsAreInTheFileAndADamagedOneCannotBreakTheBars() {
+        val tide = app.kestrel.core.look.Themes.TIDE
+        val mine = tide.layout.addButton(app.kestrel.core.look.Feature.SHARE).copy(buttons = app.kestrel.core.look.Edge.RIGHT)
+        prefs.lookTheme = "tide"; prefs.setLookLayout(tide, mine)
+        val text = BackupCodec.encode(BackupManager.build(db, prefs, emptyList(), "x"))
+        sp().edit().clear().commit()
+        assertEquals(tide.layout, prefs.lookLayout(tide))
+        val back = BackupCodec.decode(text)!!
+        assertEquals(2, prefs.restoreBackup(back.settings))
+        assertEquals("tide", prefs.lookTheme); assertEquals(mine, prefs.lookLayout(tide))
+        prefs.restoreBackup(mapOf("look_theme" to "nonsense", "look_l_tide" to "1;bar=address,nothing;b=x", "look_l_other" to "1;"))
+        assertEquals("an unknown look is ignored", "tide", prefs.lookTheme)
+        assertTrue(app.kestrel.core.look.Feature.MENU in prefs.lookLayout(tide).bar); assertFalse(sp().contains("look_l_other"))
+    }
 }

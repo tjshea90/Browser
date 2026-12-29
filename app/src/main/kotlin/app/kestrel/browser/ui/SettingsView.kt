@@ -62,6 +62,9 @@ interface SettingsListener {
 /** Settings: plain scrolling rows, no AndroidX preference library. */
 class SettingsView(private val ctx: Context, private val pal: Pal, private val prefs: Prefs, private val l: SettingsListener) : LinearLayout(ctx) {
     private val body = LinearLayout(ctx)
+    private val scroller = ScrollView(ctx)
+    /** THM1: how far down the list is: coming back from the look screen it stands where it was, also when it was built again in new colours. */
+    var scrollAt: Int get() = scroller.scrollY; set(v) { scroller.post { scroller.scrollTo(0, v) } }
     /** VF2e-1: always on screen under the list (not inside it, so it is there whatever the scroll position) while a switch that is read only at the engine's start has been changed: ONE real restart for all of them. */
     private val restartBar = LinearLayout(ctx).apply { orientation = VERTICAL; visibility = GONE }
     /** The titles of the sections, in order, as the last [rebuild] listed them (tests and [openAll]). */
@@ -89,7 +92,7 @@ class SettingsView(private val ctx: Context, private val pal: Pal, private val p
         header.addView(label(ctx, "Settings", 20f, pal.fg, bold = true).apply { setPadding(ctx.dp(8), 0, 0, 0) })
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, ctx.dp(56)))
         body.orientation = VERTICAL
-        addView(ScrollView(ctx).apply { addView(body); isFillViewport = true }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(scroller.apply { addView(body); isFillViewport = true }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(restartBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         rebuild()
     }

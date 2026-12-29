@@ -145,4 +145,25 @@ class LookTest {
         val old = "1;menu=" + Feature.MENU_ORDER.filter { it != Feature.ACCOUNTS }.joinToString(",") { it.code }
         assertEquals(Feature.MENU_ORDER, LayoutCodec.decode(old, Layout()).menu)
     }
+
+    @Test fun theMenuKeepsItsEntriesInTheChosenOrderAndNothingIsEverLost() {
+        val l = Themes.DEFAULT.layout
+        assertTrue(l.menuAsBuilt)
+        val there = Feature.MENU_ORDER - Feature.PHONE - Feature.CLOSE_ALL            // no phone paired, one tab
+        assertEquals("the usual menu", there, l.menuFor(there, emptySet()))
+        // an update that waits and a video to save stand first, as always, also when their ordinary entry is hidden
+        val hot = listOf(Feature.UPDATES, Feature.VIDEO)
+        val o = l.showInMenu(Feature.UPDATES, false).menuFor(hot + (there - Feature.UPDATES), hot.toSet())
+        assertEquals(hot, o.take(2)); assertEquals(1, o.count { it == Feature.UPDATES })
+        // moved and hidden
+        val m = l.moveMenu(l.menu.indexOf(Feature.HISTORY), 0).showInMenu(Feature.PRIVATE_TAB, false)
+        assertFalse(m.menuAsBuilt); val mm = m.menuFor(there, emptySet()); assertEquals(Feature.HISTORY, mm[0]); assertFalse(Feature.PRIVATE_TAB in mm); assertEquals(there.size - 1, mm.size)
+        // what is on no bar comes up right before Settings, when there is something for it to do
+        val b = l.removeButton(Feature.BACK).removeButton(Feature.TABS).showInAddress(Feature.RELOAD, false)
+        assertFalse(b.menuAsBuilt)
+        val bm = b.menuFor(there + Feature.BACK + Feature.TABS + Feature.RELOAD, emptySet())
+        assertEquals(listOf(Feature.BACK, Feature.TABS, Feature.RELOAD, Feature.SETTINGS), bm.subList(bm.indexOf(Feature.BACK), bm.indexOf(Feature.BACK) + 4))
+        assertFalse("nothing to go back to", Feature.BACK in b.menuFor(there + Feature.TABS, emptySet()))
+        assertTrue(Feature.SETTINGS in Layout(menuOff = Feature.MENU_ORDER.toSet()).fixed().menuFor(there, emptySet()))
+    }
 }

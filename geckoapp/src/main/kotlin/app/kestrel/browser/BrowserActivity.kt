@@ -54,6 +54,11 @@ import app.kestrel.browser.ui.ClearDataPanel
 import app.kestrel.core.clear.ClearDataFlow
 import app.kestrel.core.clear.KeepStore
 import app.kestrel.browser.ui.ListPanel
+import app.kestrel.browser.ui.Bars
+import app.kestrel.browser.ui.LookScreen
+import app.kestrel.browser.ui.Looks
+import app.kestrel.core.look.Edge
+import app.kestrel.core.look.Feature
 import app.kestrel.browser.ui.MenuItemSpec
 import app.kestrel.browser.ui.NewTabPage
 import app.kestrel.browser.ui.Pal
@@ -252,7 +257,7 @@ open class BrowserActivity : Activity(), DockListener {
     }
     /** AU1: the browser itself is in front (no screen, sheet, tab grid or full-screen video over the page): the only time the invisible corner acts. */
     private fun browserInFront(): Boolean =
-        !fullscreenOn && tabGrid.visibility != View.VISIBLE && !sheet.isShowing && listOf<View?>(downloadsView, diagView, settingsView, listPanel, clearPanel).none { it != null && it.parent === root }
+        !fullscreenOn && tabGrid.visibility != View.VISIBLE && !sheet.isShowing && lookScreen == null && listOf<View?>(downloadsView, diagView, settingsView, listPanel, clearPanel).none { it != null && it.parent === root }
 
     /**
      * A web page whose scripts can answer: its own long press tells open space from a link, a picture or text (AY2, content.js), so the touch detector below stays out of the way. Home, an error screen, a
@@ -391,7 +396,7 @@ open class BrowserActivity : Activity(), DockListener {
     internal lateinit var inline: app.kestrel.browser.web.InlineHost
     internal fun nativeFilmFailed() = video.nativeFailed()
     /** Review of the inline player (2026-11-16): a film may only start while the app is in front and nothing lies over the page (a late answer after Home or the power button, or a page script's own question, must start nothing). */
-    internal fun pageInFront(): Boolean = onScreenNow && tabGrid.visibility != View.VISIBLE && settingsView?.parent == null && downloadsView?.parent == null && diagView?.parent == null && listPanel?.parent == null && clearPanel?.parent == null && !sheet.isShowing
+    internal fun pageInFront(): Boolean = onScreenNow && tabGrid.visibility != View.VISIBLE && settingsView?.parent == null && downloadsView?.parent == null && diagView?.parent == null && listPanel?.parent == null && clearPanel?.parent == null && lookScreen == null && !sheet.isShowing
     /** The film inside the page began or ended: the neon glow holds still while it plays (the page's own element is paused, so the engine's media session says nothing). */
     internal fun inlineChanged() { updateNeonBusy() }
     /** The tab's address changed WITHOUT a page load (a single-page site's pushState, a #link): a film that lies over the old content ends. */
@@ -571,13 +576,13 @@ open class BrowserActivity : Activity(), DockListener {
         prefs = Prefs.get(this)
         coldStartClear()
         Shields.init(this)
+        Looks.load(prefs)                                                          // THM1: which look, and where its bars are
+        if (!Looks.first) { setTheme(Looks.style(false)); dressed = true }
         palRegular = Pal(this, false)
         palPrivate = Pal(this, true)
         pal = palRegular
-        @Suppress("DEPRECATION") run { // no-ops on Android 15+ (edge-to-edge); the bars follow the skin (see applySkin)
-            window.statusBarColor = pal.windowBg
-            window.navigationBarColor = pal.chromeBg
-        }
+        if (dressed) window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.windowBg))
+        paintWindow() // no-ops on Android 15+ (edge-to-edge); the bars follow the skin (see applySkin)
         buildUi()
         if (savedInstanceState == null) { // SP1 (owner message 41): the app's own symbol glows for about 0.4 s over the first frame, after the launch window that shows it; it takes no touch and nothing waits for it
             root.addView(app.kestrel.browser.ui.LaunchLogo(this, debugLogoStretch()) { v -> root.removeView(v) }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1289,6 +1294,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (clearPanel?.parent != null) closeClearData()
         if (listPanel?.parent != null) closeList()
         if (tabGrid.visibility == View.VISIBLE) hideTabGrid()
+        closeLooks(false)
     }
 
     @Suppress("DEPRECATION")
@@ -1310,10 +1316,11 @@ open class BrowserActivity : Activity(), DockListener {
         root = FrameLayout(this)
         root.setBackgroundColor(pal.windowBg)
         root.defaultFocusHighlightEnabled = false // clearUrlFocus() parks the focus on this view: without this the framework tints the WHOLE screen with its focus highlight
-        Neon.mode = prefs.neon
+        Neon.mode = Looks.neon(prefs)
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false } // the neon halo rises from the progress line into the page area
         dock = BottomDock(this, pal, this)
         progress = NeonBar(this, pal.accent, pal.accentHi)
+        if (!Looks.theme.glow) progress.setColors(pal.accent, pal.accentHi, pal.divider)
         Neon.pulse(progress.halo, 0.3f, 1f, 3400L)
         content = FrameLayout(this)
         geckoView = KestrelGeckoView(this).apply { setAutofillEnabled(false); privateTab = { current?.isPrivateTab == true } } // no logins are stored; GeckoView's autofill hooks only add window-focus churn (research/FREEZE.md 4.7)
@@ -1345,7 +1352,7 @@ open class BrowserActivity : Activity(), DockListener {
         home.pins.host = pinHost
         home.onContinue = { continueLazy() }   // PERF17b
         dock.urlField.addTextChangedListener(typingWatcher); home.field.addTextChangedListener(typingWatcher)   // PERF3c: how long a typed character waits for its frame
-        errorView = ErrorView(this, pal, errorListener)
+        errorView = ErrorView(this, pal, errorListener); errorPal = pal
         content.addView(home, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         content.addView(errorView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         home.visibility = View.GONE
@@ -1389,21 +1396,12 @@ open class BrowserActivity : Activity(), DockListener {
         content.addView(cover, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         geckoView.sizeListener = { turnSettler.sizeChanged() }
         geckoView.surfaceListener = { there -> pageSurface(there) }      // LV1
-        findBar = FindBar(this, pal, object : FindBar.Listener {
-            override fun query(q: String) { findIn(q, false) }
-            override fun next(forward: Boolean) { findIn(findBar.input.text.toString(), !forward) }
-            override fun close() { closeFind() }
-        }).apply { visibility = View.GONE }
+        findBar = makeFindBar(pal)
         root.addView(findBar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(52))) // find stays at the TOP: the keyboard never covers it
-        suggestions = SuggestionList(this, pal, reverse = true) { value -> hideSuggestions(); clearUrlFocus(); current?.let { navigate(it, value) } }.apply { visibility = View.GONE }
+        suggestions = SuggestionList(this, pal, reverse = Looks.layout.address == Edge.BOTTOM) { value -> hideSuggestions(); clearUrlFocus(); current?.let { navigate(it, value) } }.apply { visibility = View.GONE }
         root.addView(suggestions, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         // above the page, below the tab grid, sheets and every full screen: a download that starts shows a banner at the top and a small window of all downloads in the top right
-        downloadPopup = DownloadPopup(this, pal, object : DownloadPopup.Listener {
-            override fun openManager() { showDownloads() }
-            override fun confirm(title: String, message: String, yes: String, then: () -> Unit) { askYesNo(title, message, yes, "Keep", { ok -> if (ok) then() }) }
-            override fun geometry(): IntArray? = prefs.dlGeom                                   // FD1: the window floats; where it was left and how big
-            override fun geometryChanged(g: IntArray?) { prefs.dlGeom = g }
-        })
+        downloadPopup = makeDownloadPopup()
         root.addView(downloadPopup.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         tabGrid = TabGrid(this, pal, { it.isPrivateTab }, object : TabGrid.Listener {
             override fun select(tab: Tab) { hideTabGrid(); show(tab) }
@@ -1431,6 +1429,9 @@ open class BrowserActivity : Activity(), DockListener {
         })
         fullscreen = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()); visibility = View.GONE; isClickable = true }
         root.addView(fullscreen, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        bars = Bars(root, column, content, progress, dock)       // THM1: the bars where the layout wants them; the first look with nothing moved stays exactly as it was built above
+        if (!Looks.untouched) bars.place()
+        bars.keepClear(findBar); bars.keepClear(downloadPopup.view)
         setContentView(root)
 
         // Edge-to-edge safe: Android 15+ draws behind the system bars for targetSdk 35+; Android 10 reports the real insets here.
@@ -1693,12 +1694,147 @@ open class BrowserActivity : Activity(), DockListener {
         skinPrivate = priv
         GeckoEngine.setFrontPrivate(priv, prefs) // the link look-ups of the Network lab pause while a private tab is in front
         pal = if (priv) palPrivate else palRegular
-        dock.applyPal(pal); home.applyPal(pal); miniNav.applyPal(pal); suggestions.setPal(pal); sheet.applyPal(pal); progress.setColors(pal.accent, pal.accentHi); restoreOverlay.setPal(pal); pullChip.setPal(pal)
+        if (dressed || !Looks.first) dress(priv)                                   // THM1
+        dock.applyPal(pal); home.applyPal(pal); miniNav.applyPal(pal); suggestions.setPal(pal); sheet.applyPal(pal); progress.setColors(pal.accent, pal.accentHi, if (Looks.theme.glow) 0 else pal.divider); restoreOverlay.setPal(pal); pullChip.setPal(pal)
+        paintWindow()
+    }
+
+    // ================================================================== THM1: the look, the places of the bars, and the screen where both are chosen (owner 2026-12-29; research/THM1_THEMES_CUSTOMIZE_2026-12-29.md)
+
+    private lateinit var bars: Bars
+    private var lookScreen: LookScreen? = null
+    /** The window wears (or wore) another look than the first one: only then the calls in [dress] are made at all. */
+    private var dressed = false
+    /** The system bars have dark icons now (a light look in front). */
+    private var lightBars = false
+
+    /** The colours of the system bars. A light look: dark icons on them, except while a page is full screen (then both bars are black, as in every other look). */
+    private fun paintWindow() {
+        val atTop = Looks.layout.address == Edge.TOP || Looks.layout.buttons == Edge.TOP
+        val black = pal.light && fullscreenOn
         @Suppress("DEPRECATION") run {
-            window.statusBarColor = if (priv) pal.chromeBg else pal.windowBg
-            window.navigationBarColor = pal.chromeBg
+            window.statusBarColor = if (black) 0xFF000000.toInt() else if (skinPrivate || atTop) pal.chromeBg else pal.windowBg
+            window.navigationBarColor = if (black) 0xFF000000.toInt() else pal.chromeBg
+        }
+        if (pal.light) root0()?.setBackgroundColor(if (black) 0xFF000000.toInt() else pal.windowBg)
+        val light = pal.light && !black
+        if (light == lightBars) return
+        lightBars = light
+        val dv = window.decorView
+        if (Build.VERSION.SDK_INT >= 30) {
+            val m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (light) m else 0, m)
+        } else {
+            @Suppress("DEPRECATION") val m = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            @Suppress("DEPRECATION") run { dv.systemUiVisibility = if (light) dv.systemUiVisibility or m else dv.systemUiVisibility and m.inv() }      // (read-modify-write, see applyImmersive)
         }
     }
+    private fun root0(): View? = if (::root.isInitialized) root else null
+
+    /** The window's own ground, and Android's own parts (switches, dialogs) for whatever is built from now on. */
+    private fun dress(priv: Boolean) {
+        dressed = !Looks.first
+        setTheme(Looks.style(priv))
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(pal.windowBg))
+        root.setBackgroundColor(pal.windowBg)
+        if (palRegular.light) { if (listPanel?.parent == null) listPanel = null; if (clearPanel?.parent == null) clearPanel = null; if (diagView?.parent == null) diagView = null }      // light and dark views must not be mixed: built again when opened
+    }
+
+    /** The colours of views that keep the ones they were built with. As always they wear the regular colours, also over a private tab; with a light look a private tab gets its own dark ones. */
+    private val fixedPal: Pal get() = if (palRegular.light) pal else palRegular
+    private lateinit var errorPal: Pal
+    private lateinit var findPal: Pal
+
+    private fun makeFindBar(p: Pal): FindBar {
+        findPal = p
+        return FindBar(this, p, object : FindBar.Listener {
+            override fun query(q: String) { findIn(q, false) }
+            override fun next(forward: Boolean) { findIn(findBar.input.text.toString(), !forward) }
+            override fun close() { closeFind() }
+        }).apply { visibility = View.GONE }
+    }
+    private fun makeDownloadPopup() = DownloadPopup(this, palRegular, object : DownloadPopup.Listener {
+        override fun openManager() { showDownloads() }
+        override fun confirm(title: String, message: String, yes: String, then: () -> Unit) { askYesNo(title, message, yes, "Keep", { ok -> if (ok) then() }) }
+        override fun geometry(): IntArray? = prefs.dlGeom                                   // FD1: the window floats; where it was left and how big
+        override fun geometryChanged(g: IntArray?) { prefs.dlGeom = g }
+    })
+
+    /** The error screen and the find bar in the colours of now, made again only when those changed (never with the first look). Called right before they are shown. */
+    private fun freshErrorView() {
+        if (errorPal === fixedPal) return
+        val i = content.indexOfChild(errorView); content.removeViewAt(i)
+        errorPal = fixedPal; errorView = ErrorView(this, errorPal, errorListener).apply { visibility = View.GONE }
+        content.addView(errorView, i, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+    private fun freshFindBar() {
+        if (findPal === fixedPal) return
+        val i = root.indexOfChild(findBar); bars.forget(findBar); root.removeViewAt(i)
+        findBar = makeFindBar(fixedPal)
+        root.addView(findBar, i, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(52))); bars.keepClear(findBar)
+    }
+
+    /** The owner moved, added or removed something: the bars and Home follow at once. The page view stays where it is in the window's tree; only its room changes. */
+    private fun applyLayout() {
+        dock.setLayout(Looks.layout); bars.place()
+        suggestions.reverse = Looks.layout.address == Edge.BOTTOM
+        home.applyLook(); home.applyPal(pal)
+        paintWindow(); updateUi()
+    }
+
+    /** Another look was picked, or came with a backup: everything that is built takes its colours, shapes and places. Nothing of the page, the tabs or the engine is touched. */
+    private fun applyLook() {
+        val settingsOpen = settingsView?.parent != null
+        for (v in listOf<View?>(settingsView, listPanel, clearPanel, diagView)) if (v != null) detach(v)
+        settingsView = null; listPanel = null; clearPanel = null; diagView = null
+        palRegular = Pal(this, false); palPrivate = Pal(this, true)
+        Neon.mode = Looks.neon(prefs); Neon.refresh()
+        skinApplied = false; applySkin()
+        applyLayout()
+        tabGrid.applyPal(palRegular)
+        curtain.setBackgroundColor(pal.windowBg)
+        val i = root.indexOfChild(downloadPopup.view)
+        downloadPopup.detach(); bars.forget(downloadPopup.view); root.removeViewAt(i)
+        downloadPopup = makeDownloadPopup()
+        root.addView(downloadPopup.view, i, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)); bars.keepClear(downloadPopup.view)
+        downloadPopup.suppress(lookScreen != null); downloadPopup.attach()
+        if (settingsOpen) showSettings()
+        Health.log("look", "applied", lookLine())
+    }
+    private fun lookLine() = "${Looks.theme.id}, " + (if (Looks.layout == Looks.theme.layout) "as it came" else "changed: ${app.kestrel.core.look.LayoutCodec.encode(Looks.layout)}")
+
+    private val lookHost = object : LookScreen.Host {
+        override fun lookPicked() { applyLook(); lookScreen?.recolour(pal) }
+        override fun layoutChanged() { applyLayout() }
+        override fun closeLooks() { this@BrowserActivity.closeLooks(true) }
+    }
+
+    /** Settings > Appearance > Theme and layout. It lies over the page only: the real bars around it are the preview and take no touch while it is open. */
+    private fun showLooks() {
+        if (lookScreen != null) return
+        if (::inline.isInitialized) inline.stop("a screen opened over the page")
+        settingsAt = settingsView?.scrollAt ?: 0
+        closeSettings(); hideSuggestions(); clearUrlFocus()
+        if (findBar.visibility == View.VISIBLE) closeFind()
+        downloadPopup.suppress(true)
+        dock.editing = true
+        val v = LookScreen(this, pal, prefs, lookHost, isPrivate)
+        lookScreen = v
+        content.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        updateUi()
+    }
+
+    /** [toSettings]: Back leads to where the screen was opened from. */
+    private fun closeLooks(toSettings: Boolean) {
+        val v = lookScreen ?: return
+        lookScreen = null
+        content.removeView(v)
+        dock.editing = false
+        downloadPopup.suppress(false)
+        updateUi()
+        if (toSettings) { showSettings(); settingsView?.scrollAt = settingsAt }
+    }
+    private var settingsAt = 0
 
     private fun openInNewTabOrCurrent(url: String) {
         val cur = current
@@ -1803,7 +1939,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (homeNow) { if (home.visibility != View.VISIBLE) { home.visibility = View.VISIBLE; home.field.setText("") }; refreshNtp() } // Home always starts with an empty field
         else if (home.visibility != View.GONE) { home.visibility = View.GONE; home.hideSuggestions() }
         val e = tab.error
-        if (e != null && !homeNow) { errorView.show(e); if (errorView.visibility != View.VISIBLE) errorView.visibility = View.VISIBLE }
+        if (e != null && !homeNow) { freshErrorView(); errorView.show(e); if (errorView.visibility != View.VISIBLE) errorView.visibility = View.VISIBLE }
         else if (errorView.visibility != View.GONE) errorView.visibility = View.GONE
         findBar.visibility = if (tab.findOpen) View.VISIBLE else View.GONE
     }
@@ -2810,7 +2946,7 @@ open class BrowserActivity : Activity(), DockListener {
             val outW = 240; val scale = outW / w.toFloat(); val outH = (h * scale).toInt().coerceAtLeast(1)
             val b = android.graphics.Bitmap.createBitmap(outW, outH, android.graphics.Bitmap.Config.RGB_565)
             val c = android.graphics.Canvas(b)
-            c.drawColor(android.graphics.Color.BLACK); c.scale(scale, scale); home.draw(c)
+            c.drawColor(if (Looks.first) android.graphics.Color.BLACK else pal.windowBg); c.scale(scale, scale); home.draw(c)
             b
         }
     } catch (e: Throwable) { null }
@@ -2987,7 +3123,7 @@ open class BrowserActivity : Activity(), DockListener {
         updateNeonBusy()
         val loc = IntArray(2)
         var lift = 0
-        if (topScreen > 0 && !homeShown()) {
+        if (topScreen > 0 && !homeShown() && Looks.layout.address == Edge.BOTTOM) { // THM1: an address row at the top is never under the keyboard
             column.getLocationOnScreen(loc)
             val bandBottom = loc[1] + column.height - dock.actionRowPx // bottom edge of the address row while the dock is not lifted
             lift = maxOf(0, bandBottom - topScreen)
@@ -3001,6 +3137,15 @@ open class BrowserActivity : Activity(), DockListener {
     private fun positionSuggestions() {
         if (suggestions.visibility != View.VISIBLE) return
         val lp = suggestions.layoutParams as FrameLayout.LayoutParams
+        if (lp.leftMargin != bars.leftPx || lp.rightMargin != bars.rightPx) { lp.leftMargin = bars.leftPx; lp.rightMargin = bars.rightPx; suggestions.layoutParams = lp }     // THM1: beside a strip of buttons
+        if (Looks.layout.address == Edge.TOP) { // THM1: under the address row; the best match first, as far down as the keyboard leaves room
+            val loc = IntArray(2); column.getLocationOnScreen(loc)
+            val floor = if (kbTopScreen > 0) minOf(column.height, kbTopScreen - loc[1]) else column.height
+            val h = minOf(suggestions.contentHeightPx(), (floor - dock.bottom - dp(12)).coerceAtLeast(dp(56)))
+            if (lp.gravity != Gravity.TOP || lp.topMargin != dock.bottom || lp.height != h) { lp.gravity = Gravity.TOP; lp.topMargin = dock.bottom; lp.bottomMargin = 0; lp.height = h; suggestions.layoutParams = lp }
+            return
+        }
+        if (lp.gravity != Gravity.BOTTOM) { lp.gravity = Gravity.BOTTOM; lp.topMargin = 0 }
         val dockTop = dock.top + dock.translationY.toInt() // relative to `column`
         val bottomMargin = (column.height - dockTop).coerceAtLeast(0)
         val h = minOf(suggestions.contentHeightPx(), (dockTop - dp(12)).coerceAtLeast(dp(56)))
@@ -3140,7 +3285,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     // ---- menu
     private object M { const val REFRESH = 14; const val DIAG = 15; const val NEW = 1; const val PRIVATE = 2; const val FIND = 3; const val SHARE = 4; const val BOOKMARK = 5; const val BOOKMARKS = 6; const val HISTORY = 7
-        const val DOWNLOADS = 8; const val UPDATE = 17; const val VIDEO = 18; const val DESKTOP = 9; const val IMAGES = 10; const val PRINT = 11; const val SETTINGS = 12; const val CLOSE_ALL = 16; const val PHONE = 19; const val RELOAD = 20; const val PAINT = 21; const val ACCOUNTS = 22 }
+        const val DOWNLOADS = 8; const val UPDATE = 17; const val VIDEO = 18; const val DESKTOP = 9; const val IMAGES = 10; const val PRINT = 11; const val SETTINGS = 12; const val CLOSE_ALL = 16; const val PHONE = 19; const val RELOAD = 20; const val PAINT = 21; const val ACCOUNTS = 22; const val AUTO = 100 }
 
     override fun onAccounts() = showAccounts()
 
@@ -3178,11 +3323,45 @@ open class BrowserActivity : Activity(), DockListener {
         if (frontTabs().size > 1) items.add(MenuItemSpec(M.CLOSE_ALL, "Close all tabs", null, R.drawable.ic_close))
         hideKeyboard()
         val cols = if (resources.displayMetrics.widthPixels >= dp(700)) 3 else 2
-        sheet.show(null, menuGrid(this, pal, items, cols) { id -> sheet.dismiss(); onMenuPick(id) })
+        sheet.show(null, menuGrid(this, pal, if (Looks.layout.menuAsBuilt) items else arranged(items), cols) { id -> sheet.dismiss(); onMenuPick(id) })
+    }
+
+    /** THM1: the menu as the owner arranged it: the same entries in the chosen order, without the hidden ones; what was taken off the bars comes up here. An update or a video to save still stands first. */
+    private fun arranged(items: List<MenuItemSpec>): List<MenuItemSpec> {
+        val byFeature = LinkedHashMap<Feature, MenuItemSpec>()
+        for (i in items) featureOf(i.id)?.let { byFeature[it] = i }
+        for (f in Looks.layout.autoMenu) if (dock.offers(f)) byFeature[f] = MenuItemSpec(M.AUTO + f.ordinal, if (f == Feature.TABS) "Tabs (${frontTabs().count { it.isPrivateTab == isPrivate }})" else f.label, null, BottomDock.icon(f))
+        val hot = byFeature.filterValues { it.id == M.VIDEO || (it.id == M.UPDATE && it.accent) }.keys
+        return Looks.layout.menuFor(byFeature.keys.toList(), hot).mapNotNull { byFeature[it] }
+    }
+
+    private fun featureOf(id: Int): Feature? = when (id) {
+        M.NEW -> Feature.NEW_TAB; M.PRIVATE -> Feature.PRIVATE_TAB; M.FIND -> Feature.FIND; M.SHARE -> Feature.SHARE; M.BOOKMARK -> Feature.ADD_BOOKMARK; M.DESKTOP -> Feature.DESKTOP; M.ACCOUNTS -> Feature.ACCOUNTS
+        M.BOOKMARKS -> Feature.BOOKMARKS; M.HISTORY -> Feature.HISTORY; M.DOWNLOADS -> Feature.DOWNLOADS; M.PHONE -> Feature.PHONE; M.RELOAD -> Feature.RELOAD_FRESH; M.REFRESH -> Feature.REFRESH_SCREEN
+        M.PAINT -> Feature.MISSING_PARTS; M.SETTINGS -> Feature.SETTINGS; M.DIAG -> Feature.DIAGNOSTICS; M.UPDATE -> Feature.UPDATES; M.CLOSE_ALL -> Feature.CLOSE_ALL; M.VIDEO -> Feature.VIDEO
+        else -> null
+    }
+
+    /** THM1: a button the owner put on the bar: what the menu entry of the same name does. */
+    override fun onFeature(f: Feature) {
+        when (f) {
+            Feature.BACK -> onBack(); Feature.FORWARD -> onForward(); Feature.HOME -> onHome(); Feature.TABS -> onTabs(); Feature.RELOAD -> onReloadOrStop(); Feature.SHIELDS -> onShields(dock)
+            Feature.PRIVATE_TAB -> onMenuPick(M.PRIVATE)
+            Feature.FIND -> onMenuPick(M.FIND)
+            Feature.SHARE -> { hideKeyboard(); onMenuPick(M.SHARE) }
+            Feature.ADD_BOOKMARK -> onMenuPick(M.BOOKMARK)
+            Feature.DESKTOP -> onMenuPick(M.DESKTOP)
+            Feature.BOOKMARKS -> { hideKeyboard(); onMenuPick(M.BOOKMARKS) }
+            Feature.HISTORY -> { hideKeyboard(); onMenuPick(M.HISTORY) }
+            Feature.DOWNLOADS -> { hideKeyboard(); onMenuPick(M.DOWNLOADS) }
+            Feature.SETTINGS -> { hideKeyboard(); onMenuPick(M.SETTINGS) }
+            else -> {}
+        }
     }
 
     private fun onMenuPick(id: Int) {
         val t = current
+        if (id >= M.AUTO) { onFeature(Feature.values()[id - M.AUTO]); return }
         when (id) {
             M.RELOAD -> reloadFresh()
             M.REFRESH -> refreshScreen("menu")
@@ -3302,6 +3481,7 @@ open class BrowserActivity : Activity(), DockListener {
     private fun openFind() {
         val t = current ?: return
         t.findOpen = true
+        freshFindBar()
         findBar.visibility = View.VISIBLE
         findBar.input.setText("")
         findBar.input.requestFocus()
@@ -3549,6 +3729,7 @@ open class BrowserActivity : Activity(), DockListener {
         out.add(ShieldsBridge.pageReports.text(System.currentTimeMillis()))
         current?.takeIf { !it.isNewTab }?.let { t -> val b = ArrayList(t.engineBlocks); out.add("Firefox's own tracking protection, this page: " + (if (t.session?.settings?.useTrackingProtection == false) "OFF (Shields are down for this site); " else "on; ") + if (b.isEmpty()) "blocked nothing" else "blocked ${b.size}: " + b.take(12).joinToString("; ") + " (a page that is missing pictures or buttons: switch Shields off for this site from the shield icon)") }
         val animScale = try { android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) } catch (e: Exception) { 1f }
+        out.add("Look: ${lookLine()}")
         out.add("Neon glow: ${Neon.status()}; system animation scale ${if (animScale == 0f) "off (the glow ignores it)" else "x$animScale"}")
         out.add("Page view: attached=${geckoView.parent != null} session=${geckoView.session != null} windowFocus=${hasWindowFocus()}")
         return out
@@ -3680,7 +3861,9 @@ open class BrowserActivity : Activity(), DockListener {
             pinList = null
             AccountEngine.cookieRoom(applicationContext)                                // ACC1: a backup may have brought accounts
             settingsListener.prefsChanged() // Shields of every tab, engine prefs, site fixes, mini panel + glide, Wi-Fi boost, phone proxy, filter-update schedule
-            Neon.mode = prefs.neon; Neon.refresh()
+            Neon.mode = Looks.neon(prefs); Neon.refresh()
+            val wasLook = Looks.theme; val wasLayout = Looks.layout
+            Looks.load(prefs); if (Looks.theme !== wasLook || Looks.layout != wasLayout) applyLook()      // THM1
             app.kestrel.browser.download.DownloadController.setSpeedLimit(prefs.dlLimitKBps)
             app.kestrel.browser.download.DownloadController.setYieldToPages(prefs.dlYield)
             app.kestrel.browser.update.ReleaseCheckJob.reschedule(applicationContext)
@@ -3710,6 +3893,7 @@ open class BrowserActivity : Activity(), DockListener {
         override fun restartNow() { restartKestrel("asked in Settings (a setting that is read once per process)", "the person restarted Kestrel from Settings") }   // VF2d-4c
         override fun recordProfile(load: Boolean) { closeSettings(); PageProfiler.start(this@BrowserActivity, current, load) }   // ND1d: only these two Settings buttons start a recording
         override fun closeSettings() { this@BrowserActivity.closeSettings() }
+        override fun openLooks() { showLooks() }      // THM1
         override fun prefsChanged() {
             for (t in tabs) { t.shields = Shields.effective(prefs, t.topHost); syncEngineProtection(t) }
             GeckoEngine.applyPrefs(applicationContext)
@@ -3989,7 +4173,7 @@ open class BrowserActivity : Activity(), DockListener {
         }
         val t = current
         if (NetworkMonitor.state == NetworkMonitor.State.ONLINE && t?.error is ErrorScreen.Network) retry(t) // the hotspot is back: reload by itself
-        else if (t?.error != null) errorView.show(t.error!!)
+        else if (t?.error != null) { if (errorView.visibility != View.VISIBLE) freshErrorView(); errorView.show(t.error!!) }
         refreshNtpIfShown()
     }
 
@@ -4554,6 +4738,7 @@ open class BrowserActivity : Activity(), DockListener {
         if (clearPanel?.parent != null) { clearPanel?.onBack(); return true }
         if (listPanel?.parent != null) { closeList(); return true }
         if (tabGrid.visibility == View.VISIBLE) { hideTabGrid(); return true }
+        lookScreen?.let { it.onBack(); return true }      // THM1: from the editor to the looks, from the looks to Settings
         if (findBar.visibility == View.VISIBLE) { closeFind(); return true }
         if (suggestions.visibility == View.VISIBLE || home.suggest.visibility == View.VISIBLE || typing()) { hideSuggestions(); clearUrlFocus(); updateUi(); return true }
         if (::inline.isInitialized && inline.backPressed()) return true   // ANS55f: Back closes the film inside the page, after everything that lies over the page (the sheet, the keyboard, the tab list...) and before the page itself goes back
@@ -4627,6 +4812,7 @@ open class BrowserActivity : Activity(), DockListener {
         miniNav.available = !on && prefs.miniNavToggle
         dock.visibility = if (on) View.GONE else View.VISIBLE
         progress.visibility = if (on) View.GONE else View.VISIBLE
+        bars.fullscreen(on); if (on) closeLooks(false); if (pal.light) paintWindow()      // THM1
         applyImmersive(on)
         root.requestApplyInsets() // FSB1: the padding follows the bars: zero while the system hides them, their size while it keeps them
         vpTries = 0; Io.main.removeCallbacks(vpUndo); vpUndo.run() // FB4: a new full screen starts clean (the view is back to its full height)

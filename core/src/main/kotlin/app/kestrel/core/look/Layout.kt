@@ -86,6 +86,19 @@ data class Layout(
 
     fun shows(p: HomePart): Boolean = p !in homeOff
 
+    /** The menu is the one the app always had. */
+    val menuAsBuilt: Boolean get() = menuOff.isEmpty() && menu == Feature.MENU_ORDER && autoMenu.isEmpty()
+
+    /** The menu's entries in the chosen order. [there]: the ones that make sense now; [hot]: the ones among them that stand first whatever was chosen (an update that waits, a video to save). What is on no bar comes right before Settings. */
+    fun menuFor(there: List<Feature>, hot: Set<Feature>): List<Feature> {
+        val out = ArrayList(there.filter { it in hot })
+        for (f in menu) {
+            if (f == Feature.SETTINGS) out.addAll(autoMenu.filter { it in there })
+            if (f in there && f !in hot && f !in menuOff) out.add(f)
+        }
+        return out
+    }
+
     /**
      * The same layout with everything put right that a damaged or hand-made one could have wrong: the Menu button is always on the bar, Settings is always in the menu, the address has its place exactly once,
      * nothing twice, nothing on a bar that cannot be there, at most [MAX_BUTTONS] buttons, the address field at the top or the bottom only.

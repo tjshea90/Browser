@@ -54,12 +54,15 @@ object BackupCodec {
     /** ACC1: the list of website accounts (core/account/SiteAccounts: at most 100 of them, each an id, a site and a name of 24 characters). */
     const val MAX_ACCOUNTS_TEXT = 60_000
 
+    /** THM1: what the owner moved in one look (core/look/LayoutCodec: every feature named once in the bar, once in the menu, once hidden: about 450 characters). */
+    const val MAX_LAYOUT_TEXT = 1_000
+
     /** The longest text a setting may carry: a few list-valued settings need more room than a plain choice; every other key keeps [MAX_SETTING_TEXT]. */
     fun settingTextLimit(key: String): Int = when (key) {
         "home_pins" -> MAX_PINS_TEXT
         "keep_sites", "keep_sites_off" -> MAX_SITE_LIST_TEXT
         "site_accounts" -> MAX_ACCOUNTS_TEXT
-        else -> MAX_SETTING_TEXT
+        else -> if (key.startsWith("look_l_")) MAX_LAYOUT_TEXT else MAX_SETTING_TEXT
     }
 
     fun encode(d: BackupData): String {

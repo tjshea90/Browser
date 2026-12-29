@@ -35,7 +35,7 @@ import app.kestrel.core.look.Themes
  * Built when it is opened and dropped when it is closed; nothing here runs while the browser is used.
  */
 @SuppressLint("ViewConstructor")
-class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, private val host: Host) : LinearLayout(ctx) {
+class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, private val host: Host, /** Opened over a private tab: it keeps its own colours. */ private val privateTab: Boolean = false) : LinearLayout(ctx) {
     interface Host {
         /** Another look was picked: colours, shapes and places of the whole browser follow. The host gives this screen its new colours with [recolour]. */
         fun lookPicked()
@@ -76,6 +76,8 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
     /** The browser has a new look: this screen wears it too and stays where it was scrolled to. */
     fun recolour(p: Pal) { pal = p; build() }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); post { if (isAttachedToWindow) build() } }       // turned: more or fewer columns, other room in one row
+
     private fun build() {
         val ctx = context
         setBackgroundColor(pal.windowBg)
@@ -97,6 +99,7 @@ class LookScreen(ctx: Context, private var pal: Pal, private val prefs: Prefs, p
     private fun buildLooks() {
         val ctx = context
         body.addView(note("Pick a look. It changes colours, shapes and where the bars are, never what the buttons do."))
+        if (privateTab) body.addView(note("You are in a private tab: private tabs keep their own violet colours in every look. The colours show in your other tabs."))
         val wide = resources.configuration.screenWidthDp >= 840
         var row: LinearLayout? = null
         for ((i, t) in Themes.ALL.withIndex()) {

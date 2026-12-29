@@ -6,7 +6,7 @@ java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaV
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_11); freeCompilerArgs.addAll("-Xno-param-assertions","-Xno-call-assertions","-Xno-receiver-assertions") } }
 sourceSets {
   main { java.srcDir("$resOut/java"); kotlin.srcDirs("$repo/core/src/main/kotlin","src/app","$repo/app/src/webview/kotlin","$repo/shared-android/kotlin"); resources.srcDir("$repo/core/src/main/resources") }
-  test { java.srcDir("stubs"); kotlin.srcDirs("$repo/app/src/test/kotlin","/home/user/work/harness/extra"); resources.srcDirs("$repo/app/src/test/resources","$resOut/testres") }
+  test { java.srcDir("stubs"); kotlin.srcDirs("$repo/app/src/test/kotlin","$repo/core/src/test/kotlin/app/kestrel/core/look","/home/user/work/extra"); resources.srcDirs("$repo/app/src/test/resources","$resOut/testres") }
 }
 dependencies {
   compileOnly("org.robolectric:android-all:16-robolectric-13921718")
@@ -17,9 +17,9 @@ dependencies {
 tasks.withType<Test>().configureEach {
   workingDir = file("$repo/app")
   jvmArgs("-Xmx2g")
-  maxParallelForks = 2
+  maxParallelForks = 3
   systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
   systemProperty("robolectric.dependency.repo.id", "central")
-  listOf("shots").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
+  listOf("shots","shotlook").forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
   testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

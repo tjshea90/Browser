@@ -43,6 +43,8 @@ object BackupManager {
         Spec("last_look", T.BOOL), Spec("light_motion", T.BOOL), Spec("mini_nav_toggle", T.BOOL), Spec("glide_typing", T.BOOL), Spec("key_haptics", T.BOOL),
         Spec("fs_turn2", T.INT, 0, app.kestrel.core.media.FullscreenTurn.MODES - 1), Spec("fs_bars", T.INT, 0, 1), Spec("fs_controls", T.INT, 0, 1), Spec("video_controls", T.INT, 0, 2),
         Spec("keep_sites", T.STR, clean = cleanSites), Spec("keep_sites_off", T.STR, clean = cleanSites),
+        Spec("look_theme", T.STR, oneOf = app.kestrel.core.look.Themes.ALL.map { it.id }.toSet()),      // THM1: the look, and what was moved in each one
+        *app.kestrel.core.look.Themes.ALL.map { t -> Spec(Prefs.LOOK_LAYOUT + t.id, T.STR, clean = { v -> app.kestrel.core.look.LayoutCodec.encode(app.kestrel.core.look.LayoutCodec.decode(v, t.layout)) }) }.toTypedArray(),
         Spec(Accounts.KEY, T.STR),                                       // ACC1: names and sites of the owner's accounts (their logins are not in a backup, as before); written and read in its own way below
     )
 

@@ -35,6 +35,7 @@ class GeckoApp : Application() {
         Flavor.hasPopupGuard = true
         Flavor.shieldsEngineWide = true
         Flavor.hasMiniNav = true
+        Flavor.hasLooks = true        // THM1
         Flavor.hasScriptlets = true
         Flavor.hasAdSkipper = true
         Flavor.hasTapSeek = true

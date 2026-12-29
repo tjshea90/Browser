@@ -117,7 +117,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
     var onStacked: (() -> Unit)? = null
     /** THM1: while the owner customizes the bars they show what a page would show and take no touch. */
     var editing = false
-        set(v) { if (field != v) { field = v; strip?.asleep = v; shown = null; applyVisibility() } }
+        set(v) { if (field != v) { field = v; strip?.asleep = v; importantForAccessibility = if (v) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO; shown = null; applyVisibility() } }
     private var homeMode = false
     private var privateSkin = pal.isPrivate
 
@@ -394,6 +394,7 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         reload.setImageResource(if (loading) R.drawable.ic_close else R.drawable.ic_refresh)
         reload.contentDescription = if (loading) "Stop loading" else "Reload"
         val noPage = tab == null || tab.isNewTab
+        pageThere = !noPage && !homeShown
         chip.bind(tab?.shields?.shieldsUp ?: true, tab?.blockedTotal() ?: 0)
         chip.visibility = if (noPage || Feature.SHIELDS !in layout.inAddress) GONE else VISIBLE
         reload.visibility = if (noPage || Feature.RELOAD !in layout.inAddress) GONE else VISIBLE
@@ -410,6 +411,10 @@ class BottomDock(ctx: Context, private var pal: Pal, private val l: DockListener
         }
         lock.contentDescription = if (url.startsWith("https://")) "Secure connection" else "Connection is not secure"
     }
+
+    private var pageThere = false
+    /** THM1: is there something for [f] to do now? (For the menu, when it is on no bar.) */
+    fun offers(f: Feature): Boolean = when (f) { Feature.BACK -> back.isEnabled; Feature.FORWARD -> forward.isEnabled; Feature.RELOAD, Feature.SHIELDS -> pageThere; else -> true }
 
     /** THM1: the added buttons follow the rules of the menu: what needs a page is dim without one, what a private tab does not offer is dim there. */
     private fun bindExtras(s: Shown, noPage: Boolean) {

@@ -344,7 +344,7 @@ class Prefs private constructor(ctx: Context) {
 
     companion object {
         @Volatile private var inst: Prefs? = null
-        private const val LOOK_LAYOUT = "look_l_"
+        internal const val LOOK_LAYOUT = "look_l_"
         fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx).also { inst = it } }
 
         /** The FIRST entry is the default: anything typed in the address bar that is not an address is searched on Google (owner's requirement). */
