@@ -133,6 +133,11 @@ class Lab(A.Lab):
                     return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, b, v
         return None
 
+    def card(self, title):
+        """A card of the tab list. The page behind the list can stand in the tree too, with the same title and before the list: its middle is an empty place of the list (three false failures in run 52467853457)."""
+        hit = [b for d, b in re.findall(r'content-desc="([^"]*)"[^>]*bounds="([^"]+)"', self.dump()) if d == title]; hit = [[int(z) for z in re.findall(r"\d+", b)] for b in hit]; self.say("nodes named", title, hit)
+        hit = [b for b in hit if b[2] - b[0] < 330 and b[3] - b[1] > 60]; return ((hit[-1][0] + hit[-1][2]) // 2, (hit[-1][1] + hit[-1][3]) // 2, hit[-1]) if hit else None
+
     def push(self, *want, wait=1.2, must=True):
         p = self.open_(*want)
         if not p:
@@ -242,7 +247,7 @@ class Lab(A.Lab):
         self.cmd("go", "http://localhost:9/"); time.sleep(4); st = self.state(); self.check("no answer: the message and its button", st.get("err") == "true" and self.open_("Try again", "TRY AGAIN") is not None, st); self.shot(case + "-error"); self.back(2)
         if "off=" not in spec:
             self.do("New private tab"); time.sleep(1.5); st = self.state(); self.check("a private tab", st.get("priv") == "true", st); self.back(2) if int(st.get("kb", 0)) else None; self.shot(case + "-private-home"); self.go("/long", "pr"); time.sleep(2); self.shot(case + "-private"); st = self.state(); self.check("... keeps dark system bars", st.get("light") == "false", st.get("light"))
-            self.do("New tab") if False else None; self.do("Tabs", "Tabs, *"); time.sleep(1); self.shot(case + "-private-tabs"); self.push("Tabs  *", must=False); self.push("Next page*", "Link page*", "Long page*", "Field*", "Full screen*", must=False); time.sleep(1.5); st = self.state(); self.check("back in a normal tab the look is as before", st.get("priv") == "false" and st.get("light") == str(look == "daylight").lower(), st); self.shot(case + "-after-private")
+            self.do("New tab") if False else None; self.do("Tabs", "Tabs, *"); time.sleep(1); self.shot(case + "-private-tabs"); self.push("Tabs  *", must=False); card = self.card("Long page"); self.tap(card[0], card[1]) if card else None; time.sleep(2.7); st = self.state(); self.say("the card of the normal tab", card); self.check("back in a normal tab the look is as before", st.get("priv") == "false" and st.get("light") == str(look == "daylight").lower(), st); self.shot(case + "-after-private")
         # killed and started again: the same bars at the same places
         self.go("/long", "end"); time.sleep(1.5); a = self.state(); time.sleep(8); m = self.restart(); time.sleep(4); c = self.state(); self.check("killed and started again: the page and the bars are as they were", c.get("path") == a.get("path") and [c.get(k) for k in ("page", "dock", "strip", "field")] == [a.get(k) for k in ("page", "dock", "strip", "field")], [a, c]); self.shot(case + "-restarted"); self.crashes()
 
