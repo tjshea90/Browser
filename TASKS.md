@@ -19,6 +19,24 @@ Use the checkpoint and save system from my other repos"
 - [ ] Gecko update routine: bump `geckoVersion` in `geckoapp/build.gradle.kts` about monthly (browser-engine security fixes), ship a new alpha through Actions
 - [ ] Optional: `ci.yml` (unit tests + lint on pull requests) once PRs are used
 
+## THM1 - Themes to pick from, and a customize screen for the browser's own buttons (owner 2026-12-29, relayed by the main chat; branch claude/kestrel-themes-customize-t5h2w8 from alpha175 `19626d91`; written down BEFORE any code)
+The owner's order, word for word (2026-12-29 05:12Z):
+> For kestrel browser, be very careful to not cause any regressions, break anything, or slow anything down. Simply add new themes and customization settings to the app. Load any skills necessary and research guis of popular browsers to find the best guis and themes for kestrel browser, come up with 3-5 styles that I can select from, each unique. The themes can change colors, style, move items around, etc. But themes should only change style, and not any functionality or speed of the browser. For customization, allow me to move features of the browser around, add or remove features, etc. You may also consult other popular browsers for this
+
+How it is to be done (the main chat's notes, not the owner's words): today's look stays unchanged as its own choice and is the default; nothing essential may become unreachable (Settings and the reset always there); choices survive restarts and updates, a damaged saved layout falls back to the default;
+no new library, no blur or constant animation, no work while pages load or scroll. A theme or option that costs speed or breaks something is left out and named. If the release check can't be met: no release, report why.
+Plan, research, design, tests, numbers: `research/THM1_THEMES_CUSTOMIZE_2026-12-29.md`
+
+- [ ] THM1a read the code that draws the browser (dock, menu, tab grid, Home, sheets, panel, settings); baseline of alpha175
+- [ ] THM1b research: how popular browsers look on tablets, their themes and customize screens
+- [ ] THM1c design: 3 to 5 themes that differ in colour, shape, density and placement; contrast and touch sizes checked by a test
+- [ ] THM1d core: theme list, layout model (what is where), codec that survives damage, "nothing essential can go"; unit tests
+- [ ] THM1e the screens take their look and layout from the theme; today's look pixel for pixel the same as alpha175
+- [ ] THM1f Settings: theme picker and customize screen (move, add, remove, reset)
+- [ ] THM1g whole test set green; emulator lab: every theme and customized layouts, turning, restarts, update over alpha175 with data; start, page load, tab switch, memory, processor time against alpha175
+- [ ] THM1h separate fresh review, each finding checked in the code before a fix
+- [ ] THM1i release Kestrel G through GitHub Actions, record it, say what was not run on the tablet
+
 ## ACC1 - Several accounts of one website signed in at once, with a switcher (owner 2026-12-27, relayed by the main chat; branch claude/kestrel-several-logins-a7c4w2; written down BEFORE any code)
 The owner's order, word for word (2026-12-27 00:09Z):
 > Build a new feature in my Kestrel browser (repo tjshea90/Browser, the Kestrel G app): several accounts of the same website signed in at the same time, with a switcher.
