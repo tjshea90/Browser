@@ -69,7 +69,7 @@ CMD = '''
                             val t = current
                             Health.log("lab", "state", "tag=${a[0]} look=${Looks.theme.id} own=${Looks.layout != Looks.theme.layout} tabs=${frontTabs().size} home=${homeShown(t)} priv=${t?.isPrivateTab} err=${t?.error != null} fs=$fullscreenOn find=${findBar.isShown} grid=${tabGrid.isShown} " +
                                 "sheet=${sheet.isShowing} looks=${lookScreen != null} kb=$kbTopScreen page=${at(geckoView)} dock=${at(dock)} strip=${dock.strip?.let { if (it.parent != null) at(it) else null } ?: "-"} field=${at(dock.urlField)} sug=${at(suggestions)} findbar=${at(findBar)} " +
-                                "path=${(t?.url ?: "").substringAfter("://").substringAfter("/")} desktop=${t?.desktop} pins=${prefs.homePins.length} light=$lightBars ui=${window.decorView.systemUiVisibility}")
+                                "path=${(t?.url ?: "").substringAfter("://").substringAfter("/")} desktop=${t?.desktop} neon=${Neon.status().replace(' ', '_')} mode=${Neon.mode} pins=${prefs.homePins.length} light=$lightBars ui=${window.decorView.systemUiVisibility}")
                         }
                     }
                 }
@@ -365,6 +365,22 @@ class Lab(A.Lab):
         self.push("Customize Tide"); self.push("Buttons: Right"); self.push("Size: Large"); self.shot("rel-custom"); self.back(); self.back(); self.back(); p = self.open_("Menu"); self.check("the buttons are on the right", bool(p) and p[0] > 400, p)
         again(); p = self.open_("Menu"); self.check("closed and started again: still there", bool(p) and p[0] > 400, p); m = len(EV); self.push("Reload"); self.check("Reload loads the page", bool(self.ev1(m, 30, what="new"))); self.push("Tabs, *"); time.sleep(1); self.shot("rel-tabs"); self.back()
         self.to_looks(); self.push("Reset all"); self.check("Reset all: the first look", self.open_("Kestrel, in use*") is not None); self.back(); self.back(); p = self.open_("Menu"); self.check("... with its bar at the bottom", bool(p) and p[1] > h * .85, p); self.shot("rel-last"); self.crashes()
+
+    # ---------------------------------------------------------- does the first look's glow breathe after every start (one start of run 52468108653 had none)
+    def glow(self, _=""):
+        frames = lambda: int((re.search(r"Total frames rendered: (\d+)", self.sh("dumpsys gfxinfo %s" % self.pkg)) or [0, 0])[1]); got = {}
+        for name, apk in (("release before", self.a.old), ("this one", self.a.new)):
+            self.sh("pm uninstall %s" % self.pkg); self.install(apk); self.start(); time.sleep(12)
+            if name == "this one":
+                self.cmd("look", "kestrel"); time.sleep(2)
+            self.sh("am start -a android.intent.action.VIEW -d '%s/long?n=g%d' -p %s >/dev/null" % (HOST, len(EV), self.pkg)); time.sleep(5); self.restart()
+            for k in range(16):
+                t = time.time(); time.sleep(9); a = frames(); time.sleep(5); n = frames() - a; got.setdefault(name, []).append(n)
+                if n < 20:
+                    self.say("no breathing", name, k, n, self.state().get("neon") if name == "this one" else "", sorted(self.names())[:20]); self.shot("glow-%s-%d" % (name[:4], k)); print(self.sh("logcat -d -t 400 | grep -i kestrel | tail -40"), flush=True); time.sleep(6); a = frames(); time.sleep(5); self.say("... and later", frames() - a)
+                time.sleep(max(0, 18 - (time.time() - t))); self.sh("am force-stop %s" % self.pkg); time.sleep(1.5); A.Lab.start(self)
+            self.say("GLOW", name, got[name])
+        self.check("the glow breathes after every start as before", all(x > 20 for x in got["this one"]) or any(x < 20 for x in got["release before"]), got); self.crashes()
 
     # ---------------------------------------------------------- what it costs
     def cost(self, _=""):

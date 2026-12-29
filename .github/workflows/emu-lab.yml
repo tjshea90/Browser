@@ -168,7 +168,7 @@ jobs:
               ./gradlew :geckoapp:assembleRelease -PgeckoAbi=$IMG_ABI --console=plain
               cp geckoapp/build/outputs/apk/release/*.apk "$RUNNER_TEMP/apks/new.apk"; ls -l "$RUNNER_TEMP/apks"; exit 0
             fi
-            case "$MINUTES" in update*|cost*)
+            case "$MINUTES" in update*|cost*|glow*)
               git fetch -q --depth 1 origin kestrel-g-v0.3.0-alpha175; git worktree add -q "$RUNNER_TEMP/base" FETCH_HEAD
               [ -f local.properties ] && cp local.properties "$RUNNER_TEMP/base/"
               (cd "$RUNNER_TEMP/base" && git log -1 --format='old build: %h %s' && ./gradlew :geckoapp:assembleDebug -PgeckoAbi=$IMG_ABI --console=plain && cp geckoapp/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/apks/old.apk");;
