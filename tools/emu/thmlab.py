@@ -135,7 +135,7 @@ class Lab(A.Lab):
 
     def card(self, title):
         """A card of the tab list. The page behind the list can stand in the tree too, with the same title and before the list: its middle is an empty place of the list (three false failures in run 52467853457)."""
-        hit = [b for d, b in re.findall(r'content-desc="([^"]*)"[^>]*bounds="([^"]+)"', self.dump()) if d == title]; hit = [[int(z) for z in re.findall(r"\d+", b)] for b in hit]; self.say("nodes named", title, hit)
+        self.x = self.dump(); hit = [b for d, b in re.findall(r'content-desc="([^"]*)"[^>]*bounds="([^"]+)"', self.x) if d == title]; hit = [[int(z) for z in re.findall(r"\d+", b)] for b in hit]; self.say("nodes named", title, hit, "with this text:", re.findall(r'text="%s"[^>]*class="([^"]*)"[^>]*bounds="([^"]+)"' % re.escape(title), self.x))
         hit = [b for b in hit if b[2] - b[0] < 330 and b[3] - b[1] > 60]; return ((hit[-1][0] + hit[-1][2]) // 2, (hit[-1][1] + hit[-1][3]) // 2, hit[-1]) if hit else None
 
     def push(self, *want, wait=1.2, must=True):
@@ -343,6 +343,28 @@ class Lab(A.Lab):
         self.push("Menu"); self.push("Bookmarks"); n = self.names(); self.check("the bookmarks are there", "Long page" in n and "Next page" in n, sorted(n)[:30]); self.back(); self.push("Menu"); self.push("History"); n = self.names(); self.check("the history is there", "Long page" in n, sorted(n)[:30]); self.back()
         self.cmd("look", "ember|1;b=l;n=1"); time.sleep(3); a = self.state(); self.stop(); self.install(self.a.newer); self.start(); time.sleep(5); self.say("the next version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); c = self.state()
         self.check("the next update keeps the look and what was moved", c.get("look") == "ember" and c.get("own") == "true" and c.get("strip") == a.get("strip") and c.get("tabs") == "2", [a, c]); self.shot("upd-newer"); self.crashes()
+
+    # ---------------------------------------------------------- the shrunken release build, over the release before, by finger only
+    def release(self, _=""):
+        self.pkg = self.pkg.replace(".debug", ""); go = "%s/app.kestrel.browser.MainActivity" % self.pkg
+
+        def view(n, path="/long"):
+            m = len(EV); self.sh("am start -n %s -a android.intent.action.VIEW -d '%s%s?n=%s' >/dev/null" % (go, HOST, path, n)); r = self.ev1(m, 60, what="new", n=n); time.sleep(3); return r
+
+        def again():
+            time.sleep(28); self.sh("input keyevent KEYCODE_HOME"); time.sleep(4); self.sh("am force-stop %s" % self.pkg); time.sleep(2); self.sh("am start -n %s >/dev/null" % go); time.sleep(9)
+        inside = lambda n: self.open_(n, n + ", *")
+        self.install(self.a.old); self.check("the release before opens a page", bool(view("r1"))); view("r2", "/next"); self.push("Menu"); self.push("Add bookmark"); time.sleep(20); w, h, a = self.frame(); again(); self.install(self.a.new); self.sh("am start -n %s >/dev/null" % go); time.sleep(10)
+        self.say("this version", self.sh("dumpsys package %s | grep versionCode" % self.pkg).strip()); self.check("after the update: the page is there", inside("Menu") is not None and view("r3").get("n") == "r3"); view("r2", "/next"); self.shot("rel-kestrel"); w, h, b = self.frame(); top = w * 4 * int(h * .84)
+        self.check("the bars are the same pixels as before the update", a[top:] == b[top:]); self.push("Menu"); self.push("Bookmarks"); self.check("the bookmark is there", "Next page" in self.names()); self.back()
+        self.check("Settings > Appearance > Theme and layout", bool(self.to_looks())); self.shot("rel-looks")
+        for t in ("Daylight", "Graphite", "Ember", "Tide"):
+            if t == "Tide":
+                self.sh("input swipe 330 700 330 300 300"); time.sleep(0.8)
+            self.push(t + ".*"); time.sleep(0.8); self.check(t + " is in use", inside(t + ", in use") is not None or self.open_(t + ", in use*") is not None); self.back(); self.back(); self.push("Reload", must=False); time.sleep(3); self.shot("rel-" + t.lower()); self.check(t + ": Menu, Tabs and Home are there", all(self.open_(k, k + ", *", k + " *") for k in ("Menu", "Tabs", "Home")), sorted(self.names())[:40]); self.to_looks()
+        self.push("Customize Tide"); self.push("Buttons: Right"); self.push("Size: Large"); self.shot("rel-custom"); self.back(); self.back(); self.back(); p = self.open_("Menu"); self.check("the buttons are on the right", bool(p) and p[0] > 400, p)
+        again(); p = self.open_("Menu"); self.check("closed and started again: still there", bool(p) and p[0] > 400, p); m = len(EV); self.push("Reload"); self.check("Reload loads the page", bool(self.ev1(m, 30, what="new"))); self.push("Tabs, *"); time.sleep(1); self.shot("rel-tabs"); self.back()
+        self.to_looks(); self.push("Reset all"); self.check("Reset all: the first look", self.open_("Kestrel, in use*") is not None); self.back(); self.back(); p = self.open_("Menu"); self.check("... with its bar at the bottom", bool(p) and p[1] > h * .85, p); self.shot("rel-last"); self.crashes()
 
     # ---------------------------------------------------------- what it costs
     def cost(self, _=""):
