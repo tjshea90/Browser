@@ -73,7 +73,7 @@ def main():
     ap = argparse.ArgumentParser()
     for x in ("old", "new", "newq"):
         ap.add_argument("--" + x, default="")
-    ap.add_argument("--patch", action="store_true"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--starts-only", action="store_true"); ap.add_argument("--out", default=".")
+    ap.add_argument("--patch", action="store_true"); ap.add_argument("--look", default="", help="THM1: the third build wears this look: id|layout"); ap.add_argument("--repo-root", default="."); ap.add_argument("--pkg", default="app.kestrel.browser.gecko.debug"); ap.add_argument("--rounds", type=int, default=3); ap.add_argument("--starts-only", action="store_true"); ap.add_argument("--out", default=".")
     a = ap.parse_args(); root = os.path.abspath(a.repo_root)
     if a.patch:
         patch(root); return 0
@@ -184,6 +184,11 @@ def main():
             if lab.launch(ping, 120).get("crash"):
                 bad.append("%s round %d: the first start failed" % (n, r)); continue
             time.sleep(12)                                      # the lists are compiled and kept
+            if n == "newq" and a.look:                          # THM1: the same code in another look, with everything moved
+                lab.kill(); time.sleep(1); f = "/data/data/%s/shared_prefs/kestrel.xml" % a.pkg; t = adb.sh("cat %s" % f); k, _, v = a.look.partition("|")
+                with open(os.path.join(a.out, "prefs.xml"), "w") as o:
+                    o.write(t.replace("</map>", '<string name="look_theme">%s</string><string name="look_l_%s">%s</string>\n</map>' % (k, k, v)))
+                adb.run("push", os.path.join(a.out, "prefs.xml"), "/data/local/tmp/prefs.xml"); adb.sh("rm -f %s.bak; cat /data/local/tmp/prefs.xml > %s" % (f, f)); print("==REG look set: %s" % adb.sh("grep -c look_theme %s" % f).strip(), flush=True)
             for k in range(6):
                 lab.kill()
                 if k % 2:
