@@ -1,5 +1,7 @@
 # HANDOFF - read this first if you are a Claude session with NO prior context
 
+**Before any audit, code change or build: read [`TABLET_SPEC.md`](TABLET_SPEC.md), the measured hardware and Android limits of the tablet.** It covers Kestrel (`:app`, on the tablet's own WebView: section 11) and Kestrel G (`:geckoapp`, its own engine). Kestrel Courier runs on the owner's phone, not on this tablet. Kestrel's own later measurements are in `docs/HARDWARE.md`.
+
 The single entry point for a new Claude session or account. After this, in order: `CLAUDE.md` (working agreement, auto-loaded) -> `CHECKPOINT.md`
 (where the last session stopped, "Do this next") -> the open `[ ]` boxes of `TASKS.md` -> `BRIEF.md` (decisions that do not change).
 

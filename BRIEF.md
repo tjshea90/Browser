@@ -3,9 +3,7 @@
 Moved here from the old `docs/handoff/STATE.md` on 2026-11-11 (the save system now follows the owner's other repos: CHECKPOINT.md = where the
 last session stopped, TASKS.md = the job list, this file = decisions that do not change). Design rationale: `docs/ARCHITECTURE.md`.
 
-## The device (`docs/HARDWARE.md`, raw file `docs/hardware/hardware_.txt`)
-MediaTek MT8168B "Alps 711" tablet, Mali-G52 MC2, **Android 10 Go (API 29)**, security patch 2021-07-05, kernel 4.14.141, **2 GB RAM (reports 1.9 GB), low_ram=true,
-heap class 128 MB**, 600x973 @170 dpi (~564x916 dp), font scale 1.2, 32-bit userspace (`sys_mssi_t_32_ago`), unencrypted, single user.
+## The device: `TABLET_SPEC.md` (read it first; design consequences: `docs/HARDWARE.md`)
 **No Google Play Store, no Google services**: no Safe Browsing, no WebView auto-update, manual APK installs, NEVER add a GMS dependency.
 **Internet is 100% through a phone hotspot** (UNMETERED per the owner since 2026-11-12, but the carrier caps it at about 5 Mbit/s; flaky, carrier-routed; LinkMeter's Fast Wi-Fi can lift the cap): HTTPS-first, no background network except the daily
 conditional filter-list refresh and the daily release check, never reload background tabs at startup, prefer cache when OFFLINE.

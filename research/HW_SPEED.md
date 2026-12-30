@@ -1,5 +1,7 @@
 # HW_SPEED - what the MT8168B / 2 GB / hotspot tablet allows, and what is worth tuning (R7)
 
+**Device facts below are from 2026-11-11 and partly out of date: the measured specs in [`../TABLET_SPEC.md`](../TABLET_SPEC.md) (2026-12-30) replace them** (one GPU core, 65.3 Hz, no usable Vulkan, AES and SHA instructions present, the codec list). `hardware_.txt`, cited here, was removed.
+
 Written 2026-11-11 by a research agent for TASKS P1 ("as lightweight and fast as possible, snappy ... use the ram and cpu and GPU"). No code, pref or build file was changed; NOTHING here ran on the tablet or an emulator.
 Tags: **[V]** read in a primary source (URL given) or in a local GeckoView 160 / repo artifact; **[S]** secondary site or search snippet only (page not opened or not primary); **[U]** my inference. "Main" = Firefox main-branch source (a value may differ from the 160 tag); "160" = read from the real GeckoView 160 `omni.ja` / bytecode / `libxul.so` strings.
 Builds on GECKO_SPEED.md, FREEZE.md, ADBLOCK_ENGINE.md, UI_BENCHMARK.md: nothing decided there is repeated (section b lists it by reference). Source line numbers below drift (the code is being edited), so symbols are named. Unverified items are collected at the end.

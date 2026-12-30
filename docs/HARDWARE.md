@@ -1,25 +1,22 @@
-# Target hardware and what it forces on the design
+# What the tablet's hardware forces on the design
 
-Source: `docs/hardware/hardware_.txt` (supplied by the owner) plus the owner's statements that the tablet reaches the
-internet **only through a phone hotspot**, has **2 GB of RAM**, and has **no Google Play Store and no Google services**.
+**The device's specs are in [`../TABLET_SPEC.md`](../TABLET_SPEC.md) (measured 2026-12-30): read that first.** It replaced the old spec list that stood here and the raw file `docs/hardware/hardware_.txt`. This page keeps only
+what the specs mean for this app, the owner's facts about the network, and what the owner's apps measured themselves.
 
-| Fact | Derived constraint |
+| `TABLET_SPEC.md` | What it means here |
 |---|---|
-| MediaTek MT8168B, Mali-G52 MC2 | Low-end quad-core in-order CPU class (public specs, not in the file). Keep main-thread work tiny, no startup JIT storms, ship a baseline profile if possible, keep hardware acceleration on. |
-| Android 10 **Go** (API 29), "modified" build | `minSdk 29`. Anything newer must be behind `Build.VERSION.SDK_INT` guards (the same APK should still run on Android 16). Go = aggressive low-memory killer. |
-| **2 GB RAM** (owner), `ro.config.low_ram=true`, memory class **128 MB** | Per-app Java heap cap 128 MB; no `largeHeap`; keep our own heap < ~25 MB. 1 live WebView (+1 for an opener), hibernate the rest. Handle `onRenderProcessGone`, `onTrimMemory`. |
-| `sys_mssi_t_32_ago` system image | Likely 32-bit userspace (armeabi-v7a). Ship **no native code** so ABI does not matter. |
-| Security patch 2021-07-05, kernel 4.14.141 | OS is years behind on patches; the app cannot fix that. WebView version unknown and may be old -> detect, show in About, warn on NTP. |
-| `ro.crypto.state=unencrypted` | App data at rest is unencrypted: persist as little sensitive data as possible, `allowBackup=false`, private window leaves nothing, recommend a screen lock. |
-| 600x973 @170 dpi, font scale 1.2 | ~564x916 dp portrait tablet (below `sw600dp`), mdpi resource bucket: vector icons, `sp` text, >=48 dp targets, honour font scale. |
-| `getMaxSupportedUsers=1` | No multi-user handling needed. |
-| Stock launcher Quickstep (Android 10) | Gesture navigation may be on: avoid edge-swipe gestures in our own UI. |
+| Processor and graphics (section 3) | Keep main-thread work tiny, no startup JIT storms, ship a baseline profile if possible, keep hardware acceleration on, little overdraw. |
+| Android 10 Go (sections 8, 9) | `minSdk 29`. Anything newer must be behind `Build.VERSION.SDK_INT` guards (the same APK should still run on Android 16). The low-memory killer is aggressive. |
+| Memory (section 4) | No `largeHeap`; keep our own heap < ~25 MB. 1 live WebView (+1 for an opener), hibernate the rest. Handle `onRenderProcessGone`, `onTrimMemory`. |
+| 32-bit only (section 3) | Ship **no native code** of our own. |
+| Old security patch and WebView (sections 8, 11) | The app cannot fix either: detect, show in About, warn on the new-tab page. |
+| Storage not encrypted (section 5) | Persist as little sensitive data as possible, `allowBackup=false`, a private window leaves nothing, recommend a screen lock. |
+| Screen (section 6) | Compact width: vector icons, `sp` text, >=48 dp targets, honour the font scale. Frame budget 15.3 ms. |
+| One user (section 8) | No multi-user handling needed. |
+| Three-button navigation (section 6) | Still avoid edge-swipe gestures in our own UI: the setting can change. |
 | **Internet only via phone hotspot** (owner) | Metered, variable latency, may drop or have "no internet"; carrier sits in the path. -> data-frugal defaults, cache-first when offline, never reload background tabs at start, HTTPS-first (cleartext can be tampered with), confirm large downloads, data-used counter, no background traffic except a tiny weekly conditional list refresh, helpful "hotspot has no internet" error page. |
-| **No Google Play Store / Google services** (owner) | Never depend on GMS APIs. No Google Safe Browsing (our own malware list is the only protection), no Play-delivered WebView updates (the engine is frozen at the factory version unless the tablet's WebView provider accepts a sideloaded build), manual APK updates, frozen system CA store (July 2021) -> SSL error screen hints at wrong clock / old CA list, About page says plainly what is missing. |
+| **No Google Play Store / Google services** (owner) | Never depend on GMS APIs. No Google Safe Browsing (our own malware list is the only protection), no WebView updates (Chromium 74 for good), manual APK updates, frozen system CA store (July 2021) -> SSL error screen hints at wrong clock / old CA list, About page says plainly what is missing. |
 | Search | Owner wants **Google** for anything typed in the address bar that is not an address (default engine, first in the list). |
-
-Still unknown (read them from the in-app About page after the first install and update this file): WebView **package and version** (the single most important unknown: it sets how many
-modern sites render, and a `com.android.webview` provider cannot be replaced by sideloading Google's build), free storage, true ABI.
 
 ## Measured on this tablet by another app (YT Lite 1.3.0, 2026-12-03; details and limits: `research/YTLITE_SAME_TABLET_2026-12-03.md`)
 
@@ -29,9 +26,9 @@ One run of YT Lite's built-in test on the same device (alps 711, Android 10, 195
 |---|---|
 | Hardware decoders: H.264 `OMX.MTK.VIDEO.DECODER.AVC` 145 fps at 720p / 64 at 1080p (level 4.2); VP9 `...VP9` 68 at 720p / 30 at 1080p; HEVC 145 at 720p / 64 at 1080p. AV1: software only, below 1080p30. | Never plan on AV1. VP9 and HEVC are real hardware paths, H.264 is the widest. |
 | 720p VP9 at 25 and at 60 fps through the hardware decoder: 0 dropped frames in 1511 and 2704, 0 stalls, decoder start 85 to 141 ms, frames ready 44 to 45 ms early. | The decoder is not what limits a 720p60 film on this tablet; the path after it (compositing) and the network are. |
-| A film on a TextureView made the GPU redraw the whole window for every video frame: average frame 32 ms (about 30 a second), 17 times the window frames and 31 times the over-33 ms frames of the same film on a SurfaceView. A SurfaceView costs the window about 2 frames a second. | A full-window composited picture tops out near 30 fps on the Mali-G52 MC2. Own players stay on a SurfaceView (guard `OwnerRulesTest.yl1d...`). A 60 fps page video that the engine composites cannot be smooth; cap it at 30 or hand it over. |
+| A film on a TextureView made the GPU redraw the whole window for every video frame: average frame 32 ms (about 30 a second), 17 times the window frames and 31 times the over-33 ms frames of the same film on a SurfaceView. A SurfaceView costs the window about 2 frames a second. | A full-window composited picture tops out near 30 fps on this GPU. Own players stay on a SurfaceView (guard `OwnerRulesTest.yl1d...`). A 60 fps page video that the engine composites cannot be smooth; cap it at 30 or hand it over. |
 | Asynchronous MediaCodec queueing: no difference (0.0 % dropped both ways). | Do not force it on Android 10 (guard). |
-| 60 Hz screen: a frame over 17 ms is one missed refresh and is common; over 33 ms is a visible hitch. | Judge smoothness by frames over 33 ms (the Diagnostics `jank` and the digest `jankFrames` do). |
+| 65.3 Hz screen (measured 2026-12-30; first noted here as 60 Hz): a frame over 15.3 ms is one missed refresh and is common; over 33 ms is a visible hitch. | Judge smoothness by frames over 33 ms (the Diagnostics `jank` and the digest `jankFrames` do). |
 | 7 minutes of continuous scrolling and playing: battery 34.3 to 34.8 deg C, thermal status none. | Battery temperature did not throttle. CPU clocks at busy moments are read from alpha124 on (`cpu busy ... | clocks ...`). |
 
 ## Learned later from the same app (YT Lite 1.4.0 to 1.6.0, 2026-12-03; YL2; details, sources and limits: `research/YTLITE_SAME_TABLET_2026-12-03.md` sections 8 to 12)

@@ -92,7 +92,7 @@ file upload, camera/microphone/location prompts (asked every time), full-screen 
 3. After changing it, fully close Kestrel and reopen it; the About page shows the new version.
 
 ## Known limits (honest)
-- **Page compatibility and engine security follow the tablet's WebView version**, which is unknown and may be old. The About page and new-tab page show it.
+- **Page compatibility and engine security follow the tablet's WebView version**, which is Chromium 74 (2019) and gets no updates. The About page and new-tab page show it.
 - No uBlock-style *scriptlets* (so no YouTube-style ad stripping) and no extensions.
 - Fingerprint/data-saver scripts are injected at first paint (Android's document-start hook needs AndroidX WebKit, deliberately not used), so very early inline fingerprinting can run first.
 - Encrypted DNS cannot be set inside a WebView app; set *Private DNS* for the whole tablet (Settings explains where).

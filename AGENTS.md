@@ -1,5 +1,9 @@
 # AGENTS.md
 
+Every rule for working here is in [`CLAUDE.md`](CLAUDE.md): read it first.
+
+**Before any audit, code change or build: read [`TABLET_SPEC.md`](TABLET_SPEC.md), the measured hardware and Android limits of the tablet.** It covers Kestrel (`:app`, on the tablet's own WebView: section 11) and Kestrel G (`:geckoapp`, its own engine). Kestrel Courier runs on the owner's phone, not on this tablet. Kestrel's own later measurements are in `docs/HARDWARE.md`.
+
 <!-- handoff:learnings:begin -->
 ## Session Learnings (auto-updated by handoff)
 
