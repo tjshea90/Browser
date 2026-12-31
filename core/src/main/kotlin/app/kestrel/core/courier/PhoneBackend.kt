@@ -262,6 +262,8 @@ class PhoneBackend(
         onChange()
     }
 
+    internal fun streamsForTest(): List<StreamSource> = synchronized(lock) { items.values.mapNotNull { it.stream } }
+
     private fun forget(p: P) { synchronized(lock) { items.remove(p.lid); save() } }
 
     private fun ensureHello(c: CourierClient) {

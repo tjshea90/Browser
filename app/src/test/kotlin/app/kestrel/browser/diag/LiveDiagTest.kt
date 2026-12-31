@@ -222,6 +222,26 @@ class LiveDiagTest {
         assertTrue(l.await(10, TimeUnit.SECONDS)); assertEquals("kestrel-net", name.get())
     }
 
+    // ---- AH3 F18
+    private fun send(): String { val l = CountDownLatch(1); var said = ""; LiveDiag.sendFile("diag/x.json", "{}") { said = it; l.countDown() }
+        val end = System.currentTimeMillis() + 10_000; while (l.count > 0 && System.currentTimeMillis() < end) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertEquals("an answer came", 0L, l.count); return said }
+
+    @Test fun aRepositoryThatBecamePublicGetsNothingMoreAndASwitchTurnedOffStopsTheNextTry() {
+        val ask = LiveDiag.askRepo; val put = LiveDiag.putBytes
+        try {
+            LiveDiag.setToken("test-token-not-real"); ioDone()
+            var state = LiveDiag.RepoState.PRIVATE; var asked = 0; var sent = 0; var code = 201
+            LiveDiag.askRepo = { asked++; state }; LiveDiag.putBytes = { _, _, _ -> sent++; code }
+            send(); assertEquals(1, asked); assertEquals(1, sent)
+            state = LiveDiag.RepoState.PUBLIC
+            assertTrue(send().contains("public")); assertEquals("asked before every send", 2, asked); assertEquals("not one more byte", 1, sent)
+            state = LiveDiag.RepoState.PRIVATE; code = 422
+            LiveDiag.putBytes = { _, _, _ -> sent++; LiveDiag.setEnabled(false); code }
+            send(); assertEquals("switched off during the first try: no second one", 2, sent)
+        } finally { LiveDiag.askRepo = ask; LiveDiag.putBytes = put }
+    }
+
     @Test fun sleepingAndTheLastCheckBeforeTheSendArePinnedInTheSource() {
         val s = src("diag/LiveDiag.kt")
         assertTrue("off cancels the delayed send", s.substringAfter("private fun sleep()").substringBefore("}\n").contains("removeCallbacks(sendTask)"))

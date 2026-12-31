@@ -81,6 +81,48 @@ class VideoPanelTest {
         assertEquals(1, copied)
     }
 
+    // ---- AH3 F38 (W1, owner: "a copy symbol next to each resolution video source")
+    private val copies = ArrayList<String>()
+    private fun copyPanel(address: (VideoPanel.Choice) -> String?) = VideoPanel(ctx, Pal(ctx, false), object : VideoPanel.Listener {
+        override fun download(choice: VideoPanel.Choice, stem: String) { downloads.add(choice.id to stem) }
+        override fun copyAddress(choice: VideoPanel.Choice): String? = address(choice)
+        override fun copy(choice: VideoPanel.Choice) { copies.add(address(choice)!!) }
+    })
+    private fun copyButtons(p: View) = all(p).filter { it.contentDescription?.startsWith("Copy link, ") == true }
+
+    @Test fun everyVideoHasItsOwnCopyButtonAndTheRestOfTheSheetIsUntouched() {
+        val p = copyPanel { "https://cdn.example/${it.id}.mp4" }; p.show(model())
+        assertEquals(listOf("Copy link, 1080p", "Copy link, 720p", "Copy link, Audio only"), copyButtons(p).map { it.contentDescription.toString() })
+        val before = texts(p)
+        copyButtons(p)[1].performClick()
+        assertEquals(listOf("https://cdn.example/f|720.mp4"), copies)
+        assertEquals("the chosen quality, the name and the buttons stay", before, texts(p)); assertTrue(texts(p).contains("Holiday_Clip_1080p.mp4"))
+        assertTrue("nothing is downloaded", downloads.isEmpty())
+        clickAncestor(byText(p, "Download")); assertEquals(listOf("f|1080" to "Holiday_Clip_1080p"), downloads)
+        clickAncestor(byText(p, "▸  Other files on this page (2)")); assertEquals("the small files too", 5, copyButtons(p).size)
+    }
+
+    @Test fun aRowWithoutAnAddressHasNoCopyButton() {
+        val p = copyPanel { if (it.id == "f|720") null else "https://cdn.example/x" }; p.show(model())
+        assertEquals(listOf("Copy link, 1080p", "Copy link, Audio only"), copyButtons(p).map { it.contentDescription.toString() })
+        val plain = panel(); plain.show(model()); assertEquals("a listener that knows no addresses: the sheet as it was", 0, copyButtons(plain).size)
+    }
+
+    @Test fun aVideoThatCannotBeSavedCanStillBeCopied() {
+        val p = copyPanel { "https://cdn.example/live.m3u8" }
+        p.show(VideoPanel.Model("x", listOf(VideoPanel.Choice("l", "Live", "cannot be saved", "live", "mp4", "l", enabled = false)), emptyList()))
+        copyButtons(p).single().performClick(); assertEquals(listOf("https://cdn.example/live.m3u8"), copies)
+    }
+
+    @Test fun theLinkIsHandedOverExactlyAsItIs() {
+        val link = "https://cdn.example/v/720.mp4?a=1&b=%2F&sig=" + "Zz%3D".repeat(900) + "#t=3"
+        val p = copyPanel { link }; p.show(model()); copyButtons(p)[0].performClick()
+        assertEquals(link, copies.single())
+        val flow = java.io.File("../geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt").readText()
+        val body = flow.substringAfter("private fun copyLink(").substringBefore("\n    }")
+        assertTrue(body, body.contains("a.copyText(link)")); assertFalse("the log line has the length, never the address", Regex("Health\\.log\\(.*\\\$link[^.]").containsMatchIn(body)); assertTrue(body.contains("if (!tab.isPrivateTab) Health.log"))
+    }
+
     @Test fun anEmptySheetDoesNotOfferADownload() {
         val p = panel(); p.show(VideoPanel.Model("x", emptyList(), emptyList(), busy = "Reading the quality list…"))
         val b = byText(p, "Download")
