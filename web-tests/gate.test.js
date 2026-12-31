@@ -383,3 +383,45 @@ test('a page on this machine (127.0.0.1: Auto-tune benchmark pages) is not gated
   await settle(web, 1300);
   assert.match(String(await web.evaluate(() => window.__r)), /^NotAllowedError/);
 });
+
+// AH3 F27: the gate forgot attribute changes (a held address, autoplay, preload).
+test('AH3 F27: a normal address set with setAttribute drops the held stream address, so the press does not put the old one back; a blob set again is held again', async () => {
+  const page = await open(MSE, '1');
+  await page.evaluate(() => { document.getElementById('v').setAttribute('src', 'https://cdn.example/a.mp4'); });
+  assert.equal(await page.evaluate(() => document.getElementById('v').src), 'https://cdn.example/a.mp4', 'the page reads the new address');
+  await tapOn(page, '#v'); await settle(page, 400);
+  assert.equal(await page.evaluate(() => document.getElementById('v').getAttribute('src')), 'https://cdn.example/a.mp4', 'the new address stays after the press');
+  assert.equal(await page.evaluate(() => window.opened), 0, 'the old stream was not attached');
+  await page.context().close();
+
+  const again = await open(MSE, '1');
+  await again.evaluate(() => { const v = document.getElementById('v'); v.setAttribute('src', 'https://cdn.example/a.mp4'); v.setAttribute('src', window.url); });
+  assert.equal(await again.evaluate(() => window.opened), 0, 'still held');
+  assert.equal(await again.evaluate(() => document.getElementById('v').src), await again.evaluate(() => window.url));
+  await tapOn(again, '#v'); await settle(again, 500);
+  assert.equal(await again.evaluate(() => window.opened), 1, 'the press attaches it');
+  await again.context().close();
+});
+
+test('AH3 F27: autoplay removed by the page while the element is closed stays removed when it opens', async () => {
+  const page = await open('<video id="v" autoplay muted src="https://cdn.example/a.mp4" style="display:block;width:320px;height:180px"></video><video id="w" muted style="display:block;width:320px;height:180px" src="https://cdn.example/b.mp4"></video><script>var w=document.getElementById("w"); w.autoplay=true; w.removeAttribute("AUTOPLAY"); document.getElementById("v").removeAttribute("autoplay");</script>', '1');
+  await settle(page, 300);
+  const both = () => page.evaluate(() => ['v', 'w'].map((i) => { const v = document.getElementById(i); return [v.autoplay, v.hasAttribute('autoplay')]; }));
+  assert.deepEqual(await both(), [[false, false], [false, false]], 'the page reads it as removed');
+  await page.evaluate(() => { document.dispatchEvent(new CustomEvent('__kst_gate_cfg_v1', { detail: '0' })); });   // the rule goes off: autoplay of the page would come back
+  await settle(page, 300);
+  assert.deepEqual(await both(), [[false, false], [false, false]], 'nothing is given back');
+  await page.context().close();
+});
+
+test('AH3 F27: preload removed by the page while the element is closed stays none (no byte before a press), and the press gives the engine default back', async () => {
+  const page = await open('<video id="v" preload="metadata" style="display:block;width:320px;height:180px" src="https://cdn.example/a.mp4"></video><video id="w" preload="auto" style="display:block;width:320px;height:180px"></video><script>document.getElementById("v").removeAttribute("preload"); var w=document.getElementById("w"); w.removeAttribute("PreLoad"); w.setAttribute("src","https://cdn.example/b.mp4");</script>', '1');
+  await settle(page, 500);
+  assert.deepEqual(await page.evaluate(() => ['v', 'w'].map((i) => document.getElementById(i).getAttribute('preload'))), ['none', 'none']);
+  assert.deepEqual(page.media, [], 'no byte of any file asked for before a press');
+  await tapOn(page, '#v'); await settle(page, 300);
+  assert.equal(await page.evaluate(() => document.getElementById('v').getAttribute('preload')), null, 'the page removed it: opened, the attribute is gone');
+  await page.evaluate(() => { const v = document.getElementById('v'); v.setAttribute('preload', 'auto'); v.removeAttribute('preload'); });
+  assert.equal(await page.evaluate(() => document.getElementById('v').getAttribute('preload')), null, 'an opened element is the page\'s own');
+  await page.context().close();
+});

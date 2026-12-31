@@ -694,7 +694,8 @@ def find_clone():
 def newest_in_clone(clone):
     def git(*a):
         return subprocess.run(('git', '-C', clone) + a, capture_output=True, timeout=120)
-    git('fetch', '-q', 'origin', 'main')
+    # AH3 F41: name the target ref, or a single-branch clone of another branch leaves origin/main old (same as diag_digest.py)
+    git('fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main')
     names = git('ls-tree', '-r', '--name-only', 'origin/main', 'profiles').stdout.decode().split()
     names = sorted(n for n in names if n.endswith('.json.gz') or n.endswith('.json'))
     if not names:

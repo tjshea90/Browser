@@ -2935,6 +2935,7 @@ class Soak:
             time.sleep(1)
         if L is None:
             check("inline: the page told where its film is (layout and rect rows)", False, "no rows")
+            self.ip_results = checks      # AH3 F41: or the report leaves this suite's failed check out of its table
             self.record({"kind": "inline-player", "name": "film-inside-the-page", "status": "failed", "checks": checks})
             return
         dpr = float(L.get("dpr") or 1); oy = float(L.get("oy") or 0)
@@ -3861,9 +3862,16 @@ class Soak:
                 self.issue("medium", "lastrun", "the Diagnostics after the %s kill has no 'memory at the last note' line (CR1g)" % tag, shot=False)
             rows.append((tag, ok and nocrash, "state line in the file: %s" % ([l for l in note.splitlines() if l.startswith("state=")] or ["none"])[0]))
             if not ok:
-                self.issue("high", "lastrun", "after the app was killed while %s the next Diagnostics did not say '%s'" % (tag, want), shot=False)
+                # AH3 F41: a freeze also fails when the file has no stall note, even if the Diagnostics said the right words
+                if tag == "freeze" and want in top:
+                    self.issue("high", "lastrun", "during the freeze files/last-run.txt got no 'ui STALL' note", shot=False)
+                else:
+                    self.issue("high", "lastrun", "after the app was killed while %s the next Diagnostics did not say '%s'" % (tag, want), shot=False)
             elif not nocrash:
-                self.issue("medium", "lastrun", "after a kill -9 while in front the Diagnostics found a crash note or engine report it should not have", shot=False)
+                if tag == "freeze":       # AH3 F41: here the fault is the opposite one, 'NO crash note' about a run that froze
+                    self.issue("medium", "lastrun", "after the kill during a freeze the Diagnostics said 'NO crash note' instead of naming only the freeze", shot=False)
+                else:
+                    self.issue("medium", "lastrun", "after a kill -9 while in front the Diagnostics found a crash note or engine report it should not have", shot=False)
         self.main_pid = (self.ph.pids() or [None])[0]
         self.record({"kind": "lastrun", "name": "last-run-note", "status": "ok" if all(r[1] for r in rows) else "failed", "results": [{"case": r[0], "ok": r[1], "file": r[2]} for r in rows]})
 

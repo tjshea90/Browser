@@ -27,6 +27,14 @@ if ! app_valid "$APP" || [ -z "$NOTE" ]; then
   echo "usage: bash ship.sh [--local] <web|gecko|courier> \"one-line change note\""; exit 1
 fi
 
+# the built-in extension reinstalls only when its manifest version changes: keep it equal to 1.0.<versionCode>
+sync_ext() {
+  [ "$APP" = gecko ] || return 0
+  bash tools/sync-ext-version.sh || { echo "  FAIL  tools/sync-ext-version.sh could not set the extension version"; exit 1; }
+}
+# AH3 F40: before the pre-ship checkpoint, so the new manifest version is in the commit that checkpoint makes
+sync_ext
+
 # COMMIT BEFORE BUILDING. A build against a dirty tree proves nothing about what is committed, and leaves the tree looking like the
 # last session was interrupted when it was not.
 if [ -e .git ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
@@ -35,8 +43,8 @@ if [ -e .git ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
 fi
 
 echo "== ship gates ($APP) =="
-# the built-in extension reinstalls only when its manifest version changes: keep it equal to 1.0.<versionCode> (committed with the rest below)
-[ "$APP" = gecko ] && bash tools/sync-ext-version.sh
+# AH3 F40: again, silent when already equal: the checkpoint above can merge another session's versionCode bump (committed with the rest below)
+sync_ext
 
 # ---- the shell tooling self-test (handoff, secret scan, workflow rules) ----
 if [ -f tools/test_handoff.sh ]; then
@@ -82,8 +90,9 @@ if [ "$LOCAL" -eq 1 ]; then
     echo "  FAIL  the release build did not succeed."; tail -30 .git/ship-build.log | sed 's/^/          /'; exit 1
   fi
   bash tools/verify-apk.sh "$APP" || { echo "  FAIL  the APK did not pass verification."; exit 1; }
-  mkdir -p dist; cp "$(app_apk "$APP")" "dist/$(app_asset "$APP")"
-  ( cd dist && sha256sum "$(app_asset "$APP")" > "$(app_asset "$APP").sha256" )
+  # AH3 F40: a failed copy or checksum must not end in OK
+  mkdir -p dist || exit 1; cp "$(app_apk "$APP")" "dist/$(app_asset "$APP")" || exit 1
+  ( cd dist && sha256sum "$(app_asset "$APP")" > "$(app_asset "$APP").sha256" ) || exit 1
   echo "  OK    dist/$(app_asset "$APP") (NOT committed; deliver it as a file). Record it with tools/record-release.sh only if it was really published."
   exit 0
 fi

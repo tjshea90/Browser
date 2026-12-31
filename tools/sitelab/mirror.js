@@ -33,10 +33,13 @@ function rewrite(text, hosts) {
   await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 250)); } }); // lazy pictures
   await page.waitForTimeout(3000);
   for (const [lp, f] of seen) {
-    const file = path.join(out, lp); fs.mkdirSync(path.dirname(file), { recursive: true });
+    // AH3 F39: the mirrored page chooses lp (an encoded ..%2f survives the URL parser): write nothing outside <outdir>
+    const file = path.resolve(path.join(out, lp));
+    if (!file.startsWith(path.resolve(out) + path.sep)) { console.error('skipped (outside ' + out + '): ' + lp); continue; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     if (/css|javascript|html|json/.test(f.type) || /\.(css|js|html)$/.test(lp)) {
       let t = rewrite(f.body.toString('utf8'), hosts);
-      for (const s of SKIP) t = t.replace(new RegExp('https?://[^"\'\\s)]*' + s.source + '[^"\'\\s)]*', 'g'), 'http://127.0.0.1:9/blocked');
+      for (const s of SKIP) t = t.replace(new RegExp('https?://[^"\'\\s)]*(?:' + s.source + ')[^"\'\\s)]*', 'g'), 'http://127.0.0.1:9/blocked'); // AH3 F39: brackets, so a|b stays one pattern
       fs.writeFileSync(file, t);
     } else fs.writeFileSync(file, f.body);
   }

@@ -125,6 +125,8 @@ git config user.email t@t; git config user.name t
 printf '        versionCode = 1\n        versionName = "0.1.0"\n' > app/build.gradle.kts
 printf '        versionCode = 100\n        versionName = "0.2.0-gecko-alpha1"\n' > geckoapp/build.gradle.kts
 printf '# BUILDLOG\n' > BUILDLOG.md
+# AH3 F40: ship.sh stops when sync-ext-version.sh fails, so the fixture needs the manifest it reads
+mkdir -p geckoapp/src/main/assets/kestrel-shields; printf '{ "version": "1.0.100" }\n' > geckoapp/src/main/assets/kestrel-shields/manifest.json
 printf '# TASKS\n- [ ] first task\n' > TASKS.md
 git checkout -q -b sess1
 export CLAUDE_HOOK_SETTINGS="$T/settings.json" CLAUDE_REPO_ROOT="$T"   # never the real file

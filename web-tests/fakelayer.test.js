@@ -171,3 +171,16 @@ test('AUD6 F5b: hidden fixed frames with no address or of the page\'s own site (
   assert.equal(await own.evaluate(() => window.__q), 0, 'no sweep ran: neither frame can be a fake layer');
   await own.context().close();
 });
+
+// AH3 F28: each sweep started more timer chains that shared the 15 rounds, so the slow check ran out early.
+test('AH3 F28: a frame that fades in 20 s after the load still gets its touches back', async () => {
+  const page = await open(VIDEO + FRAME());
+  await page.waitForTimeout(200);
+  assert.equal(await noneOf(page, '#layer'), 'none');
+  await page.waitForTimeout(20000);                                             // past the last sweep (9 s) and well inside the half minute of slow checks
+  assert.equal(await noneOf(page, '#layer'), 'none', 'still see-through: still switched off');
+  await page.evaluate(() => { document.getElementById('layer').style.opacity = '1'; });
+  await page.waitForTimeout(2600);
+  assert.notEqual(await noneOf(page, '#layer'), 'none', 'given back');
+  await page.context().close();
+});

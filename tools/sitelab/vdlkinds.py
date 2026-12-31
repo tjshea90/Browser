@@ -86,8 +86,9 @@ def server(port, d):
                 tag = '<video controls preload=metadata width=320 src="/m/file/film.mp4"></video>' if m.group(1) == "file" else ""
                 return self.send(200, "text/html", (PAGE % {"kind": m.group(1), "tag": tag, "first": str(first).replace("'", '"'), "dir": dr}).encode())
             if path.startswith("/m/") and ".." not in path:
-                f = os.path.join(d, path[3:])
-                if os.path.isfile(f):
+                f = os.path.realpath(os.path.join(d, path[3:]))
+                # AH3 F39: "/m//etc/passwd" makes path[3:] absolute, and join then drops d: serve only what really lies inside d
+                if f.startswith(os.path.realpath(d) + os.sep) and os.path.isfile(f):
                     with open(f, "rb") as h: b = h.read()
                     return self.send(200, TYPES.get(os.path.splitext(f)[1], "application/octet-stream"), b)
             self.send(404, "text/plain", b"no")

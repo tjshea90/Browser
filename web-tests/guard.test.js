@@ -538,3 +538,13 @@ test('LDR2: a press on a player: an empty window still opens nothing of the same
   await page2.mouse.click(100, 100); await settle(1500);
   assert.equal(page2.popups.length, 1);
 });
+
+test('AH3 F28: the stand-in window of a refused pop-up takes the usual window calls, so the script after it goes on', async () => {
+  const js = "var w=window.open('" + AD + "'); w.addEventListener('load', function () {}); w.removeEventListener('load', function () {}); w.moveTo(0,0); w.moveBy(1,1); w.resizeTo(1,1); w.resizeBy(1,1); w.scrollTo(0,0); window.__d = w.dispatchEvent(new Event('x')); window.__after = 1;";
+  const page = await open(BUTTON(js));
+  await press(page); await settle(300);
+  assert.deepEqual(await page.evaluate(() => [window.__after, window.__d]), [1, true]);
+  assert.equal(page.popups.length, 0);
+  assert.deepEqual(await notes(page), ['open|' + AD]);
+  await page.context().close();
+});
