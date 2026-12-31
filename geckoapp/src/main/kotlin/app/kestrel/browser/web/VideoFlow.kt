@@ -1101,8 +1101,10 @@ class VideoFlow(private val a: BrowserActivity) {
         val first = model(tab).rows.firstOrNull { linkOf(it) != null }
         if (first == null) { Health.log("lab", "videocopy", "none"); return }
         copyLink(tab, first, plain)
-        val clip = a.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-        Health.log("lab", "videocopy", "row=${first.title.replace(' ', '_')} text=$clip")
+        Io.main.postDelayed({                                      // (Android gives the clipboard only to the app in front, and the lab's command has just gone past in front of it)
+            val clip = a.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            Health.log("lab", "videocopy", "row=${first.title.replace(' ', '_')} text=$clip")
+        }, 1200)
     }
 
     /** LAB (ANS52i): the best row of the Save video sheet, played in Kestrel's own player (the lab cannot press the sheet's button). */

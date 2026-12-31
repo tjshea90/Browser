@@ -1484,14 +1484,15 @@ class Soak:
                 with urllib.request.urlopen(q, timeout=10) as a: return a.status, a.read()
             except urllib.error.HTTPError as e: return e.code, b""
         def copy(arg=None):
-            m = self.log.size(); self.ph.debug("videocopy", arg); time.sleep(3)
-            said = health_events(self.log.since(m), "lab", "videocopy")
+            m = self.log.size(); self.ph.debug("videocopy", arg); time.sleep(4)
+            said = health_events(self.log.since(m), "lab", "videocopy"); answers.append(said[-1]["rest"][:60] if said else "no answer")
             return said[-1]["rest"].split("text=", 1)[-1].strip() if said and "text=" in said[-1]["rest"] else ""
+        answers = []
         noted, plain = copy(), copy("plain")
         url, mark, tail = noted.partition("#kestrel=1&")
         note = dict(urllib.parse.parse_qsl(tail))
         if not mark or url != plain:
-            self.issue("high", "copy-link", "DLK1 %s: the copied text has no note, or the address in front of it is not the plain one (%r, %r)" % (mode, noted[:300], plain[:200]))
+            self.issue("high", "copy-link", "DLK1 %s: the copied text has no note, or the address in front of it is not the plain one (%r, %r, %s)" % (mode, noted[:300], plain[:200], answers))
             return "no note"
         bare = ask(url)[0]
         who = {k: v for k, v in (("Referer", note.get("ref")), ("Origin", note.get("org"))) if v}
