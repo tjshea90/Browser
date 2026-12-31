@@ -72,6 +72,14 @@ class ClearDataPanelTest {
         assertEquals("every site the list showed is offered, ticked or not", setOf("claude.ai", "example.com"), p.request().offered)
     }
 
+    @Test fun addingAListedSiteTicksItAndTheCountFollows() {   // AH3 F32
+        val p = panel(Host(list = listOf(KeepSites.Choice("example.com", "Opened 3 times", false, 4))))
+        all(p).filterIsInstance<EditText>().first().setText("example.com")
+        button(p, "Add").performClick()
+        assertEquals(setOf("example.com"), p.request().keep)
+        assertNotNull(button(p, "Clear data, keep 1 site"))
+    }
+
     @Test fun aSiteTypedInIsAddedTickedAndNormalised() {
         val p = panel(Host())
         val field = all(p).filterIsInstance<EditText>().first()

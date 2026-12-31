@@ -84,4 +84,12 @@ class PickStoreTest {
         assertEquals(0, root.listFiles()!!.size)
         assertEquals(0, PickStore.wipe(java.io.File(root, "missing")))
     }
+
+    @Test fun aCopyStopsWhenTheStorageRunsLowAndLeavesNothing() {   // AH3 F37
+        val real = tmp.newFolder("picks")
+        val low = object : java.io.File(real.path) { override fun getUsableSpace(): Long = 60L shl 20 }
+        assertNull(PickStore.copy(low, "low1", ByteArrayInputStream(ByteArray(17 shl 20)), "big.bin", null))
+        assertEquals(0, real.listFiles()!!.size)
+        assertNotNull("a small file needs no look", PickStore.copy(low, "low2", ByteArrayInputStream(ByteArray(1000)), "a.bin", null))
+    }
 }

@@ -233,6 +233,7 @@ class MiniNavTest {
         rec.swoop = true
         nav.setOpen(true, animate = false); relayout(); nav.pressBarForTest(); assertTrue(nav.swoopUp)
         assertFalse(nav.onBackPressed()); assertFalse("the panel forgets Swoop was up", nav.swoopUp)
+        assertEquals("Address. Tap to type a new one.", nav.barDescriptionForTest)   // AH3 F32
     }
 
     @Test fun pressingTheBarAgainClosesTheKeyboardAndHidingThePanelDoesToo() {

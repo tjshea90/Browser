@@ -53,4 +53,13 @@ class FilePickFactsTest {
         assertTrue(l, l.contains("type=odd") && l.contains("bytes=other") && l.startsWith("host=claude.ai n=5 "))
         assertEquals("at most 3 files are told", 3, l.split(" ; ").size)
     }
+
+    @Test fun theVerdictNeverShowsARawTypeOrZeroForAnUnknownSize() {   // AH3 F24
+        val path = "image/png; name=/storage/Secret Name.png"
+        for (v in listOf(p(type = path), p(type = path, w = 0, h = 0), p(type = path.replace("image", "text"), w = 0, h = 0))) {
+            val s = FilePickFacts.verdict(v); assertFalse(s, s.contains("Secret")); assertTrue(s, s.contains("odd"))
+        }
+        val s = FilePickFacts.verdict(p(bytes = -1))
+        assertTrue(s, s.contains("unknown size") && !s.contains("0 KB"))
+    }
 }

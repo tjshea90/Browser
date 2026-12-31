@@ -326,4 +326,11 @@ class FilterSetTest {
         assertEquals(2, b.report.skippedCount(Skip.UNSUPPORTED_OPTION))
         assertEquals(1, b.report.hostRules)
     }
+
+    @Test
+    fun badfilterCancelsASiteExceptionInBothOrders() {   // AH3 F29
+        val rule = "@@||a.example^\$elemhide"; val twin = "@@||a.example^\$elemhide,badfilter"
+        assertEquals("", set("a.example##.zap", rule).cosmeticCss("a.example"))
+        for (f in listOf(set("a.example##.zap", rule, twin), set("a.example##.zap", twin, rule))) assertTrue(f.cosmeticCss("a.example").contains(".zap"))
+    }
 }

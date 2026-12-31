@@ -51,4 +51,10 @@ class RateLimiterTest {
         l.acquire(1_000_000)
         assertEquals(before, sim.slept)
     }
+
+    @Test fun smallReadsKeepTheLimit() {                    // AH3 F31
+        val sim = Sim(); val l = limiter(sim).also { it.bytesPerSec = 1_000_000 }
+        repeat(10_000) { l.acquire(1_400) }                  // 14 MB at 1 MB/s
+        assertTrue("was ${sim.slept} ms", sim.slept in 13_600L..14_000L)
+    }
 }
