@@ -162,10 +162,12 @@ class StreamEngineVideoTest {
             h.await(id, "part $at reached") { (h.engine.view(id)?.done ?: 0) > at * 20_000L }
             Thread.sleep(60)
             if (kill) {                                                                                       // the process ends: a new engine finds the same files and records
+                // AH3: as it was at that moment, in another place: the ended engine's threads live on in this JVM and wrote into the very files the new one works with (about 1 run in 300 failed, also before AH3); a real kill ends them
                 val old = h; old.exec.shutdownNow(); val rows = old.store.rows.values.map { it.snapshot() }
-                h = H(cdn = FakeCdn().also { it.files.putAll(old.cdn.files) }, sinks = old.sinks, store = old.store)
-                h.store.rows.clear(); rows.forEach { h.store.rows[it.id] = it }
-                hold.set(false); Thread.sleep(50); h.store.rows.clear(); rows.forEach { h.store.rows[it.id] = it }
+                val disk = FakeSinks(); for ((uri, f) in old.sinks.sinks) disk.sinks[uri] = app.kestrel.core.download.FakeSink(f.name, 0, uri).also { it.bytes = f.bytes.copyOf(); it.published = f.published; it.discarded = f.discarded }
+                val store = MemStreamStore(); for (r in rows) { store.rows[r.id] = r; old.store.dir(r.id).copyRecursively(store.dir(r.id), overwrite = true) }
+                h = H(cdn = FakeCdn().also { it.files.putAll(old.cdn.files) }, sinks = disk, store = store)
+                hold.set(false)
                 h.engine.restore(); h.engine.resumeInterrupted()
             } else { h.engine.pause(id); hold.set(false); h.await(id, "paused") { it?.state == DlState.PAUSED_USER }; Thread.sleep(30); h.engine.resume(id) }
             val d = h.completed(id)
