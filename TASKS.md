@@ -1982,4 +1982,4 @@ Never put cookies or sign-in tokens in the copied text.
 - [x] DLK1d the hub opens a page by itself in a small browser and finds the video (sites whose player is built by scripts); limits: no DRM, no sign-in, no way round a bot check; memory and processor kept off the betting engine
 - [x] DLK1f a copied link pasted in a new tab of Kestrel shows its video (lab vs 53029424918: a file plays in the player although its server wants the Referer, a disguised stream opens its page)
 - [x] DLK1g tests: JVM, web, lab, a fetch from another machine; no regression in speed, battery, memory (runs 53027836754, 53029424918, 53027842005, 53027844270, 53027839434; nothing new runs in the background)
-- [ ] DLK1e release and report
+- [x] DLK1e released: kestrel-g-v0.3.0-alpha179 (code 280), run 53032033619; reported in the owner's chat
