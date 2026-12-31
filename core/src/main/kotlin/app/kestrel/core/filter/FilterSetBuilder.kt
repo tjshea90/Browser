@@ -215,6 +215,8 @@ class FilterSetBuilder {
         val hosts = sortedTable(hHash, hFlags, hKey, hN)
         val excs = sortedTable(eHash, eFlags, eKey, eN)
 
+        val siteMap = HashMap<Long, Int>()
+        for (i in 0 until sN) if (sKey[i] !in badKeys) siteMap[sHash[i]] = (siteMap[sHash[i]] ?: 0) or sFlags[i]
         val siteKeys = siteMap.keys.toLongArray().also { Arrays.sort(it) }
         val siteFlagArr = IntArray(siteKeys.size) { siteMap[siteKeys[it]]!! }
 
