@@ -163,9 +163,13 @@ class StreamEngineVideoTest {
             Thread.sleep(60)
             if (kill) {                                                                                       // the process ends: a new engine finds the same files and records
                 // AH3: as it was at that moment, in another place: the ended engine's threads live on in this JVM and wrote into the very files the new one works with (about 1 run in 300 failed, also before AH3); a real kill ends them
-                val old = h; old.exec.shutdownNow(); val rows = old.store.rows.values.map { it.snapshot() }
-                val disk = FakeSinks(); for ((uri, f) in old.sinks.sinks) disk.sinks[uri] = app.kestrel.core.download.FakeSink(f.name, 0, uri).also { it.bytes = f.bytes.copyOf(); it.published = f.published; it.discarded = f.discarded }
+                val old = h
+                // the download is held at part [at]: wait until nothing moves any more, so that the copy is one moment
+                fun now() = old.sinks.sinks.values.sumOf { it.writes.get() }.toString() + old.store.rows.values.map { "${it.id}:${it.next}:${it.appended}" }.sorted() + old.store.rows.keys.sorted().map { id -> old.store.dir(id).listFiles()?.map { it.name + it.length() }?.sorted() }
+                var seen = now(); var still = 0; while (still < 10) { Thread.sleep(20); val n = now(); if (n == seen) still++ else { still = 0; seen = n } }
+                old.exec.shutdownNow(); val rows = old.store.rows.values.map { it.snapshot() }
                 val store = MemStreamStore(); for (r in rows) { store.rows[r.id] = r; old.store.dir(r.id).copyRecursively(store.dir(r.id), overwrite = true) }
+                val disk = FakeSinks(); for ((uri, f) in old.sinks.sinks) disk.sinks[uri] = app.kestrel.core.download.FakeSink(f.name, 0, uri).also { it.bytes = f.bytes.copyOf(); it.published = f.published; it.discarded = f.discarded }
                 h = H(cdn = FakeCdn().also { it.files.putAll(old.cdn.files) }, sinks = disk, store = store)
                 hold.set(false)
                 h.engine.restore(); h.engine.resumeInterrupted()
