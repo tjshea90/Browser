@@ -104,9 +104,9 @@ class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browse
         val out = ArrayList<Entry>()
         out += query("SELECT url, title, 0, added FROM bookmarks WHERE url LIKE ? OR title LIKE ? ORDER BY added DESC LIMIT ?", like, like, limit.toString())
         if (out.size < limit) {
-            out += query("SELECT url, title, visits, last FROM history WHERE url LIKE ? OR title LIKE ? ORDER BY visits DESC, last DESC LIMIT ?", like, like, (limit - out.size).toString())
+            out += query("SELECT url, title, visits, last FROM history WHERE url LIKE ? OR title LIKE ? ORDER BY visits DESC, last DESC LIMIT ?", like, like, limit.toString())   // AH3 F25: the full limit, as some rows are bookmarks again
         }
-        return out.distinctBy { it.url }
+        return out.distinctBy { it.url }.take(limit)
     }
 
     // ---- bookmarks
