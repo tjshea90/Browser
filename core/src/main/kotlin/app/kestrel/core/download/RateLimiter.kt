@@ -21,10 +21,10 @@ class RateLimiter(
         if (rate <= 0 || n <= 0) return
         var wait: Long
         synchronized(lock) {
-            val now = clock.now()
+            val now = clock.now() * 1000
             if (next < now) next = now                  // idle time is not saved up: a limit means "at most", not "on average over the day"
-            next += n * 1000L / rate
-            wait = next - now - BURST_MS                // a short burst (a fifth of a second of data) passes at once, which keeps reads smooth
+            next += n * 1_000_000L / rate
+            wait = (next - now) / 1000 - BURST_MS       // a short burst (a fifth of a second of data) passes at once, which keeps reads smooth
         }
         while (wait > 0 && !stop()) {
             val slice = minOf(wait, 50L)
