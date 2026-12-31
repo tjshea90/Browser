@@ -1,22 +1,23 @@
-# CHECKPOINT 7421 — read me first, then TASKS.md
+# CHECKPOINT 7422 — read me first, then TASKS.md
 
-**Written:** 2026-12-31T19:19:24Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-download-links-k7x2p5` · **builds on:** `6416aa25` (this checkpoint is the commit after it)
+**Written:** 2026-12-31T19:27:53Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-download-links-k7x2p5` · **builds on:** `cfcb77ff` (this checkpoint is the commit after it)
 
 ## Just done
-DLK1f lab: the clipboard is read a moment later (Android 10 gives it only to the app in front)
+DLK1: research note
 
 ## Do this next
-run the vs lab again, then the review of the diff, research note, release alpha179
+read the vs lab run 53024216807; then version alpha179 / code 280, tests + reg + vdl + dm labs, release
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-     M geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt
-     M tools/emu/soak.py
+     M TASKS.md
+    ?? research/DLK1_DOWNLOAD_LINKS_2026-12-31.md
 
 ## Last ten checkpoints
 ```
+  cfcb77ff ckpt 7421: DLK1f lab: the clipboard is read a moment later (Android 10 gives it only to
   6416aa25 ckpt 7420: DLK1f + DLK1g lab: a copied link typed in a new tab; the vs lab presses the 
   932343c0 ckpt 7419: DLK1b: the copy symbol gives the address with its note, holding it gives the
   acf36e72 ckpt 7418: DLK1b: core CopiedLink (the note behind a copied video address) + tests
@@ -26,5 +27,4 @@ run the vs lab again, then the review of the diff, research note, release alpha1
   c9097a3c ckpt 7414: AH3 DONE: kestrel-g-v0.3.0-alpha178 (code 279) released from claude/kestrel-
   2acd4480 ckpt 7412: AH3: repeated reg lab 52928436393: no problem, no crash, medians equal to al
   013c0938 ckpt 7411: AH3: alpha178 gated on claude/kestrel-diagnostics-dec29-r6k3p9 (all suites g
-  83ef30a7 ckpt 7410: gated kestrel-g-v0.3.0-alpha178 (gecko code 279) and pushed it: handoff self
 ```

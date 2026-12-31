@@ -1977,7 +1977,7 @@ Then (16:26Z): "If a link will never work, is there another way to have the vps 
 The hub's code is in the private repo tjshea90/novig-vps (tools/vps/aihub/movies/); its change goes through that repo's own way (.bridge/DUET.md) and waits for the owner's own yes before it is installed.
 Never put cookies or sign-in tokens in the copied text.
 - [x] DLK1a the cause: the copied address is right, but the site's video server only answers a request that names its player page as Referer (and Origin). Kestrel sends that itself; the pasted address alone cannot say it: 403, and 404 from servers that hide the refusal. Began with the copy symbol of alpha178.
-- [ ] DLK1b the copy symbol hands over the address with its player page, page, title and sound list in one paste that is still the exact address for everything else; a link the site already refuses to Kestrel itself is not copied as if it worked
+- [x] DLK1b the copy symbol hands over the address with its player's site, page, title and sound list in one paste that is still the exact address for everything else (core CopiedLink, CopiedLinkTest, VideoPanelTest); holding the symbol gives the plain address. A link that works nowhere else is covered by its page's address in the note
 - [ ] DLK1c the hub reads that paste and downloads with it: file, HLS (parts dressed as pictures, AES-128), separate sound, DASH (repo novig-vps, duet change)
 - [ ] DLK1d the hub opens a page by itself in a small browser and finds the video (sites whose player is built by scripts); limits: no DRM, no sign-in, no way round a bot check; memory and processor kept off the betting engine
 - [ ] DLK1f a copied link pasted in a new tab of Kestrel shows its video
