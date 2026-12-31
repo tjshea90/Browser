@@ -104,7 +104,7 @@ class ClearDataPanel(ctx: Context, private val pal: Pal, private val l: Listener
     }
 
     private fun addSite(site: String, note: String, ticked: Boolean) {
-        if (rows.any { it.site == site }) { rows.first { it.site == site }.box.isChecked = true; return }
+        if (rows.any { it.site == site }) { rows.first { it.site == site }.box.isChecked = true; refreshKeepBlock(); return }   // AH3 F32: the count on the button follows the tick
         val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = context.dp(52); setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(4)) }
         val cb = CheckBox(context).apply { isChecked = ticked; buttonTintList = ColorStateList.valueOf(pal.accent); isClickable = false; isFocusable = false }
         val text = LinearLayout(context).apply { orientation = VERTICAL }
