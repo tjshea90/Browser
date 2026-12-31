@@ -120,9 +120,9 @@ class Tab(override val id: Long) : app.kestrel.core.account.AccountPage {
 class TimedHosts(private val now: () -> Long = { System.currentTimeMillis() }) {
     private val until = HashMap<String, Long>()
     private val tags = HashMap<String, String>()
-    fun add(host: String, tag: String = "") { until[host] = now() + LIFE_MS; tags[host] = tag }
-    operator fun contains(host: String): Boolean = contains(host, null)
-    fun contains(host: String, tag: String?): Boolean {
+    @Synchronized fun add(host: String, tag: String = "") { until[host] = now() + LIFE_MS; tags[host] = tag }   // AH3 F33: the request thread and the UI thread share the two maps
+    @Synchronized operator fun contains(host: String): Boolean = contains(host, null)
+    @Synchronized fun contains(host: String, tag: String?): Boolean {
         val u = until[host] ?: return false
         if (now() > u) { until.remove(host); tags.remove(host); return false }
         return tag == null || tags[host] == tag
