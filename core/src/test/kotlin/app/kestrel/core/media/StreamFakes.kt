@@ -85,6 +85,7 @@ class MemStreamStore : StreamStore {
     override fun save(r: StreamRec) { rows[r.id] = r.snapshot() }
     override fun delete(id: Long) { rows.remove(id) }
     override fun dir(id: Long): File = File(root, id.toString()).also { it.mkdirs() }
-    fun cleanup() { root.deleteRecursively() }
+    /** The engine of a finished test may still be emptying its own staging folder: a folder that goes while this walks through it (an AssertionError of the walk) is no fault, it is tried again. */
+    fun cleanup() { for (i in 0 until 5) { try { if (root.deleteRecursively()) return } catch (e: AssertionError) { /* it went in between */ }; Thread.sleep(20) } }
     fun stagedFiles(id: Long): List<String> = dir(id).list()?.toList() ?: emptyList()
 }
