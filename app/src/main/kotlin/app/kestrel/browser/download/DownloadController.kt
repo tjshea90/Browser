@@ -227,7 +227,7 @@ object DownloadController {
         val pb = PhoneBridge.create(app, object : LocalDownloads {
             override fun enqueue(src: Source): Long = e.enqueue(src)
             override fun enqueueStream(src: StreamSource): Long = st.enqueue(src)
-            override fun drop(id: Long) { if (st.owns(id)) st.cancel(id) else e.cancel(id) }
+            override fun drop(id: Long) { if (st.owns(id)) { st.cancel(id); st.remove(id, true) } else { e.cancel(id); e.remove(id, true) } }      // cancel ends a running one; a small copy may be finished already: then its row and file go
             override fun view(id: Long): DownloadView? = if (st.owns(id)) st.view(id) else e.view(id)
         }) { uiChanged() }
         phone = pb

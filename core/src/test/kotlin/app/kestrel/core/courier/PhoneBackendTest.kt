@@ -71,7 +71,7 @@ class PhoneBackendTest {
         @Volatile var whileHandingOver: (() -> Unit)? = null
         val dropped = java.util.concurrent.CopyOnWriteArrayList<Long>()
         val local = object : LocalDownloads {
-            override fun drop(id: Long) { dropped.add(id); engine.cancel(id) }
+            override fun drop(id: Long) { dropped.add(id); engine.cancel(id); engine.remove(id, true) }
             override fun enqueue(src: Source): Long { val id = engine.enqueue(src); enqueuedAt[id] = System.currentTimeMillis(); whileHandingOver?.invoke(); return id }
             override fun enqueueStream(src: StreamSource): Long { val id = streamEngine!!.enqueue(src); enqueuedAt[id] = System.currentTimeMillis(); return id }
             override fun view(id: Long): DownloadView? { val t = enqueuedAt[id]; return if (t != null && System.currentTimeMillis() - t < rowLagMs) null else if (streamEngine?.owns(id) == true) streamEngine.view(id) else engine.view(id) }
@@ -271,6 +271,17 @@ class PhoneBackendTest {
         await("taken back") { t.dropped.size == 1 && t.engine.view(t.dropped[0])?.state.let { it == null || it == DlState.CANCELED } }
         assertEquals(DlState.CANCELED, t.backend.view(lid)!!.state)
         await("the phone forgets it too") { phone.host.jobCount == 0 }
+    }
+
+    @Test(timeout = 270_000) fun aCopyThatIsFinishedBeforeItCouldBeTakenBackGoesTooWithItsFile() {
+        val phone = slowPhone(testBytes(100_000)); val t = Tablet(FakeServer(testBytes(10)))
+        t.to(phone)
+        var lid = 0L; val ready = java.util.concurrent.CountDownLatch(1)
+        t.whileHandingOver = { ready.await(); await("copied") { t.row()?.state == DlState.COMPLETED }; t.backend.cancel(lid) }
+        t.startBackend(); lid = t.backend.offload(src())!!; ready.countDown()
+        await("no row is left") { t.dropped.size == 1 && t.engine.view(t.dropped[0]) == null }
+        assertTrue("nor its file", t.sinks.sinks.values.all { it.discarded })
+        assertEquals(DlState.CANCELED, t.backend.view(lid)!!.state)
     }
 
     @Test(timeout = 360_000) fun pauseAllAndResumeAllReachThePhoneToo() {
