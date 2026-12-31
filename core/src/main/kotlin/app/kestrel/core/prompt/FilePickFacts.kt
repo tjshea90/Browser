@@ -62,7 +62,7 @@ object FilePickFacts {
         return when {
             p.bytes == 0L -> "the picker gave an EMPTY file (0 bytes): the file or the picker is the problem, not the page"
             p.freeMb in 0..49 -> "the app's cache has only ${p.freeMb} MB free: the copy made for the page may be cut short (free some storage)"
-            img && (p.w <= 0 || p.h <= 0) -> "Android cannot read this picture's header (${p.type.ifEmpty { "no type" }}, ${if (p.bytes < 0) "unknown size" else (p.bytes + 1023) / 1024} KB): the file may be damaged or not a picture"
+            img && (p.w <= 0 || p.h <= 0) -> "Android cannot read this picture's header (${type("no type")}, ${if (p.bytes < 0) "unknown size" else (p.bytes + 1023) / 1024} KB): the file may be damaged or not a picture"
             !p.nameExt && img -> "the picture has no file extension, so the engine may tell the page it is no picture"
             img -> "an ordinary picture (${p.type.ifEmpty { "type unknown" }}, ${p.w}x${p.h}, ${(p.bytes + 1023) / 1024} KB): if a site still says it cannot process it, the page or Kestrel's page protections are the cause"
             else -> "a file of type ${p.type.ifEmpty { "unknown" }}, ${if (p.bytes < 0) "unknown size" else "${(p.bytes + 1023) / 1024} KB"}"
