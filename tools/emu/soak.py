@@ -1484,8 +1484,10 @@ class Soak:
                 with urllib.request.urlopen(q, timeout=10) as a: return a.status, a.read()
             except urllib.error.HTTPError as e: return e.code, b""
         def copy(arg=None):
-            m = self.log.size(); self.ph.debug("videocopy", arg); time.sleep(4)
-            said = health_events(self.log.since(m), "lab", "videocopy"); answers.append(said[-1]["rest"][:60] if said else "no answer")
+            m = self.log.size(); self.ph.debug("videocopy", arg); said = []; t0 = time.time()
+            while not said and time.time() - t0 < 26:
+                time.sleep(1); said = health_events(self.log.since(m), "lab", "videocopy")
+            answers.append(said[-1]["rest"][:160] if said else "no answer")
             return said[-1]["rest"].split("text=", 1)[-1].strip() if said and "text=" in said[-1]["rest"] else ""
         answers = []
         noted, plain = copy(), copy("plain")

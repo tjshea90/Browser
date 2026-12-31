@@ -1096,10 +1096,15 @@ class VideoFlow(private val a: BrowserActivity) {
     }
 
     /** DLK1 lab: the copy symbol of the sheet's first row, pressed on a page of the lab server only (the text is written to the log, which never happens with a real page). */
-    fun labCopyBest(tab: Tab, plain: Boolean) {
+    fun labCopyBest(tab: Tab, plain: Boolean, tries: Int = 0) {
         if (!tab.url.startsWith("http://10.0.2.2")) return
-        val first = model(tab).rows.firstOrNull { linkOf(it) != null }
-        if (first == null) { Health.log("lab", "videocopy", "none"); return }
+        val offer = model(tab)                                     // (the stream's list is read again when the sheet was closed since)
+        val first = offer.rows.firstOrNull { linkOf(it) != null }
+        if (first == null) {
+            if (offer.busy != null && tries < 20) Io.main.postDelayed({ labCopyBest(tab, plain, tries + 1) }, 1000)
+            else Health.log("lab", "videocopy", "none rows=${offer.rows.size} other=${offer.other.size} busy=${offer.busy != null} note=${offer.note?.take(80)}")
+            return
+        }
         copyLink(tab, first, plain)
         Io.main.postDelayed({                                      // (Android gives the clipboard only to the app in front, and the lab's command has just gone past in front of it)
             val clip = a.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
