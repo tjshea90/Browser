@@ -3869,7 +3869,7 @@ class Soak:
                     self.issue("high", "lastrun", "after the app was killed while %s the next Diagnostics did not say '%s'" % (tag, want), shot=False)
             elif not nocrash:
                 if tag == "freeze":       # AH3 F41: here the fault is the opposite one, 'NO crash note' about a run that froze
-                    self.issue("medium", "lastrun", "after the kill during a freeze the Diagnostics said 'NO crash note' instead of naming only the freeze", shot=False)
+                    self.issue("medium", "lastrun", "after the kill during a freeze the Diagnostics said 'NO crash note' although the screen thread was frozen", shot=False)
                 else:
                     self.issue("medium", "lastrun", "after a kill -9 while in front the Diagnostics found a crash note or engine report it should not have", shot=False)
         self.main_pid = (self.ph.pids() or [None])[0]
