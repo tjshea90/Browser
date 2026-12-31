@@ -32,6 +32,8 @@ class VideoPanel(ctx: Context, private val pal: Pal, private val listener: Liste
         fun copyAddress(choice: Choice): String? = null
         /** The copy button of [choice] was tapped: the row is not chosen and the sheet stays as it is. */
         fun copy(choice: Choice) {}
+        /** DLK1: the copy button of [choice] was held: the plain address alone. */
+        fun copyPlain(choice: Choice) { copy(choice) }
     }
 
     /** One thing to save. [id] stays the same when the sheet is redrawn; [tag] comes back untouched. A disabled row is shown but cannot be chosen (the reason is in [detail]). */
@@ -180,7 +182,7 @@ class VideoPanel(ctx: Context, private val pal: Pal, private val listener: Liste
         texts.addView(head)
         if (c.detail.isNotEmpty()) texts.addView(label(ctx, c.detail, if (small) 12f else 14f, pal.muted).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = true })
         r.addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        if (listener.copyAddress(c) != null) r.addView(iconButton(ctx, app.kestrel.browser.R.drawable.ic_copy, "Copy link, " + c.title, pal.muted) { listener.copy(c) })      // AH3 F38: also on a row that cannot be saved, its link is still good
+        if (listener.copyAddress(c) != null) r.addView(iconButton(ctx, app.kestrel.browser.R.drawable.ic_copy, "Copy link, " + c.title, pal.muted) { listener.copy(c) }.apply { setOnLongClickListener { listener.copyPlain(c); true } })      // AH3 F38: also on a row that cannot be saved, its link is still good
         r.contentDescription = c.title + ", " + c.detail + if (c.enabled) (if (on) ", chosen" else ", tap to choose") else ""
         return r
     }

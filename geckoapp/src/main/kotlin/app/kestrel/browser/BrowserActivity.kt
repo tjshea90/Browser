@@ -2740,6 +2740,7 @@ open class BrowserActivity : Activity(), DockListener {
     // ================================================================== navigation
 
     private fun navigate(tab: Tab, input: String) {
+        app.kestrel.core.media.CopiedLink.parse(input)?.let { (url, note) -> if (video.openCopied(tab, url, note) { page -> navigateTo(pageForAddress(tab, page), page) }) return }      // DLK1: a link from the copy symbol in Save video
         when (val r = Omnibox.resolve(input, prefs.searchTemplate)) {
             is Nav.Go -> if (r.url == "about:blank") showNewTabPage(tab) else navigateTo(pageForAddress(tab, r.url), r.url)
             is Nav.Search -> navigateTo(pageForAddress(tab, r.url), r.url)

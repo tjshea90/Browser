@@ -1,22 +1,25 @@
-# CHECKPOINT 7418 — read me first, then TASKS.md
+# CHECKPOINT 7419 — read me first, then TASKS.md
 
-**Written:** 2026-12-31T17:03:26Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-download-links-k7x2p5` · **builds on:** `5d8619c7` (this checkpoint is the commit after it)
+**Written:** 2026-12-31T17:05:09Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-download-links-k7x2p5` · **builds on:** `acf36e72` (this checkpoint is the commit after it)
 
 ## Just done
-DLK1b: core CopiedLink (the note behind a copied video address) + tests
+DLK1b: the copy symbol gives the address with its note, holding it gives the plain one; a copied link pasted in the address bar opens the video
 
 ## Do this next
-DLK1b: VideoFlow.copyLink uses it, long press = plain address, paste in the address bar opens it
+run the app tests on GitHub (lab tests), then DLK1c/d hub tests
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    A  core/src/main/kotlin/app/kestrel/core/media/CopiedLink.kt
-    A  core/src/test/kotlin/app/kestrel/core/media/CopiedLinkTest.kt
+     M app/src/main/kotlin/app/kestrel/browser/ui/VideoPanel.kt
+     M app/src/test/kotlin/app/kestrel/browser/VideoPanelTest.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/BrowserActivity.kt
+     M geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt
 
 ## Last ten checkpoints
 ```
+  acf36e72 ckpt 7418: DLK1b: core CopiedLink (the note behind a copied video address) + tests
   5d8619c7 ckpt 7417: DLK1: the owner's real goal (copied links are for the AI hub on the VPS; the
   cee13920 ckpt 7416: DLK1: the owner's second message (the copied link is pasted in a NEW TAB of 
   fdf1b993 ckpt 7415: DLK1 started: the owner's report (copied / download links answer 403 or 404)
@@ -26,5 +29,4 @@ DLK1b: VideoFlow.copyLink uses it, long press = plain address, paste in the addr
   83ef30a7 ckpt 7410: gated kestrel-g-v0.3.0-alpha178 (gecko code 279) and pushed it: handoff self
   360ac01b ckpt 7409: AH3: all suites green on the final code (core 2751 with one test clean-up sl
   c9dabf93 ckpt 7407: AH3: TASKS boxes ticked F1-F41, all suites green on the final code (core 275
-  ced3687c ckpt 7404: AH3: version alpha178/279; take-back of a finished phone copy, scrub of own 
 ```

@@ -9,6 +9,7 @@ import app.kestrel.browser.ui.VideoPanel
 import app.kestrel.browser.download.DownloadController
 import app.kestrel.browser.net.NetworkMonitor
 import app.kestrel.core.media.AdRuns
+import app.kestrel.core.media.CopiedLink
 import app.kestrel.core.media.Dash
 import app.kestrel.core.media.Hls
 import app.kestrel.core.media.MediaCandidate
@@ -333,6 +334,7 @@ class VideoFlow(private val a: BrowserActivity) {
             override fun play(choice: VideoPanel.Choice) { playNative(tab, choice) }
             override fun copyAddress(choice: VideoPanel.Choice): String? = linkOf(choice)
             override fun copy(choice: VideoPanel.Choice) { copyLink(tab, choice) }
+            override fun copyPlain(choice: VideoPanel.Choice) { copyLink(tab, choice, plain = true) }
         })
         panel = p; panelTab = tab; panelPressed = pressedUrl; panelExtras = extras
         render(p, tab)
@@ -355,12 +357,49 @@ class VideoFlow(private val a: BrowserActivity) {
         else -> null
     }?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
 
-    private fun copyLink(tab: Tab, choice: VideoPanel.Choice) {
+    /**
+     * DLK1 (owner 2026-12-31: copied links answered 403 / 404 in a new tab and in the AI hub on the owner's server): a tap copies the address with a note behind a '#' ([CopiedLink]: the player's site, the page, the name, the
+     * sound's own list), which the hub reads and no server ever sees. Holding the symbol copies the plain address alone.
+     */
+    private fun copyLink(tab: Tab, choice: VideoPanel.Choice, plain: Boolean = false) {
         val link = linkOf(choice) ?: return
         val p = choice.tag as? StreamPick
         val soundApart = p != null && !p.audioOnly && (p.audioUrl != null || (p.audioRepId != null && p.directUrl != null) || (p.bare && p.cand != null && tracks[p.cand.mem]?.let { it.picture && !it.sound } == true))
-        val ok = if (soundApart) a.copyText(link, "Copied. The sound is a separate stream.") else a.copyText(link)
-        if (!tab.isPrivateTab) Health.log("video", "copy-link", "characters=${link.length} ok=$ok")          // never the address
+        val noted = if (plain) link else notedLink(tab, choice, link)
+        val ok = when {
+            noted != link -> a.copyText(noted, "Copied for your AI hub. Hold the symbol for the plain link.")
+            soundApart -> a.copyText(link, "Copied the plain link. The sound is a separate stream.")
+            else -> a.copyText(link, "Copied the plain link")
+        }
+        if (!tab.isPrivateTab) Health.log("video", "copy-link", "characters=${link.length} note=${noted.length - link.length} ok=$ok")          // never the address
+    }
+
+    /** [link] with what the hub needs to ask for it the way this page does. A DASH picture whose sound is a file of its own is handed over as the list that names both (the picture's file alone would be a silent film). */
+    private fun notedLink(tab: Tab, choice: VideoPanel.Choice, link: String): String {
+        val p = choice.tag as? StreamPick
+        val c = (if (p != null) p.cand else choice.tag as? MediaCandidate) ?: return link
+        val both = p != null && !p.audioOnly && p.directUrl != null && p.audioRepId != null
+        val sound = if (p == null || p.audioOnly) null else p.audioUrl ?: if (p.bare) soundFor(tab, c)?.url else null
+        val ms = if (c.durationMs > 0) c.durationMs else bareMs[c.mem] ?: 0L
+        return CopiedLink.build(if (both) c.url else link, requestHeaders(tab, c), tab.url, stemFor(tab, "", c), sound, ms / 1000, if (p != null && p.directUrl != null && !both) MediaKind.FILE else c.kind)
+    }
+
+    /**
+     * DLK1: the owner put a copied video link (its note included) into the address bar. A bare request would be refused as it was before, so Kestrel's own player opens the video with the note's headers; what that player
+     * cannot play (DASH, a disguised list) opens the page it came from. False = nothing here can use it: the address is opened like any other. Only the address bar comes here, never a page or another app.
+     */
+    fun openCopied(tab: Tab, url: String, n: CopiedLink.Note, openPage: (String) -> Unit): Boolean {
+        val kind = n.kind ?: MediaSniff.classify(url, null) ?: return false
+        if ((kind == MediaKind.FILE || (kind == MediaKind.HLS && PlayerFactory.isHls(url))) && !WebHandOver.hostRefused(n.page, url)) {
+            if (!tab.isPrivateTab) Health.log("video", "copied-link-opened", "in the player")
+            NativePlayerActivity.launch(a, url, n.headers.map { "${it.key}: ${it.value}" }, 0L, if (kind == MediaKind.HLS) 720 else 1080, tab.isPrivateTab, 0, 0)
+            return true
+        }
+        if (n.page.isEmpty()) return false
+        if (!tab.isPrivateTab) Health.log("video", "copied-link-opened", "its page")
+        a.toast("This video only plays on its own page: opening that page")
+        openPage(n.page)
+        return true
     }
 
     // ---- ANS52i (research/VIDEO_ACCELERATION.md plan item 6): "Play in Kestrel's player": the film's own address goes to NativePlayerActivity (Media3 on a SurfaceView, the hardware decoder), the page is left alone and stops

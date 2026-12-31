@@ -87,6 +87,7 @@ class VideoPanelTest {
         override fun download(choice: VideoPanel.Choice, stem: String) { downloads.add(choice.id to stem) }
         override fun copyAddress(choice: VideoPanel.Choice): String? = address(choice)
         override fun copy(choice: VideoPanel.Choice) { copies.add(address(choice)!!) }
+        override fun copyPlain(choice: VideoPanel.Choice) { copies.add("plain " + address(choice)!!) }
     })
     private fun copyButtons(p: View) = all(p).filter { it.contentDescription?.startsWith("Copy link, ") == true }
 
@@ -114,13 +115,20 @@ class VideoPanelTest {
         copyButtons(p).single().performClick(); assertEquals(listOf("https://cdn.example/live.m3u8"), copies)
     }
 
+    @Test fun holdingTheSymbolGivesThePlainLink() {
+        val p = copyPanel { "https://cdn.example/${it.id}.mp4" }; p.show(model())
+        assertTrue("the press is used up: no click follows it", copyButtons(p)[1].performLongClick())
+        assertEquals(listOf("plain https://cdn.example/f|720.mp4"), copies); assertTrue(downloads.isEmpty())
+        copyButtons(p)[1].performClick(); assertEquals("https://cdn.example/f|720.mp4", copies.last())
+    }
+
     @Test fun theLinkIsHandedOverExactlyAsItIs() {
         val link = "https://cdn.example/v/720.mp4?a=1&b=%2F&sig=" + "Zz%3D".repeat(900) + "#t=3"
         val p = copyPanel { link }; p.show(model()); copyButtons(p)[0].performClick()
         assertEquals(link, copies.single())
         val flow = java.io.File("../geckoapp/src/main/kotlin/app/kestrel/browser/web/VideoFlow.kt").readText()
         val body = flow.substringAfter("private fun copyLink(").substringBefore("\n    }")
-        assertTrue(body, body.contains("a.copyText(link)")); assertFalse("the log line has the length, never the address", Regex("Health\\.log\\(.*\\\$link[^.]").containsMatchIn(body)); assertTrue(body.contains("if (!tab.isPrivateTab) Health.log"))
+        assertTrue("the plain address as it is", body.contains("a.copyText(link, ")); assertFalse("the log line has the length, never the address", Regex("Health\\.log\\(.*\\\$link[^.]").containsMatchIn(body)); assertTrue(body.contains("if (!tab.isPrivateTab) Health.log"))
     }
 
     @Test fun anEmptySheetDoesNotOfferADownload() {
