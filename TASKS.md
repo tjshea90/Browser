@@ -1969,9 +1969,11 @@ Rules: report = `research/AIHUB_AUDIT_2026-12-31.md` (a list of leads: check eac
 ## DLK1 (owner 2026-12-31T16:15Z, through the Claude Duet main chat; branch claude/kestrel-download-links-k7x2p5, made from alpha178's c9097a3c)
 "On kestrel browser new update, videos play fine in the websites but the download links don't work. They return 403 or 404"
 Limits: test only with free sample videos and own test servers; no DRM; Kestrel sends what the same page would send, no more; never a site's cookies or referrer to another site than the browser itself would. Standing rules (tools, checkpoints, no harm before release) apply.
-First finding (private diagnostics, alpha178, the last upload before the message): the NEW copy symbol of the Save video sheet (AH3-F38) was pressed on two video servers, the app was left right after (the link was pasted in another app); in Kestrel itself both lists were read with 200 because it sends the player page as Referer.
+Second message (2026-12-31T16:24Z, corrects the first): "Several hours ago I had a new feature installed to allow me to copy links to videos on websites using kestrel built in video download button. The videos on the site play fine, but the links when I copy them and paste them in a new tab do not have the video. They give 403 or 404"
+So: the copied link of alpha178 (AH3-F38) is pasted in a NEW TAB OF KESTREL. Wanted: the video shows there. Nothing about saving a video failing. No relay for other apps is needed.
+First finding (private diagnostics, alpha178, the last upload before the message): the NEW copy symbol of the Save video sheet (AH3-F38) was pressed on two video servers, in Kestrel itself both lists were read with 200 because it sends the player page as Referer.
 - [ ] DLK1a the cause of the 403 and of the 404, proven on an own test server; which version it began in (research/DLK1_DOWNLOAD_LINKS_2026-12-31.md)
 - [ ] DLK1b the site's own download buttons and Kestrel's own Download on the same servers (referrer, cookies, identity, range, expiring links): what fails, fixed
-- [ ] DLK1c copied links work, or say plainly why they cannot
+- [ ] DLK1c a copied link pasted in a new tab of Kestrel shows its video (file, HLS quality, DASH quality; sound included), with what the video's own page would send, to the same site only; a link that cannot work says so when it is copied
 - [ ] DLK1d tests: JVM, lab (vdl, vs, dm, reg), a lab for the links; no regression in speed, battery, memory
 - [ ] DLK1e release and report
