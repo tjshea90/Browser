@@ -647,6 +647,7 @@ open class BrowserActivity : Activity(), DockListener {
             Io.ui { if (!isFinishing && !isDestroyed) restore(session, savedInstanceState, launch, states, selThumb) }
         }
         Io.exec { db?.purge(5000, 90); UpdateJob.schedule(applicationContext); app.kestrel.browser.update.ReleaseCheckJob.schedule(applicationContext) } // after the session read: nothing at launch waits for this
+        Io.exec { if (!GeckoPrefs.autoTuneActive(applicationContext)) app.kestrel.browser.optimizer.ProcessRestart.clearFallback(applicationContext) }   // AH3 F26: after the owner's own restart the "restarting Kestrel" notification goes; a running Auto-tune keeps its own
     }
 
     /**
