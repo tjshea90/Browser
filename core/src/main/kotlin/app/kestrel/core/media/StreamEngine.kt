@@ -564,7 +564,7 @@ class StreamEngine(
      */
     private val saveLock = Any()
 
-    private fun persist(r: StreamRec) = synchronized(saveLock) {
+    private fun persist(r: StreamRec): Unit = synchronized(saveLock) {
         if (r.priv) return
         // AUD9 (K16): the copy is taken under the lock the segment writer holds while it moves `next` and `appended`, so a saved record never pairs one with the other's old value
         val snap = synchronized(lock) { if (r.id in dropped) null else r.snapshot() } ?: return
