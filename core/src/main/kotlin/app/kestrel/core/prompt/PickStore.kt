@@ -13,6 +13,9 @@ object PickStore {
     const val MAX_NAME = 80
     /** One file may not be bigger than this (bytes); a bigger one is refused, nothing is left behind. */
     const val MAX_BYTES = 1_610_612_736L
+    /** AH3 F37: the free room is looked at every [LOOK_EVERY] bytes copied; under [MIN_FREE] the copy stops (a size not known before could fill the storage). */
+    private const val LOOK_EVERY = 16L shl 20
+    private const val MIN_FREE = 64L shl 20
 
     private val EXT = mapOf(
         "image/png" to "png", "image/jpeg" to "jpg", "image/jpg" to "jpg", "image/webp" to "webp", "image/gif" to "gif", "image/heic" to "heic", "image/heif" to "heif", "image/avif" to "avif", "image/bmp" to "bmp",
