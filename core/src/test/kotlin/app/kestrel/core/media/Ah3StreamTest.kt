@@ -55,13 +55,16 @@ class Ah3StreamTest {
     }
     private fun until(what: String, ms: Long = 60_000, p: () -> Boolean) { val end = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < end) { if (p()) return; Thread.sleep(3) }; throw AssertionError("timeout: $what") }
 
-    @Test(timeout = 90_000) fun oneRecordIsWrittenAtATimeAndNeverAnOlderOne() {   // F5
+    @Test(timeout = 90_000) fun oneRecordIsWrittenAtATimeAndNeverAnOlderOne() {   // F5: the control thread and the segment writers save the same record
         val st = Watching(); val h = H(store = st)
-        val a = h.film("a", 150, 2_000); val b = h.film("b", 150, 2_000)
-        until("both done") { h.state(a) == DlState.COMPLETED && h.state(b) == DlState.COMPLETED }
-        until("stored") { st.inner.rows[a]?.state == DlState.COMPLETED && st.inner.rows[b]?.state == DlState.COMPLETED }
-        assertTrue("many writes happened: ${st.saves.get()}", st.saves.get() > 20)
+        val persist = StreamEngine::class.java.getDeclaredMethod("persist", StreamRec::class.java).also { it.isAccessible = true }
+        val r = StreamRec(1_000_000_777L).also { it.url = "https://cdn.test/a.m3u8"; it.state = DlState.RUNNING }
+        val mine = Any()
+        val ts = (1..4).map { Thread { repeat(500) { synchronized(mine) { r.appended++ }; persist.invoke(h.engine, r) } }.also { it.start() } }
+        ts.forEach { it.join() }
+        assertEquals(2_000, st.saves.get())
         assertEquals("never two writers at once", 1, st.most.get()); assertEquals("never an older record after a newer one", 0, st.older.get())
+        assertEquals("the last state is what is stored", 2_000L, st.inner.rows[r.id]!!.appended)
         st.inner.cleanup()
     }
 
