@@ -49,6 +49,7 @@ class DownloadService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var idleTicks = 0
+    private var lastStartId = 0
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private var lastModel: Notifier.ProgressModel? = null
@@ -62,7 +63,8 @@ class DownloadService : Service() {
             if (DownloadController.needsService()) idleTicks = 0 else idleTicks++
             keepAwake(DownloadController.counts()[0] > 0)
             refresh()
-            if (idleTicks >= 3) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); app.kestrel.browser.ProcessLife.maybeExit(); return }
+            // AH3 F7: only when no newer start is on its way (a plain stopSelf() cut that one off, and Android ends an app whose startForegroundService() was never answered)
+            if (idleTicks >= 3) { if (stopSelfResult(lastStartId)) { stopForeground(STOP_FOREGROUND_REMOVE); app.kestrel.browser.ProcessLife.maybeExit(); return } else idleTicks = 0 }
             handler.postDelayed(this, 1000)
         }
     }
@@ -78,6 +80,7 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         // every startForegroundService() call must be answered with startForeground() (also when the service is already running)
         startForeground(Notifier.ID_PROGRESS, Notifier.progress(this, DownloadController.allViews()), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         when (intent?.action) {

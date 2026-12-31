@@ -75,9 +75,21 @@ class ClearDataFlow(
         }
         // every engine call is counted before it starts; the planning itself holds one count until the last call has been counted, so the answer comes once, after the last engine call
         val pending = java.util.concurrent.atomic.AtomicInteger(1)
-        fun step() { if (pending.decrementAndGet() <= 0) main { finish() } }
+        val answers = java.util.concurrent.atomic.AtomicInteger(0)
+        fun step() { answers.incrementAndGet(); if (pending.decrementAndGet() <= 0) main { finish() } }
         fun begin(n: Int) { pending.addAndGet(n) }
-        later(20_000) { main { finish() } } // an engine call that never answers must not keep the screen waiting
+        // An engine call that never answers must not keep the screen waiting. AH3 F14: but "Cleared" is not said while calls are still being answered one by one: one timer at a time, and every answer
+        // that came since it was set gives the rest its full time again.
+        val round = java.util.concurrent.atomic.AtomicInteger(0)
+        fun watch(ms: Long) {
+            val mine = round.incrementAndGet(); val seen = answers.get()
+            later(ms) { main {
+                if (!finished.get() && round.get() == mine) {
+                    if (answers.get() != seen) watch(WAIT_MS) else { log("clear-late unanswered=${pending.get()}"); finish() }
+                }
+            } }
+        }
+        watch(if (req.keepsSites) SCAN_WAIT_MS else WAIT_MS)
 
         val siteKinds = (if (req.siteData) ClearKinds.SITE_DATA else 0) or (if (req.permissions) ClearKinds.PERMISSIONS else 0)
         val siteWords = if (req.siteData && req.permissions) "cookies, site data and permissions" else if (req.siteData) "cookies and site data" else "site permissions"
@@ -104,10 +116,11 @@ class ClearDataFlow(
                 val protectedSites = KeepSites.protect(psl(), req.keep)
                 val sites = KeepSites.sitesToClear(psl(), hosts, protectedSites)
                 keptCount.set(req.keep.size)
-                partial.set(found.profiles == 0 || (!found.cookiesRead && found.storageFolders.isEmpty())) // the profile folder was not found or gave nothing: only the history and the open tabs were known
+                partial.set(found.profiles == 0 || !found.cookiesRead) // the profile folder was not found or its cookies could not be read (AH3 F14: also when it has storage folders): a site known only by its cookie was missed
                 log("clear-sites ${found.line()} cleared=${sites.size} kept=${req.keep.size} protected=${protectedSites.size}")
                 main {
                     begin(sites.size)
+                    watch(WAIT_MS)                                                 // the scan is done: from now on the answers count
                     for (s in sites) clearer.baseDomain(s, siteKinds) { step() }
                     step()
                 }
@@ -115,6 +128,12 @@ class ClearDataFlow(
         } else {
             step()
         }
+    }
+
+    private companion object {
+        /** How long to wait for the next answer of the engine, and for the look into the profile folder. */
+        const val WAIT_MS = 20_000L
+        const val SCAN_WAIT_MS = 60_000L
     }
 
     /** CLR1: "Clear browsing data when the app is closed" keeps the sites chosen last time (called on the main thread). */

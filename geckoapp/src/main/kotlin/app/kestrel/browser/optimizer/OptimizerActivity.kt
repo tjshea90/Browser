@@ -84,7 +84,7 @@ class OptimizerActivity : Activity(), OptimizerRunner.Ui {
         super.onStop()
         started = false
         if (running && !isChangingConfigurations) runner.pause("you left the app")
-        if (!isChangingConfigurations) { ProcessLife.uiAlive = false; ProcessLife.maybeExit() }
+        if (!isChangingConfigurations) { ProcessLife.uiAlive = ProcessLife.browserScreens > 0; ProcessLife.maybeExit() }   // AH3 F1: the browser screen may still be there, below this one
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus && started) runner.activate() }

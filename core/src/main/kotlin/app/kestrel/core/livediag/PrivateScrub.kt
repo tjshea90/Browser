@@ -14,7 +14,6 @@ object PrivateScrub {
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val IPV4 = Regex("""(?<![\d.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?::\d{1,5})?(?![\d.]*\d)""")
     private val HOSTISH = Regex("""(?<![A-Za-z0-9@./:-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])(?::\d{1,5})?(/[^\s,;)\]}"'<>]*)?""")
-    private val CODE_PREFIX = Regex("""^(?:app|android|androidx|java|javax|kotlin|kotlinx|dalvik|libcore|sun|org\.mozilla|org\.json|com\.android|com\.google\.android|mozilla|gecko)\.""", RegexOption.IGNORE_CASE)
 
     fun line(raw: String): String {
         if (raw.isEmpty()) return raw
@@ -22,7 +21,7 @@ object PrivateScrub {
         s = URL.replace(s, SITE)
         s = EMAIL.replace(s, "<email>")
         s = IPV4.replace(s, "<ip>")
-        s = HOSTISH.replace(s) { m -> val h = m.groupValues[1]; if (CODE_PREFIX.containsMatchIn(h) || h.all { it.isDigit() || it == '.' }) m.value else SITE }
+        s = HOSTISH.replace(s) { m -> val h = m.groupValues[1]; if (CodeNames.isCode(h, m.groupValues[2]) || h.all { it.isDigit() || it == '.' }) m.value else SITE }
         return s
     }
 }

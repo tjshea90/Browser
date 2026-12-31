@@ -31,6 +31,8 @@ interface LocalDownloads {
     fun enqueue(src: Source): Long
     /** Starts a video stream download on the tablet itself (the segment downloader) and returns its id there. */
     fun enqueueStream(src: StreamSource): Long = throw UnsupportedOperationException("this tablet has no stream engine")
+    /** AH3 (R10-04): takes a download that was just handed over back again, with its row and partial file. */
+    fun drop(id: Long) {}
     /** The row of either engine. */
     fun view(id: Long): DownloadView?
 }
@@ -176,6 +178,11 @@ class PhoneBackend(
     fun pause(id: Long) = remoteOp(id, "pause")
     fun resume(id: Long) = remoteOp(id, "resume")
 
+    /** AH3 F8: "Pause all" / "Resume all" also mean the downloads that run on the phone. */
+    fun pauseAll() = remoteAll("pause")
+    fun resumeAll() = remoteAll("resume")
+    private fun remoteAll(action: String) { for (id in synchronized(lock) { items.values.filter { it.phase == Phase.PHONE && it.remoteId != null }.map { it.lid } }) remoteOp(id, action) }
+
     /** "Download here" / "Restart" on a row of the phone: download it on the tablet instead when the phone is away or gave up, otherwise start it again on the phone. */
     fun restart(id: Long) {
         val p = synchronized(lock) { items[id] } ?: return
@@ -278,7 +285,11 @@ class PhoneBackend(
             val spec = if (st != null) JobSpec(p.cid, st.playlistUrl, null, false, null, -1L, hdr, "stream", specOf(st))
             else JobSpec(p.cid, p.src.url, p.src.nameHint, p.src.nameFixed, p.src.mime, -1L, hdr)
             val r = c.create(spec)
-            synchronized(lock) { p.remoteId = r.id; p.last = r; p.unreachableSince = 0; p.note = null; p.updated = clock.now(); save() }
+            synchronized(lock) {
+                p.remoteId = r.id; p.last = r; p.unreachableSince = 0; p.note = null; p.updated = clock.now()
+                if (p.phase != Phase.PHONE) p.delRemote = true                          // AH3 (R10-04): canceled while the phone was being asked: the phone must not go on with it
+                save()
+            }
             reachableNow = true
         } catch (e: CourierException) {
             note(e)
@@ -322,12 +333,14 @@ class PhoneBackend(
     }
 
     private fun startPull(p: P, r: RemoteJob, c: CourierClient) {
+        if (synchronized(lock) { p.phase != Phase.PHONE }) return                        // AH3 (R10-04): canceled while the phone was answering
         val path = r.fileUrl
         if (path == null) { fallback(p, "your phone could not hand over the file"); return }
         val name = if (p.stream == null && p.src.nameFixed && p.src.nameHint != null) p.src.nameHint else (r.file ?: p.src.nameHint ?: r.name)       // a video: the phone's own name (it knows whether it could write an MP4)
         val src = Source(c.baseUrl + path, p.src.pageUrl, name, r.mime ?: p.src.mime, emptyMap(), FETCHER_LAN, false, true, 0, DEST_PUBLIC, true)
         val id = local.enqueue(src)
-        synchronized(lock) { p.phase = Phase.PULL; p.engineId = id; p.note = "Copied from your phone"; p.updated = clock.now(); save() }
+        val taken = synchronized(lock) { (p.phase == Phase.PHONE).also { if (it) { p.phase = Phase.PULL; p.engineId = id; p.note = "Copied from your phone"; p.updated = clock.now(); save() } } }
+        if (!taken) local.drop(id)                                                       // AH3 (R10-04): canceled between the look above and here
     }
 
     /** The engine row is missing and was either seen before (the owner removed it) or has had time enough to appear. */
@@ -356,9 +369,15 @@ class PhoneBackend(
 
     /** The tablet downloads it itself, with the request the owner made. */
     private fun fallback(p: P, why: String) {
-        if (synchronized(lock) { p.phase != Phase.PHONE && p.phase != Phase.PULL }) return
+        val from: Phase; val hidden: Boolean
+        synchronized(lock) { from = p.phase; hidden = p.hidden }
+        if (from != Phase.PHONE && from != Phase.PULL) return
         val id = p.stream?.let { local.enqueueStream(it) } ?: local.enqueue(p.src)
-        synchronized(lock) { p.phase = Phase.LOCAL; p.engineId = id; p.note = "Downloading here: $why"; p.delRemote = p.remoteId != null; p.last = null; p.updated = clock.now(); save() }
+        // AH3 (R10-04): the hand-over runs outside the lock; a cancel or a removal in that moment used to be overwritten, and the tablet downloaded what the owner had stopped
+        val taken = synchronized(lock) {
+            (p.phase == from && p.hidden == hidden).also { if (it) { p.phase = Phase.LOCAL; p.engineId = id; p.note = "Downloading here: $why"; p.delRemote = p.remoteId != null; p.last = null; p.updated = clock.now(); save() } }
+        }
+        if (!taken) local.drop(id)
         onChange()
     }
 
@@ -453,13 +472,23 @@ class PhoneBackend(
     private fun streamJson(st: StreamSource): LinkedHashMap<String, Any?> = linkedMapOf(
         "playlistUrl" to st.playlistUrl, "pageUrl" to st.pageUrl, "nameStem" to st.nameStem, "headers" to LinkedHashMap<String, Any?>(st.headers), "fetcher" to st.fetcher, "estimate" to st.estimateBytes,
         "repId" to st.repId, "ext" to st.ext, "companion" to st.companion?.let { streamJson(it) },
+        "masterUrl" to st.masterUrl, "frame" to st.frame, "headerSets" to st.headerSets.map { LinkedHashMap<String, Any?>(it) }, "madeAt" to st.madeAt, "expiresAt" to st.expiresAt,       // AH3 F10: without them a fall-back after a restart cannot renew the address
     )
 
     /** The playlist text is not kept on disk (it can be big): after a restart the engine fetches it again. */
     private fun streamOf(st: Map<*, *>): StreamSource? {
         val sh = LinkedHashMap<String, String>()
         st.obj("headers")?.forEach { (k, v) -> if (k is String && v is String) sh[k] = v }
-        return StreamSource(st.str("playlistUrl") ?: return null, null, st.str("pageUrl"), st.str("nameStem") ?: "video", sh, st.int("fetcher") ?: 0, false, true, DEST_PUBLIC, st.long("estimate") ?: -1L, st.str("repId"), st.str("ext"), st.obj("companion")?.let { streamOf(it) })
+        val sets = ArrayList<Map<String, String>>()
+        for (x in st.list("headerSets") ?: emptyList<Any?>()) {
+            if (sets.size >= 8) break
+            val m = x as? Map<*, *> ?: continue
+            val one = LinkedHashMap<String, String>()
+            for ((k, v) in m) if (k is String && v is String) one[k] = v
+            sets.add(one)
+        }
+        return StreamSource(st.str("playlistUrl") ?: return null, null, st.str("pageUrl"), st.str("nameStem") ?: "video", sh, st.int("fetcher") ?: 0, false, true, DEST_PUBLIC, st.long("estimate") ?: -1L, st.str("repId"), st.str("ext"), st.obj("companion")?.let { streamOf(it) },
+            masterUrl = st.str("masterUrl"), frame = st.str("frame"), headerSets = sets, madeAt = st.long("madeAt") ?: 0L, expiresAt = st.long("expiresAt") ?: 0L)
     }
 
     private fun load() {

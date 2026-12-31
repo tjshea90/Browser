@@ -147,7 +147,7 @@ object KeepSites {
         val out = ArrayList<Choice>()
         var ticked = 0
         for (r in rows) {
-            if (out.size >= maxShown) break
+            if (out.size >= maxShown && r.e.site !in kept) continue            // AH3 F14: a kept site that is not shown would not be in the request, and would be cleared
             val tick = r.e.site in kept || (r.auto && ticked < maxTicked)
             if (tick) ticked++
             out.add(Choice(r.e.site, r.note, tick, r.score))

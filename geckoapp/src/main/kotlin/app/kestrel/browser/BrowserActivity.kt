@@ -571,6 +571,7 @@ open class BrowserActivity : Activity(), DockListener {
         Health.log("start", "heap", "java heap limit ${Runtime.getRuntime().maxMemory() shr 20} MB, memory class ${getSystemService(ActivityManager::class.java)?.memoryClass ?: -1} MB") // (a lab run died of a 16 MB heap limit: the limit is on record now)
         window.setBackgroundDrawableResource(R.color.window_bg) // the cold-start window showed the shield; from here on it is plain black behind every page and panel
         ProcessLife.uiAlive = true; ProcessLife.cancel()
+        ProcessLife.browserScreens++                       // AH3 F1: every way past this line ends in onDestroy, which counts down
         KeepReadyService.holdListener = keepReadyHold      // HWA1d-1: a keep-ready hold also holds the page process (holdPagePriority)
         debugTouch = app.kestrel.browser.web.DebugTouch.attach(this)                // DEBUG builds only: the emulator lab plays a finger path through a broadcast (web/DebugTouch)
         prefs = Prefs.get(this)
@@ -1107,6 +1108,7 @@ open class BrowserActivity : Activity(), DockListener {
 
     override fun onDestroy() {
         if (waitedForInstall) { super.onDestroy(); return }      // UPD1: nothing was built
+        ProcessLife.browserScreens = maxOf(0, ProcessLife.browserScreens - 1)
         // AUD7 P1-1: the engine runtime, the shields extension and LiveDiag outlive this screen (they belong to the process); take back what this screen gave them, only if it is still ours
         // (a new screen may already have put its own in place)
         orientationDelegate?.let { od -> try { GeckoEngine.runtimeOrNull()?.orientationController?.let { oc -> if (oc.delegate === od) oc.delegate = null } } catch (e: Throwable) { /* engine gone */ } }
@@ -3838,7 +3840,7 @@ open class BrowserActivity : Activity(), DockListener {
     private val backupHost = object : app.kestrel.browser.ui.BackupFlow.Host {
         override fun database() = db
         override fun isPrivateWindow() = isPrivate
-        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = frontTabs().filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(it.url, it.title, it.account ?: "") }
+        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = frontTabs().filter { !it.isPrivateTab && (it.url.startsWith("http://") || it.url.startsWith("https://")) }.map { app.kestrel.core.backup.TabRef(withoutUserinfo(it.url), it.title, it.account ?: "") }   // AH3 F16
         override fun openTabs(refs: List<app.kestrel.core.backup.TabRef>): Int {
             // restored tabs wait like the tabs of a closed session: nothing loads until one is opened (no burst of pages over the hotspot)
             val accounts = Accounts.get(this@BrowserActivity)                          // ACC1: the backup's accounts are in the list by now; a tab of one that isn't there opens with the ordinary login
@@ -3969,9 +3971,19 @@ open class BrowserActivity : Activity(), DockListener {
     private fun wipeHistoryLocal() {
         val appCtx = applicationContext
         BackPictures.clear()
-        for (t in tabs) { t.gecko.stateJson = null; t.gecko.stateWritten = null; t.gecko.stateWrittenUrl = null } // the saved Back stacks are browsing data too
-        Io.exec { db?.clearHistory(); ThumbStore.clearAll(appCtx); TabStateStore.wipe(appCtx); LastLook.clearAll(appCtx); Io.main.post { if (listPanel?.parent != null) reloadList() } }
+        Io.main.removeCallbacks(saveRunnable)
+        for (t in tabs) { // the saved Back stacks are browsing data too
+            val g = t.gecko
+            g.stateJson = null; g.stateWritten = null; g.stateWrittenUrl = null
+            // AH3 F13: the state in memory (and the engine's own list) held the same addresses, and the next save wrote them back. The page itself stays; a sleeping tab comes back with its address.
+            g.state = null
+            try { t.session?.purgeHistory() } catch (e: Throwable) { /* a session that is just ending */ }
+            if (t.session == null && t.pendingLoad == null && t.error == null && t.url.isNotEmpty()) t.pendingLoad = t.url
+        }
+        Io.fast { TabStateStore.wipe(appCtx) }      // AH3 F13: the lane the save uses, so the two keep their order
+        Io.exec { db?.clearHistory(); ThumbStore.clearAll(appCtx); LastLook.clearAll(appCtx); Io.main.post { if (listPanel?.parent != null) reloadList() } }
         for (t in tabs) t.thumb = null // the previews are page contents too
+        scheduleSave()
     }
 
     private fun buildClearFlow(): ClearDataFlow {

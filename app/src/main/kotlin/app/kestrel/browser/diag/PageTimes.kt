@@ -26,13 +26,7 @@ object PageTimes {
      *  painted gave nothing to tap, so slow redirects that never show a page still count as one run). Closed tabs leave it ([forget]). */
     private val since = HashMap<Any, Long>()
 
-    private fun hostOf(url: String): String {
-        val s = url.indexOf("://")
-        if (s < 0) return ""
-        val rest = url.substring(s + 3)
-        val e = rest.indexOfAny(charArrayOf('/', '?', '#', ':'))
-        return (if (e < 0) rest else rest.substring(0, e)).lowercase()
-    }
+    private fun hostOf(url: String): String = app.kestrel.core.url.UrlParts.hostOf(url) ?: ""       // AH3 F16: never a name and password that stand before the host
 
     @Synchronized fun start(key: Any, url: String, priv: Boolean) {
         late.remove(key)

@@ -43,7 +43,8 @@ object BackupCodec {
     const val MAX_HISTORY = 20_000
     const val MAX_TABS = 200
     const val MAX_SETTINGS = 200
-    const val MAX_URL = 2048
+    /** AH3 F12: one limit for writing and reading (it was 2,048 when reading and none when writing: longer bookmarks and tabs were lost at a restore). */
+    const val MAX_URL = app.kestrel.core.session.SessionCodec.MAX_URL
     const val MAX_TITLE = 300
     const val MAX_SETTING_TEXT = 200
     const val MAX_SHIELDS_TEXT = 512 * 1024
@@ -73,9 +74,9 @@ object BackupCodec {
         o["app"] = d.app
         o["settings"] = LinkedHashMap<String, Any?>(d.settings)
         if (d.siteShields.isNotEmpty()) o["siteShields"] = d.siteShields
-        o["bookmarks"] = d.bookmarks.map { mapOf("u" to it.url, "t" to it.title, "a" to it.added) }
-        o["history"] = d.history.map { mapOf("u" to it.url, "t" to it.title, "n" to it.visits.toLong(), "l" to it.last) }
-        o["tabs"] = d.tabs.map { if (it.account.isEmpty()) mapOf("u" to it.url, "t" to it.title) else mapOf("u" to it.url, "t" to it.title, "c" to it.account) }
+        o["bookmarks"] = d.bookmarks.filter { it.url.length <= MAX_URL }.map { mapOf("u" to it.url, "t" to it.title, "a" to it.added) }
+        o["history"] = d.history.filter { it.url.length <= MAX_URL }.map { mapOf("u" to it.url, "t" to it.title, "n" to it.visits.toLong(), "l" to it.last) }
+        o["tabs"] = d.tabs.filter { it.url.length <= MAX_URL }.map { if (it.account.isEmpty()) mapOf("u" to it.url, "t" to it.title) else mapOf("u" to it.url, "t" to it.title, "c" to it.account) }
         return Json.write(o)
     }
 

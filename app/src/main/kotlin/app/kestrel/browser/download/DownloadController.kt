@@ -19,6 +19,7 @@ import app.kestrel.core.courier.LanFetcher
 import app.kestrel.core.courier.LocalDownloads
 import app.kestrel.core.courier.PhoneBackend
 import app.kestrel.core.download.HttpSemantics
+import app.kestrel.core.download.ProbeRead
 import app.kestrel.core.download.Clock
 import app.kestrel.core.download.Config
 import app.kestrel.core.download.DEST_APP_PRIVATE
@@ -226,6 +227,7 @@ object DownloadController {
         val pb = PhoneBridge.create(app, object : LocalDownloads {
             override fun enqueue(src: Source): Long = e.enqueue(src)
             override fun enqueueStream(src: StreamSource): Long = st.enqueue(src)
+            override fun drop(id: Long) { if (st.owns(id)) st.cancel(id) else e.cancel(id) }
             override fun view(id: Long): DownloadView? = if (st.owns(id)) st.view(id) else e.view(id)
         }) { uiChanged() }
         phone = pb
@@ -302,6 +304,9 @@ object DownloadController {
         java.util.concurrent.ThreadFactory { r -> Thread(r, "kestrel-probe").apply { priority = Thread.NORM_PRIORITY - 2; isDaemon = true } },
     ).also { it.allowCoreThreadTimeOut(true) }
 
+    /** AH3 F9: the longest one look-up may read (all of them share one thread); 4 MB take about 7 s on the hotspot. */
+    private const val PROBE_READ_MS = 25_000L
+
     private fun probe(block: () -> Unit) {
         probePool.execute { try { block() } catch (t: Throwable) { android.util.Log.w(Io.TAG, "probe task failed", t) } }
     }
@@ -323,11 +328,7 @@ object DownloadController {
                     status = resp.status
                     finalUrl = resp.finalUrl
                     if (resp.status in 200..299) {
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(16 * 1024)
-                        val body = resp.body
-                        while (body != null) { val n = body.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > 4 * 1024 * 1024) { out.reset(); break } }
-                        if (out.size() > 0) text = out.toString("UTF-8")
+                        text = resp.body?.let { ProbeRead.all(it, 4 * 1024 * 1024, PROBE_READ_MS) }?.toString(Charsets.UTF_8)   // AH3 F9: a server that drips cannot hold up the look-ups behind it
                     }
                 } finally { try { resp.close() } catch (e: Exception) { /* ignore */ } }
             } catch (e: Exception) { /* null: the caller says so */ }
@@ -352,17 +353,7 @@ object DownloadController {
                     total = HttpSemantics.probeTotal(resp.status, resp.header("Content-Range"), resp.header("Content-Length"), resp.header("Content-Type")) // RVW4: a web page at an address that only ends like a video is no file
                     if (resp.status == 200 || resp.status == 206) {
                         val want = (to - from + 1).coerceAtMost(8L * 1024 * 1024).toInt()
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(16 * 1024)
-                        val body = resp.body
-                        var skip = if (resp.status == 200) from else 0L // a server that ignored Range sent the file from its start
-                        while (body != null && out.size() < want) {
-                            val n = body.read(buf); if (n < 0) break
-                            var off = 0; var len = n
-                            if (skip > 0) { val s = minOf(skip, len.toLong()).toInt(); skip -= s; off += s; len -= s }
-                            if (len > 0) out.write(buf, off, minOf(len, want - out.size()))
-                        }
-                        if (out.size() > 0) data = out.toByteArray()
+                        data = resp.body?.let { ProbeRead.part(it, if (resp.status == 200) from else 0L, want, PROBE_READ_MS) } // a server that ignored Range sent the file from its start
                     }
                 } finally { try { resp.abort() } catch (e: Exception) { /* ignore */ }; try { resp.close() } catch (e: Exception) { /* ignore */ } }
             } catch (e: Exception) { /* null: the caller carries on without it */ }
@@ -437,10 +428,10 @@ object DownloadController {
         for (v in list) { bytes += maxOf(v.total, v.done); engine?.remove(v.id, true) }
         return bytes
     }
-    fun pauseAll() { engine?.pauseAll(); streams?.pauseAll() }
+    fun pauseAll() { engine?.pauseAll(); streams?.pauseAll(); phone?.pauseAll() }
     /** RVW2: pause everything because the SYSTEM asked (the foreground-service time limit): they resume by themselves when the app is opened or the system allows. */
     fun pauseAllSystem() { engine?.pauseAllSystem(); streams?.pauseAllSystem() }
-    fun resumeAll(ctx: Context) { for (v in views()) mini.requested(v.id); init(ctx).resumeAll(); streams?.resumeAll(); DownloadService.start(ctx) }
+    fun resumeAll(ctx: Context) { for (v in views()) mini.requested(v.id); init(ctx).resumeAll(); streams?.resumeAll(); phone?.resumeAll(); DownloadService.start(ctx) }
     fun tick() { engine?.tick(); streams?.tick() }
     fun needsService(): Boolean = (engine?.needsService() ?: false) || (streams?.needsService() ?: false) || (phone?.needsService() ?: false)
     fun counts(): IntArray {

@@ -511,6 +511,13 @@ class ShieldsBridge(
         fun install(ctx: Context, bridge: ShieldsBridge) {
             bridge.salt = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode } catch (e: Exception) { 0L }
             current = bridge
+            ensure(ctx.applicationContext, bridge, 0)
+        }
+
+        /** AH3 F19: a failed install left the whole session without Shields, and only logcat knew. It is on record now and tried again after 3 s and after 15 s, while [bridge] is still the screen's own. */
+        private val AGAIN_MS = longArrayOf(3_000L, 15_000L)
+
+        private fun ensure(ctx: Context, bridge: ShieldsBridge, attempt: Int) {
             val controller = GeckoEngine.runtime(ctx).webExtensionController
             controller.ensureBuiltIn(ASSET_URI, EXTENSION_ID).accept(
                 { ext ->
@@ -520,9 +527,14 @@ class ShieldsBridge(
                     if (ext != null && !extVersionLogged) { extVersionLogged = true; app.kestrel.browser.diag.Health.log("shields", "ext-version", "installed=${ext.metaData.version} wanted=1.0.${bridge.salt}") }
                     // Blocking must cover private tabs too. Built-in extensions are allowed there already; asking again RELOADS the running extension (a full shutdown and start of its background page,
                     // measured in the engine's own code), which this used to do at every launch and every Activity re-creation, right while the first page loaded. Ask only if it is really off.
+                    if (ext != null && !ext.metaData.enabled) { app.kestrel.browser.diag.Health.log("shields", "ext-enabled", "the engine had switched the extension off"); controller.enable(ext, org.mozilla.geckoview.WebExtensionController.EnableSource.APP) }   // AH3 F19
                     if (ext != null && !ext.metaData.allowedInPrivateBrowsing) controller.setAllowedInPrivateBrowsing(ext, true)
                 },
-                { e -> Log.w(Io.TAG, "Kestrel Shields extension failed to install", e) },
+                { e ->
+                    Log.w(Io.TAG, "Kestrel Shields extension failed to install", e)
+                    app.kestrel.browser.diag.Health.log("shields", "ext-failed", (e?.javaClass?.simpleName ?: "?") + " attempt=${attempt + 1}")
+                    if (attempt < AGAIN_MS.size) Io.main.postDelayed({ if (current === bridge) try { ensure(ctx, bridge, attempt + 1) } catch (x: Throwable) { /* the engine is ending */ } }, AGAIN_MS[attempt])
+                },
             )
         }
     }

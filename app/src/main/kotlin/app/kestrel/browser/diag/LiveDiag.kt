@@ -230,7 +230,7 @@ object LiveDiag {
             if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Diagnostics)."); return@net }
             if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@net }
             try {
-                when (repoState(token)) {
+                when (askRepo(token)) {
                     RepoState.PRIVATE -> {}
                     RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@net }
                     RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@net }
@@ -238,6 +238,7 @@ object LiveDiag {
                 }
                 var code: Int; var attempt = 0
                 while (true) {
+                    if (!mayStillSend()) { done("Nothing was sent."); return@net }
                     val dot = path.lastIndexOf('.').takeIf { it > path.lastIndexOf('/') } ?: path.length
                     val name = if (attempt == 0) path else path.substring(0, dot) + "-" + attempt + path.substring(dot)     // ATV2g: the .md brief keeps its ending too
                     code = put(name, json, token)
@@ -260,7 +261,7 @@ object LiveDiag {
             if (p == null || !enabled || token.isEmpty()) { done("Not sent: diagnostics sending is off or has no token (Settings > Live diagnostics)."); return@net }
             if (PrivateGuard.active()) { done("A private tab is open: nothing was sent."); return@net }
             try {
-                when (repoState(token)) {
+                when (askRepo(token)) {
                     RepoState.PRIVATE -> {}
                     RepoState.PUBLIC -> { done("The repository is public: nothing was sent."); return@net }
                     RepoState.NO_ACCESS -> { done("GitHub says the token cannot see the repository."); return@net }
@@ -269,12 +270,13 @@ object LiveDiag {
                 if (!enabled || PrivateGuard.active()) { done("Nothing was sent."); return@net }                  // the last look before the bytes go
                 var attempt = 0; var code: Int; var path: String
                 while (true) {
+                    if (!mayStillSend()) { done("Nothing was sent."); return@net }
                     path = app.kestrel.core.livediag.ProfileRule.path(utc(now), installId(p), attempt)
                     code = put(path, bytes, token)
                     if (code == 422 && attempt < 2) { attempt++; continue }
                     break
                 }
-                if (code in 200..299) { put(app.kestrel.core.livediag.ProfileRule.metaPath(path), meta, token); done("Sent the recording (" + bytes.size / 1024 + " KB) to the private repository. Claude can read it now.") }
+                if (code in 200..299) { if (mayStillSend()) put(app.kestrel.core.livediag.ProfileRule.metaPath(path), meta, token); done("Sent the recording (" + bytes.size / 1024 + " KB) to the private repository. Claude can read it now.") }
                 else done("GitHub answered $code: not sent.")
             } catch (e: Exception) { done("Could not send (no connection?). The recording stays on this tablet.") }
         }
@@ -289,13 +291,11 @@ object LiveDiag {
         try {
             if (!enabled || token.isEmpty()) return
             if (PrivateGuard.active()) { Health.count("private.holds"); done?.invoke("A private tab was opened while this was being prepared: nothing was sent."); return }   // PV1
-            if (now - repoChecked > 24 * 3600_000L) {
-                when (repoState(token)) {
-                    RepoState.PRIVATE -> repoChecked = now
-                    RepoState.PUBLIC -> { fail(p, now, "the repo is PUBLIC: nothing sent"); done?.invoke("The repository is public. Kestrel sends diagnostics to a PRIVATE repository only: nothing was sent."); return }
-                    RepoState.NO_ACCESS -> { fail(p, now, "the token cannot see the repo"); done?.invoke("GitHub says the token cannot see $REPO. Make the token for that one repository with Contents: read and write."); return }
-                    RepoState.ERROR -> { fail(p, now, "GitHub not reachable"); done?.invoke("Could not reach GitHub. It will try again later."); return }
-                }
+            when (askRepo(token)) {                                                // AH3 F18: before every send (at most 4 a day): "private" was believed for 24 hours
+                RepoState.PRIVATE -> {}
+                RepoState.PUBLIC -> { fail(p, now, "the repo is PUBLIC: nothing sent"); done?.invoke("The repository is public. Kestrel sends diagnostics to a PRIVATE repository only: nothing was sent."); return }
+                RepoState.NO_ACCESS -> { fail(p, now, "the token cannot see the repo"); done?.invoke("GitHub says the token cannot see $REPO. Make the token for that one repository with Contents: read and write."); return }
+                RepoState.ERROR -> { fail(p, now, "GitHub not reachable"); done?.invoke("Could not reach GitHub. It will try again later."); return }
             }
             val lines = snapshotText.lineSequence().mapNotNull { DiagScrub.line(it, DiagScrub.MAX_SNAPSHOT_LINE) }.take(DiagSchedule.MAX_SNAPSHOT).toList()   // LD4: the long lines (CPU by process, Blocker) keep their tails
             val cut = journal.cut(DiagSchedule.MAX_EVENTS)                         // the newest lines + exactly where they end (LD3: what did not fit is counted, not forgotten)
@@ -310,6 +310,7 @@ object LiveDiag {
             var attempt = 0
             var conflicts = 0
             while (true) {
+                if (!mayStillSend()) { done?.invoke("Nothing was sent."); return }
                 code = put(DiagBatch.path(at, installId(p), attempt), json, token)   // a NEW path, no `sha`: GitHub refuses to replace an existing file (422) and the next free name is tried
                 if (code == 422 && attempt < 2) { attempt++; continue }
                 if (code == 409 && conflicts < 1) { conflicts++; Thread.sleep(700); continue }       // the branch moved while the file was being written: once more, same name
@@ -335,7 +336,14 @@ object LiveDiag {
 
     private fun fail(p: SharedPreferences, now: Long, why: String) { p.edit().putLong("lastFailAt", now).putInt("fails", p.getInt("fails", 0) + 1).apply(); status = describe(why) }
 
-    private enum class RepoState { PRIVATE, PUBLIC, NO_ACCESS, ERROR }
+    internal enum class RepoState { PRIVATE, PUBLIC, NO_ACCESS, ERROR }
+
+    /** The two calls to GitHub, replaceable in tests. */
+    internal var askRepo: (String) -> RepoState = { repoState(it) }
+    internal var putBytes: (String, ByteArray, String) -> Int = { path, bytes, token -> putNow(path, bytes, token) }
+
+    /** AH3 F18: asked right before every single upload, also a repeated one: the switch may have been turned off or a private tab opened meanwhile. */
+    private fun mayStillSend() = enabled && !PrivateGuard.active()
 
     private fun repoState(token: String): RepoState = try {
         val c = URL("https://api.github.com/repos/$REPO").openConnection() as HttpURLConnection
@@ -362,7 +370,9 @@ object LiveDiag {
     private fun put(path: String, json: String, token: String): Int = put(path, json.toByteArray(Charsets.UTF_8), token)
 
     /** ND1d: bytes in, base64 out as BYTES and streamed with a known length: a recording of a few MB must not become three copies as Strings on a 128 MB heap (and the connection must not buffer it a fourth time). */
-    private fun put(path: String, bytes: ByteArray, token: String): Int {
+    private fun put(path: String, bytes: ByteArray, token: String): Int = putBytes(path, bytes, token)
+
+    private fun putNow(path: String, bytes: ByteArray, token: String): Int {
         val c = URL("https://api.github.com/repos/$REPO/contents/$path").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "PUT"; c.connectTimeout = 15_000; c.readTimeout = 60_000; c.doOutput = true

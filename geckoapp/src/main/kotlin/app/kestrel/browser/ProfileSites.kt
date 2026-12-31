@@ -29,11 +29,11 @@ object ProfileSites {
         val profiles = profileDirs(filesDir)
         val folders = ArrayList<String>()
         val cookies = ArrayList<KeepSites.CookieRow>()
-        var read = false
+        var read = profiles.isNotEmpty()
         for (p in profiles) {
             try { File(p, "storage/default").list()?.let { folders.addAll(it) } } catch (e: SecurityException) { /* a shorter list */ }
             val c = readCookies(File(p, "cookies.sqlite"), scratch, nowSec)
-            if (c != null) { cookies.addAll(c); read = true }
+            if (c != null) cookies.addAll(c) else if (File(p, "cookies.sqlite").exists()) read = false      // AH3 F14: a profile without a cookie file has no cookies; one whose file could not be read says so
         }
         return ProfileScan(folders, cookies, profiles.size, read)
     }

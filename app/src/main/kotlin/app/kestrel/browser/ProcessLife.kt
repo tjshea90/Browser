@@ -21,6 +21,8 @@ import app.kestrel.browser.update.UpdateManager
 object ProcessLife {
     /** An Activity exists (or is being re-created for a configuration change). */
     @Volatile var uiAlive = false
+    /** AH3 F1: how many browser screens exist (counted in onCreate and onDestroy, main thread). [uiAlive] alone said "no screen" in the WebView build always, and in Kestrel G after the Auto-tune screen over the browser was left. */
+    @Volatile var browserScreens = 0
     /** The Activity is started and not yet stopped: on screen, screen on. Download threads lower their priority only then. */
     @Volatile var uiVisible = false
     /** The first Activity of this process has been created (decides "clear browsing data when the app is closed": a cold start means it was closed). */
@@ -42,7 +44,7 @@ object ProcessLife {
     fun maybeExit(delayMs: Long = 2000) { main.removeCallbacks(check); main.postDelayed(check, delayMs) }
 
     private fun exitIfIdle() {
-        if (uiAlive) return
+        if (uiAlive || browserScreens > 0) return
         if (keepReady) return                                         // KR1: the person has not closed the app, it only waits in the background
         // AUD8 A11: a downloaded update being hashed, or filter lists being fetched and saved, end by themselves within seconds to minutes and nobody calls back afterwards: look again then.
         // AUD9 C7: every busy state of the updater is looked at again too (a check, the hand-over, Android's install dialog end without calling back); 60 s while that dialog waits for the person

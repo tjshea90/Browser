@@ -30,8 +30,7 @@ object DiagScrub {
     private val TOKENS = Regex("""\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{12,}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)""")
     private val PEM = Regex("""-----BEGIN [A-Z ]+-----""")
     private val OPAQUE = Regex("""(?<![A-Za-z0-9])[A-Za-z0-9+/_=-]{40,}(?![A-Za-z0-9])""")
-    private val HOSTISH = Regex("""(?<![A-Za-z0-9@./:-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])(/[^\s,;)\]}"'<>]*)?""")
-    private val CODE_PREFIX = Regex("""^(?:app|android|androidx|java|javax|kotlin|kotlinx|dalvik|libcore|sun|org\.mozilla|org\.json|com\.android|com\.google\.android|mozilla|gecko)\.""", RegexOption.IGNORE_CASE)
+    private val HOSTISH = Regex("""(?<![A-Za-z0-9@./:-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})(?![A-Za-z0-9-])(:\d{1,5})?(/[^\s,;)\]}"'<>]*)?""")
 
     /** The host of an http(s) / ws(s) link without user name, port, path, query or fragment, lower case; null when it has none. */
     fun hostOf(link: String): String? {
@@ -84,8 +83,9 @@ object DiagScrub {
         s = PHONE.replace(s, "<phone>")
         s = HOSTISH.replace(s) { m ->
             val h = m.groupValues[1]
-            if (CODE_PREFIX.containsMatchIn(h) || h.all { it.isDigit() || it == '.' }) m.value
-            else if (SensitiveSites.isSensitive(h.lowercase())) SENSITIVE else h      // a bare "host/some/path" (no https:// in front, as some app lines write it) keeps the host only
+            val port = m.groupValues[2]; val path = m.groupValues[3]
+            if (CodeNames.isCode(h, path) || h.all { it.isDigit() || it == '.' }) m.value
+            else if (SensitiveSites.isSensitive(h.lowercase())) SENSITIVE else if (path.isEmpty()) h + port else h      // a bare "host/some/path" or (AH3 F17) "host:8080/some/path" keeps the host only; "File.kt:123" keeps its line number
         }
         s = OPAQUE.replace(s, "<secret>")
         if (s.length > max) s = s.take(max) + "..."
@@ -96,6 +96,16 @@ object DiagScrub {
     private fun stillRisky(s: String): Boolean =
         TOKENS.containsMatchIn(s) || PEM.containsMatchIn(s) || EMAIL.containsMatchIn(s) || URL.containsMatchIn(s) ||
             CARDISH.findAll(s).any { looksLikeCard(it.value.filter { c -> c.isDigit() }) }
+}
+
+/**
+ * AH3 F17: is a dotted name in a log line the program's own (a class, a package) and not a site? The beginning alone does not tell: app.slack.com, java.com and android.com are sites. So a name is code only when no path
+ * follows AND it has an upper-case letter (a class name; site names are written in lower case) or begins with one of the few package names that are written alone. One rule for [DiagScrub] and [PrivateScrub].
+ */
+internal object CodeNames {
+    private val PREFIX = Regex("""^(?:app|android|androidx|java|javax|kotlin|kotlinx|dalvik|libcore|sun|org\.mozilla|org\.json|com\.android|com\.google\.android|mozilla|gecko)\.""", RegexOption.IGNORE_CASE)
+    private val PACKAGES = listOf("app.kestrel.", "org.mozilla.geckoview", "com.android.", "com.google.android.")
+    fun isCode(name: String, path: String): Boolean = path.isEmpty() && PREFIX.containsMatchIn(name) && (name.any { it in 'A'..'Z' } || PACKAGES.any { name.startsWith(it) })
 }
 
 /**

@@ -39,14 +39,28 @@ data class Session(val tabs: List<TabRecord>, val selectedId: Long)
  */
 object SessionCodec {
     const val MAX_TABS = 100
+    /** The longest address that is written and read back (AH3 F12: the reader took 4,096 and the writer anything, so a tab with a longer one was gone after a restart). */
+    const val MAX_URL = 16_384
+    private const val MAX_TITLE = 200
     private const val HEADER = "KSESSION"
 
     fun encode(session: Session): String = buildString {
         append(HEADER).append(" 1 ").append(session.selectedId).append('\n')
-        for (t in session.tabs.take(MAX_TABS)) {
+        for (t in kept(session)) {
             append(t.id).append('\t').append(t.lastActiveMillis).append('\t').append(t.parentId).append('\t')
-                .append(if (t.desktopSite) '1' else '0').append(if (t.homeOverPage) "H" else "").append(accountPart(t)).append('\t').append(esc(t.url)).append('\t').append(esc(t.title)).append('\n')
+                .append(if (t.desktopSite) '1' else '0').append(if (t.homeOverPage) "H" else "").append(accountPart(t)).append('\t').append(esc(t.url)).append('\t').append(esc(t.title.take(MAX_TITLE))).append('\n')
         }
+    }
+
+    /** AH3 F12: what is written. More than [MAX_TABS] tabs: the selected one and the most recently used, in their own order (it was the first hundred, so the open tab itself could be lost). The pages of one tab (ACC1) stay together. */
+    private fun kept(session: Session): List<TabRecord> {
+        val all = session.tabs.filter { it.url.length <= MAX_URL }
+        if (all.size <= MAX_TABS) return all
+        val units = all.groupBy { if (it.group > 0L) -it.group else it.id }.values.sortedWith(
+            compareByDescending<List<TabRecord>> { u -> u.any { it.id == session.selectedId } }.thenByDescending { u -> u.maxOf { it.lastActiveMillis } })
+        val ids = HashSet<Long>()
+        for (u in units) if (ids.size + u.size <= MAX_TABS) for (t in u) ids.add(t.id)
+        return all.filter { it.id in ids }.take(MAX_TABS)
     }
 
     fun decode(text: String?): Session? {
@@ -66,7 +80,7 @@ object SessionCodec {
             val parent = f[2].toLongOrNull() ?: continue
             val url = unesc(f[4]) ?: continue
             if (!acceptableUrl(url) || !seen.add(id)) continue
-            tabs.add(TabRecord(id, url, (unesc(f[5]) ?: "").take(200), last, parent, f[3].startsWith("1"), homeOverPage = f[3].contains('H') && url != "about:blank",
+            tabs.add(TabRecord(id, url, (unesc(f[5]) ?: "").take(MAX_TITLE), last, parent, f[3].startsWith("1"), homeOverPage = f[3].contains('H') && url != "about:blank",
                 account = f[3].substringAfter('@', "").takeIf { AccountId.valid(it) }, group = GROUP.find(f[3].substringBefore('@'))?.groupValues?.get(1)?.toLongOrNull() ?: 0L, behind = f[3].substringBefore('@').endsWith("b")))
         }
         return Session(tabs, if (tabs.any { it.id == selected }) selected else (tabs.lastOrNull()?.id ?: 0L))
@@ -77,7 +91,7 @@ object SessionCodec {
 
     /** Only things we would ever navigate to; never restore javascript:/file:/data: from a damaged or tampered file. */
     private fun acceptableUrl(u: String): Boolean =
-        u.length <= 4096 && (u.startsWith("https://") || u.startsWith("http://") || u == "about:blank")
+        u.length <= MAX_URL && (u.startsWith("https://") || u.startsWith("http://") || u == "about:blank")
 
     private fun esc(s: String): String {
         val sb = StringBuilder(s.length + 8)

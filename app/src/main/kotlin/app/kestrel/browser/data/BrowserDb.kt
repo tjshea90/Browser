@@ -145,10 +145,11 @@ class BrowserDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "browse
         try {
             val now = System.currentTimeMillis()
             for (v in items) {
+                val url = UrlParts.withoutUserinfo(v.url)                          // AH3 F16: a name and password in an address of an old backup are not brought back
                 val last = if (v.last in 1..now) v.last else now
-                val cv = ContentValues().apply { put("url", v.url); put("title", v.title.take(200)); put("host", UrlParts.hostOf(v.url) ?: ""); put("visits", v.visits.coerceAtLeast(1)); put("last", last) }
+                val cv = ContentValues().apply { put("url", url); put("title", v.title.take(200)); put("host", UrlParts.hostOf(url) ?: ""); put("visits", v.visits.coerceAtLeast(1)); put("last", last) }
                 if (db.insertWithOnConflict("history", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L) n++
-                else db.execSQL("UPDATE history SET visits = MAX(visits, ?), last = MAX(last, ?) WHERE url = ?", arrayOf<Any>(v.visits.coerceAtLeast(1), last, v.url))
+                else db.execSQL("UPDATE history SET visits = MAX(visits, ?), last = MAX(last, ?) WHERE url = ?", arrayOf<Any>(v.visits.coerceAtLeast(1), last, url))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }

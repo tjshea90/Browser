@@ -139,6 +139,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ProcessLife.browserScreens++                       // AH3 F1: the daily list job must not end a browser that is on screen
         window.setBackgroundDrawableResource(R.color.window_bg) // the cold-start window showed the shield; from here on it is plain black behind every page and panel
         prefs = Prefs.get(this)
         Shields.init(this)
@@ -219,6 +220,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
     }
 
     override fun onDestroy() {
+        ProcessLife.browserScreens = maxOf(0, ProcessLife.browserScreens - 1)
         if (isPrivate && isFinishing) wipePrivateSession()
         NetworkMonitor.removeListener(netListener)
         Io.main.removeCallbacks(saveRunnable)
@@ -729,7 +731,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
     private val backupHost = object : app.kestrel.browser.ui.BackupFlow.Host {
         override fun database() = db
         override fun isPrivateWindow() = isPrivate
-        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = tabs.filter { it.url.startsWith("http://") || it.url.startsWith("https://") }.map { app.kestrel.core.backup.TabRef(it.url, it.title) }
+        override fun tabsForBackup(): List<app.kestrel.core.backup.TabRef> = tabs.filter { it.url.startsWith("http://") || it.url.startsWith("https://") }.map { app.kestrel.core.backup.TabRef(app.kestrel.core.url.UrlParts.withoutUserinfo(it.url), it.title) }   // AH3 F16
         override fun openTabs(refs: List<app.kestrel.core.backup.TabRef>): Int {
             // restored tabs wait like the tabs of a closed session: nothing loads until one is opened (no burst of pages over the hotspot)
             val open = tabs.map { it.url.substringBefore('#') }.toHashSet()

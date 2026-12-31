@@ -57,7 +57,7 @@ class UrlParts private constructor(
             var j = authStart
             // RVW1 S9: for the web schemes a backslash ends the authority exactly like a slash (the engine reads "https://evil.com\@good.com/" as the host evil.com; this parser read userinfo "evil.com\" and the host good.com,
             // so the address bar, Shields and the HTTPS policy judged a different site than the one being loaded)
-            val special = scheme == "http" || scheme == "https" || scheme == "ws" || scheme == "wss" || scheme == "ftp" || scheme == "file"
+            val special = isSpecial(scheme)
             while (j < n) {
                 val c = url[j]
                 if (c == '/' || c == '?' || c == '#' || (special && c == '\\')) break
@@ -124,10 +124,13 @@ class UrlParts private constructor(
             val schemeEnd = url.indexOf("://")
             if (schemeEnd < 0) return url
             var authEnd = schemeEnd + 3
-            while (authEnd < url.length && url[authEnd] != '/' && url[authEnd] != '?' && url[authEnd] != '#') authEnd++
+            val special = isSpecial(url.substring(0, schemeEnd).lowercase())       // AH3 F16: a backslash ends the authority here too (see [parse]): "https://a.com\\@b.com/" is a page of a.com
+            while (authEnd < url.length && url[authEnd] != '/' && url[authEnd] != '?' && url[authEnd] != '#' && !(special && url[authEnd] == '\\')) authEnd++
             val at = url.lastIndexOf('@', authEnd - 1)
             return if (at > schemeEnd + 2) url.substring(0, schemeEnd + 3) + url.substring(at + 1) else url
         }
+
+        private fun isSpecial(scheme: String): Boolean = scheme == "http" || scheme == "https" || scheme == "ws" || scheme == "wss" || scheme == "ftp" || scheme == "file"
 
         private fun parsePort(s: String, from: Int): Int? {
             if (from >= s.length) return -1 // "host:" with empty port is tolerated
