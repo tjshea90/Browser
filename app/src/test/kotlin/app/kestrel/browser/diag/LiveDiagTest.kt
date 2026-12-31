@@ -230,7 +230,7 @@ class LiveDiagTest {
     @Test fun aRepositoryThatBecamePublicGetsNothingMoreAndASwitchTurnedOffStopsTheNextTry() {
         val ask = LiveDiag.askRepo; val put = LiveDiag.putBytes
         try {
-            LiveDiag.setToken("test-token-not-real"); ioDone()
+            assertTrue(LiveDiag.saveToken("github" + "_pat_" + "x".repeat(24))); ioDone()
             var state = LiveDiag.RepoState.PRIVATE; var asked = 0; var sent = 0; var code = 201
             LiveDiag.askRepo = { asked++; state }; LiveDiag.putBytes = { _, _, _ -> sent++; code }
             send(); assertEquals(1, asked); assertEquals(1, sent)
