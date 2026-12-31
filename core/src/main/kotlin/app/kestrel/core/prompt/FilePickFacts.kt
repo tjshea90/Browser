@@ -65,7 +65,7 @@ object FilePickFacts {
             img && (p.w <= 0 || p.h <= 0) -> "Android cannot read this picture's header (${type("no type")}, ${if (p.bytes < 0) "unknown size" else (p.bytes + 1023) / 1024} KB): the file may be damaged or not a picture"
             !p.nameExt && img -> "the picture has no file extension, so the engine may tell the page it is no picture"
             img -> "an ordinary picture (${type("type unknown")}, ${p.w}x${p.h}, ${if (p.bytes < 0) "unknown size" else "${(p.bytes + 1023) / 1024} KB"}):if a site still says it cannot process it, the page or Kestrel's page protections are the cause"
-            else -> "a file of type ${p.type.ifEmpty { "unknown" }}, ${if (p.bytes < 0) "unknown size" else "${(p.bytes + 1023) / 1024} KB"}"
+            else -> "a file of type ${type("unknown")},${if (p.bytes < 0) "unknown size" else "${(p.bytes + 1023) / 1024} KB"}"
         }
     }
 }
