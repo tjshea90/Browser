@@ -130,8 +130,8 @@ test('AH3 F35: quick presses do not pile up scans: ten clicks in 200 ms give the
   await page.waitForTimeout(400);                                               // the two looks after the load are over
   await page.evaluate(() => {
     window.__scans = 0;
-    const g = Document.prototype.getElementsByTagName;                            // each report() starts with this look for a video
-    Document.prototype.getElementsByTagName = function (n) { if (n === 'video') window.__scans++; return g.apply(this, arguments); };
+    const g = Document.prototype.getElementsByTagName;                            // with no video or frame on the page, each report() looks for audio exactly once
+    Document.prototype.getElementsByTagName = function (n) { if (n === 'audio') window.__scans++; return g.apply(this, arguments); };
   });
   for (let i = 0; i < 10; i++) { await page.mouse.click(10, 10); await page.waitForTimeout(15); }
   await page.waitForTimeout(600);
