@@ -26,3 +26,9 @@ The owner's downloader reads the note, asks the way the page does, and opens the
 - `CopiedLinkTest` (build, parse, what is left out of a page's address), `VideoPanelTest` (hold = bare, tap = with note, nothing is downloaded by it)
 - lab suite `vs`: the copy symbol on three kinds of player; ANOTHER program on ANOTHER machine (the runner) asks the lab's video server with the bare address (must be refused) and as the note says (must get the list and a part); a copied file link typed in a new tab plays in the player although its server wants the Referer; a disguised stream opens its page
 - not tested: the owner's sites themselves
+
+## Results on alpha179 (code 280)
+- whole test set (JVM, lint, web tests): run 53027836754, green
+- lab `vs` 53029424918: 10 of 10 scenes, no issue: three kinds of player, the bare address refused to the runner, the noted one gives list and part; typed links open
+- lab `vdl` 53027842005: all 9 kinds of web video saved whole; lab `dm` 53027844270: ordinary downloads, 5 of 5
+- lab `reg` 53027839434 against the release before (4 rounds): cold start 1979 ms (was 2018), page loaded 3436 (3423), memory 571 MB (576), tab switch 60 ms (56), all inside the usual spread; the lists still block

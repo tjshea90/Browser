@@ -1978,8 +1978,8 @@ The hub's code is in the private repo tjshea90/novig-vps (tools/vps/aihub/movies
 Never put cookies or sign-in tokens in the copied text.
 - [x] DLK1a the cause: the copied address is right, but the site's video server only answers a request that names its player page as Referer (and Origin). Kestrel sends that itself; the pasted address alone cannot say it: 403, and 404 from servers that hide the refusal. Began with the copy symbol of alpha178.
 - [x] DLK1b the copy symbol hands over the address with its player's site, page, title and sound list in one paste that is still the exact address for everything else (core CopiedLink, CopiedLinkTest, VideoPanelTest); holding the symbol gives the plain address. A link that works nowhere else is covered by its page's address in the note
-- [ ] DLK1c the hub reads that paste and downloads with it: file, HLS (parts dressed as pictures, AES-128), separate sound, DASH (repo novig-vps, duet change)
-- [ ] DLK1d the hub opens a page by itself in a small browser and finds the video (sites whose player is built by scripts); limits: no DRM, no sign-in, no way round a bot check; memory and processor kept off the betting engine
-- [ ] DLK1f a copied link pasted in a new tab of Kestrel shows its video
-- [ ] DLK1g tests: JVM, web, lab, a fetch from another machine; no regression in speed, battery, memory
+- [x] DLK1c the hub reads that paste and downloads with it: file, HLS (parts dressed as pictures, AES-128), separate sound, DASH (repo novig-vps, duet change)
+- [x] DLK1d the hub opens a page by itself in a small browser and finds the video (sites whose player is built by scripts); limits: no DRM, no sign-in, no way round a bot check; memory and processor kept off the betting engine
+- [x] DLK1f a copied link pasted in a new tab of Kestrel shows its video (lab vs 53029424918: a file plays in the player although its server wants the Referer, a disguised stream opens its page)
+- [x] DLK1g tests: JVM, web, lab, a fetch from another machine; no regression in speed, battery, memory (runs 53027836754, 53029424918, 53027842005, 53027844270, 53027839434; nothing new runs in the background)
 - [ ] DLK1e release and report
