@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Looper
 import app.kestrel.browser.data.BrowserDb
 import app.kestrel.browser.diag.Health
-import app.kestrel.browser.diag.LastRun
 import app.kestrel.browser.download.DownloadService
 import app.kestrel.core.backup.Visit
 import org.junit.After
@@ -45,10 +44,11 @@ class Ah3LifeTest {
     @Test fun theServiceStaysWhenANewerStartIsOnItsWay() {   // F7
         val c = Robolectric.buildService(DownloadService::class.java, Intent()).create()
         try {
-            val s = c.get(); val sh = shadowOf(s)
-            s.onStartCommand(Intent(), 0, 1)
-            sh.setStopSelfResultForTest(false)
-        } catch (e: NoSuchMethodError) { /* see the source check below */ } finally { c.destroy() }
+            val s = c.get(); s.onStartCommand(Intent(), 0, 4); s.onStartCommand(Intent(), 0, 5)
+            repeat(8) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)) }
+            assertEquals("it asks to stop with the number of the last start it saw", 5, shadowOf(s).stopSelfResultId)
+            assertFalse("never the stop that ignores a newer start", shadowOf(s).isStoppedBySelf && shadowOf(s).stopSelfResultId == 0)
+        } finally { c.destroy() }
         val t = src("app/src/main/kotlin/app/kestrel/browser/download/DownloadService.kt")
         assertTrue(t.contains("if (stopSelfResult(lastStartId)) {") && t.contains("else idleTicks = 0"))
         assertTrue("noted before anything else", t.substringAfter("override fun onStartCommand(").substringAfter("{").trimStart().startsWith("lastStartId = startId"))
