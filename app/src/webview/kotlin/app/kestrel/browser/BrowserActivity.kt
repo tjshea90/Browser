@@ -1229,6 +1229,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
             WebView.HitTestResult.IMAGE_TYPE -> if (extra != null) { imageMenu(tab, extra); return true }
             WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> if (extra != null) {
                 val handler = Handler(Looper.getMainLooper()) { m ->
+                    if (isFinishing || isDestroyed) return@Handler true   // AH3 F33: a late answer opens no menu
                     val link = m.data?.getString("url")
                     if (!link.isNullOrEmpty()) linkMenu(tab, link, extra) else imageMenu(tab, extra)
                     true
