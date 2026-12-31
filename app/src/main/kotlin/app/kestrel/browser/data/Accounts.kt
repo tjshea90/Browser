@@ -13,12 +13,12 @@ object Accounts {
     const val KEY = "site_accounts"
     @Volatile private var list: SiteAccounts? = null
 
-    fun get(ctx: Context): SiteAccounts = list ?: SiteAccounts.decode(Prefs.get(ctx).siteAccounts).also { list = it }
+    @Synchronized fun get(ctx: Context): SiteAccounts = list ?: SiteAccounts.decode(Prefs.get(ctx).siteAccounts).also { list = it }   // AH3 F20: a read on another thread must not put an older list over one just saved
 
-    fun set(ctx: Context, l: SiteAccounts) { if (l === get(ctx)) return; list = l; Prefs.get(ctx).siteAccounts = l.encode() }
+    @Synchronized fun set(ctx: Context, l: SiteAccounts) { if (l === get(ctx)) return; list = l; Prefs.get(ctx).siteAccounts = l.encode() }
 
     /** The preferences were changed from outside (a restored backup). */
-    fun reload() { list = null }
+    @Synchronized fun reload() { list = null }
 
     /** A saved tab names account [id]: true when it is in the list; one the list has lost is taken in again (its logins are still in the engine), one that was removed is not. */
     fun known(ctx: Context, id: String, site: String?): Boolean {
