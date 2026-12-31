@@ -169,7 +169,7 @@ class StreamEngineVideoTest {
                 h.engine.restore(); h.engine.resumeInterrupted()
             } else { h.engine.pause(id); hold.set(false); h.await(id, "paused") { it?.state == DlState.PAUSED_USER }; Thread.sleep(30); h.engine.resume(id) }
             val d = h.completed(id)
-            checkFilm(h.out(d)); assertEquals("at $at kill=$kill", listOf("Film - 1080p.mp4"), h.left())
+            try { checkFilm(h.out(d)) } catch (e: AssertionError) { throw AssertionError("at $at kill=$kill: ${e.message}", e) }; assertEquals("at $at kill=$kill", listOf("Film - 1080p.mp4"), h.left())
         }
     }
 
