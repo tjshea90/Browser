@@ -5260,7 +5260,7 @@ open class BrowserActivity : Activity(), DockListener {
             } catch (e: Exception) { /* a limit the dialog refuses: the page checks its own limits anyway */ }
             open(d) { if (!picked) answer(null) }
         }
-        return { dateDialog?.dismiss() ; answer(null) }
+        return { if (!answered) { try { dateDialog?.dismiss() } catch (e: Exception) { /* its window is gone */ }; answer(null) } }
     }
 
     /**

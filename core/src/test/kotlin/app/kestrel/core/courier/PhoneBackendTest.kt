@@ -67,8 +67,12 @@ class PhoneBackendTest {
         val changes = java.util.concurrent.atomic.AtomicInteger()
         private val enqueuedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
         /** [rowLagMs] > 0: the engine's row is not visible for that long after enqueue(), like a slow tablet whose control thread is behind. */
+        /** AH3: runs while a download is being handed to the tablet's engine (what a tap in that moment does). */
+        @Volatile var whileHandingOver: (() -> Unit)? = null
+        val dropped = java.util.concurrent.CopyOnWriteArrayList<Long>()
         val local = object : LocalDownloads {
-            override fun enqueue(src: Source): Long { val id = engine.enqueue(src); enqueuedAt[id] = System.currentTimeMillis(); return id }
+            override fun drop(id: Long) { dropped.add(id); engine.cancel(id) }
+            override fun enqueue(src: Source): Long { val id = engine.enqueue(src); enqueuedAt[id] = System.currentTimeMillis(); whileHandingOver?.invoke(); return id }
             override fun enqueueStream(src: StreamSource): Long { val id = streamEngine!!.enqueue(src); enqueuedAt[id] = System.currentTimeMillis(); return id }
             override fun view(id: Long): DownloadView? { val t = enqueuedAt[id]; return if (t != null && System.currentTimeMillis() - t < rowLagMs) null else if (streamEngine?.owns(id) == true) streamEngine.view(id) else engine.view(id) }
         }
@@ -244,6 +248,57 @@ class PhoneBackendTest {
         await("the phone forgot the canceled job") { phone.host.jobCount == 0 }
         t.backend.remove(other)
         assertNull(t.backend.view(other)); assertFalse(t.backend.owns(other))
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------ AH3 (research/AIHUB_AUDIT_2026-12-31.md): R10-04, F8, F10
+    @Test(timeout = 270_000) fun aCancelDuringTheFallBackStopsTheTabletsDownloadToo() {
+        val t = Tablet(FakeServer(testBytes(4 * MiB)).also { it.chunkDelayMs = 20 })
+        t.target = CourierClient("127.0.0.1", ServerSocket(0).use { it.localPort }, TEST_KEY)
+        var lid = 0L; val ready = java.util.concurrent.CountDownLatch(1)
+        t.whileHandingOver = { ready.await(); t.backend.cancel(lid) }
+        t.startBackend(); lid = t.backend.offload(src())!!; ready.countDown()
+        await("the tablet's download is taken back") { t.dropped.size == 1 && t.engine.view(t.dropped[0])?.state.let { it == null || it == DlState.CANCELED } }
+        assertEquals(DlState.CANCELED, t.backend.view(lid)!!.state)
+        Thread.sleep(300); assertTrue("nothing runs", t.engine.views().none { it.state.active })
+    }
+
+    @Test(timeout = 270_000) fun aCancelWhileTheFinishedFileIsFetchedStopsTheCopy() {
+        val phone = slowPhone(testBytes(MiB)); val t = Tablet(FakeServer(testBytes(10)))
+        t.to(phone)
+        var lid = 0L; val ready = java.util.concurrent.CountDownLatch(1)
+        t.whileHandingOver = { ready.await(); t.backend.cancel(lid) }
+        t.startBackend(); lid = t.backend.offload(src())!!; ready.countDown()
+        await("taken back") { t.dropped.size == 1 && t.engine.view(t.dropped[0])?.state.let { it == null || it == DlState.CANCELED } }
+        assertEquals(DlState.CANCELED, t.backend.view(lid)!!.state)
+        await("the phone forgets it too") { phone.host.jobCount == 0 }
+    }
+
+    @Test(timeout = 360_000) fun pauseAllAndResumeAllReachThePhoneToo() {
+        val phone = slowPhone(testBytes(3 * MiB)); val t = Tablet(FakeServer(testBytes(10)))
+        t.to(phone); t.startBackend()
+        val ids = listOf(t.backend.offload(src())!!, t.backend.offload(src("https://files.test/pub/other.bin", "Other.bin"))!!)
+        await("both known to the phone") { ids.all { (t.backend.view(it)?.done ?: 0) > 0 } }
+        t.backend.pauseAll()
+        await("both paused") { ids.all { t.backend.view(it)?.state == DlState.PAUSED_USER } }
+        t.backend.resumeAll()
+        await("both arrive") { t.engine.views().count { it.state == DlState.COMPLETED } == 2 }
+    }
+
+    @Test(timeout = 90_000) fun whatAVideoLinkNeedsToBeRenewedSurvivesARestartOfTheTablet() {
+        val t = Tablet(FakeServer(testBytes(10))); t.to(slowPhone(testBytes(10)))
+        val sets = (1..12).map { mapOf("Referer" to "https://h$it.test/") }
+        val s = StreamSource("https://cdn.test/v/720.m3u8", null, "https://site.test/p", "Clip", masterUrl = "https://cdn.test/v/master.m3u8", frame = "https://player.test/e/7", headerSets = sets, madeAt = 1_700_000_000_000L, expiresAt = 1_700_000_600_000L)
+        assertNotNull(t.backend.offloadStream(s))
+        val text = t.stateFile.readText()
+        for (w in listOf("https://cdn.test/v/master.m3u8", "https://player.test/e/7", "1700000000000", "1700000600000", "https://h8.test/")) assertTrue(w, text.replace("\\/", "/").contains(w))
+        val again = t.newBackend(); again.restore(); val row = again.views().single()
+        again.pauseAll(); again.cancel(row.id)                                          // saves what it read
+        val back = again.streamsForTest().single()
+        assertEquals("https://cdn.test/v/master.m3u8", back.masterUrl); assertEquals("https://player.test/e/7", back.frame); assertEquals(sets.take(8), back.headerSets)
+        assertEquals(1_700_000_000_000L, back.madeAt); assertEquals(1_700_000_600_000L, back.expiresAt)
+        t.stateFile.writeText(text.replace("\"masterUrl\"", "\"x1\"").replace("\"headerSets\"", "\"x2\"").replace("\"frame\"", "\"x3\"").replace("\"madeAt\"", "\"x4\""))
+        val older = t.newBackend(); older.restore(); val o = older.streamsForTest().single()
+        assertNull(o.masterUrl); assertNull(o.frame); assertTrue(o.headerSets.isEmpty()); assertEquals(0L, o.madeAt)
     }
 
     // ------------------------------------------------------------------------------------------------------------------ the phone comes and goes

@@ -110,10 +110,27 @@ class ClearDataFlowTest {
         val r = Rig(engine = Engine().also { it.answer = false })
         r.run(req(keep = setOf("claude.ai")))
         assertEquals(0, r.saidCount)
-        r.timers.forEach { it() }
+        r.timers.toList().forEach { it() }
         assertEquals(1, r.saidCount)
         r.engine.waiting.toList().forEach { it() }
         assertEquals("a late answer changes nothing", 1, r.saidCount)
+    }
+
+    @Test fun whileTheEngineIsStillAnsweringItIsNotSaidToBeDone() {   // AH3 F14
+        val r = Rig(engine = Engine().also { it.answer = false })
+        r.run(req(keep = setOf("claude.ai")))
+        val calls = r.engine.waiting.toList(); assertTrue(calls.size > 2)
+        for (c in calls.dropLast(1)) { c(); r.timers.last()(); assertEquals("an answer came within the wait: the rest gets its time again", 0, r.saidCount) }
+        assertTrue(r.logs.none { it.startsWith("clear-late") })
+        r.timers.last()()
+        assertEquals("nothing more came", 1, r.saidCount); assertTrue(r.logs.any { it == "clear-late unanswered=1" })
+        r.timers.toList().forEach { it() }; assertEquals("old timers change nothing", 1, r.saidCount)
+    }
+
+    @Test fun cookiesThatCouldNotBeReadAreNotCalledCleared() {   // AH3 F14
+        val r = Rig(scan = ProfileScan(listOf("https+++news.example.org"), emptyList(), 1, false))
+        r.run(req(keep = setOf("claude.ai")))
+        assertTrue(r.said!!, r.said!!.contains("could not be read"))
     }
 
     @Test fun nothingTickedDoesNothing() {

@@ -134,7 +134,9 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
     override fun truncate(len: Long) { synchronized(this) { if (len < bytes.size) bytes = bytes.copyOf(len.toInt()) } }
     override val readable: Boolean get() = true
     override fun pread(pos: Long, b: ByteArray, off: Int, len: Int): Int = synchronized(this) { val n = minOf(len.toLong(), bytes.size - pos).toInt().coerceAtLeast(0); System.arraycopy(bytes, pos.toInt(), b, off, n); n }
-    override fun publish(): String? { published = true; return uriValue }
+    /** AH3: called before the file is published (a slow last step). */
+    @Volatile var onPublish: (() -> Unit)? = null
+    override fun publish(): String? { onPublish?.invoke(); published = true; return uriValue }
     override fun discard() { discarded = true }
     /** AUD9 R3-08: how many times the engine gave this sink's handle back. */
     val closes = AtomicInteger()
@@ -144,6 +146,7 @@ class FakeSink(val name: String, total: Long, val uriValue: String) : Sink {
 class FakeSinks : SinkFactory {
     val sinks = ConcurrentHashMap<String, FakeSink>()
     @Volatile var failCreate: SinkException? = null
+    @Volatile var onPublish: (() -> Unit)? = null
     @Volatile var maxBytes = Long.MAX_VALUE
     val deleted = CopyOnWriteArrayList<String>()
     /** The destination kind of every sink the engine asked for, in order. */
@@ -152,7 +155,7 @@ class FakeSinks : SinkFactory {
     override fun create(name: String, mime: String?, total: Long, priv: Boolean): Sink {
         failCreate?.let { throw it }
         val uri = "mem://${n.incrementAndGet()}/$name"
-        return FakeSink(name, total, uri).also { it.maxBytes = maxBytes; sinks[uri] = it }
+        return FakeSink(name, total, uri).also { it.maxBytes = maxBytes; it.onPublish = onPublish; sinks[uri] = it }
     }
     override fun create(name: String, mime: String?, total: Long, priv: Boolean, kind: Int): Sink { kinds.add(kind); return create(name, mime, total, priv) }
     override fun reopen(uri: String, total: Long): Sink? = sinks[uri]?.takeIf { !it.discarded }

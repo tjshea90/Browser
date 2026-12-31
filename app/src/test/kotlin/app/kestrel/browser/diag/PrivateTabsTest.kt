@@ -153,7 +153,8 @@ class PrivateTabsTest {
         val req = s.substringAfter("private fun request(").substringBefore("if (!uploading.compareAndSet")
         assertTrue(req.contains("if (PrivateGuard.active())"))
         assertTrue("the hold comes before the snapshot is built", req.indexOf("PrivateGuard.active()") < req.indexOf("DiagSchedule.State("))
-        val up = s.substringAfter("private fun upload(")
+        val up = s.substringAfter("private fun upload(").substringBefore("private fun fail(")
+        assertTrue("AH3 F18: and before every single put, also a repeated one", up.contains("while (true) {\n                if (!mayStillSend())"))
         assertEquals("checked at the start of an upload and again before the bytes", 2, Regex("PrivateGuard\\.active\\(\\)").findAll(up).count())
     }
 
