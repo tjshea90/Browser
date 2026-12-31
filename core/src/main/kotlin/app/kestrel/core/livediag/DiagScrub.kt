@@ -105,7 +105,9 @@ object DiagScrub {
 internal object CodeNames {
     private val PREFIX = Regex("""^(?:app|android|androidx|java|javax|kotlin|kotlinx|dalvik|libcore|sun|org\.mozilla|org\.json|com\.android|com\.google\.android|mozilla|gecko)\.""", RegexOption.IGNORE_CASE)
     private val PACKAGES = listOf("app.kestrel.", "org.mozilla.geckoview", "com.android.", "com.google.android.")
-    fun isCode(name: String, path: String): Boolean = path.isEmpty() && PREFIX.containsMatchIn(name) && (name.any { it in 'A'..'Z' } || PACKAGES.any { name.startsWith(it) })
+    /** This app's own component as Android writes it: "app.kestrel.browser/.MainActivity". */
+    private val COMPONENT = Regex("""^/\.[A-Za-z.]{1,60}$""")
+    fun isCode(name: String, path: String): Boolean = if (path.isNotEmpty()) name.startsWith("app.kestrel.") && COMPONENT.matches(path) else PREFIX.containsMatchIn(name) && (name.any { it in 'A'..'Z' } || PACKAGES.any { name.startsWith(it) })
 }
 
 /**
