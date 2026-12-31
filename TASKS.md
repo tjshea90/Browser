@@ -1965,3 +1965,13 @@ Rules: report = `research/AIHUB_AUDIT_2026-12-31.md` (a list of leads: check eac
 - [x] AH3-F41 Three small faults in the measuring tools - py_compile, test_profile_digest.py
 - [x] AH3-R1004 (second check, R10-04) a cancel in the moment of the phone hand-over was lost - REAL, fixed: PhoneBackendTest (three cases)
 - [x] AH3-REL release kestrel-g-v0.3.0-alpha178 from claude/kestrel-diagnostics-dec29-r6k3p9 - released alpha178, run 52932263467
+
+## DLK1 (owner 2026-12-31T16:15Z, through the Claude Duet main chat; branch claude/kestrel-download-links-k7x2p5, made from alpha178's c9097a3c)
+"On kestrel browser new update, videos play fine in the websites but the download links don't work. They return 403 or 404"
+Limits: test only with free sample videos and own test servers; no DRM; Kestrel sends what the same page would send, no more; never a site's cookies or referrer to another site than the browser itself would. Standing rules (tools, checkpoints, no harm before release) apply.
+First finding (private diagnostics, alpha178, the last upload before the message): the NEW copy symbol of the Save video sheet (AH3-F38) was pressed on two video servers, the app was left right after (the link was pasted in another app); in Kestrel itself both lists were read with 200 because it sends the player page as Referer.
+- [ ] DLK1a the cause of the 403 and of the 404, proven on an own test server; which version it began in (research/DLK1_DOWNLOAD_LINKS_2026-12-31.md)
+- [ ] DLK1b the site's own download buttons and Kestrel's own Download on the same servers (referrer, cookies, identity, range, expiring links): what fails, fixed
+- [ ] DLK1c copied links work, or say plainly why they cannot
+- [ ] DLK1d tests: JVM, lab (vdl, vs, dm, reg), a lab for the links; no regression in speed, battery, memory
+- [ ] DLK1e release and report
