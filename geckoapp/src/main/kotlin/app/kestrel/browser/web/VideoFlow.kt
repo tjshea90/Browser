@@ -38,7 +38,7 @@ import app.kestrel.core.url.UrlParts
 class VideoFlow(private val a: BrowserActivity) {
     /** One quality of an HLS stream, ready to download. */
     private companion object { const val LOOKS_PER_PAGE = 6; const val SOUND_LOOKS = 24 }
-    private class StreamPick(val label: String, val url: String, val text: String?, val estimate: Long, val audioUrl: String?, val audioOnly: Boolean, val container: String, val repId: String? = null, val audioRepId: String? = null, val ext: String? = null, val headers: Map<String, String>? = null, val cand: MediaCandidate? = null, /** From a list no master named. */ val bare: Boolean = false)
+    private class StreamPick(val label: String, val url: String, val text: String?, val estimate: Long, val audioUrl: String?, val audioOnly: Boolean, val container: String, val repId: String? = null, val audioRepId: String? = null, val ext: String? = null, val headers: Map<String, String>? = null, val cand: MediaCandidate? = null, /** From a list no master named. */ val bare: Boolean = false, /** AH3 F38: the one file this DASH quality is, when it is one. */ val directUrl: String? = null)
     private sealed class Loaded {
         object Loading : Loaded()
         class Failed(val message: String) : Loaded()
@@ -47,8 +47,7 @@ class VideoFlow(private val a: BrowserActivity) {
     private val streamInfo = HashMap<String, Loaded>()   // candidate key -> what its playlist turned out to be
     private val probed = HashSet<String>()              // files whose first bytes were already read to learn their picture size
     private val sized = HashSet<String>()               // files whose length was already asked for (found in the page markup, never requested)
-    private val children = HashSet<String>()            // addresses of the variant / audio playlists of masters we have read: they are not rows of their own
-    private val childUrls = HashMap<String, List<String>>() // master key -> its children (forgotten together with it)
+    private val childUrls = HashMap<String, List<String>>() // master key -> the variant / audio playlists it lists (forgotten together with it): they are not rows of their own ([MediaCandidate.child], marked per tab)
     private val masterRungs = HashMap<String, List<QualityLabel.Rung>>() // ANS53d.2: master key -> the pictures its playlist offers (the quality list of a film that plays in the page)
     private val masterAsked = HashSet<String>()          // ANS53d.2: masters whose pictures were already asked for
     private val tracks = HashMap<String, StreamTracks.Tracks>()   // VDL1: bare playlist (no master seen) -> what its first bytes hold: a silent picture is paired with the page's sound list, or says that it is silent
@@ -106,7 +105,7 @@ class VideoFlow(private val a: BrowserActivity) {
     private fun memKey(key: String, account: String?): String = if (account == null) key else "$key $account"
 
     private fun forget(keys: List<String>, account: String?) {
-        for (k0 in keys) { val k = memKey(k0, account); lookedKeys.remove(k); streamInfo.remove(k); tracks.remove(k); looking.remove(k); bareMs.remove(k); bareRows.remove(k); probed.remove(k); sized.remove(k); masterRungs.remove(k); masterAsked.remove(k); childUrls.remove(k)?.forEach { children.remove(it) } }
+        for (k0 in keys) { val k = memKey(k0, account); lookedKeys.remove(k); streamInfo.remove(k); tracks.remove(k); looking.remove(k); bareMs.remove(k); bareRows.remove(k); probed.remove(k); sized.remove(k); masterRungs.remove(k); masterAsked.remove(k); childUrls.remove(k) }
     }
 
     /**
@@ -140,6 +139,13 @@ class VideoFlow(private val a: BrowserActivity) {
     private val lookPending = HashSet<Long>()
     private val looks = HashMap<Long, Int>()                 // tab id -> playlists looked at on this page
     private val lookedKeys = HashSet<String>()
+    /** AH3 F21: a master was read: what it lists are its qualities, not films of their own. The mark lives in each tab's own list (one shared set was emptied by another tab that left the same page). */
+    private fun learnChildren(t: Tab, c: MediaCandidate, urls: List<String>) { childUrls[c.mem] = urls; t.media.noteChildren(urls) }
+    /** A master is read once for all tabs that hold it: every tab takes the mark from here before its list is used. */
+    private fun markChildren(t: Tab): Tab {
+        if (childUrls.isNotEmpty()) for (c in t.media.usable()) if (c.kind == MediaKind.HLS) childUrls[c.mem]?.let { t.media.noteChildren(it) }
+        return t
+    }
     private fun lookSoon(t: Tab) {
         if ((looks[t.id] ?: 0) >= LOOKS_PER_PAGE || !lookPending.add(t.id)) return
         Io.main.postDelayed({ lookNow(t, 0) }, 3_000)
@@ -169,7 +175,7 @@ class VideoFlow(private val a: BrowserActivity) {
                         c.master = true
                         noteMaster(c, pl.master)
                         val vs = pl.master.variants
-                        t.media.noteChildren(vs.map { it.url } + pl.master.renditions.mapNotNull { it.url })   // RVW2 F17: the rungs are not videos of their own, and not looked at
+                        learnChildren(t, c, vs.map { it.url } + pl.master.renditions.mapNotNull { it.url })   // RVW2 F17: the rungs are not videos of their own, and not looked at
                         val heights = vs.filter { !it.audioOnly }.map { it.height }.filter { it > 0 }.distinct().toIntArray()   // RX3-V4: what a blob: player's picture height is matched against
                         val probe = vs.filter { !it.audioOnly }.minByOrNull { it.bandwidth } ?: vs.minByOrNull { it.bandwidth }
                         if (probe != null) DownloadController.fetchText(a, probe.url, requestHeaders(t, c), 1, t.isPrivateTab, c.account) { txt -> (txt?.let { Hls.parse(it, probe.url) } as? Hls.MediaPlaylist)?.media?.let { noteLook(t, c, it, heights) } }
@@ -325,6 +331,8 @@ class VideoFlow(private val a: BrowserActivity) {
             override fun download(choice: VideoPanel.Choice, stem: String) { when (val t = choice.tag) { is MediaCandidate -> pick(tab, t, stem); is StreamPick -> pickStream(tab, t, stem) } }
             override fun canPlay(choice: VideoPanel.Choice): Boolean = nativeTarget(choice) != null
             override fun play(choice: VideoPanel.Choice) { playNative(tab, choice) }
+            override fun copyAddress(choice: VideoPanel.Choice): String? = linkOf(choice)
+            override fun copy(choice: VideoPanel.Choice) { copyLink(tab, choice) }
         })
         panel = p; panelTab = tab; panelPressed = pressedUrl; panelExtras = extras
         render(p, tab)
@@ -335,6 +343,24 @@ class VideoFlow(private val a: BrowserActivity) {
             // a file found in the page's own markup has not been requested yet, so nobody has seen its length: one byte asked for gives it back as "Content-Range: bytes 0-0/TOTAL"
             else if (c.kind == MediaKind.FILE && c.length <= 0 && sized.add(c.mem)) DownloadController.fetchBytes(a, c.url, 0L, 0L, requestHeaders(tab, c), 1, tab.isPrivateTab, c.account, onTotal = { n -> if (c.length <= 0) { tab.media.setLength(c.url, n); a.refreshDownloadButton(); refresh(tab) } }) { }
         }
+    }
+
+    /**
+     * AH3 F38 (owner: "a copy symbol next to each resolution video source ... the exact and complete link"): the address behind a row, as the site gave it (query and signature included, nothing decoded or cut). A file: its own
+     * address. An HLS quality: the playlist of exactly that quality. A DASH quality: its file when it is one, else the manifest. Null for what works nowhere else (blob:).
+     */
+    private fun linkOf(choice: VideoPanel.Choice): String? = when (val t = choice.tag) {
+        is MediaCandidate -> t.url
+        is StreamPick -> t.directUrl ?: t.url
+        else -> null
+    }?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+
+    private fun copyLink(tab: Tab, choice: VideoPanel.Choice) {
+        val link = linkOf(choice) ?: return
+        val p = choice.tag as? StreamPick
+        val soundApart = p != null && !p.audioOnly && (p.audioUrl != null || (p.audioRepId != null && p.directUrl != null) || (p.bare && p.cand != null && tracks[p.cand.mem]?.let { it.picture && !it.sound } == true))
+        val ok = if (soundApart) a.copyText(link, "Copied. The sound is a separate stream.") else a.copyText(link)
+        if (!tab.isPrivateTab) Health.log("video", "copy-link", "characters=${link.length} ok=$ok")          // never the address
     }
 
     // ---- ANS52i (research/VIDEO_ACCELERATION.md plan item 6): "Play in Kestrel's player": the film's own address goes to NativePlayerActivity (Media3 on a SurfaceView, the hardware decoder), the page is left alone and stops
@@ -386,7 +412,8 @@ class VideoFlow(private val a: BrowserActivity) {
      */
     fun pageFilm(tab: Tab): PageFilm? {
         if (tab.isNewTab || a.onHomeScreen(tab)) return null
-        val c = tab.media.primary()?.takeIf { it.kind == MediaKind.HLS } ?: tab.media.usable().filter { it.kind == MediaKind.HLS }.maxByOrNull { it.durationMs } ?: return null   // (clip-sized streams are not counted: the longest counted one is the film)
+        markChildren(tab)
+        val c = tab.media.primary()?.takeIf { it.kind == MediaKind.HLS } ?: tab.media.usable().filter { it.kind == MediaKind.HLS && !it.child }.maxByOrNull { it.durationMs } ?: return null   // (clip-sized streams are not counted: the longest counted one is the film)
         val r = masterRungs[c.mem]
         if (r == null) {
             if (masterAsked.add(c.mem)) fetchPlaylist(tab, c, c.url, { Hls.parse(it, c.base) != null }) { text, _ -> (text?.let { Hls.parse(it, c.base) } as? Hls.MasterPlaylist)?.let { noteMaster(c, it.master) } }
@@ -405,7 +432,7 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** The streams the sniffer saw in [frame] ("" = the page itself) that a hand-over may use: playlists of films (the variants listed in a master are no films of their own), not DRM, not flagged as decoys. */
     private fun knownIn(tab: Tab, frame: String): List<WebHandOver.Known> =
-        tab.media.usable().filter { it.frame == frame && it.kind == MediaKind.HLS && it.url !in children }.map {
+        markChildren(tab).media.usable().filter { it.frame == frame && it.kind == MediaKind.HLS && !it.child }.map {
             // ANS55: a MASTER list is the film (the early look read it as one; before that the address may say master), a bare list is one rendition (the picture, the sound, the subtitles: Brightcove / Yahoo)
             WebHandOver.Known(it.url, it.kind, it.durationMs, !it.drm && !it.decoy, it.master || (!it.looked && WebHandOver.looksLikeMaster(it.url)), it.lastSeenAt)
         }
@@ -415,7 +442,7 @@ class VideoFlow(private val a: BrowserActivity) {
      * page switches quality by loading another list). The finder's own lists of this page that are the SAME film (same length, one picture each, other sizes: core SiblingQualities); empty when there is nothing to choose.
      */
     private fun siblingsOf(tab: Tab, url: String): List<app.kestrel.core.media.SiblingQualities.Alt> {
-        val all = tab.media.usable().filter { it.kind == MediaKind.HLS && !it.drm && !it.decoy && it.url !in children }.mapNotNull { c ->
+        val all = markChildren(tab).media.usable().filter { it.kind == MediaKind.HLS && !it.drm && !it.decoy && !it.child }.mapNotNull { c ->
             val r = masterRungs[c.mem] ?: return@mapNotNull null
             app.kestrel.core.media.SiblingQualities.Known(c.url, c.durationMs, r.map { it.w to it.h }.filter { it.first > 0 && it.second > 0 }.distinct(), c.lastSeenAt)
         }
@@ -602,11 +629,12 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** Reads the start of an MP4 (and, when its index sits at the end, that box) to name its picture size and length: a few hundred KB, only when the sheet is open. */
     private fun probe(tab: Tab, c: MediaCandidate, from: Long, length: Int, depth: Int) {
-        DownloadController.fetchBytes(a, c.url, from, from + length - 1, requestHeaders(tab, c), 1, tab.isPrivateTab, c.account, onTotal = { n -> if (c.length <= 0) c.length = n }) { bytes ->
-            if (bytes == null || depth > 3) return@fetchBytes
+        DownloadController.fetchBytes(a, c.url, from, from + length - 1, requestHeaders(tab, c), 1, tab.isPrivateTab, c.account,
+            onTotal = { n -> if (c.length <= 0) { if (!tab.media.setLength(c.url, n)) c.length = n; a.refreshDownloadButton(); refresh(tab) } }) { bytes ->      // AH3 F34: the size learned here is shown too
+            if (bytes == null) return@fetchBytes
             when (val r = Mp4Probe.probe(bytes, bytes.size, from)) {
                 is Mp4Probe.Result.Found -> { if (c.height == 0 && r.info.height > 0) { c.width = r.info.width; c.height = r.info.height }; if (c.durationMs == 0L) c.durationMs = r.info.durationMs; c.silent = !r.info.sound; refresh(tab) }
-                is Mp4Probe.Result.NeedMore -> if (c.length <= 0 || r.offset < c.length) probe(tab, c, r.offset, r.length.coerceIn(16 * 1024, 4 * 1024 * 1024), depth + 1)
+                is Mp4Probe.Result.NeedMore -> Mp4Probe.next(from, length, r, c.length, depth)?.let { probe(tab, c, it.offset, it.length, depth + 1) }
                 Mp4Probe.Result.NotMp4 -> {}
             }
         }
@@ -633,6 +661,7 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /** What the sheet shows: the ranked files (the long-pressed one first), the streams' quality lists as they arrive, and the small or odd files tucked under "Other files". */
     private fun model(tab: Tab): VideoPanel.Model {
+        markChildren(tab)
         val ranked = MediaRank.rank(candidates(tab, panelPressed), panelPressed, tab.media.primary())
         val host = UrlParts.hostOf(tab.url) ?: ""
         val rows = ArrayList<VideoPanel.Choice>(); val other = ArrayList<VideoPanel.Choice>()
@@ -641,7 +670,7 @@ class VideoFlow(private val a: BrowserActivity) {
         fun addAll(into: MutableList<VideoPanel.Choice>, list: List<MediaCandidate>) {
             for (c in list) {
                 when {
-                    c.kind == MediaKind.HLS && c.key in children -> {}
+                    c.kind == MediaKind.HLS && c.child -> {}
                     c.kind == MediaKind.HLS -> when (val st = streamInfo[c.mem] ?: loadStream(tab, c)) {
                         is Loaded.Loading -> busy = "Reading the quality list\u2026"
                         is Loaded.Failed -> note = note ?: st.message
@@ -732,10 +761,7 @@ class VideoFlow(private val a: BrowserActivity) {
     /** One variant's playlist tells how long the video is (all variants are equally long); with that, every variant's size is its bit rate times it. */
     private fun loadVariants(tab: Tab, c: MediaCandidate, master: Hls.Master, headers: Map<String, String>) {
         val vs = master.variants
-        for (v in vs) children.add(v.url)
-        for (r in master.renditions) r.url?.let { children.add(it) }
-        tab.media.noteChildren(vs.map { it.url } + master.renditions.mapNotNull { it.url })   // RVW2 F17
-        childUrls[c.mem] = vs.map { it.url } + master.renditions.mapNotNull { it.url }
+        learnChildren(tab, c, vs.map { it.url } + master.renditions.mapNotNull { it.url })   // RVW2 F17
         if (vs.isEmpty()) { streamInfo[c.mem] = Loaded.Failed("This stream lists no qualities."); refresh(tab); return }
         val probe = vs.filter { !it.audioOnly }.minByOrNull { it.bandwidth } ?: vs.minByOrNull { it.bandwidth }!!
         DownloadController.fetchText(a, probe.url, headers, 1, tab.isPrivateTab, c.account) { text ->
@@ -914,6 +940,9 @@ class VideoFlow(private val a: BrowserActivity) {
         return Loaded.Loading
     }
 
+    /** AH3 F38: the address of the file when the whole quality is one file; null when it is cut into parts (then only the manifest leads to it). */
+    private fun oneFile(m: Hls.Media?): String? = m?.let { if (it.init == null) it.segments.singleOrNull()?.url else null }
+
     private fun dashReady(tab: Tab, c: MediaCandidate, man: Dash.Manifest, text: String): Loaded {
         when (man.problem) {
             Hls.Problem.LIVE -> return Loaded.Failed("This is a live stream. Live streams cannot be saved.")
@@ -934,12 +963,12 @@ class VideoFlow(private val a: BrowserActivity) {
             if (v !in pictures) { skipped++; badFormat++; continue }
             if (!seen.add("${v.height}|${v.bandwidth / 100_000}")) continue
             val est = (v.bytesPerSecond + (sound?.bytesPerSecond ?: 0L)) * (man.durationMs / 1000)
-            val pick = StreamPick(v.label, c.url, text, est, null, false, "mp4", repId = v.id, audioRepId = sound?.id, headers = requestHeaders(tab, c), cand = c)
+            val pick = StreamPick(v.label, c.url, text, est, null, false, "mp4", repId = v.id, audioRepId = sound?.id, headers = requestHeaders(tab, c), cand = c, directUrl = oneFile(v.media))
             rows.add(streamChoice(tab, c, pick, v.label, rowDetail("MP4", MediaLabels.size(est, estimate = true), dur, if (silent) "no sound" else ""), "mp4") to pick)
         }
         for (au in man.audio.filter { it.fits }.let { l -> l.filter { it.mp4Friendly }.ifEmpty { l } }.take(2)) {
             val est = au.bytesPerSecond * (man.durationMs / 1000)
-            val pick = StreamPick("audio", c.url, text, est, null, true, "m4a", repId = au.id, ext = "m4a", headers = requestHeaders(tab, c), cand = c)
+            val pick = StreamPick("audio", c.url, text, est, null, true, "m4a", repId = au.id, ext = "m4a", headers = requestHeaders(tab, c), cand = c, directUrl = oneFile(au.media))
             rows.add(streamChoice(tab, c, pick, "Audio only", rowDetail("M4A", MediaLabels.size(est, estimate = true), dur), "m4a") to pick)
         }
         val noPlanText = "Kestrel could not work out the list of parts of this stream (its manifest is laid out in a way Kestrel does not read yet)."

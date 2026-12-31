@@ -354,6 +354,21 @@ class TabDelegates(private val a: BrowserActivity, private val tab: Tab) :
         return r
     }
 
+    /** AH3 F30: date, time, date-and-time and month fields (a week field stays without a dialog: Android has none). */
+    override fun onDateTimePrompt(session: GeckoSession, prompt: PromptDelegate.DateTimePrompt): GeckoResult<PromptDelegate.PromptResponse>? {
+        val kind = when (prompt.type) {
+            PromptDelegate.DateTimePrompt.Type.DATE -> app.kestrel.core.prompt.DateField.Kind.DATE
+            PromptDelegate.DateTimePrompt.Type.TIME -> app.kestrel.core.prompt.DateField.Kind.TIME
+            PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL -> app.kestrel.core.prompt.DateField.Kind.DATETIME
+            PromptDelegate.DateTimePrompt.Type.MONTH -> app.kestrel.core.prompt.DateField.Kind.MONTH
+            else -> return null
+        }
+        val r = GeckoResult<PromptDelegate.PromptResponse>()
+        val close = a.askDateTime(tab, kind, prompt.defaultValue, prompt.minValue, prompt.maxValue) { v -> if (!prompt.isComplete) r.complete(if (v != null) prompt.confirm(v) else prompt.dismiss()) }
+        prompt.delegate = object : PromptDelegate.PromptInstanceDelegate { override fun onPromptDismiss(p: PromptDelegate.BasePrompt) { close() } }      // the page took its field away while the dialog was open
+        return r
+    }
+
     override fun onFilePrompt(session: GeckoSession, prompt: PromptDelegate.FilePrompt): GeckoResult<PromptDelegate.PromptResponse>? {
         val r = GeckoResult<PromptDelegate.PromptResponse>()
         if (prompt.type == PromptDelegate.FilePrompt.Type.FOLDER) { a.refuseFolder(); r.complete(prompt.dismiss()); return r }   // ATT1: a whole-folder ask is answered at once

@@ -40,6 +40,20 @@ object Mp4Probe {
         }
     }
 
+    /** The most that is read of an index at once. */
+    const val MAX_READ = 4 * 1024 * 1024
+
+    /**
+     * AH3 F34: what to ask for after [want] came out of the piece ([from], [length]); null = stop with what is known. An index larger than [MAX_READ] is not asked for at all (its first 4 MB say nothing, and they used
+     * to be fetched up to four times), nor is a piece that was just read.
+     */
+    fun next(from: Long, length: Int, want: Result.NeedMore, fileLength: Long, depth: Int): Result.NeedMore? {
+        if (depth >= 3 || want.length > MAX_READ || (fileLength > 0 && want.offset >= fileLength)) return null
+        val n = maxOf(want.length, 16 * 1024)
+        if (want.offset == from && n <= length) return null
+        return Result.NeedMore(want.offset, n)
+    }
+
     private val LEADING = setOf("ftyp", "moov", "mdat", "free", "skip", "wide", "styp", "pnot")
     private const val MAX_MOOV = 32L * 1024 * 1024
 

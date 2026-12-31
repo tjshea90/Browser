@@ -1109,6 +1109,7 @@ open class BrowserActivity : Activity(), DockListener {
     override fun onDestroy() {
         if (waitedForInstall) { super.onDestroy(); return }      // UPD1: nothing was built
         ProcessLife.browserScreens = maxOf(0, ProcessLife.browserScreens - 1)
+        try { dateDialog?.dismiss() } catch (e: Exception) { /* its window is gone */ }; dateDialog = null      // AH3 F30
         // AUD7 P1-1: the engine runtime, the shields extension and LiveDiag outlive this screen (they belong to the process); take back what this screen gave them, only if it is still ours
         // (a new screen may already have put its own in place)
         orientationDelegate?.let { od -> try { GeckoEngine.runtimeOrNull()?.orientationController?.let { oc -> if (oc.delegate === od) oc.delegate = null } } catch (e: Throwable) { /* engine gone */ } }
@@ -5226,6 +5227,42 @@ open class BrowserActivity : Activity(), DockListener {
         b.show()
     }
 
+    private var dateDialog: android.app.Dialog? = null
+
+    /**
+     * AH3 F30: a page's date, time, date-and-time or month field, asked with Android's own dialogs (there was no answer at all, so a tap on such a field did nothing). [min] / [max] / [value] are the page's texts
+     * (core [app.kestrel.core.prompt.DateField] reads them; what it cannot read counts as "not given"). [done] gets the text for the page, or null for cancel, exactly once.
+     */
+    internal fun askDateTime(tab: Tab, kind: app.kestrel.core.prompt.DateField.Kind, value: String?, min: String?, max: String?, done: (String?) -> Unit): () -> Unit {
+        var answered = false
+        fun answer(s: String?) { if (!answered) { answered = true; dateDialog = null; done(s) } }
+        if (isFinishing || isDestroyed || tab !== current || homeShown(tab)) { answer(null); return {} }
+        val f = app.kestrel.core.prompt.DateField
+        val start = f.parse(kind, value) ?: java.time.LocalDateTime.now()
+        fun open(d: android.app.Dialog, onGone: () -> Unit) { d.setOnDismissListener { onGone() }; dateDialog = d; try { d.show() } catch (e: Exception) { answer(null) } }
+        fun askTime(day: java.time.LocalDate?) {
+            var picked = false
+            open(android.app.TimePickerDialog(this, { _, h, m -> picked = true; answer(f.text(kind, day ?: start.toLocalDate(), h, m)) }, start.hour, start.minute, android.text.format.DateFormat.is24HourFormat(this))) { if (!picked) answer(null) }
+        }
+        if (kind == app.kestrel.core.prompt.DateField.Kind.TIME) askTime(null)
+        else {
+            var picked = false
+            val d = android.app.DatePickerDialog(this, { _, y, m, day ->
+                picked = true
+                val date = java.time.LocalDate.of(y, m + 1, day)
+                if (kind == app.kestrel.core.prompt.DateField.Kind.DATETIME) askTime(date) else answer(f.text(kind, date, 0, 0))
+            }, start.year, start.monthValue - 1, start.dayOfMonth)
+            try {
+                val zone = java.time.ZoneId.systemDefault()
+                fun ms(t: java.time.LocalDate) = t.atStartOfDay(zone).toInstant().toEpochMilli()
+                val lo = f.parse(kind, min)?.toLocalDate(); val hi = f.parse(kind, max)?.let { f.lastDay(kind, it.toLocalDate()) }
+                if (lo == null || hi == null || !lo.isAfter(hi)) { lo?.let { d.datePicker.minDate = ms(it) }; hi?.let { d.datePicker.maxDate = ms(it) } }
+            } catch (e: Exception) { /* a limit the dialog refuses: the page checks its own limits anyway */ }
+            open(d) { if (!picked) answer(null) }
+        }
+        return { dateDialog?.dismiss() ; answer(null) }
+    }
+
     /**
      * A script on a page has been running for a long time (AY1, owner message 39: "I see this prompt ... too much. Automatically have the browser wait without showing a prompt. If it is waiting too long I
      * will close the tab myself"): the answer is always WAIT and nothing is shown. The engine asks again after the next interval if the script is still busy, and every answer is counted for Diagnostics
@@ -5479,11 +5516,14 @@ open class BrowserActivity : Activity(), DockListener {
         AlertDialog.Builder(this).setTitle(url.take(80)).setItems(labels.toTypedArray()) { _, i -> acts[i]() }.show()
     }
 
-    internal fun copyText(text: String) = copy(text)
+    /** True when it is in the clipboard ([said] is shown then). */
+    internal fun copyText(text: String, said: String = "Copied"): Boolean = copy(text, said)
 
-    private fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", text))
-        toast("Copied")
+    private fun copy(text: String, said: String = "Copied"): Boolean {
+        // AH3 F38: "Copied" only when the clipboard took it
+        val ok = try { getSystemService(ClipboardManager::class.java)?.let { it.setPrimaryClip(ClipData.newPlainText("link", text)); true } ?: false } catch (e: Exception) { false }
+        toast(if (ok) said else "Could not copy")
+        return ok
     }
 
     companion object {
