@@ -237,7 +237,7 @@ class MiniNav(ctx: Context, private var pal: Pal, private val l: Listener) : Fra
 
     /** The Back key / gesture: closes the keyboard first. True when it did something. */
     fun onBackPressed(): Boolean {
-        swoopUp = false                       // Android's Back closes the system keyboard before the app sees it: nothing is left to close here
+        if (swoopUp) { swoopUp = false; barMode() }   // Android's Back closes the system keyboard before the app sees it: nothing is left to close here (AH3 F32: the bar's text follows)
         if (trayOpen) { closeTray(); return true }       // MT1
         if (!keyboardShowing) return false
         closeKeyboard()
