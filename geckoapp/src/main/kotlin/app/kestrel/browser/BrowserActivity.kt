@@ -3913,7 +3913,8 @@ open class BrowserActivity : Activity(), DockListener {
         override fun tidyStorage() { runStorageTidy(true) }
         override fun forgetGlide() {
             prefs.glideWords = ""; prefs.glideHabit = floatArrayOf(0f, 0f)
-            if (::miniNav.isInitialized) miniNav.forgetLearned() else Io.exec { try { java.io.File(applicationContext.filesDir, "glide_personal.txt").delete() } catch (e: Exception) { } }
+            if (::miniNav.isInitialized) miniNav.forgetLearned()
+            Io.exec { try { java.io.File(applicationContext.filesDir, "glide_personal.txt").delete() } catch (e: Exception) { } }   // AH3 F15: in both cases (with Swoop the panel has no engine that would empty the file)
             toast("The keyboard forgot what it learned")
         }
         override fun resetDownloadWindow() { prefs.dlGeom = null; if (::downloadPopup.isInitialized) downloadPopup.resetGeometry(); toast("The downloads window is back at the top right") }
