@@ -66,7 +66,8 @@ class FilterSetBuilder {
     private var hHash = LongArray(4096); private var hFlags = IntArray(4096); private var hKey = LongArray(4096)
     private var eN = 0
     private var eHash = LongArray(512); private var eFlags = IntArray(512); private var eKey = LongArray(512)
-    private val siteMap = HashMap<Long, Int>()
+    private var sN = 0                                                        // AH3 F29: site rules keep their key, so `$badfilter` can cancel them
+    private var sHash = LongArray(256); private var sFlags = IntArray(256); private var sKey = LongArray(256)
     private val pending = ArrayList<Pending>()
     private val badKeys = HashSet<Long>()
 
