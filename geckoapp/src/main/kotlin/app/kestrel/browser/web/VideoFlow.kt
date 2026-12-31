@@ -305,7 +305,7 @@ class VideoFlow(private val a: BrowserActivity) {
     fun longPress(tab: Tab, srcUri: String?, linkUri: String?, onLink: (String) -> Unit) {
         val direct = srcUri?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
         // The element's own address is always worth offering, even when the sniffer has not seen the request (cached, or it ran before the extension was ready).
-        if (direct != null && tab.media.find(direct) == null) tab.media.add(MediaCandidate(direct, MediaKind.FILE, "", -1, tab.url, "", System.currentTimeMillis()).also { it.account = tab.account })
+        if (direct != null && tab.media.find(direct) == null) tab.media.add(MediaCandidate(direct, MediaSniff.classify(direct, null) ?: MediaKind.FILE, "", -1, tab.url, "", System.currentTimeMillis()).also { it.account = tab.account })   // AH3 F22: a pressed .m3u8 / .mpd is a stream, not a file
         if (direct != null) tab.media.touch(direct) // the owner pressed it: it is kept and shown whatever its size (MediaList, EY-17)
         val extras = ArrayList<Pair<String, () -> Unit>>()
         if (direct != null) extras.add("Copy video address" to { a.copyText(direct) })
