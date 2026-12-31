@@ -56,6 +56,7 @@ object PickStore {
             if (!dir.mkdirs() && !dir.isDirectory) return null
             val out = File(dir, safeName(display, mime))
             var total = 0L
+            var look = LOOK_EVERY
             out.outputStream().use { o ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
