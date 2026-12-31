@@ -275,6 +275,7 @@ class StreamEngine(
     /** Load what the last run left behind (call once, before anything else). Interrupted jobs come back PAUSED_SYSTEM: never started by themselves. */
     fun restore() {
         val recs = store.loadAll()
+        val save = ArrayList<StreamRec>()      // written after the lock is given back ([saveLock] is always taken first)
         synchronized(lock) {
             var max = idBase - 1
             for (r in recs) {
@@ -291,13 +292,14 @@ class StreamEngine(
             // a sound job whose picture job is gone is an ordinary download; a picture job whose sound job is gone has no companion
             for (j in jobs.values) {
                 if (j.rec.parentId != 0L && !jobs.containsKey(j.rec.parentId)) {
-                    j.rec.parentId = 0L; persist(j.rec)
+                    j.rec.parentId = 0L; save.add(j.rec)
                     if (j.rec.state == DlState.COMPLETED) try { publishSound(j) } catch (e: Exception) { /* the row can still be deleted */ }   // a sound job's file is not published while it has a picture
                 }
-                if (j.rec.companionId != 0L && !jobs.containsKey(j.rec.companionId)) { j.rec.companionId = 0L; persist(j.rec) }
+                if (j.rec.companionId != 0L && !jobs.containsKey(j.rec.companionId)) { j.rec.companionId = 0L; save.add(j.rec) }
             }
             nextId.set(max + 1)
         }
+        for (r in save) persist(r)
     }
 
     /** After [restore]: stream downloads the last run was in the middle of carry on by themselves; paused ones stay paused; a download whose restarts keep ending the process before a segment is written is left for a tap. */
@@ -480,8 +482,7 @@ class StreamEngine(
         val uri = synchronized(lock) { rec.destUri }
         if (uri != null && (deleteFile || st != DlState.COMPLETED)) try { sinks.delete(uri) } catch (e: Exception) { /* already gone */ }
         wipeStaging(job)
-        dropJob(rec.id)
-        if (!rec.priv) store.delete(rec.id)
+        dropRow(rec)
         changed(rec.id)
     }
 
@@ -492,7 +493,7 @@ class StreamEngine(
             if (j.rec.parentId == 0L && (st == DlState.COMPLETED || st == DlState.FAILED || st == DlState.CANCELED)) {
                 dropSound(j.rec)
                 if (st != DlState.COMPLETED) dropLeftover(j.rec)
-                wipeStaging(j); dropJob(j.rec.id); if (!j.rec.priv) store.delete(j.rec.id); changed(j.rec.id)
+                wipeStaging(j); dropRow(j.rec); changed(j.rec.id)
             }
         }
     }
@@ -505,12 +506,13 @@ class StreamEngine(
     }
 
     fun pauseAll() = control.execute { for (j in snapshotJobs()) pauseOne(j) }
-    private fun pauseOne(job: Job) {
-        val waits = synchronized(lock) { (job.rec.state == DlState.QUEUED || (job.rec.state == DlState.WAITING_NETWORK && !job.running)).also { if (it) { job.rec.state = DlState.PAUSED_USER; job.resumeAt = 0L; if (job.restartAfterStop) { job.restartAfterStop = false; job.stopState = DlState.PAUSED_USER } } } }
-        if (waits) { persist(job.rec); changed(job.rec.id) } else if (synchronized(lock) { job.rec.state.let { it.active || it == DlState.WAITING_NETWORK } }) requestStop(job, DlState.PAUSED_USER)
+    private fun pauseOne(job: Job, to: DlState = DlState.PAUSED_USER) {
+        val waits = synchronized(lock) { (job.rec.state == DlState.QUEUED || (job.rec.state == DlState.WAITING_NETWORK && !job.running)).also { if (it) { job.rec.state = to; job.resumeAt = 0L; if (job.restartAfterStop) { job.restartAfterStop = false; job.stopState = to } } } }
+        if (waits) { persist(job.rec); changed(job.rec.id) } else if (synchronized(lock) { job.rec.state.let { it.active || it == DlState.WAITING_NETWORK } }) requestStop(job, to)
     }
     fun resumeAll() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { jobs[j.rec.parentId]?.rec?.state != DlState.FAILED && j.rec.state.let { it == DlState.PAUSED_USER || it == DlState.PAUSED_SYSTEM || it == DlState.WAITING_NETWORK } }) requeue(j, wipe = false) }
-    fun pauseAllSystem() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { j.rec.state.active }) requestStop(j, DlState.PAUSED_SYSTEM) }
+    /** AH3 F6: the ones that only wait stop too (a queued one used to take the place of the first that stopped); all of them carry on through [resumeInterrupted]. */
+    fun pauseAllSystem() = control.execute { for (j in snapshotJobs()) pauseOne(j, DlState.PAUSED_SYSTEM) }
 
     /** RX3-D1: called about once a second by the download service: an outage that has lasted long enough looks again, one that lasted half an hour ends as STALLED (the staged parts stay, Retry continues). */
     fun tick() = control.execute { doTick() }
@@ -556,14 +558,24 @@ class StreamEngine(
     /** Ids of jobs that were removed on purpose (a pair's merged-away sound, a cancelled or cleared download): a late checkpoint of such a job must not write its row back. Ids are never reused. */
     private val dropped = HashSet<Long>()
 
-    private fun persist(r: StreamRec) {
+    /**
+     * AH3 F5: one record is written at a time. The copy was taken under [lock] but saved outside it, from the control thread and the segment writers at once, through one temporary file per download: a torn or an older
+     * record could win. Order: always [saveLock], then [lock]; never call [persist] or [dropRow] while holding [lock].
+     */
+    private val saveLock = Any()
+
+    private fun persist(r: StreamRec) = synchronized(saveLock) {
         if (r.priv) return
         // AUD9 (K16): the copy is taken under the lock the segment writer holds while it moves `next` and `appended`, so a saved record never pairs one with the other's old value
         val snap = synchronized(lock) { if (r.id in dropped) null else r.snapshot() } ?: return
         try { store.save(snap) } catch (e: Exception) { /* the next checkpoint retries */ }
     }
 
-    private fun dropJob(id: Long) { synchronized(lock) { jobs.remove(id); dropped.add(id) } }
+    /** The job and its stored record go together. */
+    private fun dropRow(rec: StreamRec) = synchronized(saveLock) {
+        synchronized(lock) { jobs.remove(rec.id); dropped.add(rec.id) }
+        if (!rec.priv) store.delete(rec.id)
+    }
 
     private fun startQueued() {
         val go = ArrayList<Job>()
@@ -614,8 +626,7 @@ class StreamEngine(
         try { job.sink?.discard() } catch (e: Exception) { /* ignore */ }
         if (job.sink == null && uri != null) try { sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
         wipeStaging(job)
-        dropJob(rec.id)
-        if (!rec.priv) store.delete(rec.id)
+        dropRow(rec)
         changed(rec.id)
     }
 
@@ -779,7 +790,6 @@ class StreamEngine(
         // a pair begun by an older version ("... (picture).mp4") is finished the way it was begun
         job.side = synchronized(lock) { rec.mux == MUX_MP4 && rec.companionId != 0L && jobs.containsKey(rec.companionId) && !(rec.destUri != null && rec.name.contains(PICTURE_HALF)) }
         if (job.side) soundThere(synchronized(lock) { jobs[rec.companionId] })
-        applyName(job, media)
         // the output
         var sink: Sink? = null
         val uri = synchronized(lock) { rec.destUri }
@@ -787,6 +797,7 @@ class StreamEngine(
         var reopened = false
         if (sink == null) {
             synchronized(lock) { rec.appended = 0; rec.next = 0; rec.breaks = ""; rec.initDone = false; job.written = 0; rec.destUri = null } // the output is gone: the pointer starts over (staged segments are still good)
+            applyName(job, media)                                                 // AH3 F11: only for a new file: a resumed one keeps the name the storage gave it ("film (1).mp4")
             sink = sinks.create(rec.name, rec.mime, -1, rec.priv, rec.destKind)
             synchronized(lock) { rec.destUri = sink.uri; sink.displayName?.let { rec.name = it } }
         } else { reopened = true; synchronized(lock) { job.written = rec.appended } }
@@ -1234,8 +1245,7 @@ class StreamEngine(
     /** The merge made the sound's own file unnecessary: its job and record go. */
     private fun dropCompanion(comp: Job) {
         wipeStaging(comp)
-        dropJob(comp.rec.id)
-        if (!comp.rec.priv) store.delete(comp.rec.id)
+        dropRow(comp.rec)
         changed(comp.rec.id)
     }
 

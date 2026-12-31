@@ -48,6 +48,7 @@ class Engine(
         var stopReason = Reason.NONE
         var stopDetail = 0
         var restartAfterStop = false
+        var wipeAfterStop = false    // AH3 F3: Restart was asked while a worker was still stopping: the partial file goes when the last one is gone
         var sink: Sink? = null
         val workers = ArrayList<Worker>()
         var alive = 0
@@ -171,7 +172,7 @@ class Engine(
         val uri = synchronized(lock) { rec.destUri }
         if (uri != null && (deleteFile || st != DlState.COMPLETED)) try { sinks.delete(uri) } catch (e: Exception) { /* already gone */ }
         synchronized(lock) { jobs.remove(rec.id) }
-        if (!rec.priv) stored { store.delete(rec.id) }
+        deleteRow(rec)
         changed(rec.id)
     }
 
@@ -181,7 +182,7 @@ class Engine(
         for (id in ids) {
             val j = get(id) ?: continue
             if (synchronized(lock) { j.rec.state } != DlState.COMPLETED) dropLeftover(j.rec)
-            synchronized(lock) { jobs.remove(id) }; if (!j.rec.priv) stored { store.delete(id) }; changed(id)
+            synchronized(lock) { jobs.remove(id) }; deleteRow(j.rec); changed(id)
         }
     }
 
@@ -201,7 +202,13 @@ class Engine(
     }
 
     /** The app is going away (service destroyed, memory trimmed): stop everything cleanly so nothing is lost. Entries come back PAUSED_SYSTEM. */
-    fun pauseAllSystem() = control.execute { for (j in snapshotJobs()) if (synchronized(lock) { j.rec.state.active }) requestStop(j, DlState.PAUSED_SYSTEM) }
+    fun pauseAllSystem() = control.execute {
+        for (j in snapshotJobs()) {
+            // AH3 F6: the ones that only wait stop too: a queued one used to take the place of the first that stopped. All of them carry on through [resumeInterrupted].
+            val go = synchronized(lock) { (j.rec.state.active || j.rec.state == DlState.QUEUED || j.rec.state == DlState.WAITING_NETWORK).also { if (it) j.restartAfterStop = false } }
+            if (go) requestStop(j, DlState.PAUSED_SYSTEM)
+        }
+    }
 
     /** Once a second from the owner (the service): planner, stall watchdog, periodic checkpoint, network resume, queue. */
     fun tick() = control.execute { doTick() }
@@ -317,7 +324,7 @@ class Engine(
             again = job.alive > 0 || job.stopState != null
             if (!again && wipe) wipePartial(job)
             rec.state = DlState.QUEUED
-            if (again) { job.restartAfterStop = true; job.stop = true }
+            if (again) { job.restartAfterStop = true; if (wipe) job.wipeAfterStop = true; job.stop = true }
         }
         if (!again && wipe) persist(job)
         changed(rec.id)
@@ -339,14 +346,18 @@ class Engine(
         val rec = job.rec
         val now = clock.now()
         synchronized(lock) {
-            job.stop = false; job.stopState = null; job.restartAfterStop = false; job.completing = false
+            job.stop = false; job.stopState = null; job.restartAfterStop = false; job.wipeAfterStop = false; job.completing = false
             rec.state = DlState.STARTING; rec.reason = Reason.NONE; rec.detail = 0
             job.climb.reset(); job.meter.reset(); job.reResolved = false
             job.lastBytesAt = now; job.lastCkpt = now; job.sinceCkpt = 0; job.ckptPending = false
         }
         changed(rec.id)
+        // AH3 F3: how often the process ended in the middle of this download was only counted in memory, so [MAX_AUTO_CRASHES] was never reached when it ended again before the first checkpoint
+        if (synchronized(lock) { rec.crashes > 0 }) persist(job)
         val partial = synchronized(lock) { rec.segs.isNotEmpty() }
         if (!partial) { spawnWorker(job, null); return }
+        // AH3 F4: stopped before its first byte: there is nothing to continue, and the size noted then may not be the size of what the server sends now. Asked again from the start.
+        if (synchronized(lock) { rec.segs.all { it.cursor == 0L && !it.done } }) { synchronized(lock) { wipePartial(job) }; spawnWorker(job, null); return }
         val uri = synchronized(lock) { rec.destUri }
         val sink = if (uri != null) try { sinks.reopen(uri, rec.total) } catch (e: Exception) { null } else null
         if (sink == null) { synchronized(lock) { wipePartial(job) }; spawnWorker(job, null); return } // the partial file is gone: start over
@@ -671,7 +682,25 @@ class Engine(
         val rec = job.rec
         val onlySeg: Boolean
         synchronized(lock) { rec.ranges = 0; onlySeg = rec.segs.size == 1 && seg.cursor == 0L }
-        if (onlySeg) { synchronized(lock) { seg.live = true }; return Opened(resp, -1) } // nothing written yet: the full reply is simply the download
+        if (onlySeg) { // nothing written yet: the full reply is simply the download
+            // AH3 F4: and its own length is the one that counts: with the length of an earlier reply a longer file was cut (and called complete), a shorter one failed
+            val len = if (HttpSemantics.isEncoded(resp.header("Content-Encoding"))) -1L else resp.header("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+            var shorter = false
+            synchronized(lock) {
+                if (len >= 0 && seg.end >= 0 && len != seg.end) {
+                    shorter = len < seg.end
+                    seg.end = len; rec.total = len; job.digest = null
+                    val et = resp.header("ETag")?.trim()?.takeIf { HttpSemantics.isStrongEtag(it) }
+                    val lm = resp.header("Last-Modified")?.trim()
+                    val date = resp.header("Date")?.trim()
+                    rec.etag = et; rec.lastMod = if (et == null && HttpSemantics.isStrongLastModified(lm, date)) lm else null; rec.dateHdr = date
+                }
+                seg.live = true
+            }
+            if (shorter) job.sink?.truncate(len) // the room was reserved for the longer one
+            if (len >= 0) noteDigest(job, resp, full = true)
+            return Opened(resp, -1)
+        }
         quiet(resp)
         noRange(job, seg)
         throw Exit()
@@ -843,11 +872,14 @@ class Engine(
             val uri = synchronized(lock) { rec.destUri }
             try { if (job.sink != null) job.sink?.discard() else if (uri != null) sinks.delete(uri) } catch (e: Exception) { /* ignore */ }
             synchronized(lock) { jobs.remove(rec.id); rec.headers = emptyMap() }
-            if (!rec.priv) stored { store.delete(rec.id) }
+            deleteRow(rec)
             changed(rec.id)
             startQueued()
             return
         }
+        // AH3 F3: removed while it was still stopping ([remove] took the row and the file): it is not written back
+        if (synchronized(lock) { jobs[rec.id] !== job }) { closeSink(job); startQueued(); return }
+        if (synchronized(lock) { job.wipeAfterStop.also { job.wipeAfterStop = false } }) synchronized(lock) { wipePartial(job) }
         if (st == DlState.FAILED && (reason == Reason.BAD_CONTENT || reason == Reason.PAGE_FILE)) synchronized(lock) { wipePartial(job) } // nothing worth keeping: the "file" is a web page, or a stream that cannot be continued
         val again: Boolean
         synchronized(lock) {
@@ -857,10 +889,17 @@ class Engine(
             job.restartAfterStop = false
         }
         checkpoint(job)
+        closeSink(job) // AH3 F3: a paused or failed download kept its file open until the app ended; [start] opens it again
         if (st == DlState.FAILED && !again) reportFailed(job)
         if (again) synchronized(lock) { rec.state = DlState.QUEUED; rec.reason = Reason.NONE; rec.detail = 0 }
         changed(rec.id)
         startQueued()
+    }
+
+    /** Lets go of the open partial file of a job without workers (control thread only). */
+    private fun closeSink(job: Job) {
+        val s = synchronized(lock) { job.sink.also { job.sink = null } } ?: return
+        try { s.close() } catch (e: Exception) { /* ignore */ }
     }
 
     private fun reportFailed(job: Job) {
@@ -875,7 +914,13 @@ class Engine(
      */
     private val snapSeq = AtomicLong()
     private val savedSeq = HashMap<Long, Long>()
-    private fun saveSnapshot(id: Long, n: Long, snap: Rec) = synchronized(savedSeq) { if (n > (savedSeq[id] ?: 0L) && stored { store.save(snap) } != null) savedSeq[id] = n }
+    private fun saveSnapshot(job: Job, n: Long, snap: Rec) = synchronized(savedSeq) {
+        val id = snap.id
+        // AH3 F3: a row that was removed (or cleared, or cancelled) since the snapshot was taken stays removed
+        if (synchronized(lock) { jobs[id] === job } && n > (savedSeq[id] ?: 0L) && stored { store.save(snap) } != null) savedSeq[id] = n
+    }
+    /** The stored row of a job that was taken out of [jobs]; under the same monitor as [saveSnapshot], so a save in flight cannot land after it. */
+    private fun deleteRow(rec: Rec) { if (!rec.priv) synchronized(savedSeq) { stored { store.delete(rec.id) }; savedSeq.remove(rec.id) } }
 
     /**
      * AUD9 (K6): the download list lives in SQLite, and a full or failing disk (this tablet is often over 90 % full) makes a write throw. Thrown on the downloads thread, that ended the whole app.
@@ -888,7 +933,7 @@ class Engine(
         if (job.rec.priv) return
         val n: Long; val snap: Rec
         synchronized(lock) { n = snapSeq.incrementAndGet(); snap = job.rec.snapshot() }
-        saveSnapshot(job.rec.id, n, snap)
+        saveSnapshot(job, n, snap)
     }
 
     /** Data first, metadata second: the offsets saved here never run ahead of bytes that were fsynced. */
@@ -897,7 +942,7 @@ class Engine(
         val n: Long
         val snap = synchronized(lock) { job.ckptPending = false; job.lastCkpt = clock.now(); job.sinceCkpt = 0; rec.updated = job.lastCkpt; n = snapSeq.incrementAndGet(); rec.snapshot() }
         try { job.sink?.sync() } catch (e: SinkException) { return } // AUD10 F5: bytes that did not reach the disk must not be saved as done; the next checkpoint tries again (a failing disk shows up on the next write)
-        if (!rec.priv) saveSnapshot(rec.id, n, snap)
+        if (!rec.priv) saveSnapshot(job, n, snap)
     }
 
     private fun completeJob(job: Job) {
@@ -921,6 +966,8 @@ class Engine(
                 if (indexed > 0) { rec.done = indexed; rec.total = indexed }
                 rec.state = DlState.COMPLETED; rec.reason = Reason.NONE; rec.detail = 0
                 rec.finished = clock.now(); rec.updated = rec.finished; rec.headers = emptyMap(); rec.segs.clear()
+                // AH3 F3: a pause (or the app going away) that arrived during these last steps came too late: the file is finished and must not turn into a paused download
+                if (job.stopState != DlState.CANCELED) { job.stopState = null; job.stop = false; job.restartAfterStop = false; job.wipeAfterStop = false }
             }
             persist(job)
             changed(rec.id)

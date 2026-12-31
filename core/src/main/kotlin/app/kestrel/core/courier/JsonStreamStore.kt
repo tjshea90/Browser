@@ -30,16 +30,27 @@ class JsonStreamStore(private val root: File, private val log: (String) -> Unit 
         return out.sortedBy { it.id }
     }
 
+    private val written = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
     override fun save(r: StreamRec) {
         try {
             val text = r.playlistText
             val pl = File(root, "${r.id}.m3u8")
-            if (text != null) { if (!pl.isFile || pl.length() != text.toByteArray(Charsets.UTF_8).size.toLong()) AtomicFiles.write(pl, text) } else if (pl.exists()) pl.delete()
+            if (text == null) { written.remove(r.id); if (pl.exists()) pl.delete() }
+            else {
+                // AH3 F36: a playlist can be megabytes and a running video saves its record every few seconds: the very text object written (or found on disk) last is not encoded again
+                val last = written[r.id]
+                if (last !== text || !pl.isFile) {
+                    if (!pl.isFile || (last != null && last != text) || pl.length() != text.toByteArray(Charsets.UTF_8).size.toLong()) AtomicFiles.write(pl, text)
+                    written[r.id] = text
+                }
+            }
             AtomicFiles.write(File(root, "${r.id}.json"), Json.write(encode(r)))
         } catch (e: IOException) { log("stream record ${r.id} not saved: ${e.message}") }
     }
 
     override fun delete(id: Long) {
+        written.remove(id)
         for (n in listOf("$id.json", "$id.json.bak", "$id.json.tmp", "$id.m3u8", "$id.m3u8.bak", "$id.m3u8.tmp")) try { File(root, n).delete() } catch (_: SecurityException) {}
         val d = File(root, "$id.d")
         d.listFiles()?.forEach { try { it.delete() } catch (_: SecurityException) {} }

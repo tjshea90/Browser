@@ -40,6 +40,8 @@ class StreamStoreFiles(private val root: File, private val privateRoot: File) : 
         return out.sortedBy { it.id }
     }
 
+    private val written = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
     override fun save(r: StreamRec) {
         val j = JSONObject()
         j.put("id", r.id); j.put("state", r.state.code); j.put("reason", r.reason.code); j.put("detail", r.detail)
@@ -52,11 +54,20 @@ class StreamStoreFiles(private val root: File, private val privateRoot: File) : 
         if (r.headerSets.isNotEmpty()) j.put("headerSets", org.json.JSONArray(r.headerSets.map { JSONObject(it as Map<*, *>) }))
         val text = r.playlistText
         val pl = File(root, "${r.id}.m3u8")
-        if (text != null) { if (!pl.isFile || pl.length() != text.toByteArray().size.toLong()) atomic(pl, text) } else if (pl.exists()) pl.delete()
+        if (text == null) { written.remove(r.id); if (pl.exists()) pl.delete() }
+        else {
+            // AH3 F36: a playlist can be megabytes and a running video saves its record every few seconds: the very text object written (or found on disk) last is not encoded again
+            val last = written[r.id]
+            if (last !== text || !pl.isFile) {
+                val there = pl.isFile && (last == null || last == text) && pl.length() == text.toByteArray().size.toLong()
+                if (there || atomic(pl, text)) written[r.id] = text else written.remove(r.id)
+            }
+        }
         atomic(File(root, "${r.id}.json"), j.toString())
     }
 
     override fun delete(id: Long) {
+        written.remove(id)
         File(root, "$id.json").delete(); File(root, "$id.m3u8").delete()
         dir(id).let { d -> d.listFiles()?.forEach { it.delete() }; d.delete() }
     }
@@ -68,9 +79,9 @@ class StreamStoreFiles(private val root: File, private val privateRoot: File) : 
         privateRoot.listFiles()?.forEach { d -> d.listFiles()?.forEach { it.delete() }; d.delete() }
     }
 
-    private fun atomic(f: File, text: String) {
+    private fun atomic(f: File, text: String): Boolean {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(text)
-        app.kestrel.browser.Io.replaceFile(tmp, f)
+        return app.kestrel.browser.Io.replaceFile(tmp, f)
     }
 }
