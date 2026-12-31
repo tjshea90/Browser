@@ -65,6 +65,7 @@ object PickStore {
                     total += n
                     if (total > maxBytes) { dir.deleteRecursively(); return null }
                     o.write(buf, 0, n)
+                    if (total >= look) { look += LOOK_EVERY; if (root.usableSpace < MIN_FREE) { dir.deleteRecursively(); return null } }
                 }
             }
             return out
