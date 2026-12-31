@@ -386,11 +386,11 @@ class VideoFlow(private val a: BrowserActivity) {
 
     /**
      * DLK1: the owner put a copied video link (its note included) into the address bar. A bare request would be refused as it was before, so Kestrel's own player opens the video with the note's headers; what that player
-     * cannot play (DASH, a disguised list) opens the page it came from. False = nothing here can use it: the address is opened like any other. Only the address bar comes here, never a page or another app.
+     * cannot play (DASH, a list under a disguised name, whose parts are mostly disguised too) opens the page it came from. False = nothing here can use it: the address is opened like any other. Only the address bar comes here, never a page or another app.
      */
     fun openCopied(tab: Tab, url: String, n: CopiedLink.Note, openPage: (String) -> Unit): Boolean {
         val kind = n.kind ?: MediaSniff.classify(url, null) ?: return false
-        if ((kind == MediaKind.FILE || (kind == MediaKind.HLS && PlayerFactory.isHls(url))) && !WebHandOver.hostRefused(n.page, url)) {
+        if ((kind == MediaKind.FILE || (kind == MediaKind.HLS && MediaSniff.extension(url) == "m3u8")) && !WebHandOver.hostRefused(n.page, url)) {
             if (!tab.isPrivateTab) Health.log("video", "copied-link-opened", "in the player")
             NativePlayerActivity.launch(a, url, n.headers.map { "${it.key}: ${it.value}" }, 0L, if (kind == MediaKind.HLS) 720 else 1080, tab.isPrivateTab, 0, 0)
             return true
@@ -1093,6 +1093,16 @@ class VideoFlow(private val a: BrowserActivity) {
                 if (first != null) pickStream(tab, first, "lab-found-video")
             }
         }
+    }
+
+    /** DLK1 lab: the copy symbol of the sheet's first row, pressed on a page of the lab server only (the text is written to the log, which never happens with a real page). */
+    fun labCopyBest(tab: Tab, plain: Boolean) {
+        if (!tab.url.startsWith("http://10.0.2.2")) return
+        val first = model(tab).rows.firstOrNull { linkOf(it) != null }
+        if (first == null) { Health.log("lab", "videocopy", "none"); return }
+        copyLink(tab, first, plain)
+        val clip = a.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+        Health.log("lab", "videocopy", "row=${first.title.replace(' ', '_')} text=$clip")
     }
 
     /** LAB (ANS52i): the best row of the Save video sheet, played in Kestrel's own player (the lab cannot press the sheet's button). */

@@ -1439,6 +1439,7 @@ class Soak:
                 tapped = self.wait_dialog(m1, 40)                       # (a stream over plain http asks first)
                 if tapped:
                     self.answer(True)
+                if mode in ("auto", "click", "worker"): r["copied"] = self.copied_link(mode)
                 stream = health_events(self.log.since(m1), "lab", "videodl-stream")
                 r["stream_lines"] = [e["rest"][:100] for e in stream][-3:]
                 got = None; t1 = time.time()
@@ -1459,6 +1460,7 @@ class Soak:
                     r.update(status="ok", file=got[0], size=got[1])
                 self.record(r)
                 self.ph.debug("closetabs"); time.sleep(3)
+            self.typed_link()
         finally:
             try: srv.terminate()
             except Exception: pass
@@ -1469,6 +1471,57 @@ class Soak:
                 self.vs_log_tail = lines[-40:]
             except OSError:
                 self.vs_log_tail = []
+
+    def copied_link(self, mode):
+        """DLK1 (owner message 2026-12-31: copied video links answered 403 or 404 elsewhere): the copy symbol of the sheet's first row is pressed; the text is then used by ANOTHER program on ANOTHER machine (this runner):
+        the bare address must be refused by the lab's video server as the owner saw it, the same address asked for with what the note says must give the list and its first part."""
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        def ask(url, headers=None):
+            q = urllib.request.Request(url.replace("//10.0.2.2:", "//127.0.0.1:"), headers=headers or {})
+            try:
+                with urllib.request.urlopen(q, timeout=10) as a: return a.status, a.read()
+            except urllib.error.HTTPError as e: return e.code, b""
+        def copy(arg=None):
+            m = self.log.size(); self.ph.debug("videocopy", arg); time.sleep(3)
+            said = health_events(self.log.since(m), "lab", "videocopy")
+            return said[-1]["rest"].split("text=", 1)[-1].strip() if said and "text=" in said[-1]["rest"] else ""
+        noted, plain = copy(), copy("plain")
+        url, mark, tail = noted.partition("#kestrel=1&")
+        note = dict(urllib.parse.parse_qsl(tail))
+        if not mark or url != plain:
+            self.issue("high", "copy-link", "DLK1 %s: the copied text has no note, or the address in front of it is not the plain one (%r, %r)" % (mode, noted[:300], plain[:200]))
+            return "no note"
+        bare = ask(url)[0]
+        who = {k: v for k, v in (("Referer", note.get("ref")), ("Origin", note.get("org"))) if v}
+        status, text = ask(url, who)
+        rows = [ln for ln in text.decode("utf-8", "replace").splitlines() if ln and not ln.startswith("#")]
+        part = ask(urllib.parse.urljoin(url, rows[0]), who) if rows else (0, b"")
+        ok = bare in (403, 404) and status == 200 and text.startswith(b"#EXTM3U") and part[0] == 200 and len(part[1]) > 300 and "/watch3?v=" + mode in note.get("page", "")
+        if not ok:
+            self.issue("high", "copy-link", "DLK1 %s: bare %s, with the note %s, first part %s, page %r" % (mode, bare, status, part[0], note.get("page")))
+        return "ok: bare %s, with the note %s, %d parts, page named" % (bare, status, len(rows)) if ok else "failed"
+
+    def typed_link(self):
+        """DLK1: a copied link typed into a new tab: a file plays in Kestrel's own player although its server wants the page's Referer, a disguised stream opens the page it came from."""
+        import urllib.parse
+        out = {}
+        note = "#kestrel=1&" + urllib.parse.urlencode({"ref": "http://10.0.2.2:8003/", "org": "http://10.0.2.2:8003", "page": "http://10.0.2.2:8000/watch3?v=auto", "k": "KIND"})
+        for name, url, want in (("file", "http://10.0.2.2:8004/mse/film.mp4" + note.replace("KIND", "file"), "in the player"), ("stream", "http://10.0.2.2:8004/hls/abc/v360.txt" + note.replace("KIND", "hls"), "its page")):
+            m = self.log.size(); self.ph.debug("typed", url); time.sleep(9)
+            seen = [e["rest"] for e in health_events(self.log.since(m), "video", "copied-link-opened")]
+            out[name] = seen[-1] if seen else "no answer"
+            if name == "file":
+                try:
+                    with open(os.path.join(self.out, "vidlab.log")) as f: got = [ln for ln in f if "/mse/film.mp4" in ln][-1:]
+                except OSError: got = []
+                out["server_said"] = got[0].split("status=")[1].split(" ")[0] if got else "never asked"
+                self.shot("typed-link"); self.ph.key(4); time.sleep(2)
+                if out["server_said"] not in ("200", "206"): self.issue("high", "copy-link", "DLK1: a copied file link typed in a new tab was refused (%s)" % out["server_said"], shot=True)
+            if want not in out[name]: self.issue("high", "copy-link", "DLK1: a copied %s link typed in a new tab: %s" % (name, out[name]), shot=True)
+        self.record({"kind": "vs", "name": "typed-link", "status": "ok" if "in the player" in out["file"] and "its page" in out["stream"] and out["server_said"] in ("200", "206") else "failed", "note": str(out)})
+        self.ph.debug("closetabs"); time.sleep(3)
 
     def vdl_scene(self):
         """VDL1 (owner message 2026-12-26: a saved video showed 0:00 and could not be sought, another had no sound): every way a web player gets its video (tools/sitelab/vdlkinds.py), found by the app, saved with one pick,
