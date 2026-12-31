@@ -58,6 +58,7 @@ object FilePickFacts {
     /** The plain-words verdict the Diagnostics screen shows for the last pick, said so a person (or the next session) can tell the file from the page. */
     fun verdict(p: Picked): String {
         val img = p.type.lowercase().startsWith("image/") || (p.type.isEmpty() && p.w > 0)
+        fun type(none: String) = if (p.type.isEmpty()) none else typeWord(p.type)   // AH3 F24: never the provider's raw text (it could carry a path or a name)
         return when {
             p.bytes == 0L -> "the picker gave an EMPTY file (0 bytes): the file or the picker is the problem, not the page"
             p.freeMb in 0..49 -> "the app's cache has only ${p.freeMb} MB free: the copy made for the page may be cut short (free some storage)"
