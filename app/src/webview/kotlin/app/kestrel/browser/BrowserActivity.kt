@@ -162,7 +162,7 @@ open class BrowserActivity : Activity(), TabHost, ToolbarListener {
             Io.exec {
                 val text = try { sessionFile().takeIf { it.isFile }?.readText() } catch (e: Exception) { null }
                 val session = SessionCodec.decode(text)
-                Io.ui { restore(session, savedInstanceState, launch) }
+                Io.ui { if (!isDestroyed) restore(session, savedInstanceState, launch) }   // AH3 F33: the screen may be gone by now
             }
             Io.exec { db?.purge(5000, 90); UpdateJob.schedule(applicationContext) } // after the session read: nothing at launch waits for this
         }
