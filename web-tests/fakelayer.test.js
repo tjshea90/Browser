@@ -186,3 +186,12 @@ test('AH3 F28: a frame that fades in 20 s after the load still gets its touches 
   assert.notEqual(await noneOf(page, '#layer'), 'none', 'given back');
   await page.context().close();
 });
+
+test('AH3 F28: the stand-in window of a refused pop-up takes the usual window calls, so the script after it goes on', async () => {
+  const js = "var w=window.open('" + AD + "'); w.addEventListener('load', function () {}); w.removeEventListener('load', function () {}); w.moveTo(0,0); w.moveBy(1,1); w.resizeTo(1,1); w.resizeBy(1,1); w.scrollTo(0,0); window.__d = w.dispatchEvent(new Event('x')); window.__after = 1;";
+  const page = await open(`<button style="width:200px;height:60px" onclick="${js}">Connect</button>`);
+  await tapAt(page, 50, 30);
+  assert.deepEqual(await page.evaluate(() => [window.__after, window.__d]), [1, true]);
+  assert.equal(page.popups.length, 0);
+  await page.context().close();
+});
