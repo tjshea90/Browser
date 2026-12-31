@@ -110,7 +110,7 @@ class ClearDataFlowTest {
         val r = Rig(engine = Engine().also { it.answer = false })
         r.run(req(keep = setOf("claude.ai")))
         assertEquals(0, r.saidCount)
-        r.timers.toList().forEach { it() }
+        repeat(3) { r.timers.last()() }                                 // the history wipe answered at once: one more wait, then it is over
         assertEquals(1, r.saidCount)
         r.engine.waiting.toList().forEach { it() }
         assertEquals("a late answer changes nothing", 1, r.saidCount)
