@@ -9,7 +9,7 @@ import android.os.Process
  * does not lose the total. Returns -1 when the kernel does not expose per-UID stats.
  */
 object DataMeter {
-    fun totalBytes(prefs: Prefs): Long {
+    @Synchronized fun totalBytes(prefs: Prefs): Long {   // AH3 F20: read-add-write from the UI and worker threads
         val uid = Process.myUid()
         val rx = TrafficStats.getUidRxBytes(uid)
         val tx = TrafficStats.getUidTxBytes(uid)
