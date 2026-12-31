@@ -204,6 +204,11 @@ class FilterSetBuilder {
         eHash[eN] = h; eFlags[eN] = f; eKey[eN] = key; eN++
     }
 
+    private fun addSite(h: Long, f: Int, key: Long) {
+        if (sN == sHash.size) { val n = sN * 2; sHash = sHash.copyOf(n); sFlags = sFlags.copyOf(n); sKey = sKey.copyOf(n) }
+        sHash[sN] = h; sFlags[sN] = f; sKey[sN] = key; sN++
+    }
+
     // ------------------------------------------------------------------ output
 
     fun build(createdAtMillis: Long = System.currentTimeMillis()): FilterSet {
