@@ -1922,45 +1922,46 @@ Branch `claude/kestrel-home-newpage-00vi8l` (carries on `claude/kestrel-home-new
 
 Owner's wish, verbatim: "The owner wants a way to quickly copy the direct link to any video fetched using the video downloading feature. ... The goal is a copy symbol next to each resolution video source. The copy button would copy the exact and complete link to the corresponding video. ... This feature is in addition to what the video download feature already does, and should not change or remove any of its other functions."
 Rules: report = `research/AIHUB_AUDIT_2026-12-31.md` (a list of leads: check each in the code first, skip only with a checked reason); no screen or settings change except the copy button; helpers on Sonnet for `SIZE: simple`; work on the branch above (`export KESTREL_SYNC=off`), then fast-forward `claude/kestrel-diagnostics-dec29-r6k3p9` and release alpha178 from THAT branch; the last message has a table W1, F1-F41 and "The second check" (F4, F14, F36 RISKY, R10-04 disputed).
-- [ ] AH3-F1 The app can end itself while it is in use
-- [ ] AH3-F2 A failed file replacement deletes the good file
-- [ ] AH3-F3 File downloads: removed rows return, finished rows turn into paused, crash counting and restart are lost
-- [ ] AH3-F4 A download resumed before its first byte can be cut short
-- [ ] AH3-F5 Two threads write the same video record file
-- [ ] AH3-F6 A system pause lets queued videos start (tablet and phone helper)
-- [ ] AH3-F7 Stopping the download service can collide with a new download
-- [ ] AH3-F8 "Pause all" and "Resume all" skip downloads that run on the phone
-- [ ] AH3-F9 One slow server can block every video look-up
-- [ ] AH3-F10 A video handed to the phone loses its login headers after a restart
-- [ ] AH3-F11 A resumed video download changes its shown name
-- [ ] AH3-F12 Tabs and bookmarks with very long addresses disappear
-- [ ] AH3-F13 "Clear history" is undone by the next save
-- [ ] AH3-F14 "Clear data, keep these sites" reports too early and can clear a kept site
-- [ ] AH3-F15 "Forget what the keyboard learned" keeps the file
-- [ ] AH3-F16 Names and passwords inside addresses are saved or shown
-- [ ] AH3-F17 Diagnostics can keep a path of a visited site
-- [ ] AH3-F18 Live diagnostics trust an old privacy check
-- [ ] AH3-F19 The Shields extension can stay off without a trace
-- [ ] AH3-F20 Two small stores can lose an update
-- [ ] AH3-F21 The Save video sheet can list a quality twice, or lose it for another tab
-- [ ] AH3-F22 A pressed stream address is taken for a video file
-- [ ] AH3-F23 A damaged sound frame stops the MP4 writer
-- [ ] AH3-F24 The file check line shows raw types and "0 KB"
-- [ ] AH3-F25 Search suggestions lose matches
-- [ ] AH3-F26 The "restarting Kestrel" notification stays
-- [ ] AH3-F27 The video gate forgets attribute changes
-- [ ] AH3-F28 The pop-up guard: a dead player area and a script stop
-- [ ] AH3-F29 Cancelled site exceptions in the filter lists still count
-- [ ] AH3-F30 Date and time fields of web pages cannot be used
-- [ ] AH3-F31 The download speed limit is not kept with small reads
-- [ ] AH3-F32 Two texts stay old after an action
-- [ ] AH3-F33 WebView build: shared fields and late callbacks
-- [ ] AH3-F34 The tablet can ask four times for the same end of an MP4
-- [ ] AH3-F35 Every press starts two more scans of the whole page
-- [ ] AH3-F36 The playlist text is encoded every 5 seconds only to compare its length
-- [ ] AH3-F37 Copying a picked file can fill the storage
-- [ ] AH3-F38 A copy symbol next to each video in the Save video sheet (W1)
-- [ ] AH3-F39 Lab tools: two paths out of their folder, one wrong pattern
-- [ ] AH3-F40 The release script goes on after a failed step
-- [ ] AH3-F41 Three small faults in the measuring tools
+- [x] AH3-F1 The app can end itself while it is in use - Ah3LifeTest
+- [x] AH3-F2 A failed file replacement deletes the good file - Aud10Test
+- [x] AH3-F3 File downloads: removed rows return, finished rows turn into paused, crash counting and restart are lost - Ah3EngineTest
+- [x] AH3-F4 A download resumed before its first byte can be cut short - Ah3EngineTest (150, 50 and 100 bytes)
+- [x] AH3-F5 Two threads write the same video record file - Ah3StreamTest (4 threads x 500)
+- [x] AH3-F6 A system pause lets queued videos start (tablet and phone helper) - Ah3EngineTest, Ah3StreamTest
+- [x] AH3-F7 Stopping the download service can collide with a new download - Ah3LifeTest
+- [x] AH3-F8 "Pause all" and "Resume all" skip downloads that run on the phone - PhoneBackendTest
+- [x] AH3-F9 One slow server can block every video look-up - Ah3RulesTest
+- [x] AH3-F10 A video handed to the phone loses its login headers after a restart - PhoneBackendTest
+- [x] AH3-F11 A resumed video download changes its shown name - Ah3StreamTest
+- [x] AH3-F12 Tabs and bookmarks with very long addresses disappear - Ah3RulesTest
+- [x] AH3-F13 "Clear history" is undone by the next save - Ah3LifeTest (source check only; needs the tablet)
+- [x] AH3-F14 "Clear data, keep these sites" reports too early and can clear a kept site - ClearDataFlowTest, Ah3RulesTest
+- [x] AH3-F15 "Forget what the keyboard learned" keeps the file - Ah3WiringTest
+- [x] AH3-F16 Names and passwords inside addresses are saved or shown - Ah3RulesTest, Ah3LifeTest
+- [x] AH3-F17 Diagnostics can keep a path of a visited site - Ah3RulesTest, DiagScrubTest
+- [x] AH3-F18 Live diagnostics trust an old privacy check - LiveDiagTest
+- [x] AH3-F19 The Shields extension can stay off without a trace - compiled only; needs the tablet
+- [x] AH3-F20 Two small stores can lose an update - Ah3Test
+- [x] AH3-F21 The Save video sheet can list a quality twice, or lose it for another tab - Ah3StreamTest
+- [x] AH3-F22 A pressed stream address is taken for a video file - Ah3WiringTest
+- [x] AH3-F23 A damaged sound frame stops the MP4 writer - Mp3Test
+- [x] AH3-F24 The file check line shows raw types and "0 KB" - FilePickFactsTest
+- [x] AH3-F25 Search suggestions lose matches - Ah3Test
+- [x] AH3-F26 The "restarting Kestrel" notification stays - Ah3WiringTest
+- [x] AH3-F27 The video gate forgets attribute changes - gate.test.js
+- [x] AH3-F28 The pop-up guard: a dead player area and a script stop - fakelayer.test.js
+- [x] AH3-F29 Cancelled site exceptions in the filter lists still count - FilterSetTest
+- [x] AH3-F30 Date and time fields of web pages cannot be used - Ah3RulesTest for the texts; the dialogs need the tablet
+- [x] AH3-F31 The download speed limit is not kept with small reads - RateLimiterTest
+- [x] AH3-F32 Two texts stay old after an action - ClearDataPanelTest, MiniNavTest
+- [x] AH3-F33 WebView build: shared fields and late callbacks - Ah3Test
+- [x] AH3-F34 The tablet can ask four times for the same end of an MP4 - Ah3StreamTest
+- [x] AH3-F35 Every press starts two more scans of the whole page - names.test.js
+- [x] AH3-F36 The playlist text is encoded every 5 seconds only to compare its length - Ah3RulesTest
+- [x] AH3-F37 Copying a picked file can fill the storage - PickStoreTest
+- [x] AH3-F38 A copy symbol next to each video in the Save video sheet (W1) - VideoPanelTest
+- [x] AH3-F39 Lab tools: two paths out of their folder, one wrong pattern - run by hand (404 outside the folder)
+- [x] AH3-F40 The release script goes on after a failed step - dry run; tools/sync-ext-version.sh left as it is: it already fails when sed fails
+- [x] AH3-F41 Three small faults in the measuring tools - py_compile, test_profile_digest.py
+- [x] AH3-R1004 (second check, R10-04) a cancel in the moment of the phone hand-over was lost - REAL, fixed: PhoneBackendTest (three cases)
 - [ ] AH3-REL release kestrel-g-v0.3.0-alpha178 from claude/kestrel-diagnostics-dec29-r6k3p9
