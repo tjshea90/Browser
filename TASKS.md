@@ -1964,4 +1964,4 @@ Rules: report = `research/AIHUB_AUDIT_2026-12-31.md` (a list of leads: check eac
 - [x] AH3-F40 The release script goes on after a failed step - dry run; tools/sync-ext-version.sh left as it is: it already fails when sed fails
 - [x] AH3-F41 Three small faults in the measuring tools - py_compile, test_profile_digest.py
 - [x] AH3-R1004 (second check, R10-04) a cancel in the moment of the phone hand-over was lost - REAL, fixed: PhoneBackendTest (three cases)
-- [ ] AH3-REL release kestrel-g-v0.3.0-alpha178 from claude/kestrel-diagnostics-dec29-r6k3p9
+- [x] AH3-REL release kestrel-g-v0.3.0-alpha178 from claude/kestrel-diagnostics-dec29-r6k3p9 - released alpha178, run 52932263467

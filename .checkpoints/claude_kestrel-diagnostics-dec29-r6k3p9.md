@@ -1,21 +1,23 @@
-# CHECKPOINT 7412 — read me first, then TASKS.md
+# CHECKPOINT 7414 — read me first, then TASKS.md
 
-**Written:** 2026-12-31T08:33:58Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
-**Branch:** `claude/kestrel-diagnostics-dec29-r6k3p9` · **builds on:** `013c0938` (this checkpoint is the commit after it)
+**Written:** 2026-12-31T08:54:17Z · **tests:** all 1 fast checks green (gradle suite: see ship.sh)
+**Branch:** `claude/kestrel-diagnostics-dec29-r6k3p9` · **builds on:** `964d0de0` (this checkpoint is the commit after it)
 
 ## Just done
-AH3: repeated reg lab 52928436393: no problem, no crash, medians equal to alpha176 (cold start 1719 / 1721 ms)
+AH3 DONE: kestrel-g-v0.3.0-alpha178 (code 279) released from claude/kestrel-diagnostics-dec29-r6k3p9, run 52932263467 green, tag and APK checked, BUILDLOG recorded, F1-F41 ticked
 
 ## Do this next
-AH3: the release build of alpha178 is being dispatched NOW: look at the Actions runs and git ls-remote --tags before anything else, never dispatch twice; then verify the assets and record-release
+Nothing is open from AH3. Wait for Tj's report from the tablet (HANDOFF.md section 7, entry AH3: what to try first). The next job starts from claude/kestrel-diagnostics-dec29-r6k3p9
 
 *(resuming? CLAUDE.md's "FIRST ACTION OF EVERY SESSION" says how; the briefing is tools/resume.sh. Do that first, or autosave may stay off all session.)*
 
 ## Uncommitted right now
-    (nothing — the tree is clean as of this checkpoint)
+     M HANDOFF.md
+     M TASKS.md
 
 ## Last ten checkpoints
 ```
+  2acd4480 ckpt 7412: AH3: repeated reg lab 52928436393: no problem, no crash, medians equal to al
   013c0938 ckpt 7411: AH3: alpha178 gated on claude/kestrel-diagnostics-dec29-r6k3p9 (all suites g
   83ef30a7 ckpt 7410: gated kestrel-g-v0.3.0-alpha178 (gecko code 279) and pushed it: handoff self
   360ac01b ckpt 7409: AH3: all suites green on the final code (core 2751 with one test clean-up sl
@@ -25,5 +27,4 @@ AH3: the release build of alpha178 is being dispatched NOW: look at the Actions 
   b0e44c09 ckpt 7386: AH3: F1-F19, F21, F22, F26, F30, F34, F36, F38, R10-04 and the helpers' simp
   e5aa910a ckpt 7346: AH3: AI Hub work order written into TASKS.md, report saved as research/AIHUB
   a1035217 ckpt 7345: RELEASED kestrel-g-v0.3.0-alpha177 (code 278, run 52601652567): LDR2, sign-i
-  4f63a49a ckpt 7343: gated kestrel-g-v0.3.0-alpha177 (code 278): handoff self-test 119/119, JVM t
 ```
