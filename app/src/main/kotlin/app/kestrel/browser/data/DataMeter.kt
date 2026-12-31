@@ -22,7 +22,7 @@ object DataMeter {
         return acc
     }
 
-    fun reset(prefs: Prefs) {
+    @Synchronized fun reset(prefs: Prefs) {
         val uid = Process.myUid()
         val now = TrafficStats.getUidRxBytes(uid) + TrafficStats.getUidTxBytes(uid)
         prefs.dataBaseline = if (now > 0) now else 0
