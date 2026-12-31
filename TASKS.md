@@ -1972,8 +1972,14 @@ Limits: test only with free sample videos and own test servers; no DRM; Kestrel 
 Second message (2026-12-31T16:24Z, corrects the first): "Several hours ago I had a new feature installed to allow me to copy links to videos on websites using kestrel built in video download button. The videos on the site play fine, but the links when I copy them and paste them in a new tab do not have the video. They give 403 or 404"
 So: the copied link of alpha178 (AH3-F38) is pasted in a NEW TAB OF KESTREL. Wanted: the video shows there. Nothing about saving a video failing. No relay for other apps is needed.
 First finding (private diagnostics, alpha178, the last upload before the message): the NEW copy symbol of the Save video sheet (AH3-F38) was pressed on two video servers, in Kestrel itself both lists were read with 200 because it sends the player page as Referer.
-- [ ] DLK1a the cause of the 403 and of the 404, proven on an own test server; which version it began in (research/DLK1_DOWNLOAD_LINKS_2026-12-31.md)
-- [ ] DLK1b the site's own download buttons and Kestrel's own Download on the same servers (referrer, cookies, identity, range, expiring links): what fails, fixed
-- [ ] DLK1c a copied link pasted in a new tab of Kestrel shows its video (file, HLS quality, DASH quality; sound included), with what the video's own page would send, to the same site only; a link that cannot work says so when it is copied
-- [ ] DLK1d tests: JVM, lab (vdl, vs, dm, reg), a lab for the links; no regression in speed, battery, memory
+THE REAL GOAL (owner, 2026-12-31T16:25Z): "The goal is to copy links to download the video on my vps with the new ai hub video download and convert feature. The videos are not copyrighted"
+Then (16:26Z): "If a link will never work, is there another way to have the vps download the video just like I'm able to in kestrel browser" -> offered: (1) the VPS opens the page itself and finds the video there, (2) Kestrel uploads the file. Owner (16:27Z): "Just the first". So NO upload from Kestrel to the hub.
+The hub's code is in the private repo tjshea90/novig-vps (tools/vps/aihub/movies/); its change goes through that repo's own way (.bridge/DUET.md) and waits for the owner's own yes before it is installed.
+Never put cookies or sign-in tokens in the copied text.
+- [x] DLK1a the cause: the copied address is right, but the site's video server only answers a request that names its player page as Referer (and Origin). Kestrel sends that itself; the pasted address alone cannot say it: 403, and 404 from servers that hide the refusal. Began with the copy symbol of alpha178.
+- [ ] DLK1b the copy symbol hands over the address with its player page, page, title and sound list in one paste that is still the exact address for everything else; a link the site already refuses to Kestrel itself is not copied as if it worked
+- [ ] DLK1c the hub reads that paste and downloads with it: file, HLS (parts dressed as pictures, AES-128), separate sound, DASH (repo novig-vps, duet change)
+- [ ] DLK1d the hub opens a page by itself in a small browser and finds the video (sites whose player is built by scripts); limits: no DRM, no sign-in, no way round a bot check; memory and processor kept off the betting engine
+- [ ] DLK1f a copied link pasted in a new tab of Kestrel shows its video
+- [ ] DLK1g tests: JVM, web, lab, a fetch from another machine; no regression in speed, battery, memory
 - [ ] DLK1e release and report
