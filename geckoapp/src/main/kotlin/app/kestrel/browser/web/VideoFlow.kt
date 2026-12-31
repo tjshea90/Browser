@@ -1099,7 +1099,7 @@ class VideoFlow(private val a: BrowserActivity) {
     fun labCopyBest(tab: Tab, plain: Boolean, tries: Int = 0) {
         if (!tab.url.startsWith("http://10.0.2.2")) return
         val offer = model(tab)                                     // (the stream's list is read again when the sheet was closed since)
-        val first = offer.rows.firstOrNull { linkOf(it) != null }
+        val first = (offer.rows + offer.other).firstOrNull { linkOf(it) != null }     // (the lab's films are a few seconds long: the sheet lists them under "Other files")
         if (first == null) {
             if (offer.busy != null && tries < 20) Io.main.postDelayed({ labCopyBest(tab, plain, tries + 1) }, 1000)
             else Health.log("lab", "videocopy", "none rows=${offer.rows.size} other=${offer.other.size} busy=${offer.busy != null} note=${offer.note?.take(80)}")
