@@ -55,8 +55,8 @@ class Tab(override val id: Long) : app.kestrel.core.account.AccountPage {
     var cacheFirstOnce = false // next load prefers the HTTP cache (restoring / hibernated tabs cost no data)
     var injectToken = 0 // per-page-load random token naming the page-side idempotence marker (0 = nothing injected yet); see ScriptInjector
     var savedCopyOnce = false // next load may ONLY use the HTTP cache ("Open saved copy" on the hotspot-has-no-internet page)
-    var isFreshPopup = false // opened by a page: its first navigation is checked against $popup rules
-    var openerHost: String? = null
+    @Volatile var isFreshPopup = false // opened by a page: its first navigation is checked against $popup rules (AH3 F33: the request thread reads it)
+    @Volatile var openerHost: String? = null
     var upgradedFrom: String? = null // http URL we rewrote to https (needed for the strict fallback screen)
     var upgradedTo: String? = null
     var crashCount = 0
