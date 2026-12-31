@@ -124,7 +124,9 @@ object Mp3 {
         val ver = (h ushr 19) and 3; val layer = (h ushr 17) and 3
         if (ver == 1 || layer != 1) return -1                                  // layer III only
         val br = (if (ver == 3) BR1 else BR2)[(h ushr 12) and 15]
-        val sr = SR[ver][(h ushr 10) and 3]
+        val si = (h ushr 10) and 3
+        if (si == 3) return -1                                                 // AH3 F23: the reserved rate index of a damaged frame has no entry in the table
+        val sr = SR[ver][si]
         if (br == 0 || sr == 0) return -1
         val pad = (h ushr 9) and 1
         return (if (ver == 3) 144 else 72) * br * 1000 / sr + pad
