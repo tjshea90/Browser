@@ -127,6 +127,6 @@ class TimedHosts(private val now: () -> Long = { System.currentTimeMillis() }) {
         if (now() > u) { until.remove(host); tags.remove(host); return false }
         return tag == null || tags[host] == tag
     }
-    fun clear() { until.clear(); tags.clear() }
+    @Synchronized fun clear() { until.clear(); tags.clear() }
     companion object { const val LIFE_MS = 10 * 60 * 1000L }
 }
