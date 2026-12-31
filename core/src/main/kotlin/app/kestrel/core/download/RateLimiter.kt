@@ -13,7 +13,7 @@ class RateLimiter(
     @Volatile var bytesPerSec: Long = 0
 
     private val lock = Any()
-    private var next = 0L // the clock time at which the bytes handed out so far have "used up" the allowed rate
+    private var next = 0L // the clock time, in microseconds, at which the bytes handed out so far have "used up" the allowed rate (AH3 F31: whole milliseconds lost 0.4 of every small read's 1.4)
 
     /** Waits (in slices of at most 50 ms, so a pause or cancel is noticed quickly) until [n] more bytes fit the limit. [stop] is polled between slices. */
     fun acquire(n: Int, stop: () -> Boolean = { false }) {
