@@ -89,7 +89,7 @@ class ClearDataFlow(
                 }
             } }
         }
-        watch(if (req.keepsSites) SCAN_WAIT_MS else WAIT_MS)
+        watch(FIRST_WAIT_MS)
 
         val siteKinds = (if (req.siteData) ClearKinds.SITE_DATA else 0) or (if (req.permissions) ClearKinds.PERMISSIONS else 0)
         val siteWords = if (req.siteData && req.permissions) "cookies, site data and permissions" else if (req.siteData) "cookies and site data" else "site permissions"
@@ -131,9 +131,9 @@ class ClearDataFlow(
     }
 
     private companion object {
-        /** How long to wait for the next answer of the engine, and for the look into the profile folder. */
+        /** How long to wait for the first answer (a look into the profile folder, or one call that clears everything on a slow, full storage), and then for each next one. */
+        const val FIRST_WAIT_MS = 60_000L
         const val WAIT_MS = 20_000L
-        const val SCAN_WAIT_MS = 60_000L
     }
 
     /** CLR1: "Clear browsing data when the app is closed" keeps the sites chosen last time (called on the main thread). */

@@ -71,7 +71,6 @@ object LiveDiag {
     private val uploading = AtomicBoolean(false)            // one upload at a time: a double tap or a timer meeting a button cannot send a window twice
     @Volatile private var inFront = false
     @Volatile private var sendQueued = false
-    @Volatile private var repoChecked = 0L
     @Volatile private var status = "not started"
 
     /** Called once at start-up (the UI process only). */
@@ -133,7 +132,7 @@ object LiveDiag {
         val x = t.trim()
         if (!tokenLooksRight(x)) return false
         sp?.edit()?.putString("token", x)?.putInt("fails", 0)?.putLong("lastFailAt", 0L)?.apply()
-        hasToken = true; repoChecked = 0L; status = describe()
+        hasToken = true; status = describe()
         return true
     }
 
