@@ -33,6 +33,7 @@ async function open(body, opts) {
   const page = await context.newPage();
   page.popups = [];
   context.on('page', (p) => page.popups.push(p));
+  if (opts.clock) await page.clock.install();                                 // (before the guard: its timers run on the test's clock)
   await page.addInitScript({ content: GUARD });
   if (opts.off) await page.addInitScript(() => document.dispatchEvent(new CustomEvent('__kst_cfg_v1', { detail: '0' })));   // the content script's answer "not for this site", before anything runs
   await page.goto('https://movie.example/');
@@ -174,13 +175,14 @@ test('AUD6 F5b: hidden fixed frames with no address or of the page\'s own site (
 
 // AH3 F28: each sweep started more timer chains that shared the 15 rounds, so the slow check ran out early.
 test('AH3 F28: a frame that fades in 20 s after the load still gets its touches back', async () => {
-  const page = await open(VIDEO + FRAME());
-  await page.waitForTimeout(200);
+  const page = await open(VIDEO + FRAME(), { clock: true });
+  const run = async (ms) => { for (let t = 0; t < ms; t += 500) await page.clock.runFor(500); };
+  await run(500);
   assert.equal(await noneOf(page, '#layer'), 'none');
-  await page.waitForTimeout(20000);                                             // past the last sweep (9 s) and well inside the half minute of slow checks
+  await run(20000);                                                             // past the last sweep (9 s) and well inside the half minute of slow checks
   assert.equal(await noneOf(page, '#layer'), 'none', 'still see-through: still switched off');
   await page.evaluate(() => { document.getElementById('layer').style.opacity = '1'; });
-  await page.waitForTimeout(2600);
+  await run(2600);
   assert.notEqual(await noneOf(page, '#layer'), 'none', 'given back');
   await page.context().close();
 });
