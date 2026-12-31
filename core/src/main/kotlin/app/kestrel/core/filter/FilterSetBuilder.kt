@@ -116,8 +116,7 @@ class FilterSetBuilder {
 
         if (r.siteFlags != 0) {
             val host = parser.hostOnlyPattern(r.leftHost, r.leftAnchor, r.rightAnchor, r.pattern)!!
-            val h = Hash.h64(host)
-            siteMap[h] = (siteMap[h] ?: 0) or r.siteFlags
+            addSite(Hash.h64(host), r.siteFlags, r.key)
             report.siteRules++
             return
         }

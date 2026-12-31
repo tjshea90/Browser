@@ -474,6 +474,7 @@
             if (!r.adopted && (n === 'src' || n === 'autoplay')) adopt(this);
             if (r.open) return orig.apply(this, arguments);                                          // VP2: adopt() -> track() may have opened it (a frame the person's tap started)
             if (n === 'src' && isBlob(value)) { r.src = String(value); r.hasSrc = true; N.deferred++; track(this); touch(); return; }
+            if (n === 'src' && r.hasSrc) { r.hasSrc = false; r.src = null; }                        // AH3 F27: a normal address replaces the held one (as the property does): the old one must not come back at the press
             if (n === 'preload') { r.preload = String(value); r.hasPreload = true; track(this); if (r.open) { r.hasPreload = false; return orig.apply(this, arguments); } return orig.call(this, 'preload', 'none'); }
             if (n === 'autoplay') { r.autoplay = true; r.hasAutoplay = true; track(this); if (r.open) { r.hasAutoplay = false; return orig.apply(this, arguments); } queueListed(this); return; }                      // VF2a
             if (n === 'src' && r.hasAutoplay) { var selfA = this; later.call(window, function () { queueListed(selfA); }, 0); }                                   // VF2a: the address comes after the autoplay
@@ -485,7 +486,17 @@
   });
   defMethod(proto, 'removeAttribute', function (orig) {
     return function (name) {
-      try { var r = peek(this); if (r && r.hasSrc && String(name).toLowerCase() === 'src') { r.hasSrc = false; r.src = null; } } catch (e) { /* ignore */ }
+      try {
+        var r = peek(this), n = r ? String(name).toLowerCase() : '';
+        if (r && r.hasSrc && n === 'src') { r.hasSrc = false; r.src = null; }
+        if (on && r && !r.open) {
+          if (n === 'autoplay') { r.autoplay = false; r.hasAutoplay = false; }                       // AH3 F27: removed by the page: not to be given back at opening
+          else if (n === 'preload') {                                                                // AH3 F27: without the attribute the engine loads bytes before a press: it stays at none
+            r.preload = null; r.hasPreload = false; track(this);
+            if (!r.open) { r.forced = true; oSetAttr.call(this, 'preload', 'none'); return; }        // (VP2: track() may open it)
+          }
+        }
+      } catch (e) { /* ignore */ }
       return orig.apply(this, arguments);
     };
   });

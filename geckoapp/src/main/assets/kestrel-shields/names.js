@@ -12,7 +12,7 @@
     window.__kstNM = 1;
     var C = (window.__kstNMcfg && typeof window.__kstNMcfg === 'object') ? window.__kstNMcfg : {};
     var FIRST = C.first || 2500, SECOND = C.second || 6000, AFTER1 = C.after1 || 600, AFTER2 = C.after2 || 2000, MAXNODES = 500;
-    var last = '', pending = [];
+    var last = '', again1 = 0, again2 = 0;
 
     var ACTIVE = /(^|[\s_-])(active|current|selected|playing|now-?playing|watching|on|checked|is-?active)($|[\s_-])/i;
     function cls(el) { var c = el.className; if (c && c.baseVal !== undefined) c = c.baseVal; return String(c || ''); }
@@ -164,8 +164,9 @@
         browser.runtime.sendMessage({ k: 'nm', sh: c.sh, s: c.s, e: c.e, et: c.et }).catch(function () {});
       } catch (e) { /* never break the page */ }
     }
-    function soon(ms) { try { pending.push(setTimeout(function () { report(); }, ms)); if (pending.length > 20) pending.shift(); } catch (e) { /* ignore */ } }
-    window.addEventListener('click', function (e) { if (e && e.isTrusted) { soon(AFTER1); soon(AFTER2); } }, { capture: true, passive: true });
+    function soon(ms) { try { return setTimeout(function () { report(); }, ms); } catch (e) { return 0; } }
+    // AH3 F35: quick presses piled up whole-page scans: only the last press keeps its two (the two looks after the load are not touched)
+    window.addEventListener('click', function (e) { if (e && e.isTrusted) { clearTimeout(again1); clearTimeout(again2); again1 = soon(AFTER1); again2 = soon(AFTER2); } }, { capture: true, passive: true });
     soon(FIRST); soon(SECOND);
     window.KestrelNM = { collect: collect, report: report };
   } catch (e) { /* nothing here may break a page */ }

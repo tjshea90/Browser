@@ -114,6 +114,8 @@
       document: { write: function () {}, writeln: function () {}, open: function () {}, close: function () {}, body: {}, head: {}, createElement: function () { return {}; } },
     };
     w.window = w; w.self = w; w.top = w; w.parent = w;
+    w.addEventListener = w.removeEventListener = w.moveTo = w.moveBy = w.resizeTo = w.resizeBy = w.scrollTo = function () {};   // AH3 F28: a script that calls one of these must not stop there
+    w.dispatchEvent = function () { return true; };
     return w;
   }
 
@@ -304,7 +306,7 @@
   // put there, and it is found by a look at the page: when it is parsed, when it has loaded and a few times in the seconds after (ad scripts add their frames late), for each player of the page (a <video> or canvas
   // of player size, or a container that calls itself a player). A frame that is later seen (a lazy embed that fades in) is given back by the next look and by a slow check for half a minute.
   var fakeSeen = (typeof WeakSet === 'function') ? new WeakSet() : null;
-  var offFrames = [], giveBackRounds = 0;
+  var offFrames = [], giveBackRounds = 0, giveTimer = 0;   // AH3 F28: one slow check only; a round is counted when its timer fires, not at every sweep
   function frameHidden(cs) { return parseFloat(cs.opacity) < 0.05 || cs.visibility === 'hidden'; }
   function coversMostOf(el, player) {
     var a = el.getBoundingClientRect(), b = player.getBoundingClientRect();
@@ -321,8 +323,11 @@
       return coversMostOf(el, player);
     } catch (e) { return false; }
   }
+  function armGiveBack() { // AH3 F28: several chains used up the rounds early and a late frame stayed untouchable
+    clearTimeout(giveTimer);
+    giveTimer = setTimeout(function () { giveBackRounds++; giveBack(); }, 2000);
+  }
   function giveBack() { // a frame that can be seen now was only fading in: it gets its touches back
-    giveBackRounds++;
     for (var i = offFrames.length - 1; i >= 0; i--) {
       var f = offFrames[i];
       try {
@@ -330,7 +335,7 @@
         if (!frameHidden(getComputedStyle(f))) { f.style.removeProperty('pointer-events'); if (fakeSeen) fakeSeen.delete(f); offFrames.splice(i, 1); }
       } catch (e) { offFrames.splice(i, 1); }
     }
-    if (offFrames.length && giveBackRounds < 15) setTimeout(giveBack, 2000);
+    if (offFrames.length && giveBackRounds < 15) armGiveBack();
   }
   function switchOffFrames(x, y, player) {
     var list = document.elementsFromPoint(x, y), n = 0;
@@ -342,7 +347,7 @@
         if (fakeSeen) fakeSeen.add(el);
         el.style.setProperty('pointer-events', 'none', 'important');
         offFrames.push(el); n++;
-        if (offFrames.length === 1) { giveBackRounds = 0; setTimeout(giveBack, 2000); }
+        if (offFrames.length === 1) { giveBackRounds = 0; armGiveBack(); }
       }
     }
   }
@@ -366,7 +371,6 @@
     try {
       if (offFrames.length) giveBack();
       if (!on || !document.elementsFromPoint || !hasSuspectFrame()) return;
-      giveBack();
       var cands = document.querySelectorAll('video, canvas, [class*="player" i], [id*="player" i]');
       for (var i = 0; i < cands.length && i < 12; i++) {
         var r = cands[i].getBoundingClientRect();
