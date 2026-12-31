@@ -52,7 +52,11 @@ class Aud10Test {
         val tmp = File(d, "session.tmp").also { it.writeText("new") }
         assertTrue(Io.replaceFile(tmp, dest))
         assertEquals("new", dest.readText()); assertFalse(tmp.exists())
-        for (p in listOf("src/main/kotlin/app/kestrel/browser/shield/Shields.kt", "src/main/kotlin/app/kestrel/browser/data/TabStateStore.kt", "src/main/kotlin/app/kestrel/browser/download/StreamStoreFiles.kt"))
+        // AH3 F2: a target the first rename cannot replace is not removed on the way to the second try (REPLACE_EXISTING deleted it first)
+        val stuck = File(d, "stuck").also { it.mkdirs() }
+        assertFalse(Io.replaceFile(File(d, "stuck.tmp").also { it.writeText("new") }, stuck))
+        assertTrue(stuck.isDirectory); assertFalse(File(d, "stuck.tmp").exists())
+        for (p in listOf("src/main/kotlin/app/kestrel/browser/shield/Shields.kt", "src/main/kotlin/app/kestrel/browser/data/TabStateStore.kt", "src/main/kotlin/app/kestrel/browser/download/StreamStoreFiles.kt", "src/main/kotlin/app/kestrel/browser/shield/FilterUpdater.kt"))
             assertFalse("$p: no delete-then-rename any more", src(p).contains(".delete(); tmp.renameTo("))
         assertFalse(gecko.contains("{ f.delete(); tmp.renameTo(f) }"))
     }

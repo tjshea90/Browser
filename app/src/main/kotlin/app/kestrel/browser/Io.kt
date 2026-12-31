@@ -63,11 +63,12 @@ object Io {
 
     /**
      * AUD10 F9: put [tmp] in the place of [dest]. The old pattern ("rename; else delete dest and rename again") lost the good file when the second rename failed too. Here the old file is
-     * replaced in one step (Files.move REPLACE_EXISTING, API 26+) and kept untouched when both ways fail; then the temporary file is removed and false comes back.
+     * replaced in one step and kept untouched when both ways fail; then the temporary file is removed and false comes back.
+     * AH3 F2: ATOMIC_MOVE, not REPLACE_EXISTING: on Android 10 the latter removes the target first, so a move that failed after that lost the good file.
      */
     @JvmStatic fun replaceFile(tmp: java.io.File, dest: java.io.File): Boolean {
         if (tmp.renameTo(dest)) return true
-        return try { java.nio.file.Files.move(tmp.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); true }
+        return try { java.nio.file.Files.move(tmp.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE); true }
         catch (e: Exception) { tmp.delete(); false }
     }
 }

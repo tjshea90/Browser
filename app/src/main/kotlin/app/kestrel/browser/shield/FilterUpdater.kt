@@ -214,8 +214,9 @@ object FilterUpdater {
                 is FetchResult.Fail -> { tmp.delete(); failures.add("${s.id}: ${r.message}") }
                 is FetchResult.Ok -> {
                     val problem = looksLikeAList(tmp)
-                    if (problem != null) { tmp.delete(); failures.add("${s.id}: $problem") } else {
-                        if (!tmp.renameTo(dest)) { dest.delete(); tmp.renameTo(dest) }
+                    if (problem != null) { tmp.delete(); failures.add("${s.id}: $problem") }
+                    else if (!Io.replaceFile(tmp, dest)) failures.add("${s.id}: could not be saved") // AH3 F2: the good copy and its ETag stay
+                    else {
                         meta[s.id] = Meta.Entry(r.etag, r.lastModified)
                         changed++
                         bytes += r.bytes
@@ -276,7 +277,7 @@ object FilterUpdater {
             built.fs = null; tmp.delete()
             return Result.Failed("Not enough memory to save the lists; kept the current ones")
         }
-        if (!tmp.renameTo(compiled)) { compiled.delete(); tmp.renameTo(compiled) }
+        if (!Io.replaceFile(tmp, compiled)) return Result.Failed("Not enough room to save the lists; kept the current ones") // AH3 F2: the markers stay, so the next run compiles again
         pending.delete(); rejected.delete()
         try { setFile.writeText(setNow) } catch (e: Exception) { /* the next run compiles again: harmless */ }
         ScriptletSummary.write(ctx, scriptlets) // RX3-Y1: what this compile did with the scriptlet lines, for Diagnostics
@@ -353,7 +354,7 @@ object FilterUpdater {
         fun save() {
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(map.entries.joinToString("\n") { (k, v) -> "$k\t${v.etag ?: ""}\t${v.lastModified ?: ""}" })
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            Io.replaceFile(tmp, file)
         }
 
         companion object {
